@@ -272,7 +272,9 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     playTo(Number.isInteger(st.t) ? st.t + 1 : st.target > st.t ? st.target : Math.ceil(st.t));
   }
   box.addEventListener('keydown', e => {
-    if (e.target.closest('input, button, textarea') && e.key === ' ') return;
+    // keys a focused control uses itself stay with it: ← → move a slider, a select or the caret in a
+    // text field (they stepped the scene instead, under the learner's hand on the slider); space presses a button
+    if (e.target.closest('input, select, textarea, [contenteditable]') || (e.key === ' ' && e.target.closest('button'))) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); if (!st.playing && st.t < limit) primary(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); rest(Math.ceil(st.t - 1e-6) - 1); }
     else if (e.key === ' ') { e.preventDefault(); primary(); }

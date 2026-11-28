@@ -2418,6 +2418,10 @@ async function main() {
     await page.eval(`document.querySelector('${sel} .sc-bar .btn').click()`);
     assert((await state()).count === '2 / 3', 'Back');
     assert(JSON.stringify(await ctl()) === '{"off":false,"disabled":false}', 'the control is back on step 2: ' + JSON.stringify(await ctl()));
+    // ← → on the focused slider are the slider's own (they don't step the scene); on the scene itself they step it
+    const arrow = at => page.eval(`(() => { const v = document.querySelector('${sel}'); v.querySelector('${at}').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); return v.querySelector('.sc-count').textContent; })()`);
+    assert(await arrow('.sc-controls .slider input') === '2 / 3', 'an arrow key on the slider leaves the scene where it is');
+    assert(await arrow('.sc-stage') === '1 / 3', 'an arrow key on the scene steps it');
     assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     // check: every step rendered and measured; ready only for a file that was checked as it is
     const stale = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'test');
