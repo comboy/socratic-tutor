@@ -90,8 +90,13 @@ function analyse() {
       if (!s || p.closest('svg, details, script, style, button, input, select, .katex-mathml')) continue;
       if (!p.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const range = document.createRange(); range.selectNodeContents(n);
-      const b = range.getBoundingClientRect(); if (b.width < 1 || b.height < 1) continue;
-      texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
+      // (text that wraps is measured line by line: the one box around a bold or term span that runs
+      // over two lines covers both lines whole, and whatever stands next to it on the last line
+      // then "overlaps" it)
+      for (const b of range.getClientRects()) {
+        if (b.width < 1 || b.height < 1) continue;
+        texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
+      }
     }
     // glyphs fill roughly the middle of their line box: compare those, so neighbouring lines don't count
     const ink = t => { const pad = Math.min(t.b.height * 0.22, 5); return { l: t.b.left, r: t.b.right, t: t.b.top + pad, b: t.b.bottom - pad }; };

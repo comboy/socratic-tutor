@@ -2258,12 +2258,19 @@ async function main() {
       `const outer = d3.select(el).append('svg').attr('viewBox', '0 0 400 80').attr('width', '100%').style('max-width', '400px');`, `const inner = outer.append('svg').attr('x', 100).attr('y', 10).attr('width', 200).attr('height', 60);`,
       `inner.append('text').attr('x', 30).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('past the inner svg');`, `inner.append('text').attr('x', 100).attr('y', 50).attr('fill', 'var(--fg)').text('within');`,
       `const open = d3.select(el).append('svg').attr('viewBox', '0 0 400 50').attr('width', '100%').style('max-width', '400px').style('overflow', 'visible');`,
-      `open.append('text').attr('x', 20).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('overflow shown');`, '```', ''].join('\n'));
+      `open.append('text').attr('x', 20).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('overflow shown');`, '```', '',
+      // HTML text that wraps: a bold run over two lines and the words after it on its last line do not overlap; two spans placed on each other do
+      '```viz js', `const para = ctx.h('div', { style: { width: '220px', color: 'var(--fg)' } });`,
+      `para.innerHTML = 'It starts with <b>a bold run of words that is long enough to wrap onto a second line</b> <i>then italic</i> <span>and a span</span>';`,
+      `const pile = ctx.h('div', { style: { position: 'relative', height: '40px', color: 'var(--fg)' } });`,
+      `pile.innerHTML = '<span style="position:absolute;left:0;top:0">stacked words</span><span style="position:absolute;left:8px;top:3px">on each other</span>';`, `el.append(para, pile);`, '```', ''].join('\n'));
     const r = vc('cells', bad);
     assert(r.status === 1, 'exit 1 on problems: ' + r.stderr + r.stdout);
-    for (const want of [/3 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /tiny text: "tiny"/,
+    for (const want of [/4 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /tiny text: "tiny"/,
       /unreadable text: "fixed black".*\(dark theme only\)/, /#2 viz bars \(line 14\): ok/,
-      /#3 viz js \(line 18\): 2 problem/, /text cut off: "beside the viewBox" lies \d+px outside the svg's viewBox \(0 0 400 60\)/, /text cut off: "past the inner svg" runs \d+px past the edge/]) assert(want.test(r.stdout), `missing ${want} in:\n${r.stdout}`);
+      /#3 viz js \(line 18\): 2 problem/, /text cut off: "beside the viewBox" lies \d+px outside the svg's viewBox \(0 0 400 60\)/, /text cut off: "past the inner svg" runs \d+px past the edge/,
+      /#4 viz js \(line 30\): 1 problem/, /overlapping text: "stacked words" and "on each other"/]) assert(want.test(r.stdout), `missing ${want} in:\n${r.stdout}`);
+    assert(!/a bold run/.test(r.stdout), 'wrapped inline text is not an overlap: ' + r.stdout);
     const dir = path.join(HOME, 'state', 'viz-check', 'bad-drawing');
     for (const f of ['1-light.png', '1-dark.png', '2-light.png', 'message-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     fs.mkdirSync(OUT, { recursive: true }); fs.copyFileSync(path.join(dir, '1-light.png'), path.join(OUT, 'viz-check-1-light.png'));
