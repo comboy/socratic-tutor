@@ -2385,6 +2385,12 @@ async function main() {
     const broken = run('visuals', 'cells', 'check', 'half-done');
     assert(broken.status === 1 && /error box/.test(broken.stdout) && /nope is not defined/.test(broken.stdout), broken.stdout + broken.stderr);
     assert(run('visuals', 'cells', 'ready', 'half-done', '--reviewed', 'x').status !== 0 && /status: draft/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/half-done.js'), 'utf8')), 'a visual with problems is not marked ready');
+    // a visual whose set-up outlasts the page's load limit: the error says it was that limit, and on which visual and frame
+    const slowFile = path.join(HOME, 'topics/cells/visuals/slow-start.js');
+    fs.writeFileSync(slowFile, '/* visual\ntitle: Slow start\nskills: 1.2\nstatus: draft\n*/\nconst t0 = Date.now(); while (Date.now() - t0 < 2500);\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "late");\n');
+    const slow = spawnSync(process.execPath, [BIN, 'visuals', 'cells', 'check', 'slow-start'], { env: { ...ENV, LEARN_VIZ_LOAD: '1' }, encoding: 'utf8', timeout: 90000 });
+    fs.rmSync(slowFile);
+    assert(slow.status === 1 && /hit its load limit/.test(slow.stderr) && /while drawing #1 of 1: visual slow-start, as embedded with no parameters/.test(slow.stderr), 'a slow set-up is named: ' + slow.stdout + slow.stderr);
     assert(/cells: ok/.test(learn('check', 'cells')), 'check: ' + learn('check', 'cells'));
   });
   await test('light theme', async () => {

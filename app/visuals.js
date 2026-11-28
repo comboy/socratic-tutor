@@ -167,7 +167,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const VC = require('./vizcheck');
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
   // pass 1: draw it as embedded with no parameters, to learn its steps
-  const first = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}`, outDir, width });
+  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width });
   const steps = ((first.scenes || []).find(s => s.name === name)?.steps || []).map(s => ({ ...s, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
   steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
@@ -180,7 +180,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
     frames.push({ q: '?' + qs, label: 'with ' + qs, file });
   }
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`) });
+  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
   // --live N: let it really run for N seconds (Play all pressed), to catch what a still can't: an error
   // in the middle of the motion, things drifting over each other. One more frame, dark theme.
   let liveRun = null;

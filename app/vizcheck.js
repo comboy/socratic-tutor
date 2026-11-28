@@ -39,7 +39,9 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
     if (d.parts) {
       // A sheet of frames (visuals check): each part is its own message as far as highlighting goes,
       // so what one frame lights up (a step's hl, ?hl=) is not what the last frame on the page pinned.
-      for (const part of d.parts) {
+      // (and the checker is told before each one starts, so a part whose set-up is slow or never ends can be named)
+      for (const [i, part] of d.parts.entries()) {
+        await fetch('/__at?i=' + i + '&run=' + new URLSearchParams(location.search).get('run')).catch(() => {});
         const sec = document.createElement('div'); sec.className = 'hl-scope'; body.append(sec);
         renderInto(sec, part, { scope: false });
         await loaded();
@@ -191,7 +193,8 @@ const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tin
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
 // parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, log = () => {} }) {
+// labels: what to call each drawing in an error (visuals check: "step 2: its title")
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
   const blocks = [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
@@ -206,6 +209,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
     if (p === '/__check.html') return send(200, PAGE, MIME['.html']);
+    if (p === '/__at') { const q = new URL(req.url, 'http://x').searchParams; if (q.get('run') === String(progress.run)) progress.at = Number(q.get('i')); return send(200, 'ok', 'text/plain'); }
     if (p === '/__data') return send(200, JSON.stringify(data), MIME['.json']);
     if (p.startsWith('/visuals/')) { const src = require('./visuals').serve(p); return src == null ? send(404, 'not found', 'text/plain') : send(200, src, MIME['.js']); }
     const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
@@ -219,6 +223,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let page, late = null;
+  const progress = { run: 0, at: -1 };   // which part the page said it is drawing (GET /__at), in which load of the page
   // The whole check has a deadline: whatever goes wrong in Chrome (a drawing in an endless loop, a
   // page that never settles), the caller gets an error in bounded time, never a silent hang.
   const limit = (Number(process.env.LEARN_VIZ_DEADLINE) || 150 + 2 * live + Math.min(240, 6 * blocks.length)) * 1000;
@@ -228,6 +233,30 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const deadline = setTimeout(() => { late = `viz-check gave up after ${Math.round(limit / 1000)} s: headless Chrome did not finish drawing (a drawing that loops for ever, or a machine too busy; nothing was checked)`; giveUp(new Error(late)); }, limit);
   const drawings = blocks.map((b, i) => ({ n: i + 1, ...b, problems: [], notes: [], png: {} }));
   const errors = [], slow = [];
+  // The page has this long to load and draw. With parts (a visual's frames) the clock starts again
+  // with every part, so a sheet of many frames is not cut short for being many; a page that draws
+  // nothing new for that long is given up on, and the error names the part it was on.
+  const loadLimit = (Number(process.env.LEARN_VIZ_LOAD) || 12) * 1000;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const pageDone = async () => {
+    let seen = progress.at, last = Date.now();
+    for (;;) {
+      if (progress.at !== seen) { seen = progress.at; last = Date.now(); }
+      const left = last + loadLimit - Date.now();
+      if (left <= 0 || late) return false;
+      // (a page busy in a drawing's set-up doesn't answer: the limit holds without it)
+      let timer;
+      const v = await Promise.race([page.eval('!!window.__done').catch(() => null), new Promise(r => { timer = setTimeout(() => r('late'), left); })]);
+      clearTimeout(timer);
+      if (v === true) return true;
+      if (v !== 'late') await sleep(150);
+    }
+  };
+  const stuckOn = () => {
+    const k = progress.at, b = blocks[k];
+    if (!parts || !b) return `while drawing the message (${blocks.length} drawing${blocks.length > 1 ? 's' : ''})`;
+    return `while drawing #${k + 1} of ${blocks.length}: ${b.type}${labels?.[k] ? ', ' + labels[k] : ''}`;
+  };
   let scenes = [];
   const run = async () => {
     page = await launch({ width, height: 900 });
@@ -239,9 +268,12 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       page.errors.length = 0;
       // (a load that never finishes was seen once in ~40 runs on a busy machine: try again before giving up)
       for (let attempt = 1; ; attempt++) {
-        await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}${live ? '&live=1' : ''}`, 200);
-        try { await page.waitFor('window.__done', { timeout: 12000 }); break; }
-        catch (e) { if (attempt >= 3) throw new Error('the check page did not finish loading in headless Chrome (tried 3 times)'); }
+        progress.run++; progress.at = -1;
+        let ok = false;
+        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); } catch (e) { if (late) throw e; }
+        if (ok) break;
+        if (late) return;
+        if (attempt >= 3) throw new Error(`the check page hit its load limit in headless Chrome (${loadLimit / 1000} s with nothing new drawn; tried 3 times) ${stuckOn()}. Its set-up is slow or never returns: look for heavy work done before the first frame (a long loop, a simulation run to its end); nothing was checked. A machine that is only busy: LEARN_VIZ_LOAD=30 raises the limit.`);
       }
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);
