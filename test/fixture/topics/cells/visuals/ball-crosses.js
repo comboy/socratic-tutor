@@ -22,6 +22,7 @@ sc.label(g, 450, 30, 'right room');
 const done = sc.label(g, 450, 150, 'arrived', { bold: true });
 sc.name(g, 150, 170, 'ball', 'the ball');
 sc.phrase(g, 150, 58, 'watch {{it|ball}} go', { size: 12 });
+sc.phrase(g, 300, 196, 'the {{far|ball}} side', { size: 12 }).at(590, 80, 'end');
 el.append(ctx.name('ball', 'ball (html)'));
 let push = 1;
 sc.control(ctx.slider('Push', 0, 3, push, 1, v => { push = v; sc.redraw(); }, { format: v => ['none', 'gentle', 'firm', 'hard'][v] }), { id: 'push' });

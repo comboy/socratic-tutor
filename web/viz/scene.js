@@ -84,10 +84,13 @@ export function tools(ctx) {
     },
     // One line in which some words are such names: T.phrase(g, x, y, 'tail in the {{cytosol|cytosol}}').
     // The same {{text|key}} as in prose; each named part gets the underline in its colour and its key.
-    // o as for label. Returns the <g> with .set(text) (change the words) and .at(x, y) (follow a
-    // moving thing). A phrase made while hidden is measured again when T.show brings it back.
+    // o as for label. Returns the <g> with .set(text) (change the words) and .at(x, y, anchor?) (follow
+    // a moving thing; with an anchor, 'start' | 'middle' | 'end', the line changes sides too and its
+    // underlines follow: a label that flips to the other side of what it names near an edge).
+    // A phrase made while hidden is measured again when T.show brings it back.
     phrase(parent, x, y, text, o = {}) {
-      const size = o.size || 13, anchor = o.anchor || 'middle';
+      const size = o.size || 13;
+      let anchor = o.anchor || 'middle';
       const g = sel(parent).append('g').attr('class', 'viz-name viz-phrase').style('pointer-events', 'none');
       const t = T.label(g, 0, 0, '', { ...o, key: null }).style('white-space', 'pre');
       let spans = [], measured = false;
@@ -120,7 +123,10 @@ export function tools(ctx) {
         });
         fit(); return g;
       };
-      g.at = (px, py) => g.attr('transform', `translate(${px},${py})`);
+      g.at = (px, py, a) => {
+        if (a && a !== anchor) { anchor = a; t.attr('text-anchor', a); fit(); }
+        return g.attr('transform', `translate(${px},${py})`);
+      };
       g.node().__fit = () => { if (!measured) fit(); };
       return g.at(x, y).set(text);
     },

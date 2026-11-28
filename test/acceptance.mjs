@@ -2333,6 +2333,10 @@ async function main() {
     // a name inside a sentence: only the named words are underlined and tagged
     const ph = await page.eval(`(() => { const g = document.querySelector('${sel} g.viz-phrase'), l = g?.querySelector('line'), t = g?.querySelector('text'); const b = t?.getBBox();
       return { text: t?.textContent, k: l?.getAttribute('data-k'), w: l ? l.getAttribute('x2') - l.getAttribute('x1') : 0, tw: b?.width || 0, inside: !!(l && b && +l.getAttribute('x1') > b.x + 10 && +l.getAttribute('x2') < b.x + b.width - 5) }; })()`);
+    // a phrase moved with a new anchor changes sides, and its underline is measured again
+    const fl = await page.eval(`(() => { const g = document.querySelectorAll('${sel} g.viz-phrase')[1], l = g?.querySelector('line'), t = g?.querySelector('text'), b = t?.getBBox();
+      return { tr: g?.getAttribute('transform'), anchor: t?.getAttribute('text-anchor'), right: b ? Math.round(b.x + b.width) : null, x1: l ? +l.getAttribute('x1') : null, x2: l ? +l.getAttribute('x2') : null, left: b?.x }; })()`);
+    assert(fl.tr === 'translate(590,80)' && fl.anchor === 'end' && fl.right === 0 && fl.x1 > fl.left + 10 && fl.x2 < -15 && fl.x2 > fl.x1, 'phrase.at with an anchor: ' + JSON.stringify(fl));
     assert(ph.text === 'watch it go' && ph.k === 'ball' && ph.w > 3 && ph.w < ph.tw / 2 && ph.inside, 'a phrase underlines only its named part: ' + JSON.stringify(ph));
     assert(nm.k === 'ball' && nm.text === 'the ball' && nm.w > 30 && near(nm.stroke, nm.fill) && nm.html === 'ball (html)' && near(nm.line, nm.fill) && nm.bg, 'names in the key colour, --bg defined: ' + JSON.stringify(nm));
     // a step title may colour a name: drawn in the title, plain words in the dot's tooltip
