@@ -2331,6 +2331,16 @@ async function main() {
     const none = spawnSync(process.execPath, [BIN, 'viz-check', '-'], { env: ENV, input: 'just prose', encoding: 'utf8' });
     assert(none.status === 0 && /no viz blocks/.test(none.stdout), none.stdout + none.stderr);
     assert(vc('cells', '2020-01-01.1').status === 1, 'an unknown message is an error');
+    // text on a shape filled with a color-mix (Chrome computes it as color(srgb …), or oklab(…) for a mix in oklab) is
+    // compared with that fill, not with what lies behind the shape: dark on a light mix reads, pale on it does not
+    const mix = path.join(HOME, 'mixed-fill.md');
+    fs.writeFileSync(mix, ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 400 200').attr('width', '100%').style('max-width', '400px');`,
+      `svg.append('rect').attr('width', 400).attr('height', 200).attr('fill', '#101820');`,
+      ...[['srgb', '#10202e', 'dark on a mixed fill'], ['oklab', '#10202e', 'dark on an oklab mix'], ['srgb', '#f6e08a', 'pale on a mixed fill']].flatMap(([space, ink, words], i) => [
+        `svg.append('rect').attr('x', 20).attr('y', ${20 + 60 * i}).attr('width', 360).attr('height', 40).attr('fill', 'color-mix(in ${space}, #f4d35e 80%, white)');`,
+        `svg.append('text').attr('x', 40).attr('y', ${46 + 60 * i}).attr('fill', '${ink}').text('${words}');`]), '```', ''].join('\n'));
+    const mx = vc('cells', mix);
+    assert(mx.status === 1 && /#1 viz js \(line 1\): 1 problem/.test(mx.stdout) && /unreadable text: "pale on a mixed fill"[^\n]*\)$/m.test(mx.stdout) && !/"dark on/.test(mx.stdout), 'text is measured against a color-mix fill: ' + mx.stdout + mx.stderr);
     // a long page with an image far below the fold (the app loads images lazily): the check still ends
     fs.writeFileSync(path.join(HOME, 'lazy-fig.png'), Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64'));
     learn('image', 'cells', path.join(HOME, 'lazy-fig.png'), '--author', 'Me', '--license', 'CC0');

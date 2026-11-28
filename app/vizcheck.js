@@ -68,7 +68,28 @@ function analyse() {
   document.head.append(style);
   const short = s => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > 40 ? s.slice(0, 39) + '…' : s; };
   const opacityOf = el => { let o = 1; for (let n = el; n && n.nodeType === 1; n = n.parentNode) o *= Number(getComputedStyle(n).opacity) || 0; return o; };
-  const rgba = c => { const m = String(c).match(/^rgba?\(([^)]+)\)$/); if (!m) return null; const p = m[1].split(/[,\s\/]+/).filter(Boolean).map(Number); return p.length >= 3 && p.every(Number.isFinite) ? [p[0], p[1], p[2], p[3] ?? 1] : null; };
+  // A computed colour -> [r, g, b (0-255), alpha]. Chrome gives rgb()/rgba() for plain colours, but
+  // color(srgb r g b / a), 0-1, for a color-mix(in srgb, …), and oklab(…) and the like for a mix in
+  // another space: those are painted on a canvas and read back. (A shape whose fill was not understood
+  // was skipped, and dark text on a light mixed fill was then "invisible" against the panel behind it.)
+  let dab = null;
+  const rgba = c => {
+    c = String(c).trim();
+    const m = c.match(/^rgba?\(([^)]+)\)$/) || c.match(/^color\(srgb\s+([^)]+)\)$/);
+    if (m) {
+      const p = m[1].split(/[,\s\/]+/).filter(Boolean).map(Number), k = c.startsWith('color') ? 255 : 1;
+      return p.length >= 3 && p.every(Number.isFinite) ? [p[0] * k, p[1] * k, p[2] * k, p[3] ?? 1] : null;
+    }
+    if (!/^[a-z0-9-]+\([^()]*\)$/.test(c) || c.startsWith('url(')) return null;   // none, a gradient, a pattern
+    try {
+      dab ||= document.createElement('canvas').getContext('2d', { willReadFrequently: true });
+      dab.clearRect(0, 0, 1, 1); dab.fillStyle = '#010203'; dab.fillStyle = c;
+      if (dab.fillStyle === '#010203') return null;   // not a colour the canvas knows
+      dab.fillRect(0, 0, 1, 1);
+      const d = dab.getImageData(0, 0, 1, 1).data;
+      return [d[0], d[1], d[2], d[3] / 255];
+    } catch { return null; }
+  };
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
   const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
   // an SVG rectangle (x, y, w, h in the user space of matrix m) -> its box on screen; how far box b reaches past box c
