@@ -180,7 +180,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
     frames.push({ q: '?' + qs, label: 'with ' + qs, file });
   }
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null) });
+  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`) });
   // --live N: let it really run for N seconds (Play all pressed), to catch what a still can't: an error
   // in the middle of the motion, things drifting over each other. One more frame, dark theme.
   let liveRun = null;
@@ -203,6 +203,7 @@ function checkReport({ v, r, frames, steps, problems, liveRun, live }) {
     for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : ''}`);
     if (d.problems.length > 6) out.push(`  ✗ … and ${d.problems.length - 6} more`);
     for (const n of d.notes) if (!/^interactive/.test(n)) out.push(`  · ${n}`);
+    if (d.lit?.length) out.push(`  · lit up in this frame: ${d.lit.join(', ')}`);
     if (Object.keys(d.png).length) out.push(`  look: ${Object.values(d.png).map(S.shown).join('  ')}`);
   });
   if (liveRun) {

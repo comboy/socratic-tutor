@@ -2363,6 +2363,8 @@ async function main() {
     assert(stale.status !== 0 && /never rendered/.test(stale.stderr), 'ready needs a check: ' + stale.stderr + stale.stdout);
     const chk = run('visuals', 'cells', 'check', 'ball-crosses');
     assert(chk.status === 0 && /3 step\(s\), 4 frame\(s\)/.test(chk.stdout) && /#3 step 2: It squeezes through: ok/.test(chk.stdout) && /nothing measurable is wrong/.test(chk.stdout), chk.stdout + chk.stderr);
+    // each frame of the sheet highlights on its own: only step 2 lights up the ball (its hl), not every frame after it
+    assert(chk.stdout.split('lit up in this frame: ball').length === 2 && /#3 step 2[^\n]*\n  · lit up in this frame: ball/.test(chk.stdout), 'one highlight scope per frame: ' + chk.stdout);
     const dir = path.join(HOME, 'state', 'viz-check', 'visual-cells-ball-crosses');
     for (const f of ['1-dark.png', '4-light.png', 'message-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     fs.copyFileSync(path.join(dir, '3-dark.png'), path.join(OUT, 'visual-check-step2-dark.png'));

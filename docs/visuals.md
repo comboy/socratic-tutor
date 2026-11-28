@@ -149,7 +149,8 @@ What makes one good (from the first batch):
 `check` draws the visual headless as the app does, in both themes: as embedded with no
 parameters, then at the end of every step (`--mid`: half-way through each too), measures what
 `viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, errors), saves a PNG
-per frame and theme, and records the result in `index.json` for the file as it is now. Then
+per frame and theme (each frame highlights on its own, as a message would: the report says which
+keys a frame lights up), and records the result in `index.json` for the file as it is now. Then
 `--with "step=2&mode=fast"` adds one frame with those embed parameters (the visual's own, `upto`,
 `hl`); give it several times for several variants in one run, and each one's PNGs are named after
 it (`with-step-2-mode-fast-dark.png`; the step frames stay `1-dark.png`, `2-dark.png`, …).

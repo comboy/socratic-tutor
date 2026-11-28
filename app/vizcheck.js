@@ -34,8 +34,17 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
     const { configure, renderInto } = await import('/js/rich.js');
     const d = await (await fetch('/__data')).json();
     configure({ terms: d.glossary, media: { slug: d.slug || 'x', index: d.media || {} }, legend: d.legend || [] });
-    renderInto(document.getElementById('body'), d.text, { scope: false });
-    for (let i = 0; i < 400 && window.__vizLoading; i++) await new Promise(r => setTimeout(r, 25));   // prepared visuals are fetched
+    const body = document.getElementById('body');
+    const loaded = async () => { for (let i = 0; i < 400 && window.__vizLoading; i++) await new Promise(r => setTimeout(r, 25)); };   // prepared visuals are fetched
+    if (d.parts) {
+      // A sheet of frames (visuals check): each part is its own message as far as highlighting goes,
+      // so what one frame lights up (a step's hl, ?hl=) is not what the last frame on the page pinned.
+      for (const part of d.parts) {
+        const sec = document.createElement('div'); sec.className = 'hl-scope'; body.append(sec);
+        renderInto(sec, part, { scope: false });
+        await loaded();
+      }
+    } else { renderInto(body, d.text, { scope: false }); await loaded(); }
     // (the app loads images lazily: one far down a long page never starts loading here, and a check that
     // waits for it never ends. Load them all now, and give a slow one 8 s, not for ever.)
     for (const i of document.images) i.loading = 'eager';
@@ -67,7 +76,7 @@ function analyse() {
   for (const viz of body.querySelectorAll('.viz')) {
     if (viz.parentElement.closest('.viz')) continue;   // a drawing inside a drawing (viz steps): its parent covers it
     const box = viz.getBoundingClientRect();
-    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [] };
+    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [], lit: [...((viz.closest('.hl-scope') || {}).__pinned || [])] };
     out.push(r);
     const bad = (kind, text) => { if (!r.problems.some(p => p.kind === kind && p.text === text)) r.problems.push({ kind, text }); };
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
@@ -181,7 +190,8 @@ function analyse() {
 const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, log = () => {} }) {
+// parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, log = () => {} }) {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
   const blocks = [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
@@ -191,7 +201,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
   const meta = topic ? S.loadTopicMeta(topic) : {};
-  const data = { text, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {} };
+  const data = { text, parts, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {} };
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
@@ -249,7 +259,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         const d = drawings[i] || (drawings[i] = { n: i + 1, type: f.type, line: null, problems: [], notes: [], png: {} });
         for (const p of f.problems) { const q = d.problems.find(x => x.kind === p.kind && x.text === p.text); if (q) q.themes.push(theme); else d.problems.push({ ...p, themes: [theme] }); }
         for (const n of f.notes) if (!d.notes.includes(n)) d.notes.push(n);
-        d.rect = f.rect;
+        d.rect = f.rect; d.lit = f.lit || [];
       });
       for (const d of drawings) {
         if (!d.rect) continue;
