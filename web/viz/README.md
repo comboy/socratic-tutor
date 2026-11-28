@@ -31,7 +31,8 @@ To add a reusable component:
      //                   returns the element; if you don't place it, it goes under the drawing;
      //                   hovering an item lights up the parts tagged with that key
      // ctx.highlight([k])  pin highlight of keys in this message (used by `steps`)
-     // ctx.slider(label, min, max, value, step, onChange) -> <label> element
+     // ctx.slider(label, min, max, value, step, onChange, { format }?) -> <label> element;
+     //                   format: v => text shown as the value (a unit: v => v + ' °C'; stops: v => ['1', '10', '100'][v] + ' µM')
      // ctx.fixColors({ q: 'var(--vq)' })  give keys a fixed colour in this message/page
      // ctx.mountAll(el)  after re-rendering part of a component: link terms, recolour keys
    });

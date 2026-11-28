@@ -2338,6 +2338,9 @@ async function main() {
     // a step title may colour a name: drawn in the title, plain words in the dot's tooltip
     const ti = await page.eval(`(() => { const v = document.querySelector('${sel}'); return { lk: v.querySelector('.sc-title .lk[data-k="ball"]')?.textContent, title: v.querySelector('.sc-title').textContent, tip: v.querySelectorAll('.steps-dot')[1].title }; })()`);
     assert(ti.lk === 'It' && ti.title === 'It squeezes through' && ti.tip === 'Step 2: It squeezes through', 'markup in a step title: ' + JSON.stringify(ti));
+    // a slider writes its value the way the visual says (a unit, named stops)
+    const sl = await page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'), i = s.querySelector('input'), a = s.querySelector('output').textContent; i.value = 2; i.dispatchEvent(new Event('input', { bubbles: true })); return [a, s.querySelector('output').textContent]; })()`);
+    assert(sl[0] === 'gentle' && sl[1] === 'firm', 'slider format: ' + JSON.stringify(sl));
     let st = await state();
     assert(st.count === '2 / 3' && st.cx === 330 && st.title === 'Where does it end up?' && /gate lets it pass/.test(st.cap) && /made-up scene/.test(st.note) && st.kit && /Next/.test(st.btn), 'opens on step 2, as a still: ' + JSON.stringify(st));
     await page.click(`${sel} .sc-main`, 100);

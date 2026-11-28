@@ -106,10 +106,12 @@ function makeCtx(box) {
     // whatever order the keys appear in (e.g. one colour per vector type)
     fixColors: map => { const s = scope(); s.__fixed = { ...(s.__fixed || {}), ...map }; colorKeys(s); },
     mountAll: el => { mountAll(el); linkTerms(el); colorKeys(scope()); },
-    slider: (label, min, max, value, step, onChange) => {
-      const out = h('output', { text: value });
+    // o.format(number) -> what the value reads as next to the slider ("37 °C", a log stop's "10 µM")
+    slider: (label, min, max, value, step, onChange, o = {}) => {
+      const shown = v => (typeof o.format === 'function' ? String(o.format(Number(v))) : String(v));
+      const out = h('output', { text: shown(value) });
       const inp = h('input', { type: 'range', min, max, step, value });
-      inp.addEventListener('input', () => { out.textContent = inp.value; onChange(Number(inp.value)); });
+      inp.addEventListener('input', () => { out.textContent = shown(inp.value); onChange(Number(inp.value)); });
       return h('label', { class: 'slider' }, h('span', { class: 'slider-label', html: md(String(label), { inline: true }) }), inp, out);
     },
   };
