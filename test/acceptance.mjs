@@ -628,6 +628,11 @@ async function main() {
     await page.hover(sel, 200);
     const n = await page.eval(`document.querySelector('#zz-lk').closest('.hl-scope').querySelectorAll('.hl').length`);
     assert(n > 1, 'highlighted ' + n);
+    // a flow node with a key wears the key's colour without hovering, the colour its name has in the text; a node without one stays grey
+    const f = await page.eval(`(() => { const ns = [...document.querySelectorAll('.thread .flow-node')], k = ns.find(x => x.dataset.k && !x.matches('.hl')), plain = ns.find(x => !x.dataset.k);
+      const probe = document.createElement('span'); probe.style.color = 'var(--kc)'; k.append(probe); const kc = getComputedStyle(probe).color; probe.remove();
+      return { keyed: getComputedStyle(k).borderTopColor, plain: getComputedStyle(plain).borderTopColor, w: getComputedStyle(k).borderBottomWidth, kc }; })()`);
+    assert(f.keyed !== f.plain && f.w === '3px' && f.kc && f.kc !== 'rgb(0, 0, 0)', 'a keyed flow node is coloured: ' + JSON.stringify(f));
   });
   await test('hover cards: term, skill ref, and a nested card from a link inside a card', async () => {
     await page.mouse('mouseMoved', 5, 5); await sleep(400);

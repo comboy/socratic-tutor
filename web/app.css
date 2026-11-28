@@ -613,6 +613,8 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 .flow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
 .flow-v { flex-direction: column; align-items: flex-start; }
 .flow-node { border: 1px solid var(--line); border-radius: 6px; padding: 5px 10px; background: var(--card); text-align: center; box-shadow: var(--shadow); }
+/* a node with a legend key wears its colour all the time, like the name in the text around it (not only on hover) */
+.flow-node[data-k] { border-color: color-mix(in srgb, var(--kc, var(--accent)) 75%, var(--line)); border-bottom-width: 3px; }
 .flow-node.dim { opacity: .55; } .flow-node.unknown { border-style: dashed; color: var(--muted); box-shadow: none; }
 .flow-label { font-weight: 650; font-size: 13px; color: var(--fg-strong); } .flow-sub { font-size: 11.5px; color: var(--muted); }
 .flow-arrow { display: flex; flex-direction: column; align-items: center; color: var(--muted); min-width: 22px; }

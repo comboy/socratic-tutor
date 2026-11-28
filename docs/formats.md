@@ -135,7 +135,7 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 ```
 ```viz flow        // small left-to-right pipeline
 { nodes: [{id:"t", label:"tokens", key:"tok", sub:"IDs"}, {id:"e", label:"embedding"}],
-  edges: [["t","e","lookup"]] }      // omit edges => chain in order
+  edges: [["t","e","lookup"]] }      // omit edges => chain in order; a node with key: wears that key's colour (its border)
 ```
 ```viz plot        // function plot; sliders optional (a toy when present)
 { x: [-4, 4], y: [0, 1], fns: [{ f: "1/(1+Math.exp(-(a*x)))", label: "σ(ax)", key: "sig" }],
