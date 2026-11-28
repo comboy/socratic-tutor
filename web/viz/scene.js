@@ -8,7 +8,7 @@
 // can't be checked).
 //
 //   const sc = ctx.scene({ w: 760, h: 360, steps: [
-//     { id: 'bud',  title: 'A vesicle buds', text: 'markdown caption…', dur: 2.5, hl: ['cargo'] },
+//     { id: 'bud',  title: 'A vesicle buds', text: 'markdown caption…', dur: 2.5, hl: ['cargo'] },   // title: inline markdown, {{name|key}} too
 //     { id: 'fuse', title: 'It fuses',       text: '…' } ] });
 //   const g = sc.svg.append('g');              // sc.svg: a d3 selection, viewBox 0 0 w h
 //   …build the shapes once…
@@ -27,6 +27,8 @@ import { h } from './core.js';
 const NS = 'http://www.w3.org/2000/svg';
 const memo = new Map();   // where the learner left a scene survives re-renders of the page
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+// a step title where markup can't be drawn (a tooltip, the checker's list of steps): {{name|key}} -> name
+const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
 const lerp = (a, b, p) => a + (b - a) * p;
 const ease = p => { p = clamp(p); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
 // a small seeded generator: the same "random" motion on every run, so a checked frame is the frame the learner sees
@@ -188,7 +190,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const back = B('', '◀ Back', 'Back one step (←)', () => rest(Math.ceil(st.t - 1e-6) - 1));
   const main = B('btn-primary sc-main', '', 'Play the next step (→ or space)', () => primary());
   const all = B('btn-quiet', '▶▶ Play all', 'Play every step in a row, pausing on each', () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${s.title || ''}`, disabled: k > last ? '' : null, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, disabled: k > last ? '' : null, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
   const where = h('span', { class: 'sc-where' });
   if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
   // captions: all stacked in one grid cell, one visible, so the box never changes height between steps
@@ -266,6 +268,6 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     goto: k => rest(idx(k) + 1), play: k => { st.t = idx(k); playTo(idx(k) + 1); },
     get t() { return st.t; },
   };
-  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: s.title || '' })), ambient: !!spec.ambient });
+  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: plain(s.title) })), ambient: !!spec.ambient });
   return sc;
 }

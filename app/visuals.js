@@ -80,7 +80,9 @@ function serve(urlPath) {
 
 // the one line a tutor pastes
 const embed = (v, step) => `![caption](visual:${v.name}${step ? `?step=${step}` : ''})`;
-const stepsLine = v => v.steps.map((s, i) => `${i + 1} ${s.title || s.id}`).join(' · ');
+// a step title is inline markdown in the UI and may colour a name ({{name|key}}); in a terminal and in index.json: the name
+const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+const stepsLine = v => v.steps.map((s, i) => `${i + 1} ${plain(s.title) || s.id}`).join(' · ');
 function describe(v, { full = false } = {}) {
   const out = [`  ${v.name}  [${v.skills.join(', ') || '-'}]${v.status === 'ready' ? '' : '  (' + v.status + (v.status === 'draft' ? ': not reviewed yet' : '') + ')'}  ${v.title || ''}`];
   // in lists one screen line each (resume prints several); `show` has it all
@@ -166,7 +168,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
   // pass 1: draw it as embedded with no parameters, to learn its steps
   const first = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}`, outDir, width });
-  const steps = (first.scenes || []).find(s => s.name === name)?.steps || [];
+  const steps = ((first.scenes || []).find(s => s.name === name)?.steps || []).map(s => ({ ...s, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
   steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
   // each --with variant is one more frame, and its PNGs carry its parameters in their name

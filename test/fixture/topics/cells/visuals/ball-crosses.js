@@ -10,7 +10,7 @@ reviewed: 2026-01-01 fixture
 */
 const sc = ctx.scene({ w: 600, h: 200, steps: [
   { id: 'approach', title: 'The ball reaches the wall', text: 'The **ball** drifts to the gate.', dur: 0.4 },
-  { id: 'cross', title: 'It squeezes through', text: 'The gate lets it pass.', dur: 0.4, hl: ['ball'] },
+  { id: 'cross', title: '{{It|ball}} squeezes through', text: 'The gate lets it pass.', dur: 0.4, hl: ['ball'] },
   { id: 'settle', title: 'It settles', text: 'It comes to rest on the right.', dur: 0.4 } ] });
 const g = sc.svg.append('g');
 g.append('rect').attr('x', 296).attr('y', 20).attr('width', 8).attr('height', 60).attr('fill', 'var(--muted)');

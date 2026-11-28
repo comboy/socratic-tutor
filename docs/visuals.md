@@ -87,6 +87,9 @@ sc.draw(f => {
 el.append(ctx.legend(['membrane', 'outside', 'cytosol', 'cargo']));
 ```
 
+A step's `title` is inline markdown like its `text`, so `{{the repressor|repressor}}` wears its
+colour there too; the dot's tooltip, `index.json`, `resume` and the check's report get the plain words.
+
 **One draw function of time, no chained transitions.** That is what lets the learner step back
 and replay, the tutor embed a single moment, and the checker render each step. `f` has: `t`
 (0…number of steps), `i` and `id` (current step), `p` (progress in it), `at(id)`, `seg(id, a, b)`
