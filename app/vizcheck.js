@@ -42,7 +42,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
       // (and the checker is told before each one starts, so a part whose set-up is slow or never ends can be named)
       for (const [i, part] of d.parts.entries()) {
         await fetch('/__at?i=' + i + '&run=' + new URLSearchParams(location.search).get('run')).catch(() => {});
-        const sec = document.createElement('div'); sec.className = 'hl-scope'; body.append(sec);
+        const sec = document.createElement('div'); sec.className = 'hl-scope'; sec.dataset.part = i; body.append(sec);
         renderInto(sec, part, { scope: false });
         await loaded();
       }
@@ -99,7 +99,7 @@ function analyse() {
   for (const viz of body.querySelectorAll('.viz')) {
     if (viz.parentElement.closest('.viz')) continue;   // a drawing inside a drawing (viz steps): its parent covers it
     const box = viz.getBoundingClientRect();
-    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [], lit: [...((viz.closest('.hl-scope') || {}).__pinned || [])] };
+    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [], lit: [...((viz.closest('.hl-scope') || {}).__pinned || [])], part: viz.closest('[data-part]') ? Number(viz.closest('[data-part]').dataset.part) : null };
     out.push(r);
     const bad = (kind, text) => { if (!r.problems.some(p => p.kind === kind && p.text === text)) r.problems.push({ kind, text }); };
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
@@ -213,14 +213,20 @@ function analyse() {
 const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
-// parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope
+// parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope.
+//        With parts, drawing #k IS part k: what the page drew is matched to it by the part it was drawn in, never by
+//        counting (a part that was not read as a drawing once shifted every later PNG onto the wrong name), and a
+//        part that drew nothing is a problem of that drawing.
 // labels: what to call each drawing in an error (visuals check: "step 2: its title")
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
+const blocksOf = text => {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
-  const blocks = [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
+  return [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
     ...[...String(text).matchAll(/!\[[^\]\n]*\]\(visual:([a-z0-9][a-z0-9-]*)[^)\s]*\)/g)].filter(m => !fenced.some(f => m.index > f.index && m.index < f.index + f[0].length)).map(m => ({ at: m.index, type: 'visual ' + m[1] }))]
     .sort((a, b) => a.at - b.at).map(b => ({ type: b.type, line: text.slice(0, b.at).split('\n').length }));
+};
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
+  const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
@@ -312,21 +318,30 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       try { scenes = await page.eval('window.__scenes || []'); } catch {}
       for (const e of page.errors) if (!errors.some(x => x.text === e)) errors.push({ text: e, themes: [theme] }); else errors.find(x => x.text === e).themes.push(theme);
       fs.writeFileSync(path.join(dir, `message-${theme}.png`), await page.png());
+      const drawn = new Set();
       found.forEach((f, i) => {
+        // with parts: the drawing of the part it stands in (the first one there); else in the order of the page
+        if (parts && (f.part == null || !drawings[f.part] || drawn.has(f.part))) return;
+        if (parts) i = f.part;
+        drawn.add(i);
         const d = drawings[i] || (drawings[i] = { n: i + 1, type: f.type, line: null, problems: [], notes: [], png: {} });
         for (const p of f.problems) { const q = d.problems.find(x => x.kind === p.kind && x.text === p.text); if (q) q.themes.push(theme); else d.problems.push({ ...p, themes: [theme] }); }
         for (const n of f.notes) if (!d.notes.includes(n)) d.notes.push(n);
         d.rect = f.rect; d.lit = f.lit || [];
       });
       for (const d of drawings) {
-        if (!d.rect) continue;
+        if (!drawn.has(d.n - 1)) {
+          // a part that drew nothing must not pass as "ok": whoever reads the report would look for a picture that isn't there
+          if (parts && !d.problems.some(p => p.kind === 'empty')) d.problems.push({ kind: 'empty', text: `nothing was drawn for this one: ${String(parts[d.n - 1]).trim().slice(0, 120)} was not read as a drawing (an embed is one line, ![caption](visual:name?a=1&b=2), with no spaces or brackets in its parameters: %20 for a space)`, themes: ['light', 'dark'] });
+          continue;
+        }
         const [x, y, w, h] = d.rect, pad = 6;
         const file = path.join(dir, `${names?.[d.n - 1] || d.n}-${theme}.png`);
         fs.writeFileSync(file, await page.png({ x: Math.max(0, x - pad), y: Math.max(0, y - pad), width: Math.min(width, w + 2 * pad), height: Math.min(4000, h + 2 * pad), scale: 2 }));
         d.png[theme] = file;
       }
       // a block the page never drew (inside a fence the renderer treats otherwise): say so, once
-      if (theme === (live ? 'dark' : 'light')) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
+      if (theme === (live ? 'dark' : 'light') && !parts) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
     }
   };
   try {

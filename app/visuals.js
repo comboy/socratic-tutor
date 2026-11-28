@@ -173,11 +173,21 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
   // each --with variant is one more frame, and its PNGs carry its parameters in their name
   // (with-upto-2-dark.png), so several variants of one run are told apart at a glance
+  // An embed is one markdown image line, and its address ends at the first space: a variant with a
+  // space in a value was not a drawing at all. Spaces are written %20 here, as a tutor's embed must
+  // (the visual gets the space back); what else can't stand in an embed line is refused for that
+  // variant, by name, and the other frames are drawn.
+  const refused = [];
   for (const q of extra) {
-    const qs = String(q).replace(/^\?/, '');
-    let file = 'with-' + (qs.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nothing');
+    const raw = String(q).replace(/^\?/, ''), qs = raw.replace(/ /g, '%20');
+    const badCh = qs.match(/[\s\x00-\x1f()]/);
+    if (badCh) {
+      refused.push({ label: 'with ' + raw.replace(/\s/g, ' '), why: `${/[()]/.test(badCh[0]) ? `a "${badCh[0]}"` : 'a tab or a line break'} can't stand in an embed's parameters (the line would not be read as a visual): write ${/[()]/.test(badCh[0]) ? '%28 for ( and %29 for )' : 'the parameters on one line, %20 for a space'}. Not drawn.` });
+      continue;
+    }
+    let file = 'with-' + (raw.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nothing');
     for (let k = 2, base = file; frames.some(f => f.file === file); k++) file = `${base}-${k}`;
-    frames.push({ q: '?' + qs, label: 'with ' + qs, file });
+    frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : ''), file });
   }
   let r = first;
   if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
@@ -188,24 +198,25 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
     liveRun = await VC.check({ text: `![](visual:${name}?${extra[0] ? String(extra[0]).replace(/^\?/, '') + '&' : ''}play=1)\n`, topic: slug, label: `visual-${slug}-${name}-live`, outDir: outDir + '-live', width, live });
   }
   const src = S.readText(v.file, '');
-  const problems = (liveRun ? liveRun.errors.length + liveRun.drawings.reduce((n, d) => n + d.problems.length, 0) : 0) + r.drawings.reduce((n, d) => n + d.problems.length, 0) + r.errors.length;
+  const problems = refused.length + (liveRun ? liveRun.errors.length + liveRun.drawings.reduce((n, d) => n + d.problems.length, 0) : 0) + r.drawings.reduce((n, d) => n + d.problems.length, 0) + r.errors.length;
   const idx = readIndex(slug);
   idx[name] = { hash: hashOf(slug, src), at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems };
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
-  return { v, r, frames, steps, problems, liveRun, live };
+  return { v, r, frames, steps, problems, liveRun, live, refused };
 }
-function checkReport({ v, r, frames, steps, problems, liveRun, live }) {
+function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [] }) {
   const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}`];
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
-  r.drawings.forEach((d, i) => {
-    out.push(`#${d.n} ${frames[i]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
+  r.drawings.forEach(d => {
+    out.push(`#${d.n} ${frames[d.n - 1]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
     for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : ''}`);
     if (d.problems.length > 6) out.push(`  ✗ … and ${d.problems.length - 6} more`);
     for (const n of d.notes) if (!/^interactive/.test(n)) out.push(`  · ${n}`);
     if (d.lit?.length) out.push(`  · lit up in this frame: ${d.lit.join(', ')}`);
     if (Object.keys(d.png).length) out.push(`  look: ${Object.values(d.png).map(S.shown).join('  ')}`);
   });
+  for (const x of refused) out.push(`✗ ${x.label}: ${x.why}`);
   if (liveRun) {
     const d = liveRun.drawings[0];
     out.push(`live, after running ${live} s: ${liveRun.errors.length || d?.problems.length ? '' : 'no errors, nothing measurable is wrong'}`);

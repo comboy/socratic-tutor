@@ -2440,6 +2440,21 @@ async function main() {
     assert(vars.status === 0 && /6 frame\(s\)/.test(vars.stdout) && /#5 with upto=2: ok/.test(vars.stdout) && /#6 with step=3&hl=ball: ok/.test(vars.stdout), vars.stdout + vars.stderr);
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     assert(vars.stdout.includes('with-step-3-hl-ball-light.png') && !fs.existsSync(path.join(dir, '5-dark.png')), 'the report points at the named PNGs');
+    // a variant with a space in a value is drawn as the embed with %20 would be (the visual gets the space back);
+    // one that can't stand in an embed line is refused by name, and the frames after it keep their own names
+    const saysFile = path.join(HOME, 'topics/cells/visuals/says-it.js');
+    fs.writeFileSync(saysFile, '/* visual\ntitle: Says it\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, String(opts.label), { size: opts.label === "two words" || opts.label === "last" ? 13 : 5 });\n');
+    const odd = run('visuals', 'cells', 'check', 'says-it', '--with', 'label=two words', '--with', 'label=f(x)', '--with', 'label=last');
+    assert(odd.status === 1 && /3 frame\(s\)/.test(odd.stdout) && /#2 with label=two%20words [^\n]*: ok/.test(odd.stdout) && /#3 with label=last: ok/.test(odd.stdout), 'spaces are sent as %20, later frames keep their place: ' + odd.stdout + odd.stderr);
+    assert(/✗ with label=f\(x\): a "\(" can't stand in an embed's parameters[^\n]*%28/.test(odd.stdout) && /with-label-last-dark\.png/.test(odd.stdout), 'the variant that cannot be embedded is an error of its own, with what to write: ' + odd.stdout);
+    for (const f of ['with-label-two-words-dark.png', 'with-label-last-light.png']) assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-says-it', f)).size > 500, 'no PNG ' + f);
+    fs.rmSync(saysFile);
+    // and the checker itself never shifts names: a part that is not read as a drawing is a problem of that part, the next keeps its picture
+    const shift = spawnSync(process.execPath, ['-e', `const P = ['![](visual:ball-crosses?step=1)\\n', '![](visual:ball-crosses?hl=a b)\\n', '![](visual:ball-crosses?step=3)\\n'];
+      require(${JSON.stringify(path.join(CODE, 'app', 'vizcheck.js'))}).check({ text: P.join('\\n'), parts: P, names: ['one', 'two', 'three'], topic: 'cells', label: 'shift-test' })
+        .then(r => console.log(JSON.stringify(r.drawings.map(d => ({ n: d.n, kinds: d.problems.map(p => p.kind), png: Object.values(d.png).map(f => require('path').basename(f)) })))));`], { env: ENV, encoding: 'utf8', timeout: 90000 });
+    const parts3 = JSON.parse(shift.stdout.trim().split('\n').pop() || '[]');
+    assert(parts3.length === 3 && parts3[1].kinds.includes('empty') && !parts3[1].png.length && !parts3[2].kinds.length && parts3[2].png.includes('three-dark.png') && parts3[0].png.includes('one-light.png'), 'frames are matched to their parts, not counted: ' + shift.stdout + shift.stderr);
     assert(run('visuals', 'cells', 'ready', 'ball-crosses').status !== 0, 'ready without --reviewed is refused');
     const rdy = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'frames looked at by the test');
     assert(rdy.status === 0 && /reviewed: \d{4}-\d\d-\d\d frames looked at by the test/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), 'utf8')), rdy.stdout + rdy.stderr);

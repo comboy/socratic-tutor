@@ -154,6 +154,12 @@ keys a frame lights up), and records the result in `index.json` for the file as 
 `--with "step=2&mode=fast"` adds one frame with those embed parameters (the visual's own, `upto`,
 `hl`); give it several times for several variants in one run, and each one's PNGs are named after
 it (`with-step-2-mode-fast-dark.png`; the step frames stay `1-dark.png`, `2-dark.png`, …).
+An embed is one markdown image line and its address ends at the first space, so a value with a
+space is written `%20` in a message (`?label=two%20words`; the visual gets the space back).
+`--with "label=two words"` is drawn as exactly that embed, and the report shows the line to paste;
+a variant with a bracket, tab or line break can't be an embed at all and is reported as an error
+for that variant (`%28` and `%29` for brackets) while the other frames are drawn. A frame that
+draws nothing is a problem of that frame, never a silent shift of the PNG names after it.
 `--live 20` also presses Play and lets it really run for 20 seconds before one more picture: a
 still can't show an error half-way through the motion or things drifting over each other (with `--with`, the live run uses the first variant's parameters
 only). When a
