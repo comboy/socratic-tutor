@@ -63,7 +63,9 @@ a message whose drawing would show an error box; `bin/learn check` lists old one
 reports hidden, overlapping, cut-off, unreadable or tiny text and JS errors, and saves PNGs to look
 at (`app/vizcheck.js`; `docs/protocol.md`, "Checking a drawing"). What it catches most often in
 `viz js`: a label appended before the shape that covers it (append labels last), text with a
-fixed `fill="black"` (use `var(--fg)` / `var(--muted)`), text placed past the viewBox.
+fixed `fill="black"` (use `var(--fg)` / `var(--muted)`), text placed past the viewBox (flagged at
+any edge, also when the svg happens to be drawn wider than its viewBox at the checked width and
+the text still shows: a narrower column cuts it; `overflow: visible` on the svg is respected).
 
 ## Components in this folder
 
