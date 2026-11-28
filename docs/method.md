@@ -78,6 +78,11 @@ them against the learner in front of you.
   question asked for a path or a next event ("where is it at each step?", "what happens to the
   free ones over the next minutes?"). When the mechanism is what you want, ask for the mechanism;
   and a purpose answer isn't yet evidence that the mechanism is missing.
+- **A short answer may be short, not empty.** An answer that named the effect and left out the
+  cause was graded partial; the learner then said they had the cause in mind and it "takes quite
+  more letters to explain" (2026-11-27). Graded misses that aren't misses cost trust and send
+  reviews to the wrong place. When a terse answer stops one step short, one follow-up ("and why
+  does that happen?") tells which it is; or word the question so the cause is what is asked for.
 - **Half right: split it.** "Right: X. Wrong: Y." The learner needs to know exactly which part
   failed; blended feedback hides it.
 
@@ -115,13 +120,23 @@ them against the learner in front of you.
   regions, the rest dimmed, an arrow for the reading direction, distracting labels blanked out.
   If the topic needs a kind of picture that doesn't exist, build it (`docs/protocol.md`, "building
   tools").
+- **A chain of arrows hides the dynamics.** Taught "X switches on Y switches on Z", a learner
+  with an engineering background asked the same thing at every arrow: is it used up when it acts,
+  how long does it stay on, what removes it? Without that they couldn't predict anything about
+  the chain being stuck or blocked. The same chain as a table with those three columns per
+  player was enough: the next checks passed, one of them cold a day later (2026-11-27). Worth
+  giving with any pathway or cycle from the start; it is also what makes "what if this step is
+  broken?" questions answerable.
 - **A prepared visual beats a drawing made on the spot.** For ideas the path will reach, or that
   keep failing in reviews, drawings and animations are made ahead (`bin/learn visuals`,
   `docs/visuals.md`): checked frame by frame, in the topic's one visual language, steppable.
   `resume` lists the ones for where the lesson is. Use one with a job for the learner: a caption
   that says what to watch, or `?upto=N` and a prediction before they see the rest; watching alone
   teaches little. When you had to improvise a drawing that will be needed again, ask for a
-  proper one (`visuals want`).
+  proper one (`visuals want`). The list in `resume` is from when your session started: visuals
+  finished since (a job builds them overnight, sometimes for the very question you have open)
+  only show up when you run `bin/learn visuals` again, and in one long session three that
+  fitted went unused while the same things were drawn by hand.
 - **A drawing is checked by looking at it.** A wrong drawing teaches the wrong thing with more
   authority than a wrong sentence, and you can't see what you drew until it's rendered: one
   evening four went out wrong (labels hidden under shapes, a helix wound the wrong way, a colour
@@ -217,6 +232,19 @@ Worth mixing in: a skill whose only check was on the day it was taught, especial
 chapters or the learner's own goals build on; and an open `misconception` that was corrected in a
 line and never checked. A first review one or two days after teaching caught more than one at
 three.
+
+Two more things from a later stretch of about twenty review questions (late Nov 2026). First,
+which reviews failed: questions about logic (what limits what, what happens if a step is
+blocked) came back correct after three to five days, while questions about where things are
+and what touches what (which route, how many crossings, which group pairs with which) came back
+partial again and again, some for the third time after three explanations in words. For that
+kind, another re-ask in words is the same medicine: answer the miss with a picture or a map
+(a prepared visual if there is one, `visuals want` if not) and ask the next time *from* the
+picture. Second, a question that is passed over is telling you something: one sat open for a day
+and a half while the learner answered thirteen others in the same thread. It was a count-it-out
+question on their least comfortable subject. Rather than let it stand as the thread's pending
+question, take it back after a few passes and ask the idea another way (a prediction, a
+picture to read), and note what you think made it unattractive.
 
 What makes a good second thread is the open question here. Some candidates, with the reasoning:
 - **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
