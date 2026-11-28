@@ -104,7 +104,10 @@ filled shape), `arrow(g, [x1,y1], [x2,y2], {color, bow, dash, key})`, `show(sel,
 `clamp`, `mix(colorA, colorB, p)`, `along(path, p)`, `rng(seed)`, `wobble(time, n)` (smooth
 seeded jiggle in −1…1), `control(node)` (a slider under the caption: `sc.control(ctx.slider(…))`,
 then `sc.redraw()` in its handler; `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
-the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`), `ambient: true` in the scene options (the clock runs while
+the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`; a control
+that means nothing in some step is added with a name, `sc.control(node, { id: 'temp' })`, and
+switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really disabled and greyed
+while that step shows; `sc.enable('temp', false)` (or a node) does the same from your own code), `ambient: true` in the scene options (the clock runs while
 the visual is on screen, for motion that is the point, like thermal jiggle; use it sparingly).
 A visual without steps (a slider is the point) passes `steps: []` and gets a stage with no
 player. `opts` holds the embed's parameters. Everything in `ctx` from `viz js` works

@@ -2350,9 +2350,13 @@ async function main() {
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();
     assert(st.cx === 480 && /comes to rest/.test(st.cap), 'Next plays the next step and stops: ' + JSON.stringify(st));
+    // the last step switches the slider off (step.off): disabled, not only dimmed; Back brings it back
+    const ctl = () => page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'); return { off: s.classList.contains('sc-off'), disabled: s.querySelector('input').disabled }; })()`);
+    assert(JSON.stringify(await ctl()) === '{"off":true,"disabled":true}', 'a step disables a control: ' + JSON.stringify(await ctl()));
     await page.shot('visual');
     await page.eval(`document.querySelector('${sel} .sc-bar .btn').click()`);
     assert((await state()).count === '2 / 3', 'Back');
+    assert(JSON.stringify(await ctl()) === '{"off":false,"disabled":false}', 'the control is back on step 2: ' + JSON.stringify(await ctl()));
     assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     // check: every step rendered and measured; ready only for a file that was checked as it is
     const stale = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'test');

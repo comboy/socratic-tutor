@@ -198,6 +198,20 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   if (!caps.some(c => c.firstChild)) text.hidden = true;
 
   const capIndex = () => (st.t <= 0 ? 0 : Math.min(N - 1, Math.ceil(st.t - 1e-6) - 1));
+  // Controls a step switches off: { id: 'bind', off: ['temperature'] } disables the control added as
+  // sc.control(node, { id: 'temperature' }) while that step shows. Really disabled (no focus, no
+  // input, greyed), not only dimmed: a slider that looks off and still moves the drawing contradicts
+  // the caption next to it.
+  const named = new Map();   // id -> node
+  const enable = (x, on = true) => {
+    const node = typeof x === 'string' ? named.get(x) : x && x.node ? x.node() : x;
+    if (!node) throw new Error(`scene: no control "${x}" (controls: ${[...named.keys()].join(', ') || 'none have an id'})`);
+    node.classList.toggle('sc-off', !on);
+    for (const c of node.matches('input, button, select, textarea') ? [node] : node.querySelectorAll('input, button, select, textarea')) c.disabled = !on;
+    return node;
+  };
+  const stepRules = id => steps.some(s => (s.off || []).includes(id));
+  const offNow = id => (steps[capIndex()]?.off || []).includes(id);
   let shownCap = -1;
   function frame() {
     const t = st.t, i = N ? Math.min(N - 1, Math.floor(t)) : 0;
@@ -211,6 +225,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
       [...dots.children].forEach((d, k) => { d.classList.toggle('on', k === c); d.classList.toggle('done', k < c); });
       if (N) where.replaceChildren(h('span', { class: 'sc-count', text: `${c + 1} / ${N}` }), h('span', { class: 'sc-title', html: ctx.inline(steps[c].title || '') }));
       if (steps[c]?.hl) ctx.highlight(steps[c].hl);
+      for (const [id, node] of named) if (stepRules(id)) enable(node, !offNow(id));
     }
     const atRest = !st.playing, end = t >= limit - 1e-6;
     main.textContent = st.playing ? '❚❚ Pause' : end ? '↻ Replay' : t <= 0 ? '▶ Play' : 'Next ▶';
@@ -263,8 +278,14 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     layer: name => d3.select(svgEl).append('g').attr('class', name ? 'sc-layer-' + name : null),
     draw(fn) { drawFn = fn; frame(); loop(); if ((opts.play === 1 || opts.play === '1') && !still && st.t < limit) playTo(Math.floor(st.t) + 1); return sc; },
     redraw: frame,
-    // a slider or other control under the caption: sc.control(ctx.slider(...))
-    control(node) { controls.hidden = false; controls.append(node); return node; },
+    // a slider or other control under the caption: sc.control(ctx.slider(...)). With { id }, steps can
+    // switch it off (step.off: [id]) and sc.enable(id, false) does it from the visual's own code
+    control(node, o = {}) {
+      controls.hidden = false; controls.append(node);
+      if (o.id) { named.set(String(o.id), node); if (stepRules(String(o.id))) enable(node, !offNow(String(o.id))); }
+      return node;
+    },
+    enable,
     goto: k => rest(idx(k) + 1), play: k => { st.t = idx(k); playTo(idx(k) + 1); },
     get t() { return st.t; },
   };

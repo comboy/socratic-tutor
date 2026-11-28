@@ -11,7 +11,7 @@ reviewed: 2026-01-01 fixture
 const sc = ctx.scene({ w: 600, h: 200, steps: [
   { id: 'approach', title: 'The ball reaches the wall', text: 'The **ball** drifts to the gate.', dur: 0.4 },
   { id: 'cross', title: '{{It|ball}} squeezes through', text: 'The gate lets it pass.', dur: 0.4, hl: ['ball'] },
-  { id: 'settle', title: 'It settles', text: 'It comes to rest on the right.', dur: 0.4 } ] });
+  { id: 'settle', title: 'It settles', text: 'It comes to rest on the right.', dur: 0.4, off: ['push'] } ] });
 const g = sc.svg.append('g');
 g.append('rect').attr('x', 296).attr('y', 20).attr('width', 8).attr('height', 60).attr('fill', 'var(--muted)');
 g.append('rect').attr('x', 296).attr('y', 120).attr('width', 8).attr('height', 60).attr('fill', 'var(--muted)');
@@ -24,7 +24,7 @@ sc.name(g, 150, 170, 'ball', 'the ball');
 sc.phrase(g, 150, 58, 'watch {{it|ball}} go', { size: 12 });
 el.append(ctx.name('ball', 'ball (html)'));
 let push = 1;
-sc.control(ctx.slider('Push', 0, 3, push, 1, v => { push = v; sc.redraw(); }, { format: v => ['none', 'gentle', 'firm', 'hard'][v] }));
+sc.control(ctx.slider('Push', 0, 3, push, 1, v => { push = v; sc.redraw(); }, { format: v => ['none', 'gentle', 'firm', 'hard'][v] }), { id: 'push' });
 el.append(ctx.legend(['ball', { key: 'wall', label: 'the wall, with its gate' }]));
 if (kit.mark) kit.mark(g);
 sc.draw(f => {

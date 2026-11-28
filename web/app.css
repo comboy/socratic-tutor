@@ -1091,6 +1091,8 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .sc-cap.on { visibility: visible; }
 .sc-cap p { margin: .25em 0; }
 .sc-controls[hidden], .sc-text[hidden], .sc-bar[hidden] { display: none; }
+.sc-controls .sc-off { opacity: .45; }
+.sc-controls .sc-off, .sc-controls .sc-off * { cursor: not-allowed; }
 .visual-note { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .visual-note p { margin: 0; }
 .visual-note-tag { flex: none; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
