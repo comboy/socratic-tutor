@@ -267,6 +267,7 @@ async function cli(f, topicOf, die) {
   } else if (sub === 'check') {
     const names = f.all ? all.filter(v => v.status !== 'retired').map(v => v.name) : f._;
     if (!names.length) die('usage: visuals [t] check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…   (--with: one more frame with those parameters; several allowed)');
+    if ([].concat(f.with || []).some(q => q == null)) die('--with needs its parameters after it: --with "step=2&hl=x"');
     let bad = 0;
     for (const name of names) {
       const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(60, Number(f.live) || 0)) });
