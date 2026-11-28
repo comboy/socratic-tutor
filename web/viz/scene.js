@@ -218,6 +218,12 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   };
   const stepRules = id => steps.some(s => (s.off || []).includes(id));
   const offNow = id => (steps[capIndex()]?.off || []).includes(id);
+  // An `off` that names no control (a typo) leaves a live slider under a caption that calls it off.
+  // Said in the console once the visual's own code has run, where `visuals check` reads it as an
+  // error; not thrown, so a lesson doesn't break over it.
+  if (steps.some(s => s.off)) setTimeout(() => {
+    for (const s of steps) for (const id of [].concat(s.off || [])) if (!named.has(String(id))) console.error(`scene: step "${s.id}" has off: "${id}", but no control has that id (controls: ${[...named.keys()].join(', ') || 'none have an id'}; sc.control(node, { id: "${id}" }))`);
+  }, 0);
   let shownCap = -1;
   function frame() {
     const t = st.t, i = N ? Math.min(N - 1, Math.floor(t)) : 0;

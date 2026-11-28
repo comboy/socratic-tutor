@@ -2450,6 +2450,12 @@ async function main() {
     const broken = run('visuals', 'cells', 'check', 'half-done');
     assert(broken.status === 1 && /error box/.test(broken.stdout) && /nope is not defined/.test(broken.stdout), broken.stdout + broken.stderr);
     assert(run('visuals', 'cells', 'ready', 'half-done', '--reviewed', 'x').status !== 0 && /status: draft/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/half-done.js'), 'utf8')), 'a visual with problems is not marked ready');
+    // a step that switches off a control nobody added (a typo in the id): the check says so, where it used to pass in silence
+    const typoFile = path.join(HOME, 'topics/cells/visuals/off-typo.js');
+    fs.writeFileSync(typoFile, '/* visual\ntitle: Off typo\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [{ id: "one", title: "One", off: ["psuh"] }] });\nsc.label(sc.svg, 150, 40, "a");\nsc.control(ctx.slider("Push", 0, 3, 1, 1, () => sc.redraw()), { id: "push" });\nsc.draw(() => {});\n');
+    const typo = run('visuals', 'cells', 'check', 'off-typo');
+    fs.rmSync(typoFile);
+    assert(typo.status === 1 && /JS error[^\n]*step "one" has off: "psuh", but no control has that id \(controls: push/.test(typo.stdout) && !/error box/.test(typo.stdout), 'an off that names no control is reported: ' + typo.stdout + typo.stderr);
     // a visual whose set-up outlasts the page's load limit: the error says it was that limit, and on which visual and frame
     const slowFile = path.join(HOME, 'topics/cells/visuals/slow-start.js');
     fs.writeFileSync(slowFile, '/* visual\ntitle: Slow start\nskills: 1.2\nstatus: draft\n*/\nconst t0 = Date.now(); while (Date.now() - t0 < 2500);\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "late");\n');
