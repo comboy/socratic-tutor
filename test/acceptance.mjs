@@ -2347,6 +2347,11 @@ async function main() {
     for (const f of ['1-dark.png', '4-light.png', 'message-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     fs.copyFileSync(path.join(dir, '3-dark.png'), path.join(OUT, 'visual-check-step2-dark.png'));
     assert(learn('visuals', 'cells', 'show', 'ball-crosses').includes('steps: 1 The ball reaches the wall · 2 It squeezes through · 3 It settles'), 'the check records the steps');
+    // several --with variants in one run: a frame each, PNGs named after the variant
+    const vars = run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2', '--with', 'step=3&hl=ball');
+    assert(vars.status === 0 && /6 frame\(s\)/.test(vars.stdout) && /#5 with upto=2: ok/.test(vars.stdout) && /#6 with step=3&hl=ball: ok/.test(vars.stdout), vars.stdout + vars.stderr);
+    for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
+    assert(vars.stdout.includes('with-step-3-hl-ball-light.png') && !fs.existsSync(path.join(dir, '5-dark.png')), 'the report points at the named PNGs');
     assert(run('visuals', 'cells', 'ready', 'ball-crosses').status !== 0, 'ready without --reviewed is refused');
     const rdy = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'frames looked at by the test');
     assert(rdy.status === 0 && /reviewed: \d{4}-\d\d-\d\d frames looked at by the test/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), 'utf8')), rdy.stdout + rdy.stderr);

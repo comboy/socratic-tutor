@@ -175,7 +175,8 @@ function analyse() {
 
 const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
 
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, log = () => {} }) {
+// names: a file name per drawing instead of its number (visuals check: one per --with variant)
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, log = () => {} }) {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
   const blocks = [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
@@ -248,7 +249,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       for (const d of drawings) {
         if (!d.rect) continue;
         const [x, y, w, h] = d.rect, pad = 6;
-        const file = path.join(dir, `${d.n}-${theme}.png`);
+        const file = path.join(dir, `${names?.[d.n - 1] || d.n}-${theme}.png`);
         fs.writeFileSync(file, await page.png({ x: Math.max(0, x - pad), y: Math.max(0, y - pad), width: Math.min(width, w + 2 * pad), height: Math.min(4000, h + 2 * pad), scale: 2 }));
         d.png[theme] = file;
       }
