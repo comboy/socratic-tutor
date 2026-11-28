@@ -479,6 +479,13 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .callout-body > :first-child { margin-top: .3em; } .callout-body > :last-child { margin-bottom: .1em; }
 .callout-question { border-color: var(--accent-line); background: var(--answer-soft); }
 .callout-question .callout-label { background: var(--accent); color: var(--on-accent); border: 0; }
+/* the parts of a question, (a) (b) …: lettered chips; the part being answered is tinted, the ones the answer names are filled (parts.js) */
+.qp-mark { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 1.5em; height: 1.5em; margin-right: .4em; border-radius: 50%; border: 1px solid var(--accent-line); background: var(--card); color: var(--answer); font: 700 .8em/1 var(--sans); vertical-align: .1em; user-select: none; transition: background .15s, color .15s; }
+.qp-mark.done { background: var(--answer); border-color: var(--answer); color: var(--on-accent); }
+.qp, .qp-block { border-radius: 4px; transition: background .15s, box-shadow .15s; }
+.qp { -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.qp.on, .qp-block.on { background: color-mix(in srgb, var(--answer) 22%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--answer) 22%, transparent); }
+.qp.on .qp-mark { box-shadow: 0 0 0 2px color-mix(in srgb, var(--answer) 45%, transparent); }
 .callout-recap { border-color: color-mix(in srgb, var(--lv5) 50%, var(--line)); } .callout-recap .callout-label { background: color-mix(in srgb, var(--lv5) 22%, var(--band)); color: var(--lv5); }
 .callout-insight { border-color: color-mix(in srgb, var(--ask) 50%, var(--line)); } .callout-insight .callout-label { background: var(--ask-soft); color: var(--ask); }
 .callout-warn { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); } .callout-warn .callout-label { background: color-mix(in srgb, var(--bad) 18%, var(--band)); color: var(--bad); }

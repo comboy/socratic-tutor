@@ -3,6 +3,7 @@ import { md, vizSpecs, esc, setMedia } from './md.js';
 import { registry, h } from '../viz/index.js';
 import { tools as drawTools } from '../viz/scene.js';
 import { termMatcher } from './terms.js';
+import { markParts } from './parts.js';
 
 const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, legend: [], legendMap: new Map() };
 export function configure(o) {
@@ -24,6 +25,8 @@ export function rich(src, cls = '', opts) { const d = document.createElement('di
 
 function finish(el, { terms = true } = {}) {
   mountAll(el);
+  // (a) (b) (c) in a question become lettered chips (parts.js); before the glossary splits the text
+  for (const q of el.querySelectorAll('.callout-question > .callout-body')) markParts(q);
   if (terms) linkTerms(el);
   colorKeys(el.closest('.hl-scope') || el);
 }

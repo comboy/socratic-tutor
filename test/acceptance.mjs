@@ -2182,6 +2182,44 @@ async function main() {
     assert(!learn('pending', 'cells').includes(m.id), 'a correction that drops the :::question takes it out of the open questions');
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('question parts: (a) (b) become lettered chips in the message and above the box; typing "b) " lights that part up and ticks the parts the answer names; a lone or mentioned (a) stays text', async () => {
+    const P = await page.eval(`import('/js/parts.js').then(m => ({
+      inline: m.inSequence(m.findMarkers('Two cells. (a) Which stops sooner? (b) What does it pay?')).map(x => x.letter).join(''),
+      mention: m.inSequence(m.findMarkers('Answer (a) and (b) in turn.\\n(a) First?\\n(b) Second, as in (a)?')).map(x => x.index).join(),
+      lone: m.inSequence(m.findMarkers('A function f(a) and a list: (a) only one.')).length,
+      words: m.findMarkers('data) and (ab) or a ) or f(b) x').length,
+      ans: m.answerParts('all of them, b) and c) have tags\\na) outside', 20, ['a', 'b', 'c']),
+      other: m.answerParts('d) what', 5, ['a', 'b']) }))`);
+    assert(P.inline === 'ab' && P.mention === '28,39' && P.lone === 0 && P.words === 0, 'markers: ' + JSON.stringify(P));
+    assert(P.ans.active === 'b' && P.ans.mentioned.join('') === 'bca' && P.other.active === null, 'the answer\'s parts: ' + JSON.stringify(P));
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8',
+      input: 'Parts intro, see (a) below.\n\n:::question\nA cell divides.\n\n(a) What is **copied** first?\n\nA line that still belongs to the first part.\n\n(b) What pulls the copies apart, and (c) what closes the gap?\n\nTake your time.\n:::' });
+    assert(r.status === 0, r.stderr);
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelector('#composer .box-q .qp-mark')`);
+    const st = () => page.eval(`(() => { const one = root => root && ({ marks: [...root.querySelectorAll('.qp-mark')].map(c => c.textContent + (c.classList.contains('done') ? '+' : '')).join(' '),
+        on: [...root.querySelectorAll('.qp.on, .qp-block.on')].map(x => x.dataset.part + ':' + x.textContent.trim().slice(0, 24)).join(' | '), text: root.innerText });
+      return { box: one(document.querySelector('#composer .box-q')), msg: one(document.querySelector('.msg.pending-q .callout-question .callout-body')), intro: document.querySelector('.msg.pending-q .msg-body > p').innerHTML }; })()`);
+    let u = await st();
+    assert(u.box.marks === 'a b c' && u.msg.marks === 'a b c' && !u.box.on && !u.msg.on, 'chips in both places, nothing lit: ' + JSON.stringify(u));
+    assert(!/\(a\)|\(b\)/.test(u.msg.text) && u.intro.includes('(a)') && !u.intro.includes('qp-mark'), 'the markers are replaced in the question only: ' + JSON.stringify(u));
+    await page.click('#answerBox'); await page.type('a) the DNA'); await sleep(150);
+    u = await st();
+    assert(u.box.marks === 'a+ b c' && u.msg.marks === 'a+ b c' && u.box.on === u.msg.on && /^a:a\s*What is copied first\? \| a:A line that still/.test(u.box.on), 'part a lit, with the paragraph that belongs to it: ' + JSON.stringify(u));
+    await page.shot('question-parts');
+    await page.type('\nc) a ring'); await sleep(150);
+    u = await st();
+    assert(u.box.marks === 'a+ b c+' && /^c:c\s*what closes the gap\?$/.test(u.msg.on), 'part c lit, without the closing line; b not yet named: ' + JSON.stringify(u));
+    // leaving the box keeps the ticks and drops the light; an Ask is about something else
+    await page.eval(`document.querySelector('#answerBox').blur()`); await sleep(100);
+    u = await st();
+    assert(u.msg.marks === 'a+ b c+' && !u.msg.on && !u.box.on, 'blurred: ' + JSON.stringify(u));
+    await page.eval(`document.querySelector('.mode-ask').click()`); await sleep(150);
+    u = await st();
+    assert(u.msg.marks === 'a b c' && !u.msg.on, 'ask mode clears the marks: ' + JSON.stringify(u));
+    await page.eval(`document.querySelector('.mode-answer').click()`);
+    await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+  });
   await test('review queue: post --queue keeps several questions open in thread b, answered in any order from the strip above the box, each graded on its own; the pending question is untouched', async () => {
     const say = entry => JSON.parse(execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); console.log(JSON.stringify(S.appendJournal('cells', [JSON.parse(process.argv[1])])[0]))`, JSON.stringify({ role: 'user', ...entry })], { env: ENV, encoding: 'utf8' }));
     const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', ...a], { env: ENV, input, encoding: 'utf8' });
@@ -2208,8 +2246,12 @@ async function main() {
         tab: document.querySelector('.track-tab.on .track-st')?.innerText || '', pend: document.querySelector('.msg.pending-q')?.dataset.id || null,
         answerThis: [...document.querySelectorAll('.answer-this')].filter(b => !b.hidden).map(b => b.dataset.q), tags: [...document.querySelectorAll('.queue-tag')].map(b => b.textContent) }))()`);
       let u = await ui();
-      assert(u.picks.join() === 'Lesson*,Review 1,Review 2' && u.box.includes('Lesson-b QUESTION') && /3 questions/.test(u.tab) && u.pend === pb.id, 'three open questions, the lesson one first: ' + JSON.stringify(u));
-      assert(u.answerThis.join() === [q1.id, q2.id].join() && u.tags.join() === 'Review question,Review question', 'queued messages are marked and offer "Answer this": ' + JSON.stringify(u));
+      // nothing picked yet: the box answers the question asked last, the one at the end of the conversation
+      assert(u.picks.join() === 'Lesson,Review 1,Review 2*' && u.box.includes('Queued-two QUESTION') && /3 questions/.test(u.tab) && u.pend === q2.id, 'three open questions, the last one asked is in the box: ' + JSON.stringify(u));
+      assert(u.answerThis.join() === q1.id && u.tags.join() === 'Review question,Review question', 'queued messages are marked and offer "Answer this": ' + JSON.stringify(u));
+      await page.click(`.q-pick[data-q="${pb.id}"]`);
+      u = await ui();
+      assert(u.picks.join() === 'Lesson*,Review 1,Review 2' && u.box.includes('Lesson-b QUESTION') && u.pend === pb.id && u.answerThis.join() === [q1.id, q2.id].join(), 'picked the lesson question: ' + JSON.stringify(u));
       await page.click(`.q-pick[data-q="${q2.id}"]`);
       u = await ui();
       assert(u.picks.join() === 'Lesson,Review 1,Review 2*' && u.box.includes('Queued-two QUESTION') && u.pend === q2.id, 'picked the second queued question: ' + JSON.stringify(u));

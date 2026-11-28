@@ -52,6 +52,12 @@ Standard GitHub-flavoured markdown (except that a single `~` is always the word 
     …
     :::
 
+A question in parts: write the markers as `(a)`, `(b)`, `(c)` (or `a)`), in order, inside the
+`:::question` block. The UI draws each as a lettered chip, and while the learner types `b) …` in
+the answer box that part of the question lights up and the parts their answer names are ticked, so
+a dropped part is visible before sending (`web/js/parts.js`). Put the marker at the start of a line
+when you can: text and blocks up to the next marker belong to its part.
+
 `details` is collapsed by default. Use it for deeper dives the learner can open. `aside` is a
 book's [i] box: something fun or interesting that is off the main line (where a name comes from,
 a bit of history, a surprising number), drawn smaller and dimmed so it reads as optional and the

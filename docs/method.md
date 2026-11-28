@@ -55,7 +55,7 @@ them against the learner in front of you.
   about older material instead.
 - **One question per question box.** A question with two parts got half answers: the first part
   answered and the second dropped. If two parts are really needed, number them (a)/(b); that got
-  both answered.
+  both answered (the UI marks the parts and shows which ones the answer names, `docs/formats.md`).
 - **Concrete beats abstract wording.** An abstract question ("where is X enforced?") got "I don't
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with

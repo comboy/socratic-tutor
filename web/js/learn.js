@@ -10,6 +10,7 @@ import { openDock, togglePin, isPinned, renderDock } from './panels.js';
 import { trackOf, awaitingReply, questionText } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
+import { markParts, partsIn, answerParts, showParts } from './parts.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
@@ -24,13 +25,18 @@ function curTrack() {
 const otherTrack = t => (t === 'b' ? 'a' : 'b');
 // The questions open in a thread: its pending question and, after it, the review questions queued
 // there (journal.js openQueue). The answer box answers one of them: the one the learner picked
-// (the strip above the box, or "Answer this" on the message), else the first.
+// (the strip above the box, or "Answer this" on the message), else the one asked last.
 function openQs(t = curTrack()) { return t ? [app.d.pendingBy[t], ...app.d.queueBy[t]].filter(Boolean) : [app.d.pending].filter(Boolean); }
 const pickKey = t => `qpick:${app.topic.slug}:${t}`;
 function curPending() {
   const t = curTrack(), qs = openQs(t);
-  return (t && qs.length > 1 && qs.find(q => q.id === store.get(pickKey(t), ''))) || qs[0] || null;
+  if (!t || qs.length < 2) return qs[0] || null;
+  // nothing picked: the question asked last, which is the one at the end of the conversation the
+  // learner is looking at when they come to this thread (they asked for it, 2026-11-27; it used
+  // to be the first, so the box showed another question than the message right above it)
+  return qs.find(q => q.id === store.get(pickKey(t), '')) || qs.reduce((a, b) => (order(b) > order(a) ? b : a));
 }
+const order = q => app.topic.journal.indexOf(q);
 function pickQuestion(id, focus = true) {
   const t = curTrack(); if (!t) return;
   store.set(pickKey(t), id);
@@ -631,7 +637,21 @@ function drawComposer(keepFocus) {
     if (composer.classList.contains('sized')) { ta.style.height = ''; return; }
     ta.style.height = 'auto'; ta.style.height = Math.min(300, Math.max(64, ta.scrollHeight + 2)) + 'px';
   };
-  ta.addEventListener('input', () => { store.set(key, ta.value); fit(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
+  // a question in parts, (a) (b) …: the part being answered lights up in the question while the
+  // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
+  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) ? rich(qtext || plain(pend.text, 400), 'hl-scope') : null;
+  const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
+  if (qBody) markParts(qBody);
+  const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
+  const hadParts = !!thread?.querySelector('.qp-answering, .qp-mark.done');
+  const parts = () => {
+    if (!letters.length) return;
+    const st = answerParts(ta.value, ta.selectionStart, letters);
+    showParts([qBody, qInThread], document.activeElement === ta ? st : { mentioned: st.mentioned });
+  };
+  if (hadParts) showParts([thread]);   // another question's marks
+  for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, parts);
+  ta.addEventListener('input', () => { store.set(key, ta.value); fit(); parts(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
   requestAnimationFrame(fit);
   const sendIt = async () => {
     let text = ta.value.trim();
@@ -666,7 +686,7 @@ function drawComposer(keepFocus) {
     mode === 'answer' ? strip : null,
     pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q' },
       h('button', { class: 'q-jump', id: 'qJump', title: 'Scroll the conversation back to the message that asked this', onclick: () => revealQuestion(pend.id) }, icon('up'), h('span', { text: 'in the conversation' })),
-      rich(qtext || plain(pend.text, 400), 'hl-scope')) : null,
+      qBody) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
@@ -690,6 +710,7 @@ function drawComposer(keepFocus) {
   for (const c of [...composer.children]) if (c !== g) c.remove();
   if (g.parentNode !== composer) composer.prepend(g);
   composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), box));
+  parts();
   if (keepFocus && active) {
     const n = document.getElementById(active);
     n?.focus();
