@@ -108,7 +108,8 @@ the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' Â
 the visual is on screen, for motion that is the point, like thermal jiggle; use it sparingly).
 A visual without steps (a slider is the point) passes `steps: []` and gets a stage with no
 player. `opts` holds the embed's parameters. Everything in `ctx` from `viz js` works
-(`ctx.color(key)`, `ctx.key(el, key)`, `ctx.legend([...])`, `ctx.md`, `ctx.slider`).
+(`ctx.color(key)`, `ctx.key(el, key)`, `ctx.legend([...])`, `ctx.md`, `ctx.slider`). A legend
+entry can be renamed for this visual: `ctx.legend(['membrane', { key: 'cargo', label: 'cargo (folded)' }])`.
 
 **Names wear their colour inside the visual too.** `{{text|key}}` in a message and a label in a
 drawing are meant to match, so a thing with a legend colour is written with `sc.name(g, x, y,

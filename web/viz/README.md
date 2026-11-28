@@ -29,7 +29,8 @@ To add a reusable component:
      //                   also has label, inlabel, arrow, show, lerp, ease, …)
      // ctx.legend([k…])  a row of swatches + labels from the topic legend (all entries if no keys);
      //                   returns the element; if you don't place it, it goes under the drawing;
-     //                   hovering an item lights up the parts tagged with that key
+     //                   hovering an item lights up the parts tagged with that key; an entry may be
+     //                   { key, label } to name it in this drawing's own words (same colour and key)
      // ctx.highlight([k])  pin highlight of keys in this message (used by `steps`)
      // ctx.slider(label, min, max, value, step, onChange, { format }?) -> <label> element;
      //                   format: v => text shown as the value (a unit: v => v + ' °C'; stops: v => ['1', '10', '100'][v] + ' µM')

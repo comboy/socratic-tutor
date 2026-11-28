@@ -254,7 +254,8 @@ of being reinvented in each diagram:
   nothing has to be matched from memory (a name coloured in the message and plain in the drawing
   was read as two different things).
 - `el.append(ctx.legend(["adenine", "template"]))` draws the key under a drawing: swatches with
-  labels, and hovering one lights up its parts. Prefer it to hand-drawn legends.
+  labels, and hovering one lights up its parts. Prefer it to hand-drawn legends. An entry may be
+  `{ key: "template", label: "the strand being read" }` when this drawing needs its own words for it.
 - `term` (optional) ties the colour to a glossary term: its page shows the swatch.
 - The wiki's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
   it, so every session draws with the same colours.

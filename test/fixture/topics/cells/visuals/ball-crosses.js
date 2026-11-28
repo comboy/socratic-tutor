@@ -25,6 +25,7 @@ sc.phrase(g, 150, 58, 'watch {{it|ball}} go', { size: 12 });
 el.append(ctx.name('ball', 'ball (html)'));
 let push = 1;
 sc.control(ctx.slider('Push', 0, 3, push, 1, v => { push = v; sc.redraw(); }, { format: v => ['none', 'gentle', 'firm', 'hard'][v] }));
+el.append(ctx.legend(['ball', { key: 'wall', label: 'the wall, with its gate' }]));
 if (kit.mark) kit.mark(g);
 sc.draw(f => {
   const x = sc.lerp(80, 270, sc.ease(f.at('approach'))) + 60 * sc.ease(f.at('cross')) + 150 * sc.ease(f.at('settle'));

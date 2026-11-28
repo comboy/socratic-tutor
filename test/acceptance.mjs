@@ -2341,6 +2341,9 @@ async function main() {
     // a slider writes its value the way the visual says (a unit, named stops)
     const sl = await page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'), i = s.querySelector('input'), a = s.querySelector('output').textContent; i.value = 2; i.dispatchEvent(new Event('input', { bubbles: true })); return [a, s.querySelector('output').textContent]; })()`);
     assert(sl[0] === 'gentle' && sl[1] === 'firm', 'slider format: ' + JSON.stringify(sl));
+    // a legend entry named in the visual's own words keeps its key
+    const lg = await page.eval(`[...document.querySelectorAll('${sel} .viz-legend .vl-item')].map(x => x.dataset.k + '=' + x.textContent)`);
+    assert(lg.join('|') === 'ball=ball|wall=the wall, with its gate', 'legend labels: ' + JSON.stringify(lg));
     let st = await state();
     assert(st.count === '2 / 3' && st.cx === 330 && st.title === 'Where does it end up?' && /gate lets it pass/.test(st.cap) && /made-up scene/.test(st.note) && st.kit && /Next/.test(st.btn), 'opens on step 2, as a still: ' + JSON.stringify(st));
     await page.click(`${sel} .sc-main`, 100);
