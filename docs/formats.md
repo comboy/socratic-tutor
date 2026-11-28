@@ -157,7 +157,7 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
                    // look at the downloaded file to place them. Hover a row = its region lights up.
 ```viz js          // anything else: a function body with el, ctx and d3 already in scope
 // (don't declare them: `const d3 = …` is a SyntaxError). ctx.slider(label,min,max,value,step,onChange)
-// returns an element: append it. ctx.key(element, key), ctx.md(markdownString) -> HTMLElement, ctx.color(key),
+// returns an element: append it (a 7th argument { format: v => v + " °C" } says how the value reads). ctx.key(element, key), ctx.md(markdownString) -> HTMLElement, ctx.color(key),
 // ctx.uid("ah") -> an id unique to this drawing (marker/gradient ids are scoped automatically)
 // A thing that has a legend colour wears it wherever it is named, inside the drawing too:
 // ctx.tools.name(svgGroup, x, y, "lactose") draws its name underlined in its colour (SVG);
@@ -260,7 +260,8 @@ of being reinvented in each diagram:
   nothing has to be matched from memory (a name coloured in the message and plain in the drawing
   was read as two different things).
 - `el.append(ctx.legend(["adenine", "template"]))` draws the key under a drawing: swatches with
-  labels, and hovering one lights up its parts. Prefer it to hand-drawn legends.
+  labels, and hovering one lights up its parts. Prefer it to hand-drawn legends. An entry may be
+  `{ key: "template", label: "the strand being read" }` when this drawing needs its own words for it.
 - `term` (optional) ties the colour to a glossary term: its page shows the swatch.
 - The wiki's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
   it, so every session draws with the same colours.

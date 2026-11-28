@@ -2298,11 +2298,26 @@ async function main() {
       `svg.append('text').attr('x', 20).attr('y', 40).attr('fill', 'var(--fg)').text('helicase');`, `svg.append('text').attr('x', 40).attr('y', 43).attr('fill', 'var(--fg)').text('primase');`,
       `svg.append('text').attr('x', 200).attr('y', 100).attr('fill', 'var(--fg)').text('covered label');`, `svg.append('rect').attr('x', 190).attr('y', 80).attr('width', 130).attr('height', 30).attr('fill', 'steelblue');`,
       `svg.append('text').attr('x', 350).attr('y', 140).attr('fill', 'var(--fg)').text('runs off the edge here');`, `svg.append('text').attr('x', 20).attr('y', 140).attr('fill', 'var(--fg)').attr('font-size', 6).text('tiny');`,
-      `svg.append('text').attr('x', 20).attr('y', 90).attr('fill', 'black').text('fixed black');`, '```', '', '```viz bars', '{ items: [{ label: "A", value: 3 }, { label: "B", value: 5 }] }', '```', ''].join('\n'));
+      `svg.append('text').attr('x', 20).attr('y', 90).attr('fill', 'black').text('fixed black');`, '```', '', '```viz bars', '{ items: [{ label: "A", value: 3 }, { label: "B", value: 5 }] }', '```', '',
+      // text lost at the left: beside the viewBox of an svg drawn wider than it (shows at this width, cut in a narrower column), and past an inner svg's viewport; overflow: visible is left alone
+      '```viz js', `const wide = d3.select(el).append('svg').attr('viewBox', '0 0 400 60').attr('width', '100%').attr('height', 60);`,
+      `wide.append('text').attr('x', 60).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('beside the viewBox');`, `wide.append('text').attr('x', 200).attr('y', 30).attr('fill', 'var(--fg)').text('inside it');`,
+      `const outer = d3.select(el).append('svg').attr('viewBox', '0 0 400 80').attr('width', '100%').style('max-width', '400px');`, `const inner = outer.append('svg').attr('x', 100).attr('y', 10).attr('width', 200).attr('height', 60);`,
+      `inner.append('text').attr('x', 30).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('past the inner svg');`, `inner.append('text').attr('x', 100).attr('y', 50).attr('fill', 'var(--fg)').text('within');`,
+      `const open = d3.select(el).append('svg').attr('viewBox', '0 0 400 50').attr('width', '100%').style('max-width', '400px').style('overflow', 'visible');`,
+      `open.append('text').attr('x', 20).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('overflow shown');`, '```', '',
+      // HTML text that wraps: a bold run over two lines and the words after it on its last line do not overlap; two spans placed on each other do
+      '```viz js', `const para = ctx.h('div', { style: { width: '220px', color: 'var(--fg)' } });`,
+      `para.innerHTML = 'It starts with <b>a bold run of words that is long enough to wrap onto a second line</b> <i>then italic</i> <span>and a span</span>';`,
+      `const pile = ctx.h('div', { style: { position: 'relative', height: '40px', color: 'var(--fg)' } });`,
+      `pile.innerHTML = '<span style="position:absolute;left:0;top:0">stacked words</span><span style="position:absolute;left:8px;top:3px">on each other</span>';`, `el.append(para, pile);`, '```', ''].join('\n'));
     const r = vc('cells', bad);
     assert(r.status === 1, 'exit 1 on problems: ' + r.stderr + r.stdout);
-    for (const want of [/2 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /tiny text: "tiny"/,
-      /unreadable text: "fixed black".*\(dark theme only\)/, /#2 viz bars \(line 14\): ok/]) assert(want.test(r.stdout), `missing ${want} in:\n${r.stdout}`);
+    for (const want of [/4 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /tiny text: "tiny"/,
+      /unreadable text: "fixed black".*\(dark theme only\)/, /#2 viz bars \(line 14\): ok/,
+      /#3 viz js \(line 18\): 2 problem/, /text cut off: "beside the viewBox" lies \d+px outside the svg's viewBox \(0 0 400 60\)/, /text cut off: "past the inner svg" runs \d+px past the edge/,
+      /#4 viz js \(line 30\): 1 problem/, /overlapping text: "stacked words" and "on each other"/]) assert(want.test(r.stdout), `missing ${want} in:\n${r.stdout}`);
+    assert(!/a bold run/.test(r.stdout), 'wrapped inline text is not an overlap: ' + r.stdout);
     const dir = path.join(HOME, 'state', 'viz-check', 'bad-drawing');
     for (const f of ['1-light.png', '1-dark.png', '2-light.png', 'message-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     fs.mkdirSync(OUT, { recursive: true }); fs.copyFileSync(path.join(dir, '1-light.png'), path.join(OUT, 'viz-check-1-light.png'));
@@ -2356,7 +2371,7 @@ async function main() {
     const state = () => page.eval(`(() => { const v = document.querySelector('${sel}'); return { count: v.querySelector('.sc-count').textContent, cx: Math.round(v.querySelector('circle').getAttribute('cx')), title: v.querySelector('.viz-title')?.textContent,
       cap: [...v.querySelectorAll('.sc-cap.on')].map(c => c.textContent.trim()).join('|'), note: v.querySelector('.visual-note')?.textContent, kit: v.querySelector('svg').textContent.includes('kit loaded'), btn: v.querySelector('.sc-main').textContent }; })()`);
     // a name wears its key's colour inside the drawing too: SVG (underlined label) and HTML, both tagged with the key
-    const nm = await page.eval(`(() => { const v = document.querySelector('${sel}'); const g = v.querySelector('g.viz-name'), l = g?.querySelector('line'), s = v.querySelector('span.lk[data-k="ball"]');
+    const nm = await page.eval(`(() => { const v = document.querySelector('${sel}'); const g = v.querySelector('g.viz-name'), l = g?.querySelector('line'), s = v.querySelector('.visual-body > span.lk[data-k="ball"]');
       return { k: g?.getAttribute('data-k'), text: g?.querySelector('text')?.textContent, w: l ? l.getAttribute('x2') - l.getAttribute('x1') : 0, stroke: l && getComputedStyle(l).stroke, fill: getComputedStyle(v.querySelector('circle')).fill,
         html: s?.textContent, line: s && getComputedStyle(s).borderBottomColor, bg: getComputedStyle(v).getPropertyValue('--bg').trim() !== '' }; })()`);
     // the mark is the key colour pulled a little towards the text colour (so pale and dark keys show in both themes): near it, not equal
@@ -2365,27 +2380,52 @@ async function main() {
     // a name inside a sentence: only the named words are underlined and tagged
     const ph = await page.eval(`(() => { const g = document.querySelector('${sel} g.viz-phrase'), l = g?.querySelector('line'), t = g?.querySelector('text'); const b = t?.getBBox();
       return { text: t?.textContent, k: l?.getAttribute('data-k'), w: l ? l.getAttribute('x2') - l.getAttribute('x1') : 0, tw: b?.width || 0, inside: !!(l && b && +l.getAttribute('x1') > b.x + 10 && +l.getAttribute('x2') < b.x + b.width - 5) }; })()`);
+    // a phrase moved with a new anchor changes sides, and its underline is measured again
+    const fl = await page.eval(`(() => { const g = document.querySelectorAll('${sel} g.viz-phrase')[1], l = g?.querySelector('line'), t = g?.querySelector('text'), b = t?.getBBox();
+      return { tr: g?.getAttribute('transform'), anchor: t?.getAttribute('text-anchor'), right: b ? Math.round(b.x + b.width) : null, x1: l ? +l.getAttribute('x1') : null, x2: l ? +l.getAttribute('x2') : null, left: b?.x }; })()`);
+    assert(fl.tr === 'translate(590,80)' && fl.anchor === 'end' && fl.right === 0 && fl.x1 > fl.left + 10 && fl.x2 < -15 && fl.x2 > fl.x1, 'phrase.at with an anchor: ' + JSON.stringify(fl));
     assert(ph.text === 'watch it go' && ph.k === 'ball' && ph.w > 3 && ph.w < ph.tw / 2 && ph.inside, 'a phrase underlines only its named part: ' + JSON.stringify(ph));
     assert(nm.k === 'ball' && nm.text === 'the ball' && nm.w > 30 && near(nm.stroke, nm.fill) && nm.html === 'ball (html)' && near(nm.line, nm.fill) && nm.bg, 'names in the key colour, --bg defined: ' + JSON.stringify(nm));
+    // a step title may colour a name: drawn in the title, plain words in the dot's tooltip
+    const ti = await page.eval(`(() => { const v = document.querySelector('${sel}'); return { lk: v.querySelector('.sc-title .lk[data-k="ball"]')?.textContent, title: v.querySelector('.sc-title').textContent, tip: v.querySelectorAll('.steps-dot')[1].title }; })()`);
+    assert(ti.lk === 'It' && ti.title === 'It squeezes through' && ti.tip === 'Step 2: It squeezes through', 'markup in a step title: ' + JSON.stringify(ti));
+    // a slider writes its value the way the visual says (a unit, named stops)
+    const sl = await page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'), i = s.querySelector('input'), a = s.querySelector('output').textContent; i.value = 2; i.dispatchEvent(new Event('input', { bubbles: true })); return [a, s.querySelector('output').textContent]; })()`);
+    assert(sl[0] === 'gentle' && sl[1] === 'firm', 'slider format: ' + JSON.stringify(sl));
+    // a legend entry named in the visual's own words keeps its key
+    const lg = await page.eval(`[...document.querySelectorAll('${sel} .viz-legend .vl-item')].map(x => x.dataset.k + '=' + x.textContent)`);
+    assert(lg.join('|') === 'ball=ball|wall=the wall, with its gate', 'legend labels: ' + JSON.stringify(lg));
     let st = await state();
     assert(st.count === '2 / 3' && st.cx === 330 && st.title === 'Where does it end up?' && /gate lets it pass/.test(st.cap) && /made-up scene/.test(st.note) && st.kit && /Next/.test(st.btn), 'opens on step 2, as a still: ' + JSON.stringify(st));
     await page.click(`${sel} .sc-main`, 100);
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();
     assert(st.cx === 480 && /comes to rest/.test(st.cap), 'Next plays the next step and stops: ' + JSON.stringify(st));
+    // the last step switches the slider off (step.off): disabled, not only dimmed; Back brings it back
+    const ctl = () => page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'); return { off: s.classList.contains('sc-off'), disabled: s.querySelector('input').disabled }; })()`);
+    assert(JSON.stringify(await ctl()) === '{"off":true,"disabled":true}', 'a step disables a control: ' + JSON.stringify(await ctl()));
     await page.shot('visual');
     await page.eval(`document.querySelector('${sel} .sc-bar .btn').click()`);
     assert((await state()).count === '2 / 3', 'Back');
+    assert(JSON.stringify(await ctl()) === '{"off":false,"disabled":false}', 'the control is back on step 2: ' + JSON.stringify(await ctl()));
     assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     // check: every step rendered and measured; ready only for a file that was checked as it is
     const stale = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'test');
     assert(stale.status !== 0 && /never rendered/.test(stale.stderr), 'ready needs a check: ' + stale.stderr + stale.stdout);
     const chk = run('visuals', 'cells', 'check', 'ball-crosses');
     assert(chk.status === 0 && /3 step\(s\), 4 frame\(s\)/.test(chk.stdout) && /#3 step 2: It squeezes through: ok/.test(chk.stdout) && /nothing measurable is wrong/.test(chk.stdout), chk.stdout + chk.stderr);
+    // each frame of the sheet highlights on its own: only step 2 lights up the ball (its hl), not every frame after it
+    assert(chk.stdout.split('lit up in this frame: ball').length === 2 && /#3 step 2[^\n]*\n  · lit up in this frame: ball/.test(chk.stdout), 'one highlight scope per frame: ' + chk.stdout);
     const dir = path.join(HOME, 'state', 'viz-check', 'visual-cells-ball-crosses');
     for (const f of ['1-dark.png', '4-light.png', 'message-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     fs.copyFileSync(path.join(dir, '3-dark.png'), path.join(OUT, 'visual-check-step2-dark.png'));
     assert(learn('visuals', 'cells', 'show', 'ball-crosses').includes('steps: 1 The ball reaches the wall · 2 It squeezes through · 3 It settles'), 'the check records the steps');
+    assert(!fs.readFileSync(path.join(HOME, 'topics/cells/visuals/index.json'), 'utf8').includes('{{'), 'index.json has the titles as plain words');
+    // several --with variants in one run: a frame each, PNGs named after the variant
+    const vars = run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2', '--with', 'step=3&hl=ball');
+    assert(vars.status === 0 && /6 frame\(s\)/.test(vars.stdout) && /#5 with upto=2: ok/.test(vars.stdout) && /#6 with step=3&hl=ball: ok/.test(vars.stdout), vars.stdout + vars.stderr);
+    for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
+    assert(vars.stdout.includes('with-step-3-hl-ball-light.png') && !fs.existsSync(path.join(dir, '5-dark.png')), 'the report points at the named PNGs');
     assert(run('visuals', 'cells', 'ready', 'ball-crosses').status !== 0, 'ready without --reviewed is refused');
     const rdy = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'frames looked at by the test');
     assert(rdy.status === 0 && /reviewed: \d{4}-\d\d-\d\d frames looked at by the test/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), 'utf8')), rdy.stdout + rdy.stderr);
@@ -2396,6 +2436,12 @@ async function main() {
     const broken = run('visuals', 'cells', 'check', 'half-done');
     assert(broken.status === 1 && /error box/.test(broken.stdout) && /nope is not defined/.test(broken.stdout), broken.stdout + broken.stderr);
     assert(run('visuals', 'cells', 'ready', 'half-done', '--reviewed', 'x').status !== 0 && /status: draft/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/half-done.js'), 'utf8')), 'a visual with problems is not marked ready');
+    // a visual whose set-up outlasts the page's load limit: the error says it was that limit, and on which visual and frame
+    const slowFile = path.join(HOME, 'topics/cells/visuals/slow-start.js');
+    fs.writeFileSync(slowFile, '/* visual\ntitle: Slow start\nskills: 1.2\nstatus: draft\n*/\nconst t0 = Date.now(); while (Date.now() - t0 < 2500);\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "late");\n');
+    const slow = spawnSync(process.execPath, [BIN, 'visuals', 'cells', 'check', 'slow-start'], { env: { ...ENV, LEARN_VIZ_LOAD: '1' }, encoding: 'utf8', timeout: 90000 });
+    fs.rmSync(slowFile);
+    assert(slow.status === 1 && /hit its load limit/.test(slow.stderr) && /while drawing #1 of 1: visual slow-start, as embedded with no parameters/.test(slow.stderr), 'a slow set-up is named: ' + slow.stdout + slow.stderr);
     assert(/cells: ok/.test(learn('check', 'cells')), 'check: ' + learn('check', 'cells'));
   });
   await test('light theme', async () => {

@@ -80,7 +80,9 @@ function serve(urlPath) {
 
 // the one line a tutor pastes
 const embed = (v, step) => `![caption](visual:${v.name}${step ? `?step=${step}` : ''})`;
-const stepsLine = v => v.steps.map((s, i) => `${i + 1} ${s.title || s.id}`).join(' · ');
+// a step title is inline markdown in the UI and may colour a name ({{name|key}}); in a terminal and in index.json: the name
+const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+const stepsLine = v => v.steps.map((s, i) => `${i + 1} ${plain(s.title) || s.id}`).join(' · ');
 function describe(v, { full = false } = {}) {
   const out = [`  ${v.name}  [${v.skills.join(', ') || '-'}]${v.status === 'ready' ? '' : '  (' + v.status + (v.status === 'draft' ? ': not reviewed yet' : '') + ')'}  ${v.title || ''}`];
   // in lists one screen line each (resume prints several); `show` has it all
@@ -165,13 +167,20 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const VC = require('./vizcheck');
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
   // pass 1: draw it as embedded with no parameters, to learn its steps
-  const first = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}`, outDir, width });
-  const steps = (first.scenes || []).find(s => s.name === name)?.steps || [];
+  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width });
+  const steps = ((first.scenes || []).find(s => s.name === name)?.steps || []).map(s => ({ ...s, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
   steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
-  for (const q of extra) frames.push({ q: '?' + String(q).replace(/^\?/, ''), label: 'with ' + q });
+  // each --with variant is one more frame, and its PNGs carry its parameters in their name
+  // (with-upto-2-dark.png), so several variants of one run are told apart at a glance
+  for (const q of extra) {
+    const qs = String(q).replace(/^\?/, '');
+    let file = 'with-' + (qs.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nothing');
+    for (let k = 2, base = file; frames.some(f => f.file === file); k++) file = `${base}-${k}`;
+    frames.push({ q: '?' + qs, label: 'with ' + qs, file });
+  }
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width });
+  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
   // --live N: let it really run for N seconds (Play all pressed), to catch what a still can't: an error
   // in the middle of the motion, things drifting over each other. One more frame, dark theme.
   let liveRun = null;
@@ -194,6 +203,7 @@ function checkReport({ v, r, frames, steps, problems, liveRun, live }) {
     for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : ''}`);
     if (d.problems.length > 6) out.push(`  ✗ … and ${d.problems.length - 6} more`);
     for (const n of d.notes) if (!/^interactive/.test(n)) out.push(`  · ${n}`);
+    if (d.lit?.length) out.push(`  · lit up in this frame: ${d.lit.join(', ')}`);
     if (Object.keys(d.png).length) out.push(`  look: ${Object.values(d.png).map(S.shown).join('  ')}`);
   });
   if (liveRun) {
@@ -256,10 +266,10 @@ async function cli(f, topicOf, die) {
     console.log(reqs.length ? reqs.join('\n') : '(nothing wanted)');
   } else if (sub === 'check') {
     const names = f.all ? all.filter(v => v.status !== 'retired').map(v => v.name) : f._;
-    if (!names.length) die('usage: visuals [t] check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]');
+    if (!names.length) die('usage: visuals [t] check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…   (--with: one more frame with those parameters; several allowed)');
     let bad = 0;
     for (const name of names) {
-      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: f.with ? [f.with] : [], live: Math.max(0, Math.min(60, Number(f.live) || 0)) });
+      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(60, Number(f.live) || 0)) });
       console.log(checkReport(res) + (names.length > 1 ? '\n' : ''));
       if (res.problems) bad++;
     }

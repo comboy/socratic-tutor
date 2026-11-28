@@ -8,7 +8,7 @@
 // can't be checked).
 //
 //   const sc = ctx.scene({ w: 760, h: 360, steps: [
-//     { id: 'bud',  title: 'A vesicle buds', text: 'markdown caption…', dur: 2.5, hl: ['cargo'] },
+//     { id: 'bud',  title: 'A vesicle buds', text: 'markdown caption…', dur: 2.5, hl: ['cargo'] },   // title: inline markdown, {{name|key}} too
 //     { id: 'fuse', title: 'It fuses',       text: '…' } ] });
 //   const g = sc.svg.append('g');              // sc.svg: a d3 selection, viewBox 0 0 w h
 //   …build the shapes once…
@@ -27,6 +27,8 @@ import { h } from './core.js';
 const NS = 'http://www.w3.org/2000/svg';
 const memo = new Map();   // where the learner left a scene survives re-renders of the page
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
+// a step title where markup can't be drawn (a tooltip, the checker's list of steps): {{name|key}} -> name
+const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
 const lerp = (a, b, p) => a + (b - a) * p;
 const ease = p => { p = clamp(p); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
 // a small seeded generator: the same "random" motion on every run, so a checked frame is the frame the learner sees
@@ -82,10 +84,13 @@ export function tools(ctx) {
     },
     // One line in which some words are such names: T.phrase(g, x, y, 'tail in the {{cytosol|cytosol}}').
     // The same {{text|key}} as in prose; each named part gets the underline in its colour and its key.
-    // o as for label. Returns the <g> with .set(text) (change the words) and .at(x, y) (follow a
-    // moving thing). A phrase made while hidden is measured again when T.show brings it back.
+    // o as for label. Returns the <g> with .set(text) (change the words) and .at(x, y, anchor?) (follow
+    // a moving thing; with an anchor, 'start' | 'middle' | 'end', the line changes sides too and its
+    // underlines follow: a label that flips to the other side of what it names near an edge).
+    // A phrase made while hidden is measured again when T.show brings it back.
     phrase(parent, x, y, text, o = {}) {
-      const size = o.size || 13, anchor = o.anchor || 'middle';
+      const size = o.size || 13;
+      let anchor = o.anchor || 'middle';
       const g = sel(parent).append('g').attr('class', 'viz-name viz-phrase').style('pointer-events', 'none');
       const t = T.label(g, 0, 0, '', { ...o, key: null }).style('white-space', 'pre');
       let spans = [], measured = false;
@@ -118,7 +123,10 @@ export function tools(ctx) {
         });
         fit(); return g;
       };
-      g.at = (px, py) => g.attr('transform', `translate(${px},${py})`);
+      g.at = (px, py, a) => {
+        if (a && a !== anchor) { anchor = a; t.attr('text-anchor', a); fit(); }
+        return g.attr('transform', `translate(${px},${py})`);
+      };
       g.node().__fit = () => { if (!measured) fit(); };
       return g.at(x, y).set(text);
     },
@@ -188,7 +196,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const back = B('', '◀ Back', 'Back one step (←)', () => rest(Math.ceil(st.t - 1e-6) - 1));
   const main = B('btn-primary sc-main', '', 'Play the next step (→ or space)', () => primary());
   const all = B('btn-quiet', '▶▶ Play all', 'Play every step in a row, pausing on each', () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${s.title || ''}`, disabled: k > last ? '' : null, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, disabled: k > last ? '' : null, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
   const where = h('span', { class: 'sc-where' });
   if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
   // captions: all stacked in one grid cell, one visible, so the box never changes height between steps
@@ -196,6 +204,20 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   if (!caps.some(c => c.firstChild)) text.hidden = true;
 
   const capIndex = () => (st.t <= 0 ? 0 : Math.min(N - 1, Math.ceil(st.t - 1e-6) - 1));
+  // Controls a step switches off: { id: 'bind', off: ['temperature'] } disables the control added as
+  // sc.control(node, { id: 'temperature' }) while that step shows. Really disabled (no focus, no
+  // input, greyed), not only dimmed: a slider that looks off and still moves the drawing contradicts
+  // the caption next to it.
+  const named = new Map();   // id -> node
+  const enable = (x, on = true) => {
+    const node = typeof x === 'string' ? named.get(x) : x && x.node ? x.node() : x;
+    if (!node) throw new Error(`scene: no control "${x}" (controls: ${[...named.keys()].join(', ') || 'none have an id'})`);
+    node.classList.toggle('sc-off', !on);
+    for (const c of node.matches('input, button, select, textarea') ? [node] : node.querySelectorAll('input, button, select, textarea')) c.disabled = !on;
+    return node;
+  };
+  const stepRules = id => steps.some(s => (s.off || []).includes(id));
+  const offNow = id => (steps[capIndex()]?.off || []).includes(id);
   let shownCap = -1;
   function frame() {
     const t = st.t, i = N ? Math.min(N - 1, Math.floor(t)) : 0;
@@ -209,6 +231,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
       [...dots.children].forEach((d, k) => { d.classList.toggle('on', k === c); d.classList.toggle('done', k < c); });
       if (N) where.replaceChildren(h('span', { class: 'sc-count', text: `${c + 1} / ${N}` }), h('span', { class: 'sc-title', html: ctx.inline(steps[c].title || '') }));
       if (steps[c]?.hl) ctx.highlight(steps[c].hl);
+      for (const [id, node] of named) if (stepRules(id)) enable(node, !offNow(id));
     }
     const atRest = !st.playing, end = t >= limit - 1e-6;
     main.textContent = st.playing ? '❚❚ Pause' : end ? '↻ Replay' : t <= 0 ? '▶ Play' : 'Next ▶';
@@ -261,11 +284,17 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     layer: name => d3.select(svgEl).append('g').attr('class', name ? 'sc-layer-' + name : null),
     draw(fn) { drawFn = fn; frame(); loop(); if ((opts.play === 1 || opts.play === '1') && !still && st.t < limit) playTo(Math.floor(st.t) + 1); return sc; },
     redraw: frame,
-    // a slider or other control under the caption: sc.control(ctx.slider(...))
-    control(node) { controls.hidden = false; controls.append(node); return node; },
+    // a slider or other control under the caption: sc.control(ctx.slider(...)). With { id }, steps can
+    // switch it off (step.off: [id]) and sc.enable(id, false) does it from the visual's own code
+    control(node, o = {}) {
+      controls.hidden = false; controls.append(node);
+      if (o.id) { named.set(String(o.id), node); if (stepRules(String(o.id))) enable(node, !offNow(String(o.id))); }
+      return node;
+    },
+    enable,
     goto: k => rest(idx(k) + 1), play: k => { st.t = idx(k); playTo(idx(k) + 1); },
     get t() { return st.t; },
   };
-  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: s.title || '' })), ambient: !!spec.ambient });
+  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: plain(s.title) })), ambient: !!spec.ambient });
   return sc;
 }

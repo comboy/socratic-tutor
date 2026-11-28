@@ -34,8 +34,19 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
     const { configure, renderInto } = await import('/js/rich.js');
     const d = await (await fetch('/__data')).json();
     configure({ terms: d.glossary, media: { slug: d.slug || 'x', index: d.media || {} }, legend: d.legend || [] });
-    renderInto(document.getElementById('body'), d.text, { scope: false });
-    for (let i = 0; i < 400 && window.__vizLoading; i++) await new Promise(r => setTimeout(r, 25));   // prepared visuals are fetched
+    const body = document.getElementById('body');
+    const loaded = async () => { for (let i = 0; i < 400 && window.__vizLoading; i++) await new Promise(r => setTimeout(r, 25)); };   // prepared visuals are fetched
+    if (d.parts) {
+      // A sheet of frames (visuals check): each part is its own message as far as highlighting goes,
+      // so what one frame lights up (a step's hl, ?hl=) is not what the last frame on the page pinned.
+      // (and the checker is told before each one starts, so a part whose set-up is slow or never ends can be named)
+      for (const [i, part] of d.parts.entries()) {
+        await fetch('/__at?i=' + i + '&run=' + new URLSearchParams(location.search).get('run')).catch(() => {});
+        const sec = document.createElement('div'); sec.className = 'hl-scope'; body.append(sec);
+        renderInto(sec, part, { scope: false });
+        await loaded();
+      }
+    } else { renderInto(body, d.text, { scope: false }); await loaded(); }
     // (the app loads images lazily: one far down a long page never starts loading here, and a check that
     // waits for it never ends. Load them all now, and give a slow one 8 s, not for ever.)
     for (const i of document.images) i.loading = 'eager';
@@ -60,11 +71,14 @@ function analyse() {
   const rgba = c => { const m = String(c).match(/^rgba?\(([^)]+)\)$/); if (!m) return null; const p = m[1].split(/[,\s\/]+/).filter(Boolean).map(Number); return p.length >= 3 && p.every(Number.isFinite) ? [p[0], p[1], p[2], p[3] ?? 1] : null; };
   const lum = c => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(c[0]) + 0.7152 * f(c[1]) + 0.0722 * f(c[2]); };
   const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+  // an SVG rectangle (x, y, w, h in the user space of matrix m) -> its box on screen; how far box b reaches past box c
+  const quad = (m, x, y, w, h) => { const xs = [], ys = []; for (const [px, py] of [[x, y], [x + w, y], [x, y + h], [x + w, y + h]]) { xs.push(m.a * px + m.c * py + m.e); ys.push(m.b * px + m.d * py + m.f); } return { left: Math.min(...xs), top: Math.min(...ys), right: Math.max(...xs), bottom: Math.max(...ys) }; };
+  const past = (b, c) => Math.max(c.left - b.left, b.right - c.right, c.top - b.top - 2, b.bottom - c.bottom - 2);
   const out = [];
   for (const viz of body.querySelectorAll('.viz')) {
     if (viz.parentElement.closest('.viz')) continue;   // a drawing inside a drawing (viz steps): its parent covers it
     const box = viz.getBoundingClientRect();
-    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [] };
+    const r = { type: [...viz.classList].find(c => c.startsWith('viz-') && c !== 'viz-error')?.slice(4) || '?', rect: [box.x + scrollX, box.y + scrollY, box.width, box.height], problems: [], notes: [], lit: [...((viz.closest('.hl-scope') || {}).__pinned || [])] };
     out.push(r);
     const bad = (kind, text) => { if (!r.problems.some(p => p.kind === kind && p.text === text)) r.problems.push({ kind, text }); };
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
@@ -87,8 +101,13 @@ function analyse() {
       if (!s || p.closest('svg, details, script, style, button, input, select, .katex-mathml')) continue;
       if (!p.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true })) continue;
       const range = document.createRange(); range.selectNodeContents(n);
-      const b = range.getBoundingClientRect(); if (b.width < 1 || b.height < 1) continue;
-      texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
+      // (text that wraps is measured line by line: the one box around a bold or term span that runs
+      // over two lines covers both lines whole, and whatever stands next to it on the last line
+      // then "overlaps" it)
+      for (const b of range.getClientRects()) {
+        if (b.width < 1 || b.height < 1) continue;
+        texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
+      }
     }
     // glyphs fill roughly the middle of their line box: compare those, so neighbouring lines don't count
     const ink = t => { const pad = Math.min(t.b.height * 0.22, 5); return { l: t.b.left, r: t.b.right, t: t.b.top + pad, b: t.b.bottom - pad }; };
@@ -112,9 +131,22 @@ function analyse() {
       }
       if (!t.katex && t.px < 9.5) bad('tiny', `"${short(t.s)}" is drawn at ${t.px.toFixed(1)}px (hard to read; keep text at 11px or more on screen)`);
       if (t.svg) {
-        const sb = t.svg.getBoundingClientRect(), o = getComputedStyle(t.svg).overflow;
-        const cut = Math.max(sb.left - t.b.left, t.b.right - sb.right, sb.top - t.b.top - 2, t.b.bottom - sb.bottom - 2);
-        if (o !== 'visible' && cut > 2) bad('cut', `"${short(t.s)}" runs ${Math.round(cut)}px past the edge of the drawing and is cut off`);
+        // What cuts SVG text off: every <svg> above it that hides its overflow. The outermost clips at
+        // its element box, an inner one at its viewport (x, y, width, height). And the viewBox: an svg
+        // drawn larger than its viewBox needs (width 100% with a fixed height, in a wide column) shows
+        // what lies beside the viewBox only at that width; in a narrower column the same text is cut
+        // (a label that passed the check at 900px lost its first letter in the app's column).
+        let cut = 0, off = 0, vbox = null;
+        for (let s = t.svg; s; s = s.ownerSVGElement) {
+          if (getComputedStyle(s).overflow === 'visible') continue;
+          let port = s.getBoundingClientRect();
+          if (s.ownerSVGElement) { const m = s.parentNode.getScreenCTM?.(); port = m ? quad(m, s.x.baseVal.value, s.y.baseVal.value, s.width.baseVal.value, s.height.baseVal.value) : null; }
+          if (port) cut = Math.max(cut, past(t.b, port));
+          const vb = s.viewBox?.baseVal, m = s.getScreenCTM?.();
+          if (vb && vb.width > 0 && vb.height > 0 && m) { const d = past(t.b, quad(m, vb.x, vb.y, vb.width, vb.height)); if (d > off) { off = d; vbox = vb; } }
+        }
+        if (cut > 2) bad('cut', `"${short(t.s)}" runs ${Math.round(cut)}px past the edge of the drawing and is cut off`);
+        else if (off > 2) bad('cut', `"${short(t.s)}" lies ${Math.round(off)}px outside the svg's viewBox (${[vbox.x, vbox.y, vbox.width, vbox.height].map(v => +v.toFixed(1)).join(' ')}): it shows only while the svg is drawn wider or taller than its viewBox, and is cut off in a narrower column (keep text inside the viewBox, or set overflow: visible)`);
       }
       const vb = viz.getBoundingClientRect();
       if (t.b.right > vb.right + 2 || t.b.left < vb.left - 2) bad('cut', `"${short(t.s)}" sticks out of the drawing's box`);
@@ -159,7 +191,10 @@ function analyse() {
 
 const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
 
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, log = () => {} }) {
+// names: a file name per drawing instead of its number (visuals check: one per --with variant)
+// parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope
+// labels: what to call each drawing in an error (visuals check: "step 2: its title")
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
   const blocks = [...fenced.map(m => ({ at: m.index, type: m[2].toLowerCase() })),
@@ -169,11 +204,12 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
   const meta = topic ? S.loadTopicMeta(topic) : {};
-  const data = { text, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {} };
+  const data = { text, parts, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {} };
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
     if (p === '/__check.html') return send(200, PAGE, MIME['.html']);
+    if (p === '/__at') { const q = new URL(req.url, 'http://x').searchParams; if (q.get('run') === String(progress.run)) progress.at = Number(q.get('i')); return send(200, 'ok', 'text/plain'); }
     if (p === '/__data') return send(200, JSON.stringify(data), MIME['.json']);
     if (p.startsWith('/visuals/')) { const src = require('./visuals').serve(p); return src == null ? send(404, 'not found', 'text/plain') : send(200, src, MIME['.js']); }
     const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
@@ -187,6 +223,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let page, late = null;
+  const progress = { run: 0, at: -1 };   // which part the page said it is drawing (GET /__at), in which load of the page
   // The whole check has a deadline: whatever goes wrong in Chrome (a drawing in an endless loop, a
   // page that never settles), the caller gets an error in bounded time, never a silent hang.
   const limit = (Number(process.env.LEARN_VIZ_DEADLINE) || 150 + 2 * live + Math.min(240, 6 * blocks.length)) * 1000;
@@ -196,6 +233,30 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const deadline = setTimeout(() => { late = `viz-check gave up after ${Math.round(limit / 1000)} s: headless Chrome did not finish drawing (a drawing that loops for ever, or a machine too busy; nothing was checked)`; giveUp(new Error(late)); }, limit);
   const drawings = blocks.map((b, i) => ({ n: i + 1, ...b, problems: [], notes: [], png: {} }));
   const errors = [], slow = [];
+  // The page has this long to load and draw. With parts (a visual's frames) the clock starts again
+  // with every part, so a sheet of many frames is not cut short for being many; a page that draws
+  // nothing new for that long is given up on, and the error names the part it was on.
+  const loadLimit = (Number(process.env.LEARN_VIZ_LOAD) || 12) * 1000;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const pageDone = async () => {
+    let seen = progress.at, last = Date.now();
+    for (;;) {
+      if (progress.at !== seen) { seen = progress.at; last = Date.now(); }
+      const left = last + loadLimit - Date.now();
+      if (left <= 0 || late) return false;
+      // (a page busy in a drawing's set-up doesn't answer: the limit holds without it)
+      let timer;
+      const v = await Promise.race([page.eval('!!window.__done').catch(() => null), new Promise(r => { timer = setTimeout(() => r('late'), left); })]);
+      clearTimeout(timer);
+      if (v === true) return true;
+      if (v !== 'late') await sleep(150);
+    }
+  };
+  const stuckOn = () => {
+    const k = progress.at, b = blocks[k];
+    if (!parts || !b) return `while drawing the message (${blocks.length} drawing${blocks.length > 1 ? 's' : ''})`;
+    return `while drawing #${k + 1} of ${blocks.length}: ${b.type}${labels?.[k] ? ', ' + labels[k] : ''}`;
+  };
   let scenes = [];
   const run = async () => {
     page = await launch({ width, height: 900 });
@@ -207,9 +268,12 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       page.errors.length = 0;
       // (a load that never finishes was seen once in ~40 runs on a busy machine: try again before giving up)
       for (let attempt = 1; ; attempt++) {
-        await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}${live ? '&live=1' : ''}`, 200);
-        try { await page.waitFor('window.__done', { timeout: 12000 }); break; }
-        catch (e) { if (attempt >= 3) throw new Error('the check page did not finish loading in headless Chrome (tried 3 times)'); }
+        progress.run++; progress.at = -1;
+        let ok = false;
+        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); } catch (e) { if (late) throw e; }
+        if (ok) break;
+        if (late) return;
+        if (attempt >= 3) throw new Error(`the check page hit its load limit in headless Chrome (${loadLimit / 1000} s with nothing new drawn; tried 3 times) ${stuckOn()}. Its set-up is slow or never returns: look for heavy work done before the first frame (a long loop, a simulation run to its end); nothing was checked. A machine that is only busy: LEARN_VIZ_LOAD=30 raises the limit.`);
       }
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);
@@ -227,12 +291,12 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         const d = drawings[i] || (drawings[i] = { n: i + 1, type: f.type, line: null, problems: [], notes: [], png: {} });
         for (const p of f.problems) { const q = d.problems.find(x => x.kind === p.kind && x.text === p.text); if (q) q.themes.push(theme); else d.problems.push({ ...p, themes: [theme] }); }
         for (const n of f.notes) if (!d.notes.includes(n)) d.notes.push(n);
-        d.rect = f.rect;
+        d.rect = f.rect; d.lit = f.lit || [];
       });
       for (const d of drawings) {
         if (!d.rect) continue;
         const [x, y, w, h] = d.rect, pad = 6;
-        const file = path.join(dir, `${d.n}-${theme}.png`);
+        const file = path.join(dir, `${names?.[d.n - 1] || d.n}-${theme}.png`);
         fs.writeFileSync(file, await page.png({ x: Math.max(0, x - pad), y: Math.max(0, y - pad), width: Math.min(width, w + 2 * pad), height: Math.min(4000, h + 2 * pad), scale: 2 }));
         d.png[theme] = file;
       }

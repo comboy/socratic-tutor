@@ -102,17 +102,20 @@ function makeCtx(box) {
     nameOf: k => legendEntries([k])[0].label || k,
     // the topic's legend as a row of swatches (all entries, or these keys); each item carries its
     // key, so hovering it lights up the parts of the drawing tagged with ctx.key(el, key)
-    // (a legend the drawing never places is appended under it after the drawing runs)
+    // (a legend the drawing never places is appended under it after the drawing runs).
+    // An entry may be { key, label }: this drawing's own words for it ("the gate, open")
     legend: keys => { const r = legendRow(keys, scope()); (box.__legends ||= []).push(r); return r; },
     highlight: keys => setPinned(scope(), keys, true),
     // fixed colours for keys in this scope ({ q: 'var(--vq)' }), so a key keeps one colour
     // whatever order the keys appear in (e.g. one colour per vector type)
     fixColors: map => { const s = scope(); s.__fixed = { ...(s.__fixed || {}), ...map }; colorKeys(s); },
     mountAll: el => { mountAll(el); linkTerms(el); colorKeys(scope()); },
-    slider: (label, min, max, value, step, onChange) => {
-      const out = h('output', { text: value });
+    // o.format(number) -> what the value reads as next to the slider ("37 °C", a log stop's "10 µM")
+    slider: (label, min, max, value, step, onChange, o = {}) => {
+      const shown = v => (typeof o.format === 'function' ? String(o.format(Number(v))) : String(v));
+      const out = h('output', { text: shown(value) });
       const inp = h('input', { type: 'range', min, max, step, value });
-      inp.addEventListener('input', () => { out.textContent = inp.value; onChange(Number(inp.value)); });
+      inp.addEventListener('input', () => { out.textContent = shown(inp.value); onChange(Number(inp.value)); });
       return h('label', { class: 'slider' }, h('span', { class: 'slider-label', html: md(String(label), { inline: true }) }), inp, out);
     },
   };
@@ -190,7 +193,8 @@ function colorKeys(scope) {
 const keysOf = el => (el.getAttribute('data-k') || '').split(/\s+/).filter(Boolean);
 export function legendEntries(keys) {
   const all = (cfg.legend || []).filter(x => x?.key);
-  return keys ? [].concat(keys).map(k => all.find(x => x.key === k) || { key: k, label: k }) : all;
+  // (an entry given as { key, label } keeps the key's colour and term and is named as the drawing says)
+  return keys ? [].concat(keys).map(k => { const o = k && typeof k === 'object' ? k : { key: k }, e = all.find(x => x.key === o.key) || { key: o.key, label: o.key }; return o.label != null ? { ...e, label: String(o.label) } : e; }) : all;
 }
 export function legendRow(keys, scope = null) {
   const row = h('div', { class: 'viz-legend' }, ...legendEntries(keys).map(x => h('span', { class: 'vl-item', 'data-k': x.key, title: x.term ? `${x.label || x.key} (glossary: ${x.term})` : '' },

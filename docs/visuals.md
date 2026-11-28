@@ -87,6 +87,9 @@ sc.draw(f => {
 el.append(ctx.legend(['membrane', 'outside', 'cytosol', 'cargo']));
 ```
 
+A step's `title` is inline markdown like its `text`, so `{{the repressor|repressor}}` wears its
+colour there too; the dot's tooltip, `index.json`, `resume` and the check's report get the plain words.
+
 **One draw function of time, no chained transitions.** That is what lets the learner step back
 and replay, the tutor embed a single moment, and the checker render each step. `f` has: `t`
 (0…number of steps), `i` and `id` (current step), `p` (progress in it), `at(id)`, `seg(id, a, b)`
@@ -96,15 +99,20 @@ running time, for jiggle), `still` (true in the headless check).
 `sc` also has: `svg` (d3 selection, viewBox `0 0 w h`), `layer()`, `label(g, x, y, text, {anchor,
 size, bold, muted, key})` (theme colour, halo; `\n` for lines), `name(g, x, y, key, text?, {…label's
 options, mark})` (a thing's name wearing its legend colour: see below), `phrase(g, x, y, 'tail in
-the {{cytosol|cytosol}}', {…})` (a line with such names inside it; `.set(text)`, `.at(x, y)`), `inlabel` (dark text on a
+the {{cytosol|cytosol}}', {…})` (a line with such names inside it; `.set(text)`, `.at(x, y, anchor?)`: move it, and with an anchor flip it to the other side of what it names), `inlabel` (dark text on a
 filled shape), `arrow(g, [x1,y1], [x2,y2], {color, bow, dash, key})`, `show(sel, 0…1)`, `lerp`, `ease`,
 `clamp`, `mix(colorA, colorB, p)`, `along(path, p)`, `rng(seed)`, `wobble(time, n)` (smooth
 seeded jiggle in −1…1), `control(node)` (a slider under the caption: `sc.control(ctx.slider(…))`,
-then `sc.redraw()` in its handler), `ambient: true` in the scene options (the clock runs while
+then `sc.redraw()` in its handler; `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
+the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`; a control
+that means nothing in some step is added with a name, `sc.control(node, { id: 'temp' })`, and
+switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really disabled and greyed
+while that step shows; `sc.enable('temp', false)` (or a node) does the same from your own code), `ambient: true` in the scene options (the clock runs while
 the visual is on screen, for motion that is the point, like thermal jiggle; use it sparingly).
 A visual without steps (a slider is the point) passes `steps: []` and gets a stage with no
 player. `opts` holds the embed's parameters. Everything in `ctx` from `viz js` works
-(`ctx.color(key)`, `ctx.key(el, key)`, `ctx.legend([...])`, `ctx.md`, `ctx.slider`).
+(`ctx.color(key)`, `ctx.key(el, key)`, `ctx.legend([...])`, `ctx.md`, `ctx.slider`). A legend
+entry can be renamed for this visual: `ctx.legend(['membrane', { key: 'cargo', label: 'cargo (folded)' }])`.
 
 **Names wear their colour inside the visual too.** `{{text|key}}` in a message and a label in a
 drawing are meant to match, so a thing with a legend colour is written with `sc.name(g, x, y,
@@ -141,9 +149,16 @@ What makes one good (from the first batch):
 `check` draws the visual headless as the app does, in both themes: as embedded with no
 parameters, then at the end of every step (`--mid`: half-way through each too), measures what
 `viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, errors), saves a PNG
-per frame and theme, and records the result in `index.json` for the file as it is now. Then
+per frame and theme (each frame highlights on its own, as a message would: the report says which
+keys a frame lights up), and records the result in `index.json` for the file as it is now. Then
+`--with "step=2&mode=fast"` adds one frame with those embed parameters (the visual's own, `upto`,
+`hl`); give it several times for several variants in one run, and each one's PNGs are named after
+it (`with-step-2-mode-fast-dark.png`; the step frames stay `1-dark.png`, `2-dark.png`, …).
 `--live 20` also presses Play and lets it really run for 20 seconds before one more picture: a
-still can't show an error half-way through the motion or things drifting over each other. Then
+still can't show an error half-way through the motion or things drifting over each other. A frame
+that draws nothing for 12 s stops the check with an error naming the visual and the frame ("hit
+its load limit … while drawing #3 of 6: visual x, step 2: …"): set-up that heavy would also
+freeze the learner's page, so make it lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). Then
 **look at the frames** (Read shows PNGs): the machine can't tell whether step 3 shows what its
 caption says.
 
