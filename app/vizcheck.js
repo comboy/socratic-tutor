@@ -264,6 +264,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     for (;;) {
       if (progress.at !== seen) { seen = progress.at; last = Date.now(); }
       const left = last + loadLimit - Date.now();
+      if (page.dead) throw new Error(page.dead);
       if (left <= 0 || late) return false;
       // (a page busy in a drawing's set-up doesn't answer: the limit holds without it)
       let timer;
@@ -288,13 +289,16 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       await page.dark(theme === 'dark');
       page.errors.length = 0;
       // (a load that never finishes was seen once in ~40 runs on a busy machine: try again before giving up)
-      for (let attempt = 1; ; attempt++) {
+      // (Chrome gone, or failing to load the page, is not a slow drawing: the error keeps its real cause)
+      for (let attempt = 1, navErr = null; ; attempt++) {
         progress.run++; progress.at = -1;
-        let ok = false;
-        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); } catch (e) { if (late) throw e; }
+        let ok = false, threw = false;
+        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); }
+        catch (e) { if (late) throw e; if (page.dead) throw new Error(`${e.message} ${stuckOn()}; nothing was checked. Chrome itself failed (killed, crashed, out of memory), which is seldom the drawing's doing: run the check again.`); navErr = e; threw = true; }
         if (ok) break;
         if (late) return;
-        if (attempt >= 3) throw new Error(`the check page hit its load limit in headless Chrome (${loadLimit / 1000} s with nothing new drawn; tried 3 times) ${stuckOn()}. Its set-up is slow or never returns: look for heavy work done before the first frame (a long loop, a simulation run to its end); nothing was checked. A machine that is only busy: LEARN_VIZ_LOAD=30 raises the limit.`);
+        if (attempt >= 3 && threw) throw new Error(`headless Chrome could not load the check page (tried 3 times) ${stuckOn()}: ${navErr.message}; nothing was checked.`);
+        if (attempt >= 3) throw new Error(`the check page hit its load limit in headless Chrome (${loadLimit / 1000} s with nothing new drawn; tried 3 times) ${stuckOn()}. Its set-up is slow or never returns: look for heavy work done before the first frame (a long loop, a simulation run to its end); nothing was checked. A machine that is only busy: LEARN_VIZ_LOAD=30 raises the limit.${navErr ? ` (An earlier try failed in Chrome itself: ${navErr.message})` : ''}`);
       }
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);

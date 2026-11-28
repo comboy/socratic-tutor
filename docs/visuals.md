@@ -155,10 +155,12 @@ keys a frame lights up), and records the result in `index.json` for the file as 
 `hl`); give it several times for several variants in one run, and each one's PNGs are named after
 it (`with-step-2-mode-fast-dark.png`; the step frames stay `1-dark.png`, `2-dark.png`, …).
 `--live 20` also presses Play and lets it really run for 20 seconds before one more picture: a
-still can't show an error half-way through the motion or things drifting over each other. A frame
-that draws nothing for 12 s stops the check with an error naming the visual and the frame ("hit
-its load limit … while drawing #3 of 6: visual x, step 2: …"): set-up that heavy would also
-freeze the learner's page, so make it lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). Then
+still can't show an error half-way through the motion or things drifting over each other. When a
+frame draws nothing for 12 s the page is loaded again, and after three such tries (so about 36 s)
+the check stops with an error naming the visual and the frame ("hit its load limit … while drawing
+#3 of 6: visual x, step 2: …"): set-up that heavy would also freeze the learner's page, so make it
+lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). An error that says headless Chrome went
+away or could not load the page is Chrome's failure, not the visual's: run the check again. Then
 **look at the frames** (Read shows PNGs): the machine can't tell whether step 3 shows what its
 caption says.
 
