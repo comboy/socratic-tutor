@@ -30,6 +30,7 @@ const crypto = require('crypto');
 const S = require('./store');
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
+const LIVE_MAX = 120;   // seconds a live run may last (Play all on six steps with long captions takes about 50)
 const KEYS = ['title', 'skills', 'status', 'kind', 'shows', 'use', 'params', 'simplified', 'sources', 'reviewed'];
 const dir = slug => path.join(S.topicDir(slug), 'visuals');
 const fileOf = (slug, name) => path.join(dir(slug), name + '.js');
@@ -168,7 +169,8 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
   // pass 1: draw it as embedded with no parameters, to learn its steps
   const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width });
-  const steps = ((first.scenes || []).find(s => s.name === name)?.steps || []).map(s => ({ ...s, title: plain(s.title) }));
+  const scene = (first.scenes || []).find(s => s.name === name);
+  const steps = (scene?.steps || []).map(s => ({ id: s.id, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
   steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
   // each --with variant is one more frame, and its PNGs carry its parameters in their name
@@ -191,11 +193,16 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   }
   let r = first;
   if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
-  // --live N: let it really run for N seconds (Play all pressed), to catch what a still can't: an error
-  // in the middle of the motion, things drifting over each other. One more frame, dark theme.
+  // --live N: let it really run for N seconds with Play all pressed, to catch what a still can't: an
+  // error in the middle of the motion, things drifting over each other. One more frame, dark theme.
+  // Always the plain embed, whatever --with says: the motion is the whole of it, and ?play=1 plays
+  // one step and stops (a variant like ask=1 as the first --with made this a 20 s look at a still).
   let liveRun = null;
   if (live) {
-    liveRun = await VC.check({ text: `![](visual:${name}?${extra[0] ? String(extra[0]).replace(/^\?/, '') + '&' : ''}play=1)\n`, topic: slug, label: `visual-${slug}-${name}-live`, outDir: outDir + '-live', width, live });
+    liveRun = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}-live`, outDir: outDir + '-live', width, live });
+    // how long Play all takes: every step's motion, and the pause to read each caption but the last
+    const ss = scene?.steps || [];
+    liveRun.whole = ss.length && ss.every(s => s.dur > 0) ? ss.reduce((n, s, i) => n + s.dur + (ss.length > 2 && i < ss.length - 1 ? s.read || 0 : 0), 0) : null;
   }
   const src = S.readText(v.file, '');
   const problems = refused.length + (liveRun ? liveRun.errors.length + liveRun.drawings.reduce((n, d) => n + d.problems.length, 0) : 0) + r.drawings.reduce((n, d) => n + d.problems.length, 0) + r.errors.length;
@@ -218,8 +225,14 @@ function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [
   });
   for (const x of refused) out.push(`✗ ${x.label}: ${x.why}`);
   if (liveRun) {
-    const d = liveRun.drawings[0];
-    out.push(`live, after running ${live} s: ${liveRun.errors.length || d?.problems.length ? '' : 'no errors, nothing measurable is wrong'}`);
+    const d = liveRun.drawings[0], L = liveRun.live, need = liveRun.whole ? Math.ceil(liveRun.whole + 2) : null;
+    // how much of the motion the run saw: the reader must know what was not exercised
+    let far;
+    if (!L || !L.of) far = 'it has no steps to play: it ran as embedded';
+    else if (!L.pressed) far = `nothing was played: its ${L.of} step(s) have no Play button to press`;
+    else if (L.ended) far = `${L.pressed === 'Play all' ? 'Play all' : 'Next, step after step,'} played all ${L.of} step(s), done after ${Math.round(L.endedAt)} s`;
+    else far = `${L.pressed === 'Play all' ? 'Play all' : 'Next, step after step,'} reached step ${L.step} of ${L.of} in ${live} s${L.step < L.of ? `; step${L.of - L.step > 1 ? `s ${L.step + 1} to ${L.of} were` : ` ${L.of} was`} not played` : ', not to its end'}${need ? ` (the whole takes about ${Math.round(liveRun.whole)} s with the pauses to read: ${need <= live ? 'time enough, so something stopped it' : need <= LIVE_MAX ? `--live ${need} covers it` : `more than --live allows, ${LIVE_MAX} s`})` : ''}`;
+    out.push(`live, ran ${live} s: ${far}: ${liveRun.errors.length || d?.problems.length ? '' : 'no errors, nothing measurable is wrong'}`);
     for (const e of liveRun.errors) out.push(`  ✗ JS error while running: ${String(e.text).split('\n')[0]}`);
     for (const p of (d?.problems || []).slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}`);
     if (d?.png.dark) out.push(`  look: ${S.shown(d.png.dark)}`);
@@ -281,7 +294,7 @@ async function cli(f, topicOf, die) {
     if ([].concat(f.with || []).some(q => q == null)) die('--with needs its parameters after it: --with "step=2&hl=x"');
     let bad = 0;
     for (const name of names) {
-      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(60, Number(f.live) || 0)) });
+      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(LIVE_MAX, Number(f.live) || 0)) });
       console.log(checkReport(res) + (names.length > 1 ? '\n' : ''));
       if (res.problems) bad++;
     }

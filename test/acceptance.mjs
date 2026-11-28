@@ -2455,6 +2455,11 @@ async function main() {
         .then(r => console.log(JSON.stringify(r.drawings.map(d => ({ n: d.n, kinds: d.problems.map(p => p.kind), png: Object.values(d.png).map(f => require('path').basename(f)) })))));`], { env: ENV, encoding: 'utf8', timeout: 90000 });
     const parts3 = JSON.parse(shift.stdout.trim().split('\n').pop() || '[]');
     assert(parts3.length === 3 && parts3[1].kinds.includes('empty') && !parts3[1].png.length && !parts3[2].kinds.length && parts3[2].png.includes('three-dark.png') && parts3[0].png.includes('one-light.png'), 'frames are matched to their parts, not counted: ' + shift.stdout + shift.stderr);
+    // --live: Play all on the plain embed whatever --with says, and the report says how far it got
+    const short = run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=1', '--live', '1');
+    assert(short.status === 0 && /live, ran 1 s: Play all reached step [12] of 3 in 1 s; steps? [23][^\n]*not played \(the whole takes about 6 s[^\n]*--live 8 covers it\)/.test(short.stdout), 'a live run too short says what it missed and what would cover it: ' + short.stdout + short.stderr);
+    const whole = run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=1', '--live', '8');
+    assert(whole.status === 0 && /live, ran 8 s: Play all played all 3 step\(s\), done after \d s: no errors/.test(whole.stdout), 'a live run plays every step: ' + whole.stdout + whole.stderr);
     assert(run('visuals', 'cells', 'ready', 'ball-crosses').status !== 0, 'ready without --reviewed is refused');
     const rdy = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'frames looked at by the test');
     assert(rdy.status === 0 && /reviewed: \d{4}-\d\d-\d\d frames looked at by the test/.test(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), 'utf8')), rdy.stdout + rdy.stderr);

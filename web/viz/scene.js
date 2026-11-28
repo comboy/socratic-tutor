@@ -170,6 +170,8 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const W = spec.w || 760, H = spec.h || 360;
   const steps = (spec.steps || []).map((s, i) => ({ dur: 2.5, ...s, id: s.id || 's' + (i + 1) }));
   const N = steps.length;
+  // Play all pauses this long on a step, to read its caption (seconds)
+  const readTime = s => Math.min(7, 1.4 + String(s.text || '').length * 0.03);
   const still = !!window.__vizStill;                 // headless check: draw one moment, never run
   const calm = still || matchMedia('(prefers-reduced-motion: reduce)').matches;
   const idx = id => { if (typeof id === 'number') return id; const k = steps.findIndex(s => s.id === id); if (k < 0) throw new Error(`scene: no step "${id}" (steps: ${steps.map(s => s.id).join(', ')})`); return k; };
@@ -256,7 +258,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
         st.t = Math.min(st.target, st.t + dt / (steps[k].dur || 2.5));
         if (st.t >= st.target - 1e-9) {
           st.t = st.target;
-          if (st.auto && st.t < limit - 1e-6) st.hold = Math.min(7, 1.4 + String(steps[k].text || '').length * 0.03);   // time to read the caption
+          if (st.auto && st.t < limit - 1e-6) st.hold = readTime(steps[k]);
           else { st.playing = false; st.auto = false; memo.set(key, st.t); }
         }
       }
@@ -303,6 +305,6 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     goto: k => rest(idx(k) + 1), play: k => { st.t = idx(k); playTo(idx(k) + 1); },
     get t() { return st.t; },
   };
-  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: plain(s.title) })), ambient: !!spec.ambient });
+  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: plain(s.title), dur: s.dur || 2.5, read: readTime(s) })), ambient: !!spec.ambient });
   return sc;
 }

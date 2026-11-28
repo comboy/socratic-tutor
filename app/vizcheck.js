@@ -218,6 +218,7 @@ const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tin
 //        counting (a part that was not read as a drawing once shifted every later PNG onto the wrong name), and a
 //        part that drew nothing is a problem of that drawing.
 // labels: what to call each drawing in an error (visuals check: "step 2: its title")
+// live: let the scenes run for that many seconds, with Play all pressed on the first one; the result's `live` says how far it got
 const blocksOf = text => {
   // (a prepared visual, ![…](visual:name?step=2), is a drawing too; outside code fences)
   const fenced = [...String(text).matchAll(FENCE)];
@@ -225,6 +226,18 @@ const blocksOf = text => {
     ...[...String(text).matchAll(/!\[[^\]\n]*\]\(visual:([a-z0-9][a-z0-9-]*)[^)\s]*\)/g)].filter(m => !fenced.some(f => m.index > f.index && m.index < f.index + f[0].length)).map(m => ({ at: m.index, type: 'visual ' + m[1] }))]
     .sort((a, b) => a.at - b.at).map(b => ({ type: b.type, line: text.slice(0, b.at).split('\n').length }));
 };
+// Runs in the page during a live run, every fraction of a second: where the first scene is, and (press) the
+// learner's own buttons to keep it going: Play all once, or, on a scene too short to have one, Next whenever it rests.
+function liveStep(press) {
+  const s = document.querySelector('#body .viz-scene');
+  if (!s) return null;
+  const main = s.querySelector('.sc-bar .sc-main'), all = s.querySelector('.sc-bar .btn-quiet'), c = (s.querySelector('.sc-count')?.textContent || '').match(/(\d+)\s*\/\s*(\d+)/);
+  const st = { step: c ? Number(c[1]) : 0, of: c ? Number(c[2]) : 0, playing: s.classList.contains('sc-playing'), ended: !!main && /Replay/.test(main.textContent), pressed: window.__livePressed || null };
+  if (!press || !main || st.playing || st.ended) return st;
+  if (all) { if (!window.__livePressed) { window.__livePressed = st.pressed = 'Play all'; all.click(); } }
+  else { window.__livePressed = st.pressed = 'Next'; main.click(); }
+  return st;
+}
 async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
@@ -285,7 +298,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     if (!parts || !b) return `while drawing the message (${blocks.length} drawing${blocks.length > 1 ? 's' : ''})`;
     return `while drawing #${k + 1} of ${blocks.length}: ${b.type}${labels?.[k] ? ', ' + labels[k] : ''}`;
   };
-  let scenes = [];
+  let scenes = [], liveState = null;
   const run = async () => {
     page = await launch({ width, height: 900 });
     if (late) { try { await page.close(); } catch {} return; }
@@ -309,7 +322,20 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);
       for (const src of await page.eval('window.__slowImages || []')) if (!slow.includes(src)) slow.push(src);
-      await new Promise(r => setTimeout(r, live ? live * 1000 : 900));   // transitions and entry animations settle (live: let it run that long)
+      if (!live) await sleep(900);   // transitions and entry animations settle
+      else {
+        // live: press Play all and let it run that long, noting how far it gets and when it ends
+        const t0 = Date.now(), look = press => page.eval(`(${liveStep.toString()})(${press})`).catch(() => null);
+        let endedAt = null;
+        while (Date.now() - t0 < live * 1000) {
+          const st = await look(true);
+          if (st?.ended && endedAt == null && st.pressed) endedAt = (Date.now() - t0) / 1000;
+          await sleep(Math.max(0, Math.min(200, live * 1000 - (Date.now() - t0))));
+        }
+        if (page.dead) throw new Error(page.dead);
+        liveState = await look(false);
+        if (liveState) liveState.endedAt = liveState.ended ? endedAt ?? live : null;
+      }
       // everything in view: hit-testing and screenshots only see the viewport
       const height = Math.min(12000, Math.max(300, await page.eval('Math.ceil(document.documentElement.scrollHeight)')));
       await page.size(width, height);
@@ -354,7 +380,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     server.close(); server.closeAllConnections?.();
   }
   pruneOld(path.dirname(dir), dir);
-  return { drawings, errors, dir, width, scenes, slow };
+  return { drawings, errors, dir, width, scenes, slow, live: liveState };
 }
 // state/viz-check keeps the last few checks; older folders go
 function pruneOld(root, keep, n = 12) {
