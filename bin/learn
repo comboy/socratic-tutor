@@ -114,7 +114,7 @@ bin/learn test [--only text] [--headed] [--keep] [--real]   acceptance tests (fi
                                          headless Chrome; --real also renders your topics, read-only)
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
-bin/learn away [jobs…] | --list | --snapshot   learner is away: a planner picks the jobs (or run these: builder, reviewer, wiki, janitor, task)
+bin/learn away [jobs…] | --list | --snapshot   learner is away: a planner picks the jobs (or run these: builder, reviewer, wiki, visuals, janitor, task)
 
 Tutor commands (docs/protocol.md). [t] = optional topic, defaults to the current one:
 bin/learn resume [t]                     everything needed to pick up a topic, in one compact print
@@ -150,7 +150,7 @@ bin/learn viz-check [t] <msg-id | file.md | ->   draw the viz blocks headless (l
                                          overlapping, cut-off or tiny text, and PNGs to look at; run it right after posting a drawing
 bin/learn visuals [t] [find <words> | show <name>]   drawings and animations prepared ahead: ![caption](visual:<name>?step=2)
 bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for one (the visuals job builds it)
-bin/learn visuals [t] check <name>|--all [--mid] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs · mark it reviewed
+bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
 bin/learn check [t]                      validate topic files (JSON, skill ids, links, map) after editing
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
