@@ -114,7 +114,7 @@ function analyse() {
       if (!t.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || opacityOf(t) < 0.05) continue;
       const b = t.getBoundingClientRect(); if (b.width < 1 || b.height < 1) continue;
       const m = t.getScreenCTM(), scale = m ? Math.sqrt(Math.abs(m.a * m.d - m.b * m.c)) : 1;
-      texts.push({ el: t, s, b, px: parseFloat(getComputedStyle(t).fontSize) * scale, svg: t.ownerSVGElement, line: t.tagName.toLowerCase() === 'tspan' });
+      texts.push({ el: t, s, b, px: parseFloat(getComputedStyle(t).fontSize) * scale, svg: t.ownerSVGElement, line: t.tagName.toLowerCase() === 'tspan', turned: !!m && (Math.abs(m.b) > 0.01 || Math.abs(m.c) > 0.01) });
     }
     const walker = document.createTreeWalker(viz, NodeFilter.SHOW_TEXT);
     while (walker.nextNode()) {
@@ -160,7 +160,9 @@ function analyse() {
         // Sideways the limit is under a pixel: a label that began 1.9px left of the edge (text-anchor
         // end, x too small) lost its first letter on screen, "reach" read "each", and passed at 2px.
         // (Up and down a line box has room around the glyphs, so `past` allows 2px there, and 2 more here.)
-        const side = (b, c) => Math.max(c.left - b.left, b.right - c.right);
+        // Not for turned text: its box carries the line's room above the letters sideways (a rotated
+        // axis label 1px "past" the edge is whole), so the 2px rule stays for it.
+        const side = (b, c) => (t.turned ? 0 : Math.max(c.left - b.left, b.right - c.right));
         let cut = 0, off = 0, vbox = null, cutX = 0, offX = 0;
         for (let s = t.svg; s; s = s.ownerSVGElement) {
           if (getComputedStyle(s).overflow === 'visible') continue;

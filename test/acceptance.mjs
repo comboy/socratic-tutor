@@ -354,6 +354,11 @@ async function main() {
       assert(!hist().at(-1).early && !/Note from the job runner/.test(report('task')), 'a whole report was flagged: ' + report('task'));
       const snap = run(['away', '--snapshot']).stdout;
       assert(!/- task, [^\n]*may have stopped/.test(snap) && /- wiki, [^\n]*may have stopped/.test(snap), snap);
+      // short reports that are whole: the word "wait" alone (the command, things that wait for a decision), a "## " title
+      const ee = t => execFileSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(path.join(CODE, 'app/jobs.js'))}).endedEarly(process.argv[1])))`, t], { env: cenv, encoding: 'utf8' });
+      for (const t of ['# Builder\n\nFixed the `wait` exit code (abc1234). Tests pass.', '# R\n\nTwo items wait for your decision: x, y.', '## Report\n\nThe work in progress was merged.', '# Janitor\n\nNothing to do.'])
+        assert(ee(t) === 'null', `flagged a whole report: ${t} -> ${ee(t)}`);
+      assert(/waiting/.test(ee('# Visuals\n\nStill working: waiting on the reviewers.')), 'a short report about waiting');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('commit -- paths commits only those files (a job and a tutor writing at once); a pathless commit warns while a job runs', async () => {
@@ -1617,7 +1622,7 @@ async function main() {
       assert(fp.status === 1 && /not posted: no skill or foundation @nope in demo \(foundations: @linalg/.test(fp.stderr), fp.stderr);
       let r = run(['term', 'add', 'cells', 'electron transport chain', '--short', 'x', '--aliases', 'respiratory chain, the chain']);
       assert(r.status === 1 && /begins with an article/.test(r.stderr) && !/electron transport chain/.test(fs.readFileSync(path.join(copy, 'topics/cells/glossary.md'), 'utf8')), r.stdout + r.stderr);
-      r = run(['term', 'add', 'cells', 'antenna complex', '--short', 'x', '--aliases', 'antenna, theory of light']);
+      r = run(['term', 'add', 'cells', 'antenna complex', '--short', 'x', '--aliases', 'antenna, theory of light, A site, The Golgi']);
       assert(r.status === 0, 'an alias that only starts like an article was refused: ' + r.stderr);
       fs.appendFileSync(path.join(copy, 'topics/cells/glossary.md'), '\n## electron transport chain\naliases: the chain\nMoves electrons.\n');
       r = run(['check', 'cells']);
@@ -2497,7 +2502,8 @@ async function main() {
       `svg.append('text').attr('x', 350).attr('y', 140).attr('fill', 'var(--fg)').text('runs off the edge here');`, `svg.append('text').attr('x', 20).attr('y', 140).attr('fill', 'var(--fg)').attr('font-size', 6).text('tiny');`,
       // a label that begins 1.5px left of the edge loses its first letter on screen; one that ends flush with the edge is whole (same line of the message: the line numbers below stay)
       `svg.append('text').attr('x', 20).attr('y', 90).attr('fill', 'black').text('fixed black');` + ` svg.append('text').attr('x', 90).attr('y', 20).attr('text-anchor', 'end').attr('textLength', 91.5).attr('fill', 'var(--fg)').text('one letter lost');`
-        + ` svg.append('text').attr('x', 400).attr('y', 20).attr('text-anchor', 'end').attr('textLength', 80).attr('fill', 'var(--fg)').text('flush right');`, '```', '', '```viz bars', '{ items: [{ label: "A", value: 3 }, { label: "B", value: 5 }] }', '```', '',
+        + ` svg.append('text').attr('x', 400).attr('y', 20).attr('text-anchor', 'end').attr('textLength', 80).attr('fill', 'var(--fg)').text('flush right');`
+        + ` svg.append('text').attr('transform', 'rotate(-90)').attr('x', -150).attr('y', 9.5).attr('font-size', 12).attr('fill', 'var(--fg)').text('turned axis');`, '```', '', '```viz bars', '{ items: [{ label: "A", value: 3 }, { label: "B", value: 5 }] }', '```', '',
       // text lost at the left: beside the viewBox of an svg drawn wider than it (shows at this width, cut in a narrower column), and past an inner svg's viewport; overflow: visible is left alone
       '```viz js', `const wide = d3.select(el).append('svg').attr('viewBox', '0 0 400 60').attr('width', '100%').attr('height', 60);`,
       `wide.append('text').attr('x', 60).attr('y', 30).attr('text-anchor', 'end').attr('fill', 'var(--fg)').text('beside the viewBox');`, `wide.append('text').attr('x', 200).attr('y', 30).attr('fill', 'var(--fg)').text('inside it');`,
@@ -2512,7 +2518,7 @@ async function main() {
       `pile.innerHTML = '<span style="position:absolute;left:0;top:0">stacked words</span><span style="position:absolute;left:8px;top:3px">on each other</span>';`, `el.append(para, pile);`, '```', ''].join('\n'));
     const r = vc('cells', bad);
     assert(r.status === 1, 'exit 1 on problems: ' + r.stderr + r.stdout);
-    for (const want of [/4 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /text cut off: "one letter lost" runs \d+px past the edge/, /tiny text: "tiny"/,
+    for (const want of [/4 drawings/, /#1 viz js \(line 3\)/, /hidden text: "covered label"/, /overlapping text: "helicase" and "primase"/, /text cut off: "runs off the edge here"/, /text cut off: "one letter lost" runs \d+px past the edge/, /#1 viz js \(line 3\): 6 problem/, /tiny text: "tiny"/,
       /unreadable text: "fixed black".*\(dark theme only\)/, /#2 viz bars \(line 14\): ok/,
       /#3 viz js \(line 18\): 2 problem/, /text cut off: "beside the viewBox" lies \d+px outside the svg's viewBox \(0 0 400 60\)/, /text cut off: "past the inner svg" runs \d+px past the edge/,
       /#4 viz js \(line 30\): 1 problem/, /overlapping text: "stacked words" and "on each other"/]) assert(want.test(r.stdout), `missing ${want} in:\n${r.stdout}`);

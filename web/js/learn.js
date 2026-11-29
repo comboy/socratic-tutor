@@ -495,7 +495,7 @@ export function onTopic(part) {
   drawComposer(true);
 }
 function refreshSkills() {
-  for (const b of thread.querySelectorAll('.msg-head .chip-skill')) {
+  for (const b of thread.querySelectorAll('.msg-head .chip-skill:not(.chip-found)')) {   // a foundation's chip carries its name, not a skill id
     const s = skillById(app.topic.meta, b.textContent);
     b.className = 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0);
   }

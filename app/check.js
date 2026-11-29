@@ -296,7 +296,9 @@ function shortFormLinks(slug, text) {
 }
 // An alias that begins with an article ("the chain") links that phrase wherever it stands, in any
 // sense: the article makes it look specific and it is not.
-const articleAlias = a => /^(the|an?)\s+\S/i.test(String(a).trim());
+// Lower case only: "A site", "A band" and "The Golgi" are names, and a capital in a form must be
+// a capital in the text (terms.js), so they don't catch "a site".
+const articleAlias = a => /^(the|an?)\s+\S/.test(String(a).trim());
 
 // ```viz <type>``` blocks that would show an error box instead of a drawing: an unknown type, a
 // spec that isn't a JS expression, a `viz js` body that doesn't parse (an unterminated string,

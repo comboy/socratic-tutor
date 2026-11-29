@@ -191,9 +191,9 @@ function noteOutcome(name, exit) {
 function endedEarly(out) {
   const text = String(out || '').trim(), lines = text.split('\n').filter(l => l.trim());
   if (!text) return null;   // no output at all is reported as such already
-  if (!/^# \S/m.test(text)) return 'its last message has no "# " title line';
+  if (!/^#{1,3} ?\S/m.test(text)) return 'its last message has no "# " title line';
   // short is fine ("the queue is empty" is a whole report); short and about waiting is not
-  if (lines.length < 4 && text.length < 400 && /\b(wait(ing)?|still (running|working)|in progress|once (they|it|the agents?) (finish|return|are done|is done))\b/i.test(text)) return 'its short report speaks of waiting';
+  if (lines.length < 4 && text.length < 400 && /\b(waiting (for|on|until)|still (running|working)|once (they|it|the agents?) (finish|return|are done|is done))\b/i.test(text)) return 'its short report speaks of waiting';
   return null;
 }
 // Work that is in the code repo and not on its current branch: other worktrees with uncommitted
@@ -206,8 +206,9 @@ function strayWork() {
     const here = fs.realpathSync(S.CODE);
     for (const block of git(['worktree', 'list', '--porcelain']).split('\n\n')) {
       const dir = (block.match(/^worktree (.+)$/m) || [])[1], branch = (block.match(/^branch refs\/heads\/(.+)$/m) || [])[1];
-      if (!dir || fs.realpathSync(dir) === here) continue;
       let dirty = 0, ahead = 0;
+      // (a worktree whose folder is gone can still have a branch with commits: go on to the count)
+      try { if (!dir || fs.realpathSync(dir) === here) continue; } catch {}
       try { dirty = git(['status', '--porcelain'], dir).split('\n').filter(Boolean).length; } catch {}
       try { ahead = Number(git(['rev-list', '--count', `HEAD..${branch || (block.match(/^HEAD (\w+)$/m) || [])[1]}`])); } catch {}
       if (dirty || ahead) out.push(`- ${path.relative(S.CODE, dir)}${branch ? ` (branch ${branch})` : ''}: ${[ahead && `${ahead} commit(s) not on the current branch`, dirty && `${dirty} uncommitted file(s)`].filter(Boolean).join(', ')}`);
