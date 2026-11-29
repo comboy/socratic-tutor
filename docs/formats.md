@@ -479,6 +479,12 @@ An RL algorithm that improves the policy in small, clipped steps.
 - `## term` starts an entry. Metadata lines (`aliases`, `skill`, `size`, `see`, `refs`,
   `full`, `parts`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
   hover tooltip), so keep it to 1–2 sentences. Everything after that is the long body.
+- `aliases`: other names that mean this term in any sentence, because every form is linked
+  wherever it stands. A short form that is also an everyday word ("chain" for the electron
+  transport chain, "tail") links in its other senses too, and the learner reads the underline as
+  the term (it made one question read as another). So no alias that begins with an article
+  (`term add` refuses "the chain"), and `post` lists the short forms it linked inside a question
+  when the message never gives the term's full name: reword those when another sense is meant.
 - `refs`: message ids where it was explained best (comma separated). The UI also finds
   occurrences automatically, so refs are only for the canonical explanation.
 - `skill` may be a comma list (`4.4, 6.1`). The first one is the primary skill.

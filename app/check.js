@@ -105,6 +105,7 @@ function checkTopic(slug) {
   }
   for (const x of Array.isArray(meta.legend) ? meta.legend : []) if (x?.term && !forms.has(String(x.term).toLowerCase())) warn('topic.json', `legend ${x.key}: term "${x.term}" is not in the glossary`);
   for (const g of glossary) {
+    for (const al of g.aliases) if (articleAlias(al)) warn(`glossary "${g.term}"`, `alias "${al}" begins with an article: it links every "${al}" in any sense (drop it, or give the fuller name)`);
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
     for (const s of g.see) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `see: "${s}" is not a term`);
@@ -259,6 +260,44 @@ function taughtTerms(slug, text) {
   return out;
 }
 
+// Auto-links a reader may take the wrong way: a short form of a term's name ("chain" for "electron
+// transport chain", "polymerase" for "DNA polymerase") linked in a message that never gives a
+// fuller name of that term. An everyday word in another sense gets the term's underline and card
+// all the same, and the learner reads it as the term (a question about a protein's chain was read
+// as one about the respiratory chain). Only lower-case forms: "Golgi" for "Golgi apparatus" has
+// one sense. `post` lists the ones in a question, so the tutor sees what the learner will see.
+// -> [{ text, term }]
+const stemWord = w => w.toLowerCase().replace(/ies$/, 'y').replace(/s$/, '').replace(/e$/, '');
+const formWords = f => String(f).trim().toLowerCase().replace(/^(the|an?)\s+/, '').split(/[\s\u2010\u2011-]+/).filter(Boolean).map(stemWord);
+function isShortForm(form, term) {
+  if (form !== form.toLowerCase()) return false;
+  const a = formWords(form), t = new Set(formWords(term));
+  return a.length > 0 && a.length < t.size && a.every(w => t.has(w));
+}
+function shortFormLinks(slug, text) {
+  const m = termMatcher(S.readGlossary(slug));
+  // what the UI doesn't link: code, drawings, maths, link texts (web/js/rich.js SKIP)
+  const prose = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
+    .replace(/!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ' ');
+  // Only inside the question: that is where every word is weighed, and a wrong link there makes
+  // the learner answer another question. In running prose short forms are everywhere and the
+  // sentence around them carries the sense (measured on 150 real messages: 4 in 10 would be
+  // listed, against 1 in 12 questions).
+  const q = S.hasQuestion(text) ? S.questionText(text) : '';
+  if (!q) return [];
+  const full = new Set(m.find(prose(text)).filter(h => !isShortForm(h.form, h.entry.term)).map(h => h.entry.term));
+  const out = [], seen = new Set();
+  for (const h of m.find(prose(q))) {
+    const k = h.entry.term + '|' + h.text.toLowerCase();
+    if (full.has(h.entry.term) || seen.has(k)) continue;
+    seen.add(k); out.push({ text: h.text, term: h.entry.term });
+  }
+  return out;
+}
+// An alias that begins with an article ("the chain") links that phrase wherever it stands, in any
+// sense: the article makes it look specific and it is not.
+const articleAlias = a => /^(the|an?)\s+\S/i.test(String(a).trim());
+
 // ```viz <type>``` blocks that would show an error box instead of a drawing: an unknown type, a
 // spec that isn't a JS expression, a `viz js` body that doesn't parse (an unterminated string,
 // `const d3 = …` when d3 is already a parameter). Parse only, nothing runs. -> [{ type, line, why }]
@@ -289,4 +328,4 @@ function vizProblems(text) {
   return out;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias };

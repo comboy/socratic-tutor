@@ -691,6 +691,9 @@ commands.post = async () => {
   if (text && !f.meta) {
     const miss = require('../app/check').missingTerms(topic, { texts: [{ text }] }).missing.map(g => `"${g.phrase}"`);
     if (miss.length) console.log(`glossary: bold here but not in the glossary: ${miss.join(', ')}. Add the real terms afterwards (\`bin/learn term add\`); ignore emphasis.`);
+    // what the learner will see underlined as a term in the question, though the message never gives its full name
+    const short = require('../app/check').shortFormLinks(topic, text);
+    if (short.length) console.log(`auto-links: ${short.map(x => `"${x.text}" → ${x.term}`).join(', ')}: in the question, short for the term's name, which this message never gives in full. Meant in another sense here? The learner will read it as that term: reword it and \`bin/learn post --corrects ${saved.find(e => e.kind === 'message')?.id || '<id>'} --note "…"\`.`);
     // the wiki grows during the lesson, not later: each term this message taught gets its page now
     const taught = require('../app/check').taughtTerms(topic, text);
     vizReminder(text, saved.find(e => e.kind === 'message')?.id);
@@ -838,6 +841,8 @@ commands.term = () => {
   } else if (sub === 'add') {
     if (f.skill) for (const s of list(f.skill)) if (!S.findSkill(S.loadTopicMeta(topic), s)) die(`no skill ${s} in ${topic}`);
     const body = f.body === '-' ? readStdin() : f.body || '';
+    // every form is linked wherever it stands in a message, so an alias has to mean this term in any sentence
+    for (const al of list(f.aliases)) if (require('../app/check').articleAlias(al)) die(`not added: the alias "${al}" begins with an article, and the UI would link every "${al}" to this term, whatever it means there (it happened: a protein's chain read as the respiratory chain). Give the fuller name as the alias, or leave it out.`);
     S.addTerm(topic, { term: name, short: f.short, body, full: f.full, skill: f.skill, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
     const missing = list(f.parts).filter(p => !S.readGlossary(topic).some(g => [g.term, ...g.aliases].some(x => x.toLowerCase() === p.toLowerCase())));
     console.log(`added "${name}" to ${topic}/glossary.md${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);

@@ -1530,6 +1530,32 @@ async function main() {
     assert(/every bold phrase in the last tutor message is a glossary term or alias/.test(learn('terms-missing', 'cells')), 'after adding it');
     assert(!/glossary:/.test(post('cells', 'Now **helicases** are known.')), 'plural of a known term reported');
   });
+  await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 337) };
+    delete cenv.LEARN_SESSION;
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8' });
+    const q = body => `Some text.\n\n:::question\n${body}\n:::`;
+    try {
+      const tr = run(['post', '--topic', 'cells', '--expect', 'x'], q('probe?'));
+      const flags = /--track a or --track b/.test(tr.stderr) ? ['--track', 'a'] : [];
+      const postQ = text => { const r = run(['post', '--topic', 'cells', '--expect', 'x', ...flags], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      let out = postQ(q('What is the membrane itself made of, in a soap bubble?'));
+      assert(/auto-links: "membrane" → cell membrane: in the question, short for the term's name.*post --corrects \d{4}-\d\d-\d\d\.\d+ /.test(out), out);
+      out = postQ('The cell membrane again.\n\n' + q('What is the membrane made of?'));
+      assert(!/auto-links:/.test(out), 'full name in the message, still listed: ' + out);
+      out = postQ('Outside the question the membrane is not listed.\n\n' + q('Nor in code: `membrane`, is it?'));
+      assert(!/auto-links:/.test(out), out);
+      let r = run(['term', 'add', 'cells', 'electron transport chain', '--short', 'x', '--aliases', 'respiratory chain, the chain']);
+      assert(r.status === 1 && /begins with an article/.test(r.stderr) && !/electron transport chain/.test(fs.readFileSync(path.join(copy, 'topics/cells/glossary.md'), 'utf8')), r.stdout + r.stderr);
+      r = run(['term', 'add', 'cells', 'antenna complex', '--short', 'x', '--aliases', 'antenna, theory of light']);
+      assert(r.status === 0, 'an alias that only starts like an article was refused: ' + r.stderr);
+      fs.appendFileSync(path.join(copy, 'topics/cells/glossary.md'), '\n## electron transport chain\naliases: the chain\nMoves electrons.\n');
+      r = run(['check', 'cells']);
+      assert(/alias "the chain" begins with an article/.test(r.stdout + r.stderr), r.stdout + r.stderr);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('term pages during the lesson: post names the terms a message taught and their page file; resume lists focus terms without one', async () => {
     const out = post('cells', 'The **nucleus** holds the DNA; **DNA polymerase** copies it. **Ribosomes** come later.');
     assert(/^term pages \(after re-arming wait;.*"nucleus" \(new: \S*topics\/cells\/terms\/nucleus\.md\), "DNA polymerase" \(new: \S*dna-polymerase\.md\), and of the new terms above\./m.test(out), out);
