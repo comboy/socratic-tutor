@@ -332,6 +332,30 @@ async function main() {
     const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
     assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n/.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('6.1 ') && !/^  4\.3 /m.test(stale), 'going stale: ' + stale);
   });
+  await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next planner, until that job has a whole run; a short whole report is not; the preamble says why', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-early-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 339) };
+    delete cenv.LEARN_SESSION;
+    const run = (args, extra = {}) => spawnSync(process.execPath, [BIN, ...args], { env: { ...cenv, ...extra }, encoding: 'utf8', timeout: 60000 });
+    const hist = () => JSON.parse(fs.readFileSync(path.join(copy, 'state/jobs.json'), 'utf8')).history;
+    const report = name => { const f = hist().filter(h => h.name === name).at(-1).report; return fs.readFileSync(path.join(copy, 'reports', f), 'utf8'); };
+    try {
+      let r = run(['away', '--run', 'task'], { FAKE_JOB_REPORT: 'Waiting for my agents to finish.' });
+      assert(r.status === 0, r.stdout + r.stderr);
+      assert(/^# task\n\n> Note from the job runner: this run may have stopped before it was done \(its last message has no "# " title line\)[^\n]*\n\nWaiting for my agents/.test(report('task')), report('task'));
+      assert(/no "# " title/.test(hist().at(-1).early) && hist().at(-1).exit === 0, JSON.stringify(hist()));
+      assert(/- task, [^\n]*may have stopped before it was done \(its last message has no "# " title line; reports\/[\w-]+-task\.md\)/.test(run(['away', '--snapshot']).stdout), run(['away', '--snapshot']).stdout);
+      assert(/This run ends when your turn ends[\s\S]*in the foreground/.test(fs.readFileSync(path.join(copy, 'state/fake-job-task.txt'), 'utf8')), 'the preamble says to wait for subagents');
+      // a title and a line about waiting is flagged too; a whole report is not (however short), and clears the flag for the planner
+      run(['away', '--run', 'wiki'], { FAKE_JOB_REPORT: '# Wiki\n\nWaiting for the two writers.' });
+      assert(/speaks of waiting/.test(hist().at(-1).early) && /^# Wiki\n\n> Note from the job runner[^\n]*\n\nWaiting for the two writers\.\n$/.test(report('wiki')), report('wiki'));
+      run(['away', '--run', 'task']);
+      assert(!hist().at(-1).early && !/Note from the job runner/.test(report('task')), 'a whole report was flagged: ' + report('task'));
+      const snap = run(['away', '--snapshot']).stdout;
+      assert(!/- task, [^\n]*may have stopped/.test(snap) && /- wiki, [^\n]*may have stopped/.test(snap), snap);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('commit -- paths commits only those files (a job and a tutor writing at once); a pathless commit warns while a job runs', async () => {
     const G = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-git-'));
     try {

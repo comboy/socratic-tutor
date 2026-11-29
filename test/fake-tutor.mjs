@@ -27,7 +27,8 @@ if (process.argv[2] === '-p') {
   if (process.env.LEARN_HOME) try { fs.writeFileSync(path.join(process.env.LEARN_HOME, 'state', `fake-job-${name}.txt`), process.argv[3]); } catch {}
   // the planner: plans one wiki run (FAKE_PLAN: a JSON plan list instead)
   const plan = name === 'plan' ? '\n\n```json\n' + JSON.stringify({ plan: JSON.parse(process.env.FAKE_PLAN || '[{"job":"wiki","why":"fake: terms without pages","brief":"FAKE-BRIEF write the focus terms"}]') }) + '\n```' : '';
-  setTimeout(() => { console.log(`# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.${plan}`); process.exit(0); }, secs * 1000);
+  // FAKE_JOB_REPORT: the job's last message, as given (a run whose turn ended early)
+  setTimeout(() => { console.log(process.env.FAKE_JOB_REPORT || `# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.${plan}`); process.exit(0); }, secs * 1000);
 } else {
 const BIN = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn');
 const HOME = process.env.LEARN_HOME;

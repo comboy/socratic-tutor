@@ -33,6 +33,11 @@ These are what earlier runs found useful, not a recipe; weigh them against what 
   focus, next and review skills without one) and the learner learns from pictures (profile.md).
   They are made days ahead on purpose, so this is rarely urgent and often worth it. In the brief,
   name the skills or the confusion you'd start with.
+- **A run that stopped early.** The snapshot says when a job's last report looks cut short (no
+  title, or a line about waiting) and lists work in the code repo that is not on the current
+  branch (worktrees with uncommitted files, branches ahead). That work was usually tested by
+  nobody and is easy to lose: have the job run again, or brief the builder to review, test and
+  merge or drop what was left, before new work goes on top.
 - **The janitor** is for when the code has grown a lot since its last pass (dozens of commits) and
   nothing more urgent is waiting.
 - **task** is for something worth doing that no job's guide covers, e.g. preparing the code for

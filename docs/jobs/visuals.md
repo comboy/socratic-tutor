@@ -33,7 +33,9 @@ Few and good beats many. Two or three per run is plenty; one excellent one is a 
 
 One visual, one idea. A subagent per visual works well (each with the idea, the confusion it
 answers, the messages that taught it, and `docs/visuals.md`); they must not edit `_kit.js` at the
-same time, so collect kit changes and make them yourself.
+same time, so collect kit changes and make them yourself. Start them in the foreground (several in
+one message run in parallel): your run ends with your turn, and one left in the background is cut
+off with its work unmerged (your prompt's preamble has what happened).
 
 1. Write `visuals/<name>.js` with `status: draft` and a complete header.
 2. `bin/learn visuals <topic> check <name> --mid`, and look at every frame it saves, both themes.

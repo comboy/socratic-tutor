@@ -90,6 +90,9 @@ function snapshot() {
   for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)} (reports/${r.report})` : 'never'}`); }
   const failed = st.history.filter(h => h.exit !== 0).slice(-3);
   if (failed.length) out.push(`- recent failures: ${failed.map(h => `${h.name} (${h.exit}, ${ago(h.endedAt)})`).join(', ')}`);
+  // a run that looks cut short, unless that job has had a whole run since
+  const early = st.history.filter((h, i) => h.early && !st.history.slice(i + 1).some(x => x.name === h.name && x.exit === 0 && !x.early)).slice(-3);
+  for (const h of early) out.push(`- ${h.name}, ${ago(h.endedAt)}, may have stopped before it was done (${h.early}; reports/${h.report}): read it and its log, see what it left (below, "work not on the current branch"), and schedule the job again if its work is unfinished`);
   const lastRev = lastRun('reviewer')?.endedAt || '', lastWiki = lastRun('wiki')?.endedAt || '';
   let check = null; try { check = require('./check'); } catch {}
   for (const slug of S.listTopics()) {
@@ -114,6 +117,8 @@ function snapshot() {
     const n = execFileSync('git', ['rev-list', '--count', ...(lastJ ? [`--since=${lastJ}`] : []), 'HEAD'], { cwd: S.CODE, encoding: 'utf8' }).trim();
     out.push('', `## Code: ${n} commit(s) since the last janitor run`);
   } catch {}
+  const stray = strayWork();
+  if (stray.length) out.push('', '## Code: work not on the current branch (a job that stopped early leaves it here; the builder can review, test and merge it, or drop it)', ...stray);
   const nb = S.needsBrief();
   if (nb) out.push('', '## Waiting on the learner (needs-you.md: shown to them under the gear button)', nb);
   const reps = reports(6);
@@ -155,6 +160,7 @@ function promptFor(name, reportFile, step = {}) {
 - Learner data (personal, versioned apart from the code): ${rel(S.ROOT)}/${S.LEARNER_OUTSIDE ? `; the learner folder (profile.md, knowledge.md, pills/) is ${rel(S.LEARNER)}/` : ''}. Commit with \`bin/learn commit "…" -- <the files you changed>\`: naming your files keeps another agent's half-written ones out of your commit.
 - They're away, so the server restarting itself after code changes is fine. A tutor process may still be alive, idle in \`bin/learn wait\`: ${rel(S.STATE)}/ is its live queue and session state, so leave it and other processes alone, don't post to the learner (they'd find a lesson message from a job), and run the UI only through \`bin/learn test\` / \`bin/learn demo\` (throwaway copies on other ports).
 - AGENTS.md has the layout of the repo and the docs for each role.
+- This run ends when your turn ends, and nothing brings you back: a headless run has no later turn in which a background agent's result could arrive. So an agent you start must be waited for: start subagents in the foreground (several started in one message still run in parallel), and finish, merge and clean up what they did (their branches and worktrees) before your last message. Twice a job's whole report was "waiting for my agents": its tested commits sat on a branch for a day, and another agent's work sat uncommitted in a worktree. The same goes for a command left running in the background.
 - Your final message is saved verbatim as the report the learner reads when they're back (${rel(reportFile)}). Start it with a "# " title line, then keep it short and concrete: what you did (with commit hashes or file names), what you skipped and why, anything that needs their decision.
 ${brief}${name === PLANNER ? '' : needsNote()}
 ${body}${extra}`;
@@ -175,6 +181,39 @@ function noteOutcome(name, exit) {
     if (exit === 0) { for (const x of S.openNeeds()) if (x.text.startsWith(failedLike(name))) S.closeNeed(x.n, 'resolved', 'runner', 'its next run ended well'); }
     else S.addNeed(`${failedLike(name)}, so its work didn't happen. Often the agent could not run: not logged in, out of quota, or refused a permission. What it said is in its latest report (coffee-cup button); \`bin/learn doctor\` in a terminal checks the setup.`, 'runner', { like: failedLike(name) });
   } catch {}
+}
+
+// A run that stopped before it was done looks like success to the runner (exit 0): the agent's turn
+// ended while it waited for agents it had started in the background, and its last words became the
+// report ("Waiting for my agents."). Nothing is certain from the outside, so this only flags what
+// such a report looks like: no "# " title (every job is asked for one), or a few lines about waiting.
+// The report gets a line saying so and the planner sees it in its snapshot. -> reason | null
+function endedEarly(out) {
+  const text = String(out || '').trim(), lines = text.split('\n').filter(l => l.trim());
+  if (!text) return null;   // no output at all is reported as such already
+  if (!/^# \S/m.test(text)) return 'its last message has no "# " title line';
+  // short is fine ("the queue is empty" is a whole report); short and about waiting is not
+  if (lines.length < 4 && text.length < 400 && /\b(wait(ing)?|still (running|working)|in progress|once (they|it|the agents?) (finish|return|are done|is done))\b/i.test(text)) return 'its short report speaks of waiting';
+  return null;
+}
+// Work that is in the code repo and not on its current branch: other worktrees with uncommitted
+// files, and worktree branches with commits the current branch lacks. That is where a cut-short
+// job leaves what it did. -> lines for the planner
+function strayWork() {
+  const git = (args, cwd = S.CODE) => execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim();
+  const out = [];
+  try {
+    const here = fs.realpathSync(S.CODE);
+    for (const block of git(['worktree', 'list', '--porcelain']).split('\n\n')) {
+      const dir = (block.match(/^worktree (.+)$/m) || [])[1], branch = (block.match(/^branch refs\/heads\/(.+)$/m) || [])[1];
+      if (!dir || fs.realpathSync(dir) === here) continue;
+      let dirty = 0, ahead = 0;
+      try { dirty = git(['status', '--porcelain'], dir).split('\n').filter(Boolean).length; } catch {}
+      try { ahead = Number(git(['rev-list', '--count', `HEAD..${branch || (block.match(/^HEAD (\w+)$/m) || [])[1]}`])); } catch {}
+      if (dirty || ahead) out.push(`- ${path.relative(S.CODE, dir)}${branch ? ` (branch ${branch})` : ''}: ${[ahead && `${ahead} commit(s) not on the current branch`, dirty && `${dirty} uncommitted file(s)`].filter(Boolean).join(', ')}`);
+    }
+  } catch {}
+  return out;
 }
 
 // The planner's final message ends with a ```json block: { "plan": [{ "job", "why", "brief" }] }.
@@ -224,7 +263,9 @@ async function runAll(names) {
       exit = await new Promise(res => { child.on('exit', c => res(c ?? 1)); child.on('error', e => { fs.appendFileSync(logFile, String(e)); res(1); }); });
     } catch (e) { out = `# ${name}: could not start\n\n${e.message}`; }
     const text = out.trim() || `# ${name}: no output\n\nThe job exited with code ${exit}. Log: ${path.relative(S.ROOT, logFile)}`;
-    fs.writeFileSync(reportFile, /^# /.test(text) ? text + '\n' : `# ${name}\n\n${text}\n`);
+    const early = exit === 0 && name !== PLANNER ? endedEarly(out) : null;
+    const flag = early ? `> Note from the job runner: this run may have stopped before it was done (${early}). Its work may be unfinished or not merged; the next planner run is told.\n\n` : '';
+    fs.writeFileSync(reportFile, /^# /.test(text) ? (flag ? text.replace(/^(# [^\n]*)\n*/, `$1\n\n${flag}`) : text) + '\n' : `# ${name}\n\n${flag}${text}\n`);
     const s2 = readState();
     if (name === PLANNER) {
       const plan = (exit === 0 && parsePlan(out)) || fallbackPlan();
@@ -232,7 +273,7 @@ async function runAll(names) {
       s2.plan = { at: new Date().toISOString(), report: path.basename(reportFile), steps: plan.map(({ job, why }) => ({ job, why })) };
       s2.queue = steps.map(x => x.job);
     }
-    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile) });
+    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), ...(early ? { early } : {}) });
     s2.history = s2.history.slice(-50);
     noteOutcome(name, exit);
     s2.current = null;
@@ -284,4 +325,4 @@ function cli(argv) {
   console.log(`started: ${s.queue.join(', ')}${s.queue.join() === PLANNER ? ' (decides which jobs to run, then runs them)' : ''} (reports go to ${path.relative(S.CODE, S.REPORTS)}/)`);
 }
 
-module.exports = { available, status, start, stop, reports, readReport, cli, runAll, snapshot, parsePlan, noteOutcome };
+module.exports = { available, status, start, stop, reports, readReport, cli, runAll, snapshot, parsePlan, noteOutcome, endedEarly, strayWork };
