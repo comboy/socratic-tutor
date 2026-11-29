@@ -109,14 +109,14 @@ Still open, most worth doing first:
 Proposals from the first janitor pass (2026-11-26), not done there because each is bigger than a
 safe cleanup, or sat in code another agent was changing that hour. Roughly by what they'd save.
 
-- **One test file is where agents collide.** `test/acceptance.mjs` is ~2000 lines in a single
+- **One test file is where agents collide.** `test/acceptance.mjs` is ~2000 lines (2765 on 2026-11-29) in a single
   `main()`; every feature adds to it, and two agents working the same hour both had it open. The
   sections it already prints (Launcher & protocol, Tutor commands, Rendering, Talking to the
   tutor, Handoff, Views, Glossary & feedback) could be files under `test/cases/`, each exporting
   `(t) => { … }` and getting the harness (`test`, `learn`, `api`, `page`, `HOME`, `ENV`) from the
   runner. Order matters today (later tests read what earlier ones posted), so the first step is
   only the split, same order; making sections independent (`--only` by file) can follow.
-- **`bin/learn` holds every command (~1200 lines).** The tutor's loop (`resume`, `wait`, `post`
+- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a
   mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the
   loop to `app/tutor-cli.js` (and leaving `bin/learn` as flags, help and dispatch) would make the
@@ -145,6 +145,34 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   another agent's test run going; it passed twice alone). `vizcheck.js` already retries a page
   load that never finishes; the test's failure message shows only stdout, so the reason (on
   stderr) is lost. Printing both would tell the next occurrence apart from a real fault.
+
+From the second pass (2026-11-29), after the visuals tooling grew:
+
+- **One timing failure in a test became eleven.** Under a busy machine (load 25 from other
+  programs) the two-threads test failed on a race, left its second thread open, and ten later
+  tests failed because every post then needed `--track`. That race and that leak are fixed, but
+  the cause is the first item above: the tests share one topic's state in order. Until the
+  split, a test that changes the mode of the demo topic (threads, the queue, settings) is worth
+  a `try … finally` that puts it back; `test()` could also take a `cleanup` and run it itself.
+- **`app/visuals.js` is two things.** The catalogue (list, find, want, what resume and the
+  planner print) and the check (frames, `--with` variants, the live run and its 30-line report).
+  The check is the part every visuals run changes; `app/visualcheck.js` for `check` and
+  `checkReport` would leave the catalogue a file one can read in a sitting. The same goes for
+  `app/vizcheck.js`: `analyse()` (150 lines that run inside the page) could be a file of its own,
+  loaded as text, so it can be read and linted as browser code.
+- **Lines of 300 to 900 characters** in the visuals code and `bin/learn` (23 over 250 in
+  `visuals.js`, `vizcheck.js`, `scene.js` and `learn.js`; 19 in `bin/learn`) hold a whole sentence
+  of logic each, and a one-word change shows up as the whole line in a diff. Not worth a reformat
+  (it would hide real changes), but worth breaking a line when touching it: the report sentences
+  in `checkReport` are the worst.
+- **A prepared visual's source is fetched once per page load** (`web/viz/visual.js`, `cache`).
+  The hook that cleared it had no caller and was removed in this pass. If a visual corrected
+  while the learner has the page open should redraw without a reload, the place is the live
+  update that already tells the page a topic file changed.
+- **What the UI and the CLI both need lives in `web/js/` and is `require`d by `app/`**
+  (`journal.js`, `terms.js`, `commons.js`, now `markup.js`): it works because those files touch
+  no DOM. Worth saying once in `docs/how-it-works.md` when it is next edited, so the next shared
+  helper goes there instead of being written twice.
 
 ## Sharing
 
