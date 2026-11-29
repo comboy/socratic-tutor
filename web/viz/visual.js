@@ -14,24 +14,12 @@
 import { register, h } from './core.js';
 import { makeScene } from './scene.js';
 import { topicSlug } from '../js/md.js';
+import { visualHeader as header } from '../js/markup.js';
 
 const cache = new Map();   // url -> Promise<string | null>
 function load(url) {
   if (!cache.has(url)) cache.set(url, fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.text() : null)).catch(() => null));
   return cache.get(url);
-}
-// a visual that changed on disk is drawn fresh the next time the page renders it
-export function forgetVisuals() { cache.clear(); }
-
-// the header comment: /* visual \n key: value … */  (app/visuals.js reads the same)
-export function header(src) {
-  const m = String(src).match(/^\s*\/\*+\s*visual\b[^\n]*\n([\s\S]*?)\*\//), out = {};
-  let k = null;
-  for (const line of (m ? m[1] : '').split('\n')) {
-    const kv = line.match(/^\s*([a-z][a-z-]*)\s*:\s*(.*)$/);
-    if (kv) { k = kv[1]; out[k] = kv[2].trim(); } else if (k && line.trim()) out[k] += ' ' + line.trim();
-  }
-  return out;
 }
 
 function fail(box, msg) {

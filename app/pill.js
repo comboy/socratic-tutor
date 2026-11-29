@@ -12,17 +12,17 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
+const { plainNames } = require('../web/js/markup.js');
 
 const LEVELS = ['unaware', 'heard of it', 'can follow along', 'can do with help', 'can do independently', 'can teach it'];
 const PILLS = path.join(S.LEARNER, 'pills');
 
 // markdown from this workspace -> plain prose that stands alone
 function portable(t) {
-  return String(t || '')
+  return plainNames(t)
     .replace(/\s*\((?:\s*\[[^\]]*\]\((?:msg|skill|term|wiki|map|tip|media):[^)]*\)\s*[,;]?)+\s*\)/g, '')   // "([explained](msg:…), [viz](msg:…))"
     .replace(/!\[([^\]]*)\]\(media:[^)]*\)/g, '$1')
     .replace(/\[([^\]]*)\]\((?:msg|skill|term|wiki|map|tip):[^)]*\)/g, '$1')
-    .replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1')
     // message ids ("2026-11-22.67", ".67", ".121–.127", "msg llms 2026-…") and note ids ("n12"), with
     // the "in"/"at" that pointed at them ("explained in .74" -> "explained")
     .replace(/(?:\s+(?:in|at|from|since|see|over|after|across)\b)?(?:\s+msg)?(?:\s+[a-z][a-z0-9-]*(?=\s+\d{4}-))?\s*\b\d{4}-\d{2}-\d{2}\.\d+(?:\s*[–→-]\s*\.?\d+)?\b/g, '')

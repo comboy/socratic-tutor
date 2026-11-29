@@ -28,23 +28,14 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const S = require('./store');
+const { plainNames: plain, visualHeader: parseHeader } = require('../web/js/markup.js');
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/;
 const LIVE_MAX = 120;   // seconds a live run may last (Play all on six steps with long captions takes about 50)
-const KEYS = ['title', 'skills', 'status', 'kind', 'shows', 'use', 'params', 'simplified', 'sources', 'reviewed'];
 const dir = slug => path.join(S.topicDir(slug), 'visuals');
 const fileOf = (slug, name) => path.join(dir(slug), name + '.js');
 const list0 = s => (s ? String(s).split(',').map(x => x.trim()).filter(Boolean) : []);
 
-function parseHeader(src) {
-  const m = String(src).match(/^\s*\/\*+\s*visual\b[^\n]*\n([\s\S]*?)\*\//), out = {};
-  let k = null;
-  for (const line of (m ? m[1] : '').split('\n')) {
-    const kv = line.match(/^\s*([a-z][a-z-]*)\s*:\s*(.*)$/);
-    if (kv) { k = kv[1]; out[k] = kv[2].trim(); } else if (k && line.trim()) out[k] += ' ' + line.trim();
-  }
-  return out;
-}
 // set (or add) one header line, keeping the rest of the file as it is
 function setHeader(src, key, value) {
   const m = String(src).match(/^(\s*\/\*+\s*visual\b[^\n]*\n)([\s\S]*?)(\*\/)/);
@@ -81,8 +72,7 @@ function serve(urlPath) {
 
 // the one line a tutor pastes
 const embed = (v, step) => `![caption](visual:${v.name}${step ? `?step=${step}` : ''})`;
-// a step title is inline markdown in the UI and may colour a name ({{name|key}}); in a terminal and in index.json: the name
-const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+// a step title is inline markdown in the UI and may colour a name ({{name|key}}); in a terminal and in index.json: the name (plain)
 const stepsLine = v => v.steps.map((s, i) => `${i + 1} ${plain(s.title) || s.id}`).join(' · ');
 function describe(v, { full = false } = {}) {
   const out = [`  ${v.name}  [${v.skills.join(', ') || '-'}]${v.status === 'ready' ? '' : '  (' + v.status + (v.status === 'draft' ? ': not reviewed yet' : '') + ')'}  ${v.title || ''}`];

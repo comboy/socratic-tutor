@@ -197,6 +197,7 @@ function staleNoteRefs(slug) {
 // alias is probably a term that was never added. Heuristic: 1–4 words, not a sentence or a label
 // like "**Correct:**". Matching is the UI's own (web/js/terms.js), plurals and case included.
 const { termMatcher } = require('../web/js/terms.js');
+const { plainNames } = require('../web/js/markup.js');
 // first words of emphasis rather than of a term; words that make a phrase a clause; last words of
 // a label ("**The error-rate answer:**")
 const words = s => new Set(s.split(/\s+/));
@@ -211,8 +212,7 @@ const NOT_LAST = words(`answer answers question questions part point idea rule v
   takeaway summary check test chart diagram`);
 function boldPhrases(text) {
   // no code, maths or link targets (a tip's note is not where terms are introduced)
-  const src = String(text || '').replace(/```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ').replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']')
-    .replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+  const src = plainNames(String(text || '').replace(/```[\s\S]*?```|`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ').replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']'));
   const out = [];
   for (const m of src.matchAll(/\*\*([^*\n]+?)\*\*|(?<![\w])__([^_\n]+?)__(?![\w])/g)) {
     const p = (m[1] || m[2]).replace(/[[\]{}|]/g, ' ').trim()

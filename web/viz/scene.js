@@ -23,12 +23,11 @@
 // ← / → / space when focused. Nothing moves until the learner asks (docs/design.md, "Never
 // interrupt reading"), unless the scene sets `ambient: true` (thermal jiggle that is the point).
 import { h } from './core.js';
+import { plainNames as plain } from '../js/markup.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 const memo = new Map();   // where the learner left a scene survives re-renders of the page
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
-// a step title where markup can't be drawn (a tooltip, the checker's list of steps): {{name|key}} -> name
-const plain = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
 const lerp = (a, b, p) => a + (b - a) * p;
 const ease = p => { p = clamp(p); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
 // a small seeded generator: the same "random" motion on every run, so a checked frame is the frame the learner sees
