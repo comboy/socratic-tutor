@@ -202,7 +202,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   return { v, r, frames, steps, problems, liveRun, live, refused };
 }
 function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [] }) {
-  const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
+  const { LABEL } = require('./vizcheck');   // the checker's names for what it finds
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}`];
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   r.drawings.forEach(d => {
@@ -248,6 +248,7 @@ function ready(slug, name, { reviewed, despite } = {}) {
   return get(slug, name);
 }
 
+const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…';
 // bin/learn visuals [t] [list | find <words> | show <name> | want "…" | wanted | check <name>|--all | ready <name>]
 async function cli(f, topicOf, die) {
   const slug = topicOf(f);
@@ -280,7 +281,7 @@ async function cli(f, topicOf, die) {
     console.log(reqs.length ? reqs.join('\n') : '(nothing wanted)');
   } else if (sub === 'check') {
     const names = f.all ? all.filter(v => v.status !== 'retired').map(v => v.name) : f._;
-    if (!names.length) die('usage: visuals [t] check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…   (--with: one more frame with those parameters; several allowed)');
+    if (!names.length) die(`usage: visuals [t] ${CHECK_USAGE}   (--with: one more frame with those parameters; several allowed)`);
     if ([].concat(f.with || []).some(q => q == null)) die('--with needs its parameters after it: --with "step=2&hl=x"');
     let bad = 0;
     for (const name of names) {
@@ -294,7 +295,7 @@ async function cli(f, topicOf, die) {
     if (!name) die('usage: visuals [t] ready <name> --reviewed "who checked what" [--despite "why the checker\'s flags are fine"]');
     try { const v = ready(slug, name, { reviewed: f.reviewed, despite: f.despite }); console.log(`${v.name} is ready: tutors now see it in resume for skills ${v.skills.join(', ')}.\n${describe(v)}`); }
     catch (e) { die(e.message); }
-  } else die(`unknown: visuals ${sub}\nusage: visuals [t] [list | find <words> | show <name> | want "…" [--skill id] [--ref msg] | wanted | check <name>|--all [--mid] | ready <name> --reviewed "…"]`);
+  } else die(`unknown: visuals ${sub}\nusage: visuals [t] [list | find <words> | show <name> | want "…" [--skill id] [--ref msg] | wanted | ${CHECK_USAGE} | ready <name> --reviewed "…" [--despite "…"]]`);
 }
 
 module.exports = { NAME, dir, list, get, serve, find, want, requests, check, checkReport, ready, resumeSection, snapshotLine, parseHeader, setHeader, cli };

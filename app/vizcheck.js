@@ -450,4 +450,4 @@ async function cli(f, topicOf, readStdin) {
   }
 }
 
-module.exports = { check, report, cli };
+module.exports = { check, report, cli, LABEL };
