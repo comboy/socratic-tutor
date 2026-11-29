@@ -1530,7 +1530,7 @@ async function main() {
     assert(/every bold phrase in the last tutor message is a glossary term or alias/.test(learn('terms-missing', 'cells')), 'after adding it');
     assert(!/glossary:/.test(post('cells', 'Now **helicases** are known.')), 'plural of a known term reported');
   });
-  await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one', async () => {
+  await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
     const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 337) };
@@ -1547,6 +1547,14 @@ async function main() {
       assert(!/auto-links:/.test(out), 'full name in the message, still listed: ' + out);
       out = postQ('Outside the question the membrane is not listed.\n\n' + q('Nor in code: `membrane`, is it?'));
       assert(!/auto-links:/.test(out), out);
+      // post --skill takes a foundation as note --skill does; an unknown one says "not posted"
+      const dflags = /--track a or --track b/.test(run(['post', '--topic', 'demo'], 'probe').stderr) ? ['--track', 'a'] : [];
+      let fp = run(['post', '--topic', 'demo', '--skill', '@linalg', ...dflags], 'About vectors, a foundation.');
+      const fid = (fp.stdout.match(/posted message (\S+)/) || [])[1];
+      assert(fp.status === 0 && fid, 'post --skill @foundation: ' + fp.stdout + fp.stderr);
+      assert(new RegExp('^' + fid.replace('.', '\\.') + ' \\[linalg\\]', 'm').test(run(['msgs', 'demo', '--skill', '@linalg']).stdout), 'msgs --skill @foundation');
+      fp = run(['post', '--topic', 'demo', '--skill', '@nope', ...dflags], 'x');
+      assert(fp.status === 1 && /not posted: no skill or foundation @nope in demo \(foundations: @linalg/.test(fp.stderr), fp.stderr);
       let r = run(['term', 'add', 'cells', 'electron transport chain', '--short', 'x', '--aliases', 'respiratory chain, the chain']);
       assert(r.status === 1 && /begins with an article/.test(r.stderr) && !/electron transport chain/.test(fs.readFileSync(path.join(copy, 'topics/cells/glossary.md'), 'utf8')), r.stdout + r.stderr);
       r = run(['term', 'add', 'cells', 'antenna complex', '--short', 'x', '--aliases', 'antenna, theory of light']);

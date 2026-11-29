@@ -594,7 +594,10 @@ Before anything else: re-read docs/protocol.md (the loop), run \`bin/learn resum
 Then consider \`bin/learn handoff\` after your next reply: a fresh session is cleaner than a compacted one.`);
 };
 
+// every refusal of a post begins "not posted:", so it stands out among the output of other commands
+const notPosted = msg => die(/^not posted/.test(msg) ? msg : 'not posted: ' + msg);
 commands.post = async () => {
+  const die = notPosted;
   const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool' });
   if (f.corrects) return postCorrection(f);
   if (f['grade-of'] && !f.grade) die('--grade-of names the message that --grade grades; pass --grade too');
@@ -609,7 +612,12 @@ commands.post = async () => {
   if (!S.listTopics().includes(topic)) die(`unknown topic ${topic}`);
   const skills = list(f.skill);
   const meta = S.loadTopicMeta(topic);
-  for (const id of [...skills, f['grade-skill']].filter(Boolean)) if (!S.findSkill(meta, id)) die(`no skill ${id} in ${topic}`);
+  // a skill id, or a foundation (@energy or energy), as `note --skill` takes: a review question can be about a foundation
+  const fids = (meta.foundations || []).map(x => String(x.id));
+  const skillId = id => { const fid = String(id).replace(/^@/, ''); if (fids.includes(fid)) return fid; if (S.findSkill(meta, id)) return String(id);
+    die(`not posted: no skill or foundation ${id} in ${topic}${fids.length ? ` (foundations: ${fids.map(x => '@' + x).join(', ')})` : ''}`); };
+  skills.splice(0, skills.length, ...skills.map(skillId));
+  if (f['grade-skill']) f['grade-skill'] = skillId(f['grade-skill']);
   const question = !f.meta && S.hasQuestion(text);
   // two threads: every lesson message names its thread, so the UI shows it there and the pending
   // question, the reply link and the grade are that thread's
@@ -714,6 +722,7 @@ function vizReminder(text, id) {
 // The learner sees the message change in place, marked "corrected" with the note, and can open
 // what it said before.
 async function postCorrection(f) {
+  const die = notPosted;
   for (const k of ['grade', 'grade-of', 'grade-skill', 'skill', 'meta', 'track']) if (f[k]) die(`--corrects replaces the text of a message you posted: no --${k} with it (the message keeps its thread, skills and grade)`);
   const text = (f.file ? fs.readFileSync(f.file, 'utf8') : readStdin()).replace(/\s+$/, '');
   if (!text) die('nothing to post: the whole corrected message goes on stdin (it replaces the old text)');
@@ -1134,7 +1143,12 @@ commands.msgs = () => {
   const topic = topicOf(f, true);
   const tags = S.readJSON(path.join(S.topicDir(topic), 'tags.json'), {}) || {};
   const want = new Set();
-  if (f.skill) { const s = S.findSkill(S.loadTopicMeta(topic), f.skill); if (!s) die(`no skill ${f.skill}`); S.walkSkills([s], x => want.add(String(x.id))); }
+  if (f.skill) {
+    const m = S.loadTopicMeta(topic), fid = f.skill.replace(/^@/, ''), s = S.findSkill(m, f.skill);
+    if ((m.foundations || []).some(x => x.id === fid)) want.add(fid);   // messages posted with --skill @foundation
+    else if (!s) die(`no skill or foundation ${f.skill}`);
+    else S.walkSkills([s], x => want.add(String(x.id)));
+  }
   const J = S.readJournal(topic), meta = S.metaIds(J);
   for (const e of J) {
     if (e.role !== 'tutor' || e.kind !== 'message') continue;

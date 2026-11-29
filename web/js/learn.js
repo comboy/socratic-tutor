@@ -5,7 +5,7 @@ import { MOD, h, $, $$, store, skillById, levelOf, lvClass, fmtDate, fmtTime, sh
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
-import { app, send } from './app.js';
+import { app, send, go } from './app.js';
 import { openDock, togglePin, isPinned, renderDock } from './panels.js';
 import { trackOf, awaitingReply, questionText } from './journal.js';
 import { handoff } from './tutor.js';
@@ -306,6 +306,9 @@ export function messageNode(e, opts = {}) {
   if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: `The tutor corrected this message at ${fmtTime(e.corrected.ts)}${e.corrected.note ? ': ' + e.corrected.note : ''}`, text: 'corrected' }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
     const s = skillById(app.topic.meta, sid);
+    // about a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
+    const fd = s ? null : (app.topic.meta.foundations || []).find(x => x.id === sid);
+    if (fd) { head.append(h('button', { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: `Foundation (outside this topic): ${fd.name || sid}`, onclick: () => go('tree', sid) })); continue; }
     head.append(h('button', { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? `${s.name} (open skill)` : '', onclick: () => openDock('skill', sid) }));
   }
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));

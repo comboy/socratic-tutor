@@ -77,7 +77,7 @@ Thread b can also hold a **review queue**: several questions open at once (`post
     EOF
 
 - `--skill`: the subskill(s) this message teaches or asks about. It feeds the wiki and the stats,
-  so set it whenever it applies.
+  so set it whenever it applies. A foundation works too (`--skill @energy`), as in `note`.
 - `--grade` grades the learner's latest answer, strictly (partial is not correct). `--grade-skill`:
   which skill the check counted for. `--note`: a short reason, shown in the stats.
 - `--grade-of <id>`: the message this grade is for, when it isn't the latest answer in the thread.
@@ -120,6 +120,13 @@ Thread b can also hold a **review queue**: several questions open at once (`post
   entry), and a message that ends with a question outside `:::question` (`--force` if it's
   rhetorical). `bin/learn msgs --skill 6.5` lists the real message ids for a skill. It also lists
   bold phrases that aren't in the glossary yet: add the real terms during the bookkeeping.
+  And the words in your question it linked through a short form of a term's name ("chain",
+  "tail") when the message never gives the full name: if you meant another sense, the learner
+  will read the term, so reword and `post --corrects`.
+- A refused post says `not posted: …` and exits 1. When you send several posts in one command,
+  join them with `&&`, not `;` or new lines: after a refusal the later ones would still go out,
+  and the refusal is easy to miss above their output (a review question went under the wrong
+  skill that way).
 
 Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`):
 `:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` callouts ·
