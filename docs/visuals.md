@@ -97,19 +97,28 @@ and replay, the tutor embed a single moment, and the checker render each step. `
 (progress within the part a…b of a step, to sequence things inside one), `clock` (seconds of
 running time, for jiggle), `still` (true in the headless check).
 
-`sc` also has: `svg` (d3 selection, viewBox `0 0 w h`), `layer()`, `label(g, x, y, text, {anchor,
-size, bold, muted, key})` (theme colour, halo; `\n` for lines), `name(g, x, y, key, text?, {…label's
-options, mark})` (a thing's name wearing its legend colour: see below), `phrase(g, x, y, 'tail in
-the {{cytosol|cytosol}}', {…})` (a line with such names inside it; `.set(text)`, `.at(x, y, anchor?)`: move it, and with an anchor flip it to the other side of what it names), `inlabel` (dark text on a
-filled shape), `arrow(g, [x1,y1], [x2,y2], {color, bow, dash, key})`, `show(sel, 0…1)`, `lerp`, `ease`,
-`clamp`, `mix(colorA, colorB, p)`, `along(path, p)`, `rng(seed)`, `wobble(time, n)` (smooth
-seeded jiggle in −1…1), `control(node)` (a slider under the caption: `sc.control(ctx.slider(…))`,
-then `sc.redraw()` in its handler; `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
-the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`; a control
-that means nothing in some step is added with a name, `sc.control(node, { id: 'temp' })`, and
-switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really disabled and greyed
-while that step shows (an `off` id that no control has is a JS error in `visuals check`, and only a console line for the learner); `sc.enable('temp', false)` (or a node) does the same from your own code), `ambient: true` in the scene options (the clock runs while
-the visual is on screen, for motion that is the point, like thermal jiggle; use it sparingly).
+`sc` also has:
+
+- Drawing: `svg` (d3 selection, viewBox `0 0 w h`), `layer()`, `arrow(g, [x1,y1], [x2,y2], {color,
+  bow, dash, key})`, `show(sel, 0…1)`.
+- Text: `label(g, x, y, text, {anchor, size, bold, muted, key})` (theme colour, halo; `\n` for
+  lines), `inlabel` (dark text on a filled shape), `name(g, x, y, key, text?, {…label's options,
+  mark})` (a thing's name wearing its legend colour: see below), `phrase(g, x, y, 'tail in the
+  {{cytosol|cytosol}}', {…})` (a line with such names inside it; `.set(text)`, and `.at(x, y,
+  anchor?)` moves it, and with an anchor flips it to the other side of what it names).
+- Numbers and motion: `lerp`, `ease`, `clamp`, `mix(colorA, colorB, p)`, `along(path, p)`,
+  `rng(seed)`, `wobble(time, n)` (smooth seeded jiggle in −1…1).
+- Controls: `control(node)` puts a slider under the caption: `sc.control(ctx.slider(…))`, then
+  `sc.redraw()` in its handler. `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
+  the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`.
+- A control that means nothing in some step is added with a name, `sc.control(node, { id:
+  'temp' })`, and switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really
+  disabled and greyed while that step shows. An `off` id that no control has is a JS error in
+  `visuals check`, and only a console line for the learner. `sc.enable('temp', false)` (or a
+  node) does the same from your own code.
+- `ambient: true` in the scene options: the clock runs while the visual is on screen, for motion
+  that is the point, like thermal jiggle; use it sparingly.
+
 A visual without steps (a slider is the point) passes `steps: []` and gets a stage with no
 player. `opts` holds the embed's parameters. Everything in `ctx` from `viz js` works
 (`ctx.color(key)`, `ctx.key(el, key)`, `ctx.legend([...])`, `ctx.md`, `ctx.slider`). A legend
@@ -150,14 +159,15 @@ What makes one good (from the first batch):
 
 ## Checking and marking ready
 
-    bin/learn visuals [t] check <name> [--mid] [--live 20] [--with "upto=2"]    # ~10 s
+    bin/learn visuals [t] check <name>… | --all [--mid] [--live 20] [--width 900] [--with "upto=2"]…    # ~10 s each
     bin/learn visuals [t] ready <name> --reviewed "who looked at what"
 
 `check` draws the visual headless as the app does, in both themes: as embedded with no
 parameters, then at the end of every step (`--mid`: half-way through each too), measures what
 `viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, errors), saves a PNG
 per frame and theme (each frame highlights on its own, as a message would: the report says which
-keys a frame lights up), and records the result in `index.json` for the file as it is now. Then
+keys a frame lights up), and records the result in `index.json` for the file as it is now.
+
 `--with "step=2&mode=fast"` adds one frame with those embed parameters (the visual's own, `upto`,
 `hl`); give it several times for several variants in one run, and each one's PNGs are named after
 it (`with-step-2-mode-fast-dark.png`; the step frames stay `1-dark.png`, `2-dark.png`, …).
@@ -167,6 +177,7 @@ space is written `%20` in a message (`?label=two%20words`; the visual gets the s
 a variant with a bracket, tab or line break can't be an embed at all and is reported as an error
 for that variant (`%28` and `%29` for brackets) while the other frames are drawn. A frame that
 draws nothing is a problem of that frame, never a silent shift of the PNG names after it.
+
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error
 half-way through the motion or things drifting over each other. The live run is always the plain
@@ -174,14 +185,17 @@ embed, whatever `--with` says, and its report line says how much of the motion i
 played all 6 step(s), done after 31 s", or "reached step 4 of 6 in 20 s; steps 5 to 6 were not
 played (the whole takes about 31 s with the pauses to read: --live 33 covers it)". Play all
 pauses on each caption to read it, so the whole takes longer than the steps' `dur` add up to;
-`--live` takes up to 120. When a
-frame draws nothing for 12 s the page is loaded again, and after three such tries (so about 36 s)
-the check stops with an error naming the visual and the frame ("hit its load limit … while drawing
-#3 of 6: visual x, step 2: …"): set-up that heavy would also freeze the learner's page, so make it
-lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). An error that says headless Chrome went
-away or could not load the page is Chrome's failure, not the visual's: run the check again. Then
-**look at the frames** (Read shows PNGs): the machine can't tell whether step 3 shows what its
-caption says.
+`--live` takes up to 120.
+
+When a frame draws nothing for 12 s the page is loaded again, and after three such tries (so
+about 36 s) the check stops with an error naming the visual and the frame ("hit its load limit …
+while drawing #3 of 6: visual x, step 2: …"): set-up that heavy would also freeze the learner's
+page, so make it lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). An error that says
+headless Chrome went away or could not load the page is Chrome's failure, not the visual's: run
+the check again.
+
+Then **look at the frames** (Read shows PNGs): the machine can't tell whether step 3 shows what
+its caption says.
 
 A visual is `draft` until `ready` is run, and `ready` refuses unless the last check is of the
 current file (and kit) and clean (`--despite "why"` for a false alarm) and the header has
