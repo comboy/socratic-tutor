@@ -130,6 +130,12 @@ with it. If the thing you need will recur, add it to the kit, not to your visual
 
 What makes one good (from the first batch):
 
+- **Pick the form by what the learner has to do with it.** States to compare: one still with the
+  panels side by side and no player (`steps: []`), because moving the eyes is faster than clicking
+  and reading the picture again (a learner said so of a stepped visual that was really four
+  states). Steps for a real sequence; motion only where motion is the point. A still used for a
+  review wants a parameter that hides the verdict and keeps the evidence, and a new structure
+  wants a labelled still (each label saying what kind of thing it is) before it shows up moving.
 - **One idea per visual**, the one a learner gets wrong. Three to six steps. Each caption says
   what just happened and why, in two or three sentences, with the field's real names.
 - **Every state must be readable as a still.** Labels sit next to what they name at every step,
