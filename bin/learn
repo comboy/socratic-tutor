@@ -82,6 +82,11 @@ function topicOf(f, strict = false) {
   return t;
 }
 const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 60e3)} min ago` : ms < 36 * 3600e3 ? `${Math.round(ms / 3600e3)} h ago` : `${Math.round(ms / 86400e3)} days ago`;
+// how long an open question has stood, and how many answers went past it (journal.js passedOver)
+const standing = (J, q) => {
+  const n = S.passedOver(J, q), age = ago(Date.now() - Date.parse(q.ts)).replace(/ ago$/, '');
+  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions in its thread` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as the newest question, or close it and say so (docs/method.md, "The review queue")' : ''}`;
+};
 const firstLine = (text, n = 110) => {
   const h = String(text || '').match(/^#{1,3} +(.+)$/m);
   const t = (h ? h[1] : String(text || '')).replace(/```[\s\S]*?```/g, '[code]').replace(/\$\$[\s\S]*?\$\$/g, '[formula]').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
@@ -318,13 +323,14 @@ commands.resume = () => {
     const answered = J.filter(e => e.role === 'user' && e.ts > pend.ts && !e.imported && !appTalk.has(e.id) && (!t || S.trackOf(e) === t));
     sec(`Pending question${label} ${pend.id}${pend.skills?.length ? ` (skill ${pend.skills.join(',')})` : ''}`, q.trim() +
       (pend.expect ? `\nGood answer needs: ${pend.expect}` : '\n(no rubric stored: post questions with --expect "…")') +
-      (answered.length ? `\nLearner messages since: ${answered.map(e => `${e.id} [${e.kind}]`).join(', ')}` : ''));
+      (answered.length ? `\nLearner messages since: ${answered.slice(-12).map(e => `${e.id} [${e.kind}]`).join(', ')}${answered.length > 12 ? ` (and ${answered.length - 12} earlier)` : ''}` : '') +
+      `\n(${standing(J, pend)})`);
   }
 
   if (tracks.open) {
     const Q = S.openQueue(J);
     sec(`Review queue: ${Q.length} open (questions prepared ahead with \`post --queue\`; docs/method.md "Two threads")`,
-      (Q.map(q => `  ${q.id} (thread ${S.trackOf(q)}${q.skills?.length ? ', skill ' + q.skills.join(',') : ''}) ${firstLine(S.questionText(q.text) || q.text, 100)}`).join('\n') || '  (empty)') +
+      (Q.map(q => `  ${q.id} (thread ${S.trackOf(q)}${q.skills?.length ? ', skill ' + q.skills.join(',') : ''}) ${firstLine(S.questionText(q.text) || q.text, 100)}\n      (${standing(J, q)})`).join('\n') || '  (empty)') +
       (Q.length < 2 ? '\nKeep two or three ready in thread b from the due review notes below, so the learner always has one to answer while you write.' : ''));
   }
   const today = S.localDate();
@@ -1131,7 +1137,7 @@ commands.pending = () => {
   const f = flags(argv, { topic: 'string' });
   const topic = topicOf(f, true);
   const J = S.readJournal(topic), tr = S.tracksState(J);
-  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}`;
+  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}  (${standing(J, p)})\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}`;
   if (tr.open) {
     for (const t of ['a', 'b']) { const p = S.pendingQuestion(J, t); console.log(`── thread ${t}${tr.titles[t] ? ': ' + tr.titles[t] : ''} ──\n${p ? one(p) : '(no pending question)'}\n`); }
     for (const q of S.openQueue(J)) console.log(`── review queue, thread ${S.trackOf(q)} ──\n${one(q)}\n`);

@@ -103,6 +103,21 @@ export function applyCorrections(J) {
   return J;
 }
 
+// How many of the learner's answers went to other questions of its thread since this one was
+// asked. With several questions open side by side the box offers the one asked last, and a tutor
+// that keeps the queue topped up keeps an older question from ever being that one: it stood for a
+// day and a half and 13 answers, and nothing showed it to the tutor or the learner. So `resume`,
+// `pending` and the strip above the answer box say so.
+export function passedOver(J, q) {
+  const t = trackOf(q); let n = 0, on = false;
+  for (const e of J) {
+    if (e.id === q.id) { on = true; continue; }
+    if (on && e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo && e.replyTo !== q.id && trackOf(e) === t) n++;
+  }
+  return n;
+}
+export const PASSED_OVER = 3;   // from here on it is said aloud
+
 // Review queue (`bin/learn post --queue`, two threads only): besides its one pending question a
 // thread can hold several review questions prepared ahead, each a message with "queue": true. They
 // are open side by side and answered in any order, so the learner always has something to do while

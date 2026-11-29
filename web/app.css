@@ -318,6 +318,7 @@ button.badge { cursor: pointer; }
 .q-pick:hover { border-color: var(--answer); }
 .q-pick.on { background: var(--answer); border-color: var(--answer); color: var(--on-accent); }
 .q-draft { font-size: 11px; opacity: .8; }
+.q-waiting { font-weight: 500; font-size: 11px; color: var(--muted); }
 /* a message the tutor corrected in place: marked, with what changed, and the earlier version one click away */
 .badge-corrected { background: color-mix(in srgb, var(--warn) 20%, transparent); color: var(--warn); }
 .corrected-line { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; padding: 5px 14px; font-size: 12.5px; color: var(--muted); background: color-mix(in srgb, var(--warn) 9%, transparent); border-bottom: 1px solid var(--line-soft); }

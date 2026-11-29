@@ -7,7 +7,7 @@ import { plain } from './md.js';
 import { icon } from './icons.js';
 import { app, send, go } from './app.js';
 import { openDock, togglePin, isPinned, renderDock } from './panels.js';
-import { trackOf, awaitingReply, questionText } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -47,8 +47,10 @@ function markPending() {
   const pend = curPending();
   $$('.pending-q', thread).forEach(n => { if (n.dataset.id !== pend?.id) n.classList.remove('pending-q'); });
   if (pend) thread.querySelector(`[id="m-${CSS.escape(pend.id)}"]`)?.classList.add('pending-q');
-  for (const b of $$('.answer-this', thread)) b.hidden = b.dataset.q === pend?.id;
+  for (const b of $$('.answer-this', thread)) b.hidden = !offersAnswerThis(b.dataset.q);
 }
+// "Answer this" on a message: its question is open, others are too, and it isn't the one in the box
+function offersAnswerThis(id) { const qs = openQs(); return qs.length > 1 && id !== curPending()?.id && qs.some(q => q.id === id); }
 // the lesson exchange of a thread: the learner's messages and the tutor's replies, no app talk
 const lessonEntry = e => !e._meta && !e.imported && (e.role === 'user' ? ['answer', 'ask', 'action', 'start'].includes(e.kind) : e.role === 'tutor' && e.kind === 'message');
 function lastLesson(t) {
@@ -301,7 +303,13 @@ export function messageNode(e, opts = {}) {
   if (e.queue) {
     const open = !compact && app.d.queue.some(q => q.id === e.id);
     head.append(h('span', { class: 'kind-tag queue-tag' + (open ? ' open' : ''), title: 'A review question prepared ahead: the open ones can be answered in any order, each is graded on its own' }, icon('quiz'), open ? 'Review question' : 'Review'));
-    if (open) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: curPending()?.id === e.id, title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
+    if (open) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
+  } else if (tutor && e.question && !compact && !e._meta) {
+    // the thread's own question, open next to review questions: it can be picked from its message too
+    // (it had no button, and the box offers the question asked last, so an older one was only in the strip)
+    // The button is there from the start and shown while it applies (markPending): this message is
+    // not drawn again when a review question arrives next to it.
+    if (curTrack() && trackOf(e) === curTrack()) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
   }
   if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: `The tutor corrected this message at ${fmtTime(e.corrected.ts)}${e.corrected.note ? ': ' + e.corrected.note : ''}`, text: 'corrected' }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
@@ -627,6 +635,8 @@ function drawComposer(keepFocus) {
     h('span', { class: 'q-strip-l', text: `${qs.length} open questions, any order:` }),
     ...qs.map((q, i) => h('button', { class: 'q-pick' + (q.id === pend.id ? ' on' : '') + (q.queue ? '' : ' main'), 'data-q': q.id, title: plain(questionText(q.text) || q.text, 200),
       onclick: () => pickQuestion(q.id, false) }, q.queue ? `Review ${i + (qs[0].queue ? 1 : 0)}` : 'Lesson',
+      // answers keep going to the questions asked after it: say that it is still here
+      q.id !== pend.id && passedOver(app.topic.journal, q) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to the questions asked after it`, text: 'waiting' }) : null,
       store.get(draftKey('answer') + (q.queue ? ':' + q.id : ''), '').trim() ? h('span', { class: 'q-draft', title: 'You have a draft for this one', text: '✎' }) : null))) : null;
   const ta = h('textarea', { id: mode === 'ask' ? 'askBox' : 'answerBox', class: 'input', rows: 3,
     placeholder: mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'

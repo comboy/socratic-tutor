@@ -224,6 +224,14 @@ write the note (`review`, `misconception`) and, if it needs teaching, do that in
 b's ordinary pending question, not inside the queue. If the queue grows stale or the learner
 ignores it, stop feeding it and say what you saw in `bin/learn feedback`.
 
+An open question can starve next to a queue that is kept full: the answer box offers the
+question asked last, so b's own pending question (or the oldest queued one) is never the one
+offered while newer ones keep arriving. One stood for a day and a half and 13 answers. `resume`
+and `bin/learn pending` say for each open question how long ago it was asked and how many
+answers went past it, and mark it PASSED OVER from three on. Then it is yours to settle: is it
+too big, unclear, or just buried? Ask it again as the newest question (shorter if it was the
+size that put them off), or close it and say so; don't leave it standing.
+
 Where the review questions come from matters (seen over a dozen of them, late Nov 2026): every
 one was drawn from a `review` note, and those get written when something fails. So the thread
 re-tested the misses and never returned to what passed its first check and was then left alone,

@@ -2418,7 +2418,7 @@ async function main() {
       let u = await ui();
       // nothing picked yet: the box answers the question asked last, the one at the end of the conversation
       assert(u.picks.join() === 'Lesson,Review 1,Review 2*' && u.box.includes('Queued-two QUESTION') && /3 questions/.test(u.tab) && u.pend === q2.id, 'three open questions, the last one asked is in the box: ' + JSON.stringify(u));
-      assert(u.answerThis.join() === q1.id && u.tags.join() === 'Review question,Review question', 'queued messages are marked and offer "Answer this": ' + JSON.stringify(u));
+      assert(u.answerThis.join() === [pb.id, q1.id].join() && u.tags.join() === 'Review question,Review question', 'queued messages are marked, and every open question but the one in the box offers "Answer this": ' + JSON.stringify(u));
       await page.click(`.q-pick[data-q="${pb.id}"]`);
       u = await ui();
       assert(u.picks.join() === 'Lesson*,Review 1,Review 2' && u.box.includes('Lesson-b QUESTION') && u.pend === pb.id && u.answerThis.join() === [q1.id, q2.id].join(), 'picked the lesson question: ' + JSON.stringify(u));
@@ -2437,6 +2437,14 @@ async function main() {
       assert(u.picks.join() === 'Lesson,Review 1*' && u.tags.join() === 'Review question,Review' && /1 question/.test(u.tab), 'q2 is closed, q1 and the lesson question stay: ' + JSON.stringify(u));
       const p2 = learn('pending', 'cells');
       assert(p2.includes(pb.id) && p2.includes(q1.id) && !p2.includes(q2.id) && p2.includes(pa.id), 'pending after one queue answer: ' + p2);
+      // a question that answers go past says so: how long it has stood, how many answers went elsewhere in its thread
+      assert(p2.split('\n').some(l => l.startsWith(pb.id) && /\(asked .*; 1 answer since went to other questions in its thread\)$/.test(l)), 'pending says what was passed over: ' + p2);
+      assert(!p2.split('\n').some(l => l.startsWith(pa.id) && /answer since/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is not counted: ' + p2);
+      assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions in its thread\)/.test(learn('resume', 'cells')), 'resume says it too');
+      const poCode = "const S = require('./app/store'); const q = { id: 'q', role: 'tutor', track: 'b' }; let k = 0; const a = (r, t, kind = 'answer') => ({ id: 'a' + (k++), role: 'user', kind, replyTo: r, track: t });"
+        + " process.stdout.write(S.passedOver([a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b')], q) + ' ' + S.PASSED_OVER);";
+      const po = execFileSync(process.execPath, ['-e', poCode], { env: ENV, cwd: CODE, encoding: 'utf8' });
+      assert(po === '3 3', 'passedOver counts answers to other questions of the same thread after it: ' + po);
       // `wait` (in a copy of the data, so the running tutor doesn't take the message)
       const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
       fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
