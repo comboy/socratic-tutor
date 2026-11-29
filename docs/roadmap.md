@@ -48,6 +48,25 @@ exactly that symptom was found and closed (a server answer cut off after its hea
 promise that never settled, and node then exits with 0), but nothing shows it happened then. So
 the fixes don't rest on the cause: whatever makes a delivery vanish, the message comes back.
 
+It happened again on 2026-11-28: a `wait` that had run about seven hours took an answer (the
+server logged "picked up"), the tutor saw an empty result with exit code 0, and the message came
+back as `DELIVERED AGAIN` two minutes later. What reading the code gives: the server is told only
+after every write(2) of the message to stdout has succeeded, and no path of `wait` returns 0
+without printing; a server restarting under a `wait`, or being down when the message comes, was
+tried and changes nothing (there is a test). So the text was written and did not reach the
+tutor: the loss is between `wait`'s stdout and the agent. Claude Code gives a background command
+a file as stdout (`/tmp/claude-<uid>/<project>/<session>/tasks/<id>.output`) and reads it by
+name; a `wait` whose file is deleted while it runs (a cleanup by the harness, a sweep of `/tmp`)
+behaves exactly as reported (reproduced in the tests). That this is what happened is a guess:
+nothing on disk shows it, and what would delete the file is not known. `wait` now stops with an error when its output file loses its name, and `state/wait.log`
+records where each `wait`'s stdout led and what it printed, so the next time can be traced: compare
+the `printed` line with the file the tutor's harness read.
+
+If it happens again with the file still in place, the next thing to try is on the tutor's side: a
+`wait` that starts while a message printed to the same session seconds ago has no reply could
+check the agent's transcript for that message's id (`app/agent.js` knows where it is) and print
+it again at once when it isn't there, instead of after the two minutes.
+
 Still open, most worth doing first:
 
 - **The server runs old code for as long as background jobs run.** It restarts on a change in

@@ -1115,6 +1115,101 @@ async function main() {
     }
     fs.rmSync(copy, { recursive: true, force: true });
   });
+  await test('a wait nobody can read takes no message: its output file deleted while it waits (an agent harness reads that file by name) or /dev/null is an error, the message stays queued; stopped by a signal it says so; server restarts under a long wait change nothing; wait.log has the trail', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-deaf-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const port = String(Number(PORT) + 336), cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: port };
+    delete cenv.LEARN_SESSION;
+    const enqueue = m => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(m)], { env: cenv });
+    const msg = (id, text) => ({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() });
+    const inbox = () => fs.readdirSync(path.join(copy, 'state/inbox'));
+    // a wait as a harness runs it in the background: no stdin, stdout a pipe or a file of the caller's
+    const waits = [];
+    const startWait = (stdout = 'pipe') => {
+      const c = spawn(process.execPath, [BIN, 'wait'], { env: cenv, stdio: ['ignore', stdout, 'pipe'] });
+      waits.push(c);
+      let o = '', e = ''; c.stdout?.on('data', d => o += d); c.stderr.on('data', d => e += d);
+      const t = setTimeout(() => c.kill('SIGKILL'), 30000);
+      const done = new Promise(res => c.on('exit', status => { clearTimeout(t); res({ status, get stdout() { return o; }, get stderr() { return e; } }); }));
+      return { c, done, listening: () => until(() => fs.existsSync(path.join(copy, 'state/listeners', String(c.pid))), 'wait is listening') };
+    };
+    const soon = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error('timed out: ' + what); })]);
+    let srv = null, srvOut = '';
+    const serve = async () => {
+      srv = spawn(process.execPath, [BIN, 'serve'], { env: cenv, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv.stdout.on('data', d => srvOut += d); srv.stderr.on('data', d => srvOut += d);
+      await until(() => fetch(`http://localhost:${port}/api/ping`).then(r => r.ok).catch(() => false), 'server');
+    };
+    const stopServer = async () => { const s = srv; srv = null; s.kill(); await new Promise(r => s.once('exit', r)); };
+    try {
+      // ---- one wait, the server restarted under it, then gone when the message comes: printed all the same
+      await serve();
+      let w = startWait();
+      await w.listening();
+      await stopServer(); await serve(); await sleep(1200);
+      await stopServer();
+      enqueue(msg('deaf-1', 'came while the server was down'));
+      let r = await soon(w.done, 10000, 'wait with the server down');
+      assert(r.status === 0 && r.stdout.includes('came while the server was down') && /re-run `bin\/learn wait`/.test(r.stdout), `wait, server down: ${r.status} ${r.stdout}${r.stderr}`);
+      // ---- and one that sees a restart and then gets its message through the new server
+      await serve();
+      w = startWait();
+      await w.listening();
+      await stopServer(); await serve();
+      const sent = await (await fetch(`http://localhost:${port}/api/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'demo', kind: 'ask', text: 'sent after the restart' }) })).json();
+      r = await soon(w.done, 10000, 'wait after a restart');
+      assert(r.status === 0 && r.stdout.includes('sent after the restart') && r.stdout.includes(`id=${sent.id}`), `wait, after a restart: ${r.status} ${r.stdout}${r.stderr}`);
+      await until(() => srvOut.includes(`picked up by the tutor: demo/${sent.id}`), 'the server is told');
+      await stopServer();
+      assert(!inbox().length, 'left in the inbox: ' + inbox());
+
+      // ---- stdout is a file (what Claude Code gives a background command), deleted while it waits:
+      // every write would succeed and nobody could read it. It stops, loudly, and takes nothing.
+      const file = path.join(copy, 'task.output');
+      const fd = fs.openSync(file, 'a');
+      w = startWait(fd);
+      fs.closeSync(fd);
+      await w.listening();
+      await sleep(300);
+      fs.unlinkSync(file);
+      enqueue(msg('deaf-2', 'must not go into a deleted file'));
+      r = await soon(w.done, 10000, 'wait whose output file was deleted');
+      assert(r.status === 1 && /output file was deleted/.test(r.stderr) && /wait` again/.test(r.stderr), `wait into a deleted file: ${r.status} ${r.stdout}${r.stderr}`);
+      assert(inbox().length === 1 && /-deaf-2\.json$/.test(inbox()[0]), 'the message is not waiting in the inbox: ' + inbox());
+      // a file that never had a name is the caller's business (it reads it through its own handle)
+      const anon = path.join(copy, 'anon.output'), afd = fs.openSync(anon, 'a+');
+      fs.unlinkSync(anon);
+      r = await soon(startWait(afd).done, 10000, 'wait into a nameless file');
+      const abuf = Buffer.alloc(8192), got = abuf.toString('utf8', 0, fs.readSync(afd, abuf, 0, abuf.length, 0)); fs.closeSync(afd);
+      assert(r.status === 0 && got.includes('must not go into a deleted file'), `wait into a nameless file: ${r.status} ${got}${r.stderr}`);
+
+      // ---- /dev/null
+      enqueue(msg('deaf-3', 'not for /dev/null'));
+      const nul = fs.openSync('/dev/null', 'w');
+      r = await soon(startWait(nul).done, 10000, 'wait > /dev/null');
+      fs.closeSync(nul);
+      assert(r.status === 1 && /\/dev\/null/.test(r.stderr), `wait > /dev/null: ${r.status} ${r.stderr}`);
+      assert(inbox().length === 1 && /-deaf-3\.json$/.test(inbox()[0]), 'the message is not waiting in the inbox: ' + inbox());
+      r = await soon(startWait().done, 10000, 'the next wait');
+      assert(r.status === 0 && r.stdout.includes('not for /dev/null'), `the next wait: ${r.status} ${r.stdout}${r.stderr}`);
+
+      // ---- stopped from outside: not 0, and it says why
+      w = startWait();
+      await w.listening();
+      await sleep(300);
+      w.c.kill('SIGTERM');
+      r = await soon(w.done, 10000, 'wait after SIGTERM');
+      assert(r.status === 130 && /stopped by SIGTERM/.test(r.stderr) && !r.stdout, `wait after SIGTERM: ${r.status} ${r.stdout}${r.stderr}`);
+
+      const trail = fs.readFileSync(path.join(copy, 'state/wait.log'), 'utf8');
+      for (const re of [/listening stdout=(pipe|socket)\n/, /listening stdout=file:.*task\.output/, /stopped: its output file was deleted/, /printed demo\/deaf-1 \d+b stdout=(pipe|socket)/, /ended code=0 printed=\d+b/, /ended code=1 printed=0b/, /ended code=130 printed=0b/])
+        assert(re.test(trail), `wait.log lacks ${re}:\n${trail}`);
+    } finally {
+      for (const c of waits) try { c.kill('SIGKILL'); } catch {}
+      try { srv?.kill(); } catch {}
+      fs.rmSync(copy, { recursive: true, force: true });
+    }
+  });
   await test('a send retried after the server restarted in between is still saved once (the entry carries the client id)', async () => {
     const body = { topic: 'cells', kind: 'ask', text: 'retried across a restart', cid: 'test-cid-restart' };
     const first = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-cid-'));

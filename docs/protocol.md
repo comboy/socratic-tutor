@@ -26,8 +26,13 @@ you need when you need it.
 4. **Then** the bookkeeping, after the learner has your reply (they're waiting on the reply, not
    on this): levels, notes, glossary, summary, log (commands below). Hand anything bigger than a
    few commands to a subagent, so you're free when the next message comes.
-   If a `wait` ever comes back with nothing, or with an error (`wait failed: …`), run it again:
-   a message it had taken is back in the queue, and the new `wait` prints it. A message marked
+   If a `wait` comes back with an error (`wait failed: …`, `wait stopped …`), run it again: a
+   message it had taken is back in the queue, and the new `wait` prints it. `wait` itself never
+   ends with exit code 0 and nothing printed, so if that is what you see, its output was lost on
+   the way to you (it happened twice, after a `wait` that ran for hours): re-arm, then look at
+   the last lines of `state/wait.log` in the data home. A `printed <topic>/<id>` line from that
+   `wait` is a message you never saw: read it with `bin/learn show <topic>/<id>` and answer it
+   now, rather than two minutes later when it comes again. A message marked
    `DELIVERED AGAIN` is one you were given before that still has no reply (your `wait` re-delivers
    it once, two minutes after the first delivery, when you are listening again without having
    answered): answer it, and if you never saw it, tell the learner it got lost on the way. A

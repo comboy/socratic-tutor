@@ -162,6 +162,14 @@ What keeps a message from getting lost, and where to look when one seems to:
   the launcher requeues what's unanswered for the fresh session. `server.log` says when and why.
 - A CLI command never ends with exit code 0 and no output because the server went away
   mid-answer: that is an error, and `wait` prints its message before it talks to the server.
+  `wait` ending with 0 and nothing printed is an error by construction (its exit handler), and
+  being stopped by a signal says so.
+- `wait` checks that what it prints can be read: an agent harness gives a background command a
+  file as stdout and reads it by name afterwards, and a write into a file deleted meanwhile
+  succeeds and reaches nobody. Once its output file has lost its name (or stdout is `/dev/null`)
+  it stops with an error before taking a message, so the tutor starts a new one.
+  `state/wait.log` has a line for every start, delivery and end of a `wait`: where its stdout
+  led, which message it printed, how many bytes, the exit code.
 - `state/server.log` has a timestamped line for every message received, picked up and posted, and
   every restart. A restart first checks that the new code loads, and keeps the old server if not.
 - The System page's Status tab (`GET /api/system`, `app/sysstats.js`) reads those same files: the

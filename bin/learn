@@ -401,25 +401,73 @@ commands.resume = () => {
 // one is an error and not silence (console.log ignores them); and every way out of the process
 // that isn't "printed" puts the claims back (the exit handler). What was printed is recorded
 // (T.noteDelivered), and a running `wait` queues again what stays unanswered (T.recoverLost).
+//
+// And it never ends with exit code 0 having printed nothing (the exit handler turns that into an
+// error, whichever path led there): to the tutor that reads as "nothing happened, listen again".
+//
+// A write that succeeds can still reach nobody. An agent harness gives a background command a
+// file as stdout (Claude Code: /tmp/claude-<uid>/…/tasks/<id>.output) and reads that file by its
+// name when the command ends. If the file is deleted while `wait` runs (it runs for hours), every
+// write still succeeds, into a file nobody can open: the message is "printed", the server is told
+// "picked up", and the tutor sees an empty result with exit code 0 and listens again. That is
+// the symptom a tutor reported on 2026-11-28 after a `wait` of seven hours (not shown to be what
+// happened; docs/roadmap.md). So `wait` watches its own stdout and stops with an error, before
+// taking anything, once nobody could read it. state/wait.log keeps a line per start, delivery
+// and end (where stdout led, how many bytes went there), to trace the next delivery that vanishes.
+function stdoutInfo() {
+  let st;
+  try { st = fs.fstatSync(1); } catch (e) { return { kind: 'closed', name: '', gone: `its stdout is closed (${e.code || e.message})` }; }
+  const kind = st.isFile() ? 'file' : st.isFIFO() ? 'pipe' : st.isSocket() ? 'socket' : st.isCharacterDevice() ? 'device' : 'other';
+  let name = ''; try { name = fs.readlinkSync('/proc/self/fd/1').replace(/ \(deleted\)$/, ''); } catch {}
+  let devNull = false;
+  if (kind === 'device') try { devNull = fs.statSync('/dev/null').rdev === st.rdev; } catch {}
+  return { kind, name, size: st.size, unlinked: kind === 'file' && st.nlink === 0, devNull };
+}
 commands.wait = async () => {
   S.ensureDir(S.INBOX);
   const mine = process.env.LEARN_SESSION || null;
   const stale = () => { const cur = T.readSession(); return mine && cur && cur.id !== mine; };
-  if (stale()) { console.log('(this tutor session was replaced by a newer one; not listening)'); return; }
-  // loaded now rather than when the message is here: these files may be mid-edit by then
-  try { require('../app/agent'); require('crypto'); } catch {}
-  const held = [];   // { src, dst }: claimed, not printed yet
-  const putBack = () => { for (const h of held.splice(0)) { try { fs.renameSync(h.dst, h.src); } catch {} } };
-  const unregister = T.registerListener(mine);
-  process.on('exit', () => { putBack(); unregister(); });
-  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => process.exit(130));
+  let printed = 0;   // bytes written to stdout
   const out = text => {
     const buf = Buffer.from(text + '\n');
     for (let off = 0, tries = 0; off < buf.length;) {
-      try { off += fs.writeSync(1, buf, off); }
+      try { const n = fs.writeSync(1, buf, off); off += n; printed += n; }
       catch (e) { if (e.code !== 'EAGAIN' || ++tries > 300) throw e; Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 10); }
     }
   };
+  const err = text => { try { fs.writeSync(2, `learn: ${text}\n`); } catch {} };
+  const WAITLOG = path.join(S.STATE, 'wait.log');
+  const trace = what => { try { fs.appendFileSync(WAITLOG, `${new Date().toISOString()} wait pid=${process.pid} session=${mine || '-'} ${what}\n`); } catch {} };
+  if (stale()) { out('(this tutor session was replaced by a newer one; not listening)'); return; }
+  // Can anyone read what this prints? /dev/null: never. A file without a name: only whoever opened
+  // it, which is the caller's business when it started that way (an anonymous temp file) and a
+  // loss when the name went while we waited.
+  const at0 = stdoutInfo();
+  const unreadable = () => {
+    const i = stdoutInfo();
+    return i.gone || (i.devNull ? 'its stdout is /dev/null' : i.unlinked && !at0.unlinked ? `its output file was deleted while it waited (${at0.name || 'a file'})` : null);
+  };
+  const deaf = why => {
+    trace(`stopped: ${why}`);
+    err(`wait stopped without taking a message: ${why}, so nobody would read what it prints. Run \`bin/learn wait\` again.`);
+    process.exit(1);
+  };
+  { const why = unreadable(); if (why) deaf(why); }
+  // loaded now rather than when the message is here: these files may be mid-edit by then
+  try { require('../app/agent'); require('crypto'); } catch {}
+  const held = [];   // { src, dst }: claimed, not printed yet
+  const putBack = () => { let n = 0; for (const h of held.splice(0)) { try { fs.renameSync(h.dst, h.src); n++; } catch {} } return n; };
+  const unregister = T.registerListener(mine);
+  // (the trail stays small: the newer half is kept once it passes half a megabyte)
+  try { if (fs.statSync(WAITLOG).size > 512 * 1024) fs.writeFileSync(WAITLOG, fs.readFileSync(WAITLOG, 'utf8').slice(-256 * 1024).replace(/^[^\n]*\n/, '')); } catch {}
+  trace(`listening stdout=${at0.kind}${at0.name.startsWith('/') ? ':' + at0.name : ''}${at0.unlinked ? ' (no name)' : ''}`);
+  process.on('exit', code => {
+    const back = putBack(); unregister();
+    // the one ending a tutor can't tell from "nothing happened": an error, whatever path led here
+    if (!code && !printed) { code = process.exitCode = 1; err('wait ended without printing anything (a bug in bin/learn: state/wait.log has the trail). Any message it had taken is back in the queue; run `bin/learn wait` again.'); }
+    trace(`ended code=${code} printed=${printed}b${back ? ` put back ${back}` : ''}`);
+  });
+  for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) process.on(sig, () => { err(`wait stopped by ${sig}; any message it had taken is back in the queue.`); process.exit(130); });
 
   const claim = () => {
     const files = fs.readdirSync(S.INBOX).filter(f => f.endsWith('.json')).sort();
@@ -445,7 +493,8 @@ commands.wait = async () => {
       function done() { clearTimeout(t); if (w) w.close(); res(); }
       try { w = fs.watch(S.INBOX, done); } catch {}
     });
-    if (stale()) { console.log('(this tutor session was replaced by a newer one; stop listening)'); return; }
+    if (stale()) { out('(this tutor session was replaced by a newer one; stop listening)'); return; }
+    { const why = unreadable(); if (why) deaf(why); }   // right before claiming: nothing is in hand yet
     if (Date.now() - lastCheck > Math.min(10e3, T.redeliverMs() / 2)) { lastCheck = Date.now(); recover(); }
     msgs = claim();
   }
@@ -481,6 +530,7 @@ commands.wait = async () => {
     }) || '';
     out(text);
     // printed: it is the tutor's now
+    { const i = stdoutInfo(); trace(`printed ${m.topic}/${m.id}${m.redelivered ? ' (again)' : ''} ${Buffer.byteLength(text) + 1}b stdout=${i.kind}${i.kind === 'file' ? ` size=${i.size}${i.unlinked ? ' (no name)' : ''}` : ''}`); }
     T.noteDelivered([m], mine);
     held.splice(held.indexOf(m._held), 1);
     try { fs.unlinkSync(m._held.dst); } catch {}
