@@ -769,7 +769,8 @@ async function main() {
     // the fake tutor answers with post --meta only what `wait` labelled META
     const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && /^Echo \(meta\): The hover cards/.test(e.text)), 'meta reply');
     assert(reply.meta === true && !reply.question && reply.replyTo === sent.id && reply.text === 'Echo (meta): The hover cards could open faster (meta test)', JSON.stringify(reply));
-    const seen = fakeLog().find(l => l.event === 'replied' && l.id === sent.id);
+    // (the fake tutor writes its log line after the post: under load the journal entry is seen first)
+    const seen = await until(() => fakeLog().find(l => l.event === 'replied' && l.id === sent.id), 'the fake tutor logged its meta reply');
     assert(seen?.meta && /about the app, not the lesson: reply with `post --meta`/.test(seen.head), 'wait did not label it META: ' + JSON.stringify(seen));
     await page.waitFor(`document.querySelector('[id="m-${reply.id}"].msg-meta:not(.folded) .msg-body') && document.querySelector('[id="m-${sent.id}"].msg-meta .meta-tag')`);
     await page.shot('about-the-app');
@@ -782,6 +783,8 @@ async function main() {
     assert(/--meta is a reply about the app/.test(bad), 'post --meta --skill accepted: ' + bad);
   });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
+    // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track
+    try {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     // one thread: no bar and no row for it; the button under the input says what two threads are for and opens the second
     const closed = await page.eval(`(() => { const b = document.querySelector('#tracksBar'); return { bar: !!b && !b.hidden, tabs: document.querySelectorAll('.track-tab').length, btn: !!document.querySelector('#composer #twoThreadsBtn'),
@@ -828,7 +831,7 @@ async function main() {
     await page.waitFor(`document.querySelector('.track-tab.st-ready:not(.on) .track-letter')?.textContent === 'A'`, { timeout: 8000 });
     const replyA = journal().find(e => e.role === 'tutor' && /Echo \(answer\): answer in A/.test(e.text));
     assert(replyA.track === 'a' && replyA.replyTo === sentA.id, JSON.stringify(replyA));
-    assert(fakeLog().find(l => l.event === 'replied' && l.id === sentA.id)?.head.includes('track=a'), 'wait did not print track=a');
+    assert((await until(() => fakeLog().find(l => l.event === 'replied' && l.id === sentA.id), 'the fake tutor logged its reply in A')).head.includes('track=a'), 'wait did not print track=a');
     assert(journal().find(e => e.kind === 'grade' && e.target === sentA.id)?.track === 'a', 'grade not in thread a');
     // answer in B: back to A, at its reply
     await page.click('#answerBox'); await page.type('answer in B');
@@ -877,6 +880,7 @@ async function main() {
     await page.click('#oneThreadBtn');
     await page.waitFor(`document.querySelector('#tracksBar').hidden && !document.querySelector('#tracksPop') && document.querySelector('.track-chip') && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
+    } finally { if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close'); }
   });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
