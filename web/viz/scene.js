@@ -198,7 +198,12 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const back = B('', '◀ Back', 'Back one step (←)', () => rest(Math.ceil(st.t - 1e-6) - 1));
   const main = B('btn-primary sc-main', '', 'Play the next step (→ or space)', () => primary());
   const all = B('btn-quiet', '▶▶ Play all', 'Play every step in a row, pausing on each', () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, disabled: k > last ? '' : null, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
+  // An embed that stops early (?upto=) has dots only for the steps it shows, then "+N later": greyed
+  // dots for the rest looked broken ("6 circles but it only flips between 1/6 and 2/6"), and their
+  // tooltips gave away the titles of the steps the tutor was asking about.
+  const later = N - 1 - last;
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.slice(0, last + 1).map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })),
+    later > 0 ? h('span', { class: 'sc-later', text: `+${later} later`, title: `This picture stops here for now: ${later} more step${later > 1 ? 's' : ''} come${later > 1 ? '' : 's'} later` }) : null);
   const where = h('span', { class: 'sc-where' });
   if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
   // captions: all stacked in one grid cell, one visible, so the box never changes height between steps
@@ -236,7 +241,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     if (c !== shownCap) {
       shownCap = c;
       caps.forEach((el, k) => el.classList.toggle('on', k === c));
-      [...dots.children].forEach((d, k) => { d.classList.toggle('on', k === c); d.classList.toggle('done', k < c); });
+      [...dots.querySelectorAll('.steps-dot')].forEach((d, k) => { d.classList.toggle('on', k === c); d.classList.toggle('done', k < c); });
       if (N) where.replaceChildren(h('span', { class: 'sc-count', text: `${c + 1} / ${N}` }), h('span', { class: 'sc-title', html: ctx.inline(steps[c].title || '') }));
       if (steps[c]?.hl) ctx.highlight(steps[c].hl);
       for (const [id, node] of named) if (stepRules(id)) enable(node, !offNow(id));

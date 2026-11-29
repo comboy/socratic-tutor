@@ -1091,7 +1091,7 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .sc-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
 .sc-dots { margin-left: 4px; }
 .sc-dots .steps-dot.done { background: var(--accent-line); border-color: var(--accent-line); }
-.sc-dots .steps-dot:disabled { opacity: .35; cursor: default; }
+.sc-later { color: var(--muted); font-size: 12px; margin-left: 2px; white-space: nowrap; cursor: default; }
 .sc-where { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
 .sc-count { color: var(--muted); font: 12px var(--mono); }
 .sc-title { font-weight: 650; color: var(--fg-strong); }

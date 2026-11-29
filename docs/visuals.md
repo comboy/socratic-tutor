@@ -34,7 +34,8 @@ at, or ask. Parameters go after `?`, joined by `&`:
 
 - `step=3`: open on the end of step 3 (a still of that moment; the controls still work).
 - `upto=3`: the learner can't go past step 3. Show the start and ask what happens next, then post
-  the full one. A prediction is worth more than a viewing.
+  the full one. A prediction is worth more than a viewing. The later steps have no dots and no
+  titles there, only "+3 later", so nothing gives the answer away and it doesn't look stuck.
 - `text=0`: hide the step captions (when your question is what the caption would say).
 - `hl=lumen,cargo`: light up those legend keys in the drawing and your prose.
 - `play=1`: start moving at once. The default is a still that waits for the learner, because

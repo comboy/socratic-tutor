@@ -2543,6 +2543,21 @@ async function main() {
     const arrow = at => page.eval(`(() => { const v = document.querySelector('${sel}'); v.querySelector('${at}').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); return v.querySelector('.sc-count').textContent; })()`);
     assert(await arrow('.sc-controls .slider input') === '2 / 3', 'an arrow key on the slider leaves the scene where it is');
     assert(await arrow('.sc-stage') === '1 / 3', 'an arrow key on the scene steps it');
+    // an embed that stops early has dots for its own steps only and says how many come later (no greyed dots, no later titles)
+    const up = post('Predict.\n\n![What next?](visual:ball-crosses?upto=2)\n');
+    const upId = (up.stdout.match(/posted message (\S+)/) || [])[1];
+    assert(up.status === 0 && upId, up.stdout + up.stderr);
+    const usel = `.msg[data-id="${upId}"] .viz-visual`;
+    await page.waitFor(`!!document.querySelector('${usel} .sc-svg circle')`);
+    const ust = () => page.eval(`(() => { const v = document.querySelector('${usel}'); return { dots: v.querySelectorAll('.steps-dot').length, later: v.querySelector('.sc-later')?.textContent, tip: v.querySelector('.sc-later')?.title,
+      titles: [...v.querySelectorAll('.sc-bar [title]')].map(x => x.title).join('|'), count: v.querySelector('.sc-count').textContent, btn: v.querySelector('.sc-main').textContent, plainLater: document.querySelector('${sel} .sc-later') }; })()`);
+    let u = await ust();
+    assert(u.dots === 2 && u.later === '+1 later' && /1 more step comes later/.test(u.tip) && !/It settles/.test(u.titles) && u.plainLater === null, 'upto embed: ' + JSON.stringify(u));
+    await page.click(`${usel} .sc-main`, 100); await page.waitFor(`document.querySelector('${usel} .sc-count').textContent === '1 / 3' && !document.querySelector('${usel}').querySelector('.sc-playing')`);
+    await page.click(`${usel} .sc-main`, 100); await page.waitFor(`/Replay/.test(document.querySelector('${usel} .sc-main').textContent)`);
+    u = await ust();
+    assert(u.count === '2 / 3' && /Replay/.test(u.btn), 'upto embed stops at its last step: ' + JSON.stringify(u));
+    await page.shot('visual-upto');
     assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     // check: every step rendered and measured; ready only for a file that was checked as it is
     const stale = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'test');
