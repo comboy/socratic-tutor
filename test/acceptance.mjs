@@ -1210,6 +1210,42 @@ async function main() {
       fs.rmSync(copy, { recursive: true, force: true });
     }
   });
+  await test('a running tutor learns from its next wait what other agents finished meanwhile: a visual made ready, a job report; once, and not what resume already showed', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-news-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 338), LEARN_SESSION: 'news-session' };
+    const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+      JSON.stringify({ id, topic: 'cells', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
+    const wait = () => spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+    const visual = path.join(copy, 'topics/cells/visuals/ball-crosses.js'), old = new Date(Date.now() - 3600e3);
+    try {
+      fs.mkdirSync(path.join(copy, 'state'), { recursive: true }); fs.mkdirSync(path.join(copy, 'reports'), { recursive: true });
+      fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'news-session', topic: 'cells', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+      fs.utimesSync(visual, old, old);
+      fs.writeFileSync(path.join(copy, 'reports/2026-01-01-0000-builder.md'), '# An old report\n'); fs.utimesSync(path.join(copy, 'reports/2026-01-01-0000-builder.md'), old, old);
+      enqueue('news-1', 'nothing new yet');
+      let r = wait();
+      assert(r.status === 0 && /nothing new yet/.test(r.stdout) && !/NEW SINCE/.test(r.stdout), 'news without anything new: ' + r.stdout + r.stderr);
+      // a visual is made ready and two reports land while the session runs
+      fs.utimesSync(visual, new Date(), new Date());
+      fs.writeFileSync(path.join(copy, 'reports/2026-01-02-0000-reviewer.md'), '# Reviewed the notes\n\nbody\n');
+      fs.writeFileSync(path.join(copy, 'reports/2026-01-02-0001-plan.md'), '# A plan\n');
+      enqueue('news-2', 'now there is news');
+      r = wait();
+      assert(/now there is news/.test(r.stdout) && /── NEW SINCE YOU LAST LOOKED ──/.test(r.stdout) && /- visual ball-crosses \[1\.1\] is ready[^\n]*A ball crosses a wall[^\n]*visuals show ball-crosses/.test(r.stdout)
+        && /- report of the reviewer job: [^\n]*2026-01-02-0000-reviewer\.md: Reviewed the notes/.test(r.stdout) && !/An old report|A plan/.test(r.stdout), 'the news: ' + r.stdout + r.stderr);
+      assert(r.stdout.indexOf('now there is news') < r.stdout.indexOf('NEW SINCE'), 'the message comes first');
+      enqueue('news-3', 'told once');
+      r = wait();
+      assert(/told once/.test(r.stdout) && !/NEW SINCE/.test(r.stdout), 'told twice: ' + r.stdout);
+      // resume shows the visuals as they are: nothing to announce after it
+      await sleep(20); fs.utimesSync(visual, new Date(), new Date());
+      spawnSync(process.execPath, [BIN, 'resume', 'cells'], { env: cenv, encoding: 'utf8' });
+      enqueue('news-4', 'after resume');
+      r = wait();
+      assert(/after resume/.test(r.stdout) && !/NEW SINCE/.test(r.stdout), 'announced what resume showed: ' + r.stdout);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('a send retried after the server restarted in between is still saved once (the entry carries the client id)', async () => {
     const body = { topic: 'cells', kind: 'ask', text: 'retried across a restart', cid: 'test-cid-restart' };
     const first = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-cid-'));

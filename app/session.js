@@ -82,6 +82,43 @@ function instructionsChanged(sessionId) {
   return S.readInstructions();
 }
 
+// ---------- what other agents finished while this session runs ----------
+// A tutor knows the prepared visuals and the notes as `resume` printed them when it started. A
+// visual marked ready or a job's report that lands hours into the session stayed unknown to it (a
+// tutor drew by hand what the visuals job had finished for that very question four hours
+// earlier). So `wait` prints them once, with the next message, the way it does the instructions.
+// state/news-seen.json: { session, at }. Without a record the session start counts.
+const NEWS_FILE = path.join(S.STATE, 'news-seen.json');
+function markNewsSeen(sessionId, at = Date.now()) {
+  if (!sessionId) return;
+  S.ensureDir(S.STATE);
+  S.writeJSON(NEWS_FILE, { session: sessionId, at });
+}
+// -> lines to print (maybe none); marks them seen
+function newsSince(sessionId, topic) {
+  if (!sessionId) return [];
+  let seen = null; try { seen = JSON.parse(fs.readFileSync(NEWS_FILE, 'utf8')); } catch {}
+  const sess = readSession();
+  const since = seen?.session === sessionId ? seen.at : sess?.id === sessionId ? Date.parse(sess.startedAt) : NaN;
+  const now = Date.now();
+  if (!Number.isFinite(since)) { markNewsSeen(sessionId, now); return []; }
+  const out = [], rel = p => path.relative(S.CODE, p) || p;
+  if (topic && S.listTopics().includes(topic)) try {
+    for (const v of require('./visuals').list(topic)) {
+      if (v.status !== 'ready' || !(mtime(v.file) > since)) continue;
+      out.push(`visual ${v.name} [${v.skills.join(', ') || '-'}] is ready (new, or changed): ${v.title || ''}${v.use ? ` · use: ${String(v.use).slice(0, 160)}` : ''}  (\`bin/learn visuals show ${v.name}\` before you draw or describe the same thing)`);
+    }
+  } catch {}
+  try {
+    for (const r of require('./jobs').reports(12).reverse()) {
+      if (!(Date.parse(r.at) > since) || r.name === 'plan') continue;
+      out.push(`report of the ${r.name} job: ${rel(path.join(S.REPORTS, r.file))}: ${String(r.title).slice(0, 140)}  (it may have changed progress.md, the notes, the glossary or the app: read it when it touches what you are teaching)`);
+    }
+  } catch {}
+  markNewsSeen(sessionId, now);
+  return out;
+}
+
 // ---------- context size (Claude Code only; null for other agents) ----------
 function contextTokens(id) { return require('./agent').agent().contextTokens(id); }
 // When the agent last did anything (ms), or null when it can't be told (an agent without a transcript).
@@ -204,6 +241,6 @@ const isFreshTutorAction = e => e.kind === 'action' && String(e.text).startsWith
 module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive,
   readSession, writeSession, launcherAlive, readHandoff, requestHandoff, clearHandoff,
-  listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, contextTokens, lastActivity, requeueUnanswered, recoverLost,
+  listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, redeliverMs: graceMs, isFreshTutorAction,
 };

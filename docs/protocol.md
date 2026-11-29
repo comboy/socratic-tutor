@@ -44,6 +44,10 @@ you need when you need it.
    topic as well as yours; answer yours, then switch as it says.) An `── INSTRUCTIONS CHANGED ──` block means the learner
    just edited their instructions to every tutor (the toolbar's "How to teach me"; the "In my own
    words" section of the profile): they override what you've derived, so follow them from this reply on.
+   A `── NEW SINCE YOU LAST LOOKED ──` block lists what other agents finished while your session
+   ran: a prepared visual made ready (look at it before you draw or describe the same thing by
+   hand: it may have been built for the question you are on) and job reports (a reviewer may
+   have rewritten `progress.md` or the notes under you).
 
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
