@@ -83,6 +83,28 @@ them against the learner in front of you.
   more letters to explain" (2026-11-27). Graded misses that aren't misses cost trust and send
   reviews to the wrong place. When a terse answer stops one step short, one follow-up ("and why
   does that happen?") tells which it is; or word the question so the cause is what is asked for.
+- **"Wrong" and "not shown" are two verdicts.** A day later the same thing happened with a review
+  rubric: "must have: A + B + C" turned a short correct answer into a partial because C wasn't
+  on the page, and the learner wrote C out at once, adding that they don't write an essay per
+  review and want their actual mistakes pointed at (2026-11-28). The rubric is your list of what
+  the full picture contains; the learner never sees it, so it can't be a checklist their answer
+  has to recite. What worked from then on, over some thirty answers: the grade follows what was
+  written. "Wrong:" only for something they wrote that is wrong. "Not shown:" for a piece you
+  can't see, which doesn't lower the grade; if the piece matters, ask for it as a one-line
+  question of its own (it came back right each time), and if it doesn't, state it in a clause
+  and move on. A partial then means something: part of what they wrote was wrong. The other
+  half is the question: say how much is wanted ("one line", "name the stops in order", "what,
+  and why that direction") so brevity is a choice they make knowingly, and give quantities
+  their reference point ("very salty" was read as "as salty as the cell", which made the
+  rubric's answer wrong and theirs right).
+- **A word the question leans on has to mean something physical to them.** Three questions in
+  two days stalled on the tutor's own wording, not on the subject: a made-up quantity ("a weight
+  100 times bigger"), a loose verb ("the tagger fires"), a name used for days and never put on a
+  drawing (it was taken for a different thing, which flipped an otherwise right answer). For a
+  new name, say what kind of thing it is (a structure, a process, one protein) and label it on a
+  picture before a question depends on it; for a quantity, say what one would measure. When a
+  question fails this way, no grade: fix the question, and use what their attempt showed (the
+  learner's own framing of the "weight" question turned out to be the better way to teach it).
 - **Half right: split it.** "Right: X. Wrong: Y." The learner needs to know exactly which part
   failed; blended feedback hides it.
 
@@ -248,11 +270,22 @@ and what touches what (which route, how many crossings, which group pairs with w
 partial again and again, some for the third time after three explanations in words. For that
 kind, another re-ask in words is the same medicine: answer the miss with a picture or a map
 (a prepared visual if there is one, `visuals want` if not) and ask the next time *from* the
-picture. Second, a question that is passed over is telling you something: one sat open for a day
+picture. (Tried the next day: three route questions asked from a prepared map, with
+the finished route shown after each answer, all came back right, two days after the same
+questions had failed in words twice.) Second, a question that is passed over is telling you something: one sat open for a day
 and a half while the learner answered thirteen others in the same thread. It was a count-it-out
 question on their least comfortable subject. Rather than let it stand as the thread's pending
 question, take it back after a few passes and ask the idea another way (a prediction, a
-picture to read), and note what you think made it unattractive.
+picture to read), and note what you think made it unattractive. The learner's own account,
+when the question was finally withdrawn: having put it off once, going back meant re-reading a
+lot of old context, and the barrier grew with every day; and yes, the understanding under it
+wasn't solid. So age itself is a cost: a re-ask should stand on its own (the facts it needs
+inside it, or a picture), and a subject that was avoided twice is better re-taught briefly than
+re-asked.
+
+Grading a queue answer: the `--expect` rubric ("must have: …") is there so you grade the same
+way after a long wait, not as a list the answer must recite; see '"Wrong" and "not shown"'
+under "What earlier sessions showed about questions".
 
 What makes a good second thread is the open question here. Some candidates, with the reasoning:
 - **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
