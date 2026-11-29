@@ -157,17 +157,21 @@ function analyse() {
         // drawn larger than its viewBox needs (width 100% with a fixed height, in a wide column) shows
         // what lies beside the viewBox only at that width; in a narrower column the same text is cut
         // (a label that passed the check at 900px lost its first letter in the app's column).
-        let cut = 0, off = 0, vbox = null;
+        // Sideways the limit is under a pixel: a label that began 1.9px left of the edge (text-anchor
+        // end, x too small) lost its first letter on screen, "reach" read "each", and passed at 2px.
+        // (Up and down a line box has room around the glyphs, so `past` allows 2px there, and 2 more here.)
+        const side = (b, c) => Math.max(c.left - b.left, b.right - c.right);
+        let cut = 0, off = 0, vbox = null, cutX = 0, offX = 0;
         for (let s = t.svg; s; s = s.ownerSVGElement) {
           if (getComputedStyle(s).overflow === 'visible') continue;
           let port = s.getBoundingClientRect();
           if (s.ownerSVGElement) { const m = s.parentNode.getScreenCTM?.(); port = m ? quad(m, s.x.baseVal.value, s.y.baseVal.value, s.width.baseVal.value, s.height.baseVal.value) : null; }
-          if (port) cut = Math.max(cut, past(t.b, port));
+          if (port) { cut = Math.max(cut, past(t.b, port)); cutX = Math.max(cutX, side(t.b, port)); }
           const vb = s.viewBox?.baseVal, m = s.getScreenCTM?.();
-          if (vb && vb.width > 0 && vb.height > 0 && m) { const d = past(t.b, quad(m, vb.x, vb.y, vb.width, vb.height)); if (d > off) { off = d; vbox = vb; } }
+          if (vb && vb.width > 0 && vb.height > 0 && m) { const q = quad(m, vb.x, vb.y, vb.width, vb.height), d = past(t.b, q); if (d > off || side(t.b, q) > Math.max(offX, 0.75)) { off = Math.max(off, d); offX = Math.max(offX, side(t.b, q)); vbox = vb; } }
         }
-        if (cut > 2) bad('cut', `"${short(t.s)}" runs ${Math.round(cut)}px past the edge of the drawing and is cut off`);
-        else if (off > 2) bad('cut', `"${short(t.s)}" lies ${Math.round(off)}px outside the svg's viewBox (${[vbox.x, vbox.y, vbox.width, vbox.height].map(v => +v.toFixed(1)).join(' ')}): it shows only while the svg is drawn wider or taller than its viewBox, and is cut off in a narrower column (keep text inside the viewBox, or set overflow: visible)`);
+        if (cut > 2 || cutX > 0.75) bad('cut', `"${short(t.s)}" runs ${Math.max(1, Math.round(cut))}px past the edge of the drawing and is cut off`);
+        else if (off > 2 || offX > 0.75) bad('cut', `"${short(t.s)}" lies ${Math.max(1, Math.round(off))}px outside the svg's viewBox (${[vbox.x, vbox.y, vbox.width, vbox.height].map(v => +v.toFixed(1)).join(' ')}): it shows only while the svg is drawn wider or taller than its viewBox, and is cut off in a narrower column (keep text inside the viewBox, or set overflow: visible)`);
       }
       const vb = viz.getBoundingClientRect();
       if (t.b.right > vb.right + 2 || t.b.left < vb.left - 2) bad('cut', `"${short(t.s)}" sticks out of the drawing's box`);
