@@ -5,3 +5,6 @@ test/out/
 
 # machine-specific Claude Code settings
 .claude/settings.local.json
+
+# agent worktrees (Claude Code makes them here; each is a whole checkout)
+.claude/worktrees/
