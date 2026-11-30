@@ -597,7 +597,7 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 .bars:has(.bar-logit) { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
 .bar-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; border-radius: 4px; padding: 1px 3px; }
 .bar-label { font-size: 13px; min-width: 28px; max-width: min(190px, 38cqw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.bar-logit { font: 11.5px var(--mono); color: var(--muted); }
+.bar-logit { font: 11.5px var(--mono); color: var(--muted); text-align: right; }
 .bar-track { height: 12px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
 /* a bar without a key is grey: the accent blue is also the first key colour and often a legend colour, and would say something */
 .bar-fill { height: 100%; background: color-mix(in srgb, var(--muted) 72%, var(--line)); border-radius: 3px; transition: width .2s; }
