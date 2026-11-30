@@ -2,7 +2,7 @@
 // message, map node. The same panels render full-width in the wiki. Also: hover-card content.
 import { h, $, store, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
 import { rich, legendEntries } from './rich.js';
-import { termMatcher, pageForTerm, rankTerms, TERM_TIERS } from './terms.js';
+import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm } from './terms.js';
 import { plain, md, previewSource } from './md.js';
 import { icon } from './icons.js';
 import { app, go, renderLeft } from './app.js';
@@ -61,7 +61,7 @@ function dockGlossary(body) {
       const lv = sk ? levelOf(sk.node) : 0;
       list.append(h('button', { class: 'gl-item', onclick: () => openDock('term', t.term) },
         lvChip(lv, sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
-        h('span', { class: 'gl-term' }, t.term, t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, termPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
+        h('span', { class: 'gl-term' }, t.term, t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, termPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
     if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
@@ -140,8 +140,14 @@ export function togglePin(id) {
 export function isPinned(id) { return store.get('pins:' + app.topic.slug, []).includes(id); }
 
 export function termEntry(name) {
-  const n = String(name).toLowerCase();
-  return app.topic.glossary.find(t => t.term.toLowerCase() === n || t.aliases.some(a => a.toLowerCase() === n)) || null;
+  return findTerm(app.topic.glossary, name);
+}
+// A term's name in the learner's own language (glossary `native:`), in its own look wherever it is
+// shown, so it never reads as part of the definition. The language (config "nativeLanguage") is
+// the tooltip, or a label where there is room (`label`).
+export function nativeName(text, { label = false } = {}) {
+  const lang = app.topic?.nativeLanguage || '';
+  return h('span', { class: 'native-name', title: lang ? `Its name in ${lang}` : 'Its name in your language' }, label && lang ? h('span', { class: 'native-lang', text: lang }) : null, h('i', { text: text }));
 }
 // Tutor messages that mention a term (any form, the same matching as the auto-links), oldest
 // first: [{ e, n }]. Computed for all terms at once, again only when the journal or glossary changes.
@@ -206,6 +212,7 @@ export function termPanel(body, name, { full = false } = {}) {
   const page = termPage(t);
   body.append(h('div', { class: 'title-block' },
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
+    t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
     h('div', { class: 'title-meta' },
       sk ? h('button', { class: 'chip chip-btn', onclick: () => openDock('skill', sk.id) }, lvChip(lv), `${sk.id} ${sk.name}`) : null,
       ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? h('button', { class: 'chip chip-btn', title: s2.name, onclick: () => openDock('skill', s2.id) }, lvChip(levelOf(s2.node)), s2.id) : null; }),
@@ -382,7 +389,7 @@ export function hoverCard(t) {
     return h('div', {},
       h('div', { class: 'hc-head' }, sk ? lvChip(levelOf(sk.node)) : null, h('b', { text: e.term }),
         e.full ? h('span', { class: 'hc-full', html: '— ' + md(e.full, { inline: true }) }) : null,
-        h('span', { class: 'spacer' }), e.size ? h('span', { class: 'chip', text: e.size }) : null),
+        h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null),
       rich(e.short, 'hc-body hl-scope', { terms: false }),
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: 'Built from' }),
         ...e.parts.map(p => termEntry(p) ? h('button', { type: 'button', class: 'ref ref-term', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,

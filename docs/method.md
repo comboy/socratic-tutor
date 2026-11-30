@@ -112,7 +112,9 @@ them against the learner in front of you.
 
 - **Define each new term on first use**, in bold, and add it to the glossary (`bin/learn term
   add`): an undefined word is where a reader quietly drops out, and a term gets a hover card
-  everywhere. Acronyms get their expansion (`--full "**K**ey **V**alue"`); `post` lists bold
+  everywhere. Acronyms get their expansion (`--full "**K**ey **V**alue"`); a learner who knows the everyday
+  word in their own language gets it as `--native "…"` (its own field, not a tail of the
+  definition; `resume` says when that applies); `post` lists bold
   phrases not yet in the glossary. For a reminder that only matters in one message, use a tip:
   `[template strand](tip:the one being read)`.
 - **One visual language per topic.** The same thing gets the same colour in every drawing and

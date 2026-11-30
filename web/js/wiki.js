@@ -4,7 +4,7 @@ import { rich, legendEntries } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go, learner, getJSON } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, introOf, noteRow, NOTE_KIND, dependencies, openDock, termEntry } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, introOf, noteRow, NOTE_KIND, dependencies, openDock, termEntry, nativeName } from './panels.js';
 import { pageForTerm } from './terms.js';
 import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
@@ -107,7 +107,7 @@ const P = {
           h('button', { class: 'gl-name', onclick: () => go('wiki', 'term', t.term) }, lvChip(sk ? levelOf(sk.node) : 0), t.term,
             pageForTerm(t, app.topic.termPages) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
           h('div', { class: 'gl-def-col' },
-            t.full ? h('div', { class: 'gl-full-line', html: md(t.full, { inline: true }) }) : null,
+            t.full || t.native ? h('div', { class: 'gl-full-line' }, t.full ? h('span', { html: md(t.full, { inline: true }) }) : null, t.native ? nativeName(t.native) : null) : null,
             rich(t.short, 'gl-def hl-scope', { terms: false })),
           h('div', { class: 'gl-meta' }, t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? `${n} msg` : '' }))));
       }

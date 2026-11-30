@@ -291,7 +291,7 @@ function readPages(slug) {
 // What the learner knows about the term, in their terms (any markdown; a :::fog block for what's
 // not covered yet). <name> is termSlug(term or alias), see web/js/terms.js. A leading "# " title
 // line is dropped: the term is the title.
-const { termSlug, TERM_PAGE, pageForTerm } = require('../web/js/terms.js');
+const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
 const { metaIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, questionText, passedOver, PASSED_OVER } = require('../web/js/journal.js');
 function termPagesDir(slug) { return path.join(topicDir(slug), 'terms'); }
@@ -315,7 +315,9 @@ function readMedia(slug) { try { return readJSON(path.join(mediaDir(slug), 'inde
 // ---------- glossary.md parser ----------
 // full: expansion of an acronym/name (inline markdown, e.g. "**P**roximal **P**olicy **O**ptimization")
 // parts: sub-terms the expansion or definition is built from (comma list of glossary terms)
-const META_KEYS = new Set(['aliases', 'skill', 'size', 'see', 'refs', 'full', 'parts']);
+// native: the term's name in the learner's own language (config.json "nativeLanguage"), shown apart
+//   from the definition and found when the learner types it (web/js/terms.js nativeForms)
+const META_KEYS = new Set(['aliases', 'skill', 'size', 'see', 'refs', 'full', 'parts', 'native']);
 const LIST_KEYS = ['aliases', 'see', 'refs', 'parts'];
 function parseGlossary(md) {
   if (!md) return [];
@@ -325,7 +327,7 @@ function parseGlossary(md) {
     const nl = part.indexOf('\n');
     const term = (nl < 0 ? part : part.slice(0, nl)).trim();
     let lines = (nl < 0 ? '' : part.slice(nl + 1)).replace(/^\s*\n/, '').split('\n');
-    const entry = { term, aliases: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, short: '', body: '' };
+    const entry = { term, aliases: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, native: null, short: '', body: '' };
     let i = 0;
     for (; i < lines.length; i++) {
       const m = lines[i].match(/^([a-z]+):\s*(.*)$/);
@@ -346,6 +348,9 @@ function parseGlossary(md) {
 }
 function glossaryPath(slug) { return path.join(topicDir(slug), 'glossary.md'); }
 function readGlossary(slug) { return parseGlossary(readText(glossaryPath(slug), '')); }
+// The language the learner's `native:` names are in ("Polish"), for labels: a topic's own
+// (topic.json "nativeLanguage") or the learner's (config.json). null: shown without a label.
+function nativeLanguage(slug) { const v = (slug && loadTopicMeta(slug).nativeLanguage) || config().nativeLanguage; return v ? String(v).trim() || null : null; }
 // Append a glossary entry. Refuses a term (or alias) that already exists.
 function addTerm(slug, args) { return withLock(glossaryPath(slug), () => addTermUnlocked(slug, args)); }
 function addTermUnlocked(slug, { term, short, body, ...meta }) {
@@ -356,7 +361,7 @@ function addTermUnlocked(slug, { term, short, body, ...meta }) {
   for (const g of readGlossary(slug)) for (const f of [g.term, ...g.aliases]) forms.set(f.toLowerCase(), g.term);
   for (const f of [term, ...(meta.aliases || [])]) if (forms.has(f.toLowerCase())) throw new Error(`"${f}" is already in the glossary (entry "${forms.get(f.toLowerCase())}")`);
   const lines = [`## ${term}`];
-  for (const k of ['full', 'aliases', 'skill', 'parts', 'see', 'refs', 'size']) {
+  for (const k of ['full', 'native', 'aliases', 'skill', 'parts', 'see', 'refs', 'size']) {
     const v = meta[k];
     if (v == null || (Array.isArray(v) && !v.length) || v === '') continue;
     lines.push(`${k}: ${Array.isArray(v) ? v.join(', ') : v}`);
@@ -692,7 +697,7 @@ module.exports = {
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, withLock, localDate, config, ensureHome, commitData, dataPath,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, loadTopicMeta, saveTopicMeta,
-  walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS,
+  walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue,
   hasQuestion, questionText, passedOver, PASSED_OVER, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback,

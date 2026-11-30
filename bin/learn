@@ -134,7 +134,7 @@ bin/learn focus [t] <skill>              set the current focus
 bin/learn note <review|hole|parked|misconception> [--skill id|@foundation] [--ref msg] [--due 3d] "text"
 bin/learn note done <id> ["outcome"]  ·  note list [--all]
 bin/learn summary [t] <skill> "- bullet with (msg:…) links"   append to a skill's summary
-bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--aliases a,b] [--parts …] [--see …] [--refs …] [--body "…" | --body - < file]
+bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--body "…" | --body - < file]
 bin/learn term show [t] <name>  ·  terms [t]  ·  terms-missing [t] [--last n | --all]   bold phrases not in the glossary
 bin/learn term pages [t]                 terms with their own page (terms/<name>.md), and the most-mentioned ones without
 bin/learn tree [t]                       print the skill tree as an outline · tree [t] --set < outline  (replace it)
@@ -367,7 +367,9 @@ commands.resume = () => {
   sec('Notes: parked learner questions', byKind('parked'));
 
   const G = S.readGlossary(slug), gl = G.map(g => g.term);
-  sec(`Glossary terms (${gl.length}; add with \`bin/learn term add\`, see one with \`term show\`)`, gl.join(', ') || '(none yet)');
+  const lang = S.nativeLanguage(slug), nat = G.filter(g => g.native).length;
+  sec(`Glossary terms (${gl.length}; add with \`bin/learn term add\`, see one with \`term show\`)`, (gl.join(', ') || '(none yet)')
+    + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : ''));
   // term pages: the learner's encyclopedia, written during the lesson (docs/protocol.md "Term pages")
   if (G.length) {
     const TP = S.readTermPages(slug), has = g => !!S.pageForTerm(g, TP);
@@ -828,15 +830,14 @@ commands.summary = () => {
 // a path relative to the working directory when it's inside it (shorter to read), else absolute
 const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };
 commands.term = () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string' });
+  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string' });
   const sub = f._.shift();
   const topic = topicOf(f);
   const name = f._.join(' ');
   if (sub === 'show') {
-    const n = name.toLowerCase();
-    const g = S.readGlossary(topic).find(t => t.term.toLowerCase() === n || t.aliases.some(a => a.toLowerCase() === n));
+    const g = S.findTerm(S.readGlossary(topic), name);
     if (!g) die(`no term "${name}"`);
-    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`,
+    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`,
       g.parts.length && `parts: ${g.parts.join(', ')}`, g.see.length && `see: ${g.see.join(', ')}`, g.refs.length && `refs: ${g.refs.join(', ')}`, g.short, g.body && '\n' + g.body].filter(Boolean).join('\n'));
     const pg = S.pageForTerm(g, S.readTermPages(topic));
     console.log(pg ? `\npage: ${rel(path.join(S.termPagesDir(topic), pg.name + '.md'))} (updated ${pg.mtime.slice(0, 10)}, ${pg.text.length} chars)\n\n${pg.text}`
@@ -862,7 +863,7 @@ commands.term = () => {
     const body = f.body === '-' ? readStdin() : f.body || '';
     // every form is linked wherever it stands in a message, so an alias has to mean this term in any sentence
     for (const al of list(f.aliases)) if (require('../app/check').articleAlias(al)) die(`not added: the alias "${al}" begins with an article, and the UI would link every "${al}" to this term, whatever it means there (it happened: a protein's chain read as the respiratory chain). Give the fuller name as the alias, or leave it out.`);
-    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, skill: f.skill, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
+    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
     const missing = list(f.parts).filter(p => !S.readGlossary(topic).some(g => [g.term, ...g.aliases].some(x => x.toLowerCase() === p.toLowerCase())));
     console.log(`added "${name}" to ${topic}/glossary.md${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);
   } else die('usage: term add|show|pages …');

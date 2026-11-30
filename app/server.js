@@ -154,6 +154,7 @@ function topicPayload(slug) {
     slug,
     meta: S.loadTopicMeta(slug),
     glossary: S.parseGlossary(S.readText(path.join(d, 'glossary.md'), '')),
+    nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),

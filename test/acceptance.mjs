@@ -2174,6 +2174,39 @@ async function main() {
     assert(found('the golgi and dna, DNAs too', { loose: true }) === 'golgi,dna,DNAs', 'loose: ' + found('the golgi and dna, DNAs too', { loose: true }));
     assert(found('three times zero on a site with w_k', { loose: true }) === '', 'words that only look like terms: ' + found('three times zero on a site with w_k', { loose: true }));
   });
+  await test('a term\'s name in the learner\'s language (native:): its own field, shown apart from the definition with the language from config, found when typed, never linked in the tutor\'s text', async () => {
+    setConfig({ nativeLanguage: 'Esperanto' });
+    const gp = path.join(HOME, 'topics/demo/glossary.md'), before = fs.readFileSync(gp, 'utf8');
+    try {
+      learn('term', 'add', '--topic', 'demo', 'heart chamber', '--short', 'A hollow part of the heart that fills and empties.', '--native', 'kormuro (ventriklo)', '--skill', '1.1');
+      assert(/^## heart chamber\nnative: kormuro \(ventriklo\)\nskill: 1\.1\nA hollow/m.test(fs.readFileSync(gp, 'utf8')), 'written as a native: line');
+      const t = await api('/api/topic/demo'), g = t.glossary.find(x => x.term === 'heart chamber');
+      assert(t.nativeLanguage === 'Esperanto' && g.native === 'kormuro (ventriklo)' && /^A hollow part/.test(g.short), JSON.stringify([t.nativeLanguage, g]));
+      assert(/^## heart chamber\nnative: kormuro/.test(learn('term', 'show', '--topic', 'demo', 'Ventriklo')), 'term show by the native name');
+      assert(/Names in the learner's language \(Esperanto\): 1 of \d+ terms/.test(learn('resume', 'demo')), 'resume tells the tutor about the field');
+      // a definition that still ends with the name is pointed out
+      fs.appendFileSync(gp, '\n## zz tail\nskill: 1.1\nSomething. Esperanto: io.\n');
+      const chk = learn('check', 'demo');
+      assert(/glossary "zz tail": the definition ends with the name in Esperanto/.test(chk) && !/heart chamber/.test(chk), chk);
+      fs.writeFileSync(gp, fs.readFileSync(gp, 'utf8').replace(/\n## zz tail[\s\S]*$/, ''));
+      const { termMatcher, rankTerms, findTerm } = await import(path.join(CODE, 'web/js/terms.js'));
+      const found = (text, o) => termMatcher(t.glossary, o).find(text).map(h => h.text + '>' + h.entry.term).join();
+      assert(found('the Kormuro fills, the ventriklo too', { loose: true }) === 'Kormuro>heart chamber,ventriklo>heart chamber', 'the learner\'s text: ' + found('the Kormuro fills, the ventriklo too', { loose: true }));
+      assert(found('the kormuro fills') === '', 'the tutor\'s text: ' + found('the kormuro fills'));
+      assert(rankTerms(t.glossary, 'kormu')[0]?.t.term === 'heart chamber' && findTerm(t.glossary, 'token').term === 'token', 'filter and lookup');
+      // the UI: the term page's head, the hover card (asked for by the native name), the suggestions while typing
+      await page.nav(`${BASE}/#/demo/wiki/term/heart%20chamber`, 1200);
+      const head = await page.waitFor(`document.querySelector('.term-native .native-name')?.innerText`, { timeout: 4000 });
+      assert(/Esperanto/i.test(head) && /kormuro \(ventriklo\)/.test(head), 'term page head: ' + head);
+      assert(await page.eval(`!document.querySelector('.def').textContent.includes('kormuro')`), 'the definition stays clean');
+      await page.eval(`document.querySelector('.title-block').insertAdjacentHTML('beforeend', '<button class="ref ref-term" data-ref="term" data-id="kormuro" id="zz-nat">card</button>')`);
+      await page.hover('#zz-nat', 700);
+      const card = await page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); const n = c?.querySelector('.hc-head .native-name'); return n && JSON.stringify({ native: n.textContent, title: n.title, body: c.querySelector('.hc-body').textContent }); })()`, { timeout: 3000 });
+      assert(/"native":"kormuro \(ventriklo\)"/.test(card) && /Its name in Esperanto/.test(card) && !/kormuro/.test(JSON.parse(card).body), card);
+      await page.shot('term-native');
+      await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    } finally { fs.writeFileSync(gp, before); setConfig(); }
+  });
   await test('post refuses links to grade entries and unknown skills; --expect stores the rubric', async () => {
     const grade = journal().find(e => e.kind === 'grade');
     const bad = (() => { try { execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo'], { env: ENV, stdio: 'pipe', input: `see [this](msg:${grade.id})`, encoding: 'utf8' }); return ''; } catch (e) { return String(e.stderr); } })();

@@ -351,6 +351,10 @@ A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. The builder job 
   shared with other tools, e.g. a learning repo with `learner/` at its top and this app's data in
   `tutor/`. The app links `<data home>/learner` to it (gitignored).
 
+- `nativeLanguage`: the learner's own language, by its name (`"German"`): the label of the
+  `native:` names in the glossary (glossary.md below). A topic's topic.json may set its own.
+  Without it the names are still shown, unlabelled.
+
 - `host`: the address the server listens on. Default `127.0.0.1` (this machine only); an IP such
   as a VPN address or `0.0.0.0` makes it reachable from other machines, with an access token
   (`docs/setup.md`, "Running on a server"). `bin/learn --host <ip>` and `LEARN_HOST` override it.
@@ -477,7 +481,7 @@ skill: 7.2
 An RL algorithm that improves the policy in small, clipped steps.
 ```
 - `## term` starts an entry. Metadata lines (`aliases`, `skill`, `size`, `see`, `refs`,
-  `full`, `parts`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
+  `full`, `parts`, `native`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
   hover tooltip), so keep it to 1–2 sentences. Everything after that is the long body.
 - `aliases`: other names that mean this term in any sentence, because every form is linked
   wherever it stands. A short form that is also an everyday word ("chain" for the electron
@@ -496,6 +500,16 @@ An RL algorithm that improves the policy in small, clipped steps.
   terms or aliases). Listed with their own short definitions on the term page ("Built
   from"), and as links in the tooltip. Unlike `see` (merely related), these are what the
   term is made of. Add the missing ones to the glossary; `bin/learn check` warns otherwise.
+- `native`: the term's name in the learner's own language, where it has an everyday one
+  (`native: Herzkammer (Ventrikel)` for a German speaker; `term add … --native "…"`). A learner
+  who knows the word in their language and not in English asked for the translation on hover,
+  kept out of the definition and visibly apart from it (2026-11-30). So it is a field: the UI
+  shows it as a small italic tag in the hover card, at the head of the term page and in the
+  glossary lists, and finds the term by it in the filter, the suggestions and the learner's own
+  messages (several names: commas or brackets). It is not linked in your text: a word of another
+  language can spell an everyday English one. The language's name, for labels, is
+  `"nativeLanguage"` in config.json (or in a topic's topic.json); `resume` reminds you while it
+  is set, and `check` warns about a definition that still ends with "<Language>: name.".
 - An unknown key (a typo like `ful:`) ends the metadata block and becomes the definition;
   `bin/learn check` warns about it.
 - The glossary can be sorted A–Z or newest first. "Newest" is derived from the first message

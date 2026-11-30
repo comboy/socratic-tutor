@@ -104,9 +104,11 @@ function checkTopic(slug) {
     forms.set(f.toLowerCase(), g.term);
   }
   for (const x of Array.isArray(meta.legend) ? meta.legend : []) if (x?.term && !forms.has(String(x.term).toLowerCase())) warn('topic.json', `legend ${x.key}: term "${x.term}" is not in the glossary`);
+  const lang = S.nativeLanguage(slug), nativeTail = lang ? new RegExp(`\\b${lang.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: [^.]+\\.?$`, 'i') : null;
   for (const g of glossary) {
     for (const al of g.aliases) if (articleAlias(al)) warn(`glossary "${g.term}"`, `alias "${al}" begins with an article: it links every "${al}" in any sense (drop it, or give the fuller name)`);
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
+    if (nativeTail && !g.native && nativeTail.test(g.short)) warn(`glossary "${g.term}"`, `the definition ends with the name in ${lang}: move it to a "native:" line, so it is shown in its own style and found when typed`);
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
     for (const s of g.see) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `see: "${s}" is not a term`);
     for (const s of g.parts) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `parts: "${s}" is not a term`);

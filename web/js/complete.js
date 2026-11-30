@@ -18,7 +18,7 @@
 import { h, store } from './util.js';
 import { icon } from './icons.js';
 import { plain } from './md.js';
-import { rankTerms } from './terms.js';
+import { rankTerms, nativeForms } from './terms.js';
 
 export const completeOn = () => store.get('termComplete', true) !== false;
 export const setCompleteOn = on => store.set('termComplete', !!on);
@@ -49,18 +49,20 @@ export function suggest(entries, before) {
   const base = before.length - line.length;
   const forms = [];
   for (const entry of entries || []) [entry.term, ...(entry.aliases || [])].forEach((f, i) => { const k = fold(f); if (k.length > 1) forms.push({ entry, form: String(f).trim(), k, alias: i > 0 }); });
+  // a name in the learner's own language offers the term it stands for (what gets inserted)
+  for (const entry of entries || []) for (const f of nativeForms(entry)) { const k = fold(f); if (!forms.some(x => x.k === k)) forms.push({ entry, form: entry.term, k, alias: false, native: f }); }
   for (const s of starts) {
     const tail = line.slice(s), q = fold(tail), single = s === starts[starts.length - 1];
     if (s > 0 && WORD.test(line[s - 1])) continue;
     if (q.length < MIN) continue;
     if (single && COMMON.has(q)) return null;
-    if (forms.some(f => f.k === q)) return null;   // a finished term: nothing to add
+    if (forms.some(f => f.k === q && !f.native)) return null;   // a finished term: nothing to add
     const hits = forms.filter(f => f.k.startsWith(q)).map(f => ({ ...f, rank: f.alias ? 1 : 0 }));
     if (single && q.length >= 4) for (const f of forms) if (!f.k.startsWith(q) && f.k.split(' ').some(w => w.startsWith(q) && w !== q)) hits.push({ ...f, rank: 2 });
     if (!hits.length) continue;
     hits.sort((a, b) => a.rank - b.rank || a.k.length - b.k.length || a.k.localeCompare(b.k));
     const seen = new Set(), items = [];
-    for (const x of hits) { if (seen.has(x.entry)) continue; seen.add(x.entry); items.push({ entry: x.entry, form: x.form, alias: x.alias, inner: x.rank === 2 }); }
+    for (const x of hits) { if (seen.has(x.entry)) continue; seen.add(x.entry); items.push({ entry: x.entry, form: x.form, alias: x.alias, native: x.native, inner: x.rank === 2 }); }
     return { from: base + s, typed: tail, items: items.slice(0, MAX) };
   }
   return null;
@@ -114,7 +116,7 @@ function row(it, i) {
   return h('div', { class: 'tc-row' + (i === pop.sel ? ' on' : ''), role: 'option', 'aria-selected': String(i === pop.sel), 'data-i': i,
     onmousedown: e => { e.preventDefault(); pop.sel = i; accept(); },
     onmousemove: () => { if (pop && pop.sel !== i) { pop.sel = i; draw(); } } },
-    h('span', { class: 'tc-name' }, h('b', { text: it.form || t.term }), it.alias && it.form ? h('span', { class: 'tc-alias', text: ' = ' + t.term }) : null),
+    h('span', { class: 'tc-name' }, h('b', { text: it.form || t.term }), it.alias && it.form ? h('span', { class: 'tc-alias', text: ' = ' + t.term }) : null, it.native ? h('span', { class: 'native-name' }, h('i', { text: it.native })) : null),
     h('span', { class: 'tc-def', text: defOf(t) || '(no definition yet)' }),
     pop.mode === 'type' && i === pop.sel ? h('kbd', { class: 'tc-key', title: 'Tab puts it in your text · Esc closes the list · or just keep typing', text: 'Tab' }) : null);
 }

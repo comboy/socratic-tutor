@@ -192,7 +192,7 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn note review|hole|parked|misconception [--skill id|@foundation] [--ref msg] [--due 3d] "text"
     bin/learn note done <id> ["outcome"]            # close a note (a review passed, a hole fixed)
     bin/learn summary [t] <skill> "- what was covered ([explained](msg:…))"
-    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--aliases a,b] [--parts x,y]
+    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y]
     bin/learn terms-missing [t]                    # bold phrases in recent messages that aren't terms yet
     bin/learn term pages [t]                       # term pages (terms/<name>.md): which exist, which are stale
     bin/learn image [t] "File:…" · image search "words"   # a Commons image into the topic, for media:

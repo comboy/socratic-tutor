@@ -50,6 +50,21 @@ function looseOK(form, plural) {
   return words.every(w => acronym(w) || !/[\p{Lu}_]/u.test(w.slice(1)));
 }
 
+// The names in `native:` (the term in the learner's own language) as separate forms:
+// "Herzkammer (Ventrikel)" -> Herzkammer, Ventrikel. They are found where the learner
+// types (their messages, the filter, the suggestions, a lookup by name), not in the tutor's text:
+// a word of another language can spell an everyday English one, and would be underlined there.
+export function nativeForms(entry) {
+  return String(entry?.native || '').split(/[(),;/]+/).map(s => s.trim()).filter(s => s.length > 1);
+}
+// The entry a name means: the term, an alias, or (only when neither has it) a native name.
+export function findTerm(entries, name) {
+  const n = String(name || '').trim().toLowerCase();
+  if (!n) return null;
+  return (entries || []).find(t => t.term.toLowerCase() === n || (t.aliases || []).some(a => a.toLowerCase() === n))
+    || (entries || []).find(t => nativeForms(t).some(a => a.toLowerCase() === n)) || null;
+}
+
 const cache = new WeakMap(), looseCache = new WeakMap();
 // -> { find(text) -> [{ index, end, text, entry, form }], lookup(phrase) -> entry | null }
 // entries: [{ term, aliases }]. Cached per array, so pass the same glossary array to reuse it.
@@ -57,7 +72,7 @@ export function termMatcher(entries, { loose = false } = {}) {
   const cache_ = loose ? looseCache : cache;
   if (entries && cache_.has(entries)) return cache_.get(entries);
   const byKey = new Map();
-  const add = (form, entry) => { const k = key(form); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push({ form, entry }); };
+  const add = (form, entry, native = false) => { const k = key(form); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push({ form, entry, native }); };
   const forms = [];
   for (const entry of entries || []) for (const raw of [entry.term, ...(entry.aliases || [])]) {
     const form = String(raw || '').trim();
@@ -65,9 +80,11 @@ export function termMatcher(entries, { loose = false } = {}) {
   }
   // derived spellings only where no real form already has that spelling
   for (const [form, entry] of forms) for (const v of variants(form)) if (!byKey.has(key(v))) add(v, entry);
+  // native names: in the learner's own text only, in any case, and never over a real form
+  if (loose) for (const entry of entries || []) for (const form of nativeForms(entry)) if (!byKey.has(key(form))) add(form, entry, true);
   const keys = [...byKey.keys()].sort((a, b) => b.length - a.length);
   const re = keys.length ? new RegExp(`(?<![${W}\\-])(${keys.map(k => k.split(' ').map(reEsc).join(SEP)).join('|')})(?:e?s)?(?![${W}])`, 'giu') : null;
-  const pick = (text, plural) => { const fs = byKey.get(key(text)) || []; return fs.find(f => caseOK(f.form, text)) || (loose && fs.find(f => looseOK(f.form, plural))) || null; };
+  const pick = (text, plural) => { const fs = byKey.get(key(text)) || []; return fs.find(f => f.native ? !plural : caseOK(f.form, text)) || (loose && fs.find(f => !f.native && looseOK(f.form, plural))) || null; };
   function find(text) {
     const out = [];
     if (!re || !text) return out;
@@ -148,7 +165,7 @@ export function rankTerms(entries, query, desc = t => t.short || '') {
   const wordStart = (s, i) => i === 0 || !/[\p{L}\p{N}]/u.test(s[i - 1]);
   const scored = [];
   (entries || []).forEach((t, order) => {
-    const forms = [t.term, ...(t.aliases || [])].map(fold).filter(Boolean);
+    const forms = [t.term, ...(t.aliases || []), ...nativeForms(t)].map(fold).filter(Boolean);
     let tier = 9, sub = 9;
     const take = (T, S) => { if (T < tier || (T === tier && S < sub)) { tier = T; sub = S; } };
     forms.forEach((f, i) => {
@@ -166,7 +183,7 @@ export function rankTerms(entries, query, desc = t => t.short || '') {
     const lim = q.length >= 8 ? 2 : 1, have = new Set(scored.map(x => x.t));
     (entries || []).forEach((t, order) => {
       if (have.has(t)) return;
-      const forms = [t.term, ...(t.aliases || [])].map(fold).filter(Boolean);
+      const forms = [t.term, ...(t.aliases || []), ...nativeForms(t)].map(fold).filter(Boolean);
       if (forms.some(f => near(q, f, lim) || f.split(/[^\p{L}\p{N}]+/u).some(w => near(q, w, lim)))) scored.push({ t, tier: 3, sub: 0, order });
     });
   }
