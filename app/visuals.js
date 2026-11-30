@@ -157,8 +157,14 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   if (!v) throw new Error(`no visual ${name} in ${slug} (${S.shown(dir(slug))}/)`);
   const VC = require('./vizcheck');
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
+  // The folder is rewritten, but the --with variants of an earlier check stay while the file (and
+  // the kit) is what it was then: a check without --with, or `check --all`, used to wipe the frames
+  // a reviewer was looking at. Once the file has changed they are pictures of something else and go,
+  // with everything else there (and the live run's frame), as do numbered frames this run doesn't draw.
+  const keep = v.fresh ? f => /^with-.+\.png$/.test(f) : null;
+  if (!v.fresh && !live) fs.rmSync(outDir + '-live', { recursive: true, force: true });
   // pass 1: draw it as embedded with no parameters, to learn its steps
-  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width });
+  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width, keep });
   const scene = (first.scenes || []).find(s => s.name === name);
   const steps = (scene?.steps || []).map(s => ({ id: s.id, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
@@ -182,7 +188,7 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
     frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : ''), file });
   }
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
+  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
   // --live N: let it really run for N seconds with Play all pressed, to catch what a still can't: an
   // error in the middle of the motion, things drifting over each other. One more frame, dark theme.
   // Always the plain embed, whatever --with says: the motion is the whole of it, and ?play=1 plays
@@ -199,9 +205,11 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const idx = readIndex(slug);
   idx[name] = { hash: hashOf(slug, src), at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems };
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
-  return { v, r, frames, steps, problems, liveRun, live, refused };
+  let kept = [];
+  try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && (f === x.file + '-light.png' || f === x.file + '-dark.png'))).sort().map(f => path.join(outDir, f)); } catch {}
+  return { v, r, frames, steps, problems, liveRun, live, refused, kept };
 }
-function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [] }) {
+function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [], kept = [] }) {
   const { LABEL } = require('./vizcheck');   // the checker's names for what it finds
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}`];
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
@@ -227,6 +235,7 @@ function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [
     for (const p of (d?.problems || []).slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}`);
     if (d?.png.dark) out.push(`  look: ${S.shown(d.png.dark)}`);
   }
+  if (kept.length) out.push(`still there from earlier checks of this same file (not drawn again now): ${kept.map(S.shown).join('  ')}`);
   out.push(`all frames on one sheet: ${S.shown(path.join(r.dir, 'message-dark.png'))}  ${S.shown(path.join(r.dir, 'message-light.png'))}`);
   out.push('Now look at the PNGs (Read shows them). The machine measured the text; only eyes can tell whether each step shows what its caption says, things that should touch do, and nothing teaches the wrong thing.');
   if (!problems && v.status !== 'ready') out.push(`When it has been looked at and its science checked: bin/learn visuals ready ${v.name} --reviewed "who checked what"`);

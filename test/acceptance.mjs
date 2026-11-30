@@ -2706,6 +2706,18 @@ async function main() {
     assert(vars.status === 0 && /6 frame\(s\)/.test(vars.stdout) && /#5 with upto=2: ok/.test(vars.stdout) && /#6 with step=3&hl=ball: ok/.test(vars.stdout), vars.stdout + vars.stderr);
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     assert(vars.stdout.includes('with-step-3-hl-ball-light.png') && !fs.existsSync(path.join(dir, '5-dark.png')), 'the report points at the named PNGs');
+    // a later check of the same file (no --with, as check --all runs it) leaves those variants' PNGs, which a reviewer may be
+    // looking at, and says so; a numbered frame it doesn't draw goes; once the file has changed, the old variants go too
+    fs.writeFileSync(path.join(dir, '9-dark.png'), 'left by a run with more frames');
+    const again = run('visuals', 'cells', 'check', '--all');
+    assert(again.status === 0 && /4 frame\(s\)/.test(again.stdout) && /still there from earlier checks of this same file[^\n]*with-step-3-hl-ball-dark\.png[^\n]*with-upto-2-light\.png/.test(again.stdout), 'the report names what was kept: ' + again.stdout + again.stderr);
+    for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
+    assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
+    const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
+    fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
+    const changed = run('visuals', 'cells', 'check', 'ball-crosses');
+    fs.writeFileSync(ballFile, ballSrc);
+    assert(changed.status === 0 && !/still there from earlier/.test(changed.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')) && fs.existsSync(path.join(dir, '4-dark.png')), 'PNGs of the file as it was are not left to be taken for current ones: ' + changed.stdout + changed.stderr);
     // a variant with a space in a value is drawn as the embed with %20 would be (the visual gets the space back);
     // one that can't stand in an embed line is refused by name, and the frames after it keep their own names
     const saysFile = path.join(HOME, 'topics/cells/visuals/says-it.js');

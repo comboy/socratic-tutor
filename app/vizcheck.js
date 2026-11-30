@@ -260,7 +260,7 @@ function liveStep(press) {
   else { window.__livePressed = st.pressed = 'Next'; main.click(); }
   return st;
 }
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, keep = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
@@ -282,7 +282,10 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const dir = outDir || path.join(S.STATE, 'viz-check', label.replace(/[^\w.-]+/g, '-'));
-  fs.rmSync(dir, { recursive: true, force: true });
+  // The folder starts empty, so a PNG in it is of this run: except the ones the caller says are still
+  // true and wants left (keep(file name): visuals check, the variants of an earlier run of the same file).
+  if (keep && fs.existsSync(dir)) { for (const f of fs.readdirSync(dir)) if (!keep(f)) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); }
+  else fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let page, late = null;
   const progress = { run: 0, at: -1 };   // which part the page said it is drawing (GET /__at), in which load of the page
@@ -404,11 +407,15 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   pruneOld(path.dirname(dir), dir);
   return { drawings, errors, dir, width, scenes, slow, live: liveState };
 }
-// state/viz-check keeps the last few checks; older folders go
+// state/viz-check keeps the last few checks; older folders go. Not by count for a prepared visual's
+// folder (visual-<topic>-<name>): `visuals check --all` on a topic with more than a dozen visuals
+// deleted the first ones' frames before anyone had looked at them. Those go after a month untouched.
 function pruneOld(root, keep, n = 12) {
   try {
     const all = fs.readdirSync(root).map(f => path.join(root, f)).filter(f => f !== keep && fs.statSync(f).isDirectory()).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-    for (const f of all.slice(n - 1)) fs.rmSync(f, { recursive: true, force: true });
+    const visual = f => path.basename(f).startsWith('visual-');
+    for (const f of all.filter(f => !visual(f)).slice(n - 1)) fs.rmSync(f, { recursive: true, force: true });
+    for (const f of all.filter(visual)) if (Date.now() - fs.statSync(f).mtimeMs > 30 * 86400e3) fs.rmSync(f, { recursive: true, force: true });
   } catch {}
 }
 

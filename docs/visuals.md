@@ -180,6 +180,12 @@ draws nothing is a problem of that frame, never a silent shift of the PNG names 
 
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error
+The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites the numbered
+frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was
+when they were drawn, and the report lists them, so `check --all` doesn't take away the variants
+someone is looking at. Once the file has changed, the next check clears the folder: a PNG there is
+always a picture of the file as it is now.
+
 half-way through the motion or things drifting over each other. The live run is always the plain
 embed, whatever `--with` says, and its report line says how much of the motion it saw: "Play all
 played all 6 step(s), done after 31 s", or "reached step 4 of 6 in 20 s; steps 5 to 6 were not
