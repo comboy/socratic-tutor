@@ -526,6 +526,7 @@ commands.wait = async () => {
   let handoff = false;
   const extra = fn => { try { return fn(); } catch (e) { return null; } };   // nice to have; never in the way of the text
   for (const m of own) {
+    if (m.toTutor && typeof m.answer === 'string') m.text = m.answer;   // (the queue's copy holds the text as typed: app/server.js)
     const bits = [`id=${m.id}`, `topic=${m.topic}`];
     if (m.replyTo) bits.push(`replying-to=${m.replyTo}`);
     if (m.quote) bits.push(`quote=${m.quote}`);
@@ -706,7 +707,7 @@ commands.post = async () => {
       const prior = J.filter(e => e.kind === 'grade' && e.target === target.id).pop();
       // graded already, and the learner has written since: the grade is most likely meant for one
       // of those messages. (Graded already and nothing since: the tutor is correcting its verdict.)
-      const later = prior ? J.filter(e => e.role === 'user' && !e.imported && !e.meta && !S.noteOnly(e) && ['answer', 'ask'].includes(e.kind) && e.ts > target.ts).map(e => `${e.id} [${e.kind}${tracks.open ? ', thread ' + S.trackOf(e) : ''}]`) : [];
+      const later = prior ? J.filter(e => e.role === 'user' && !e.imported && !e.meta && ['answer', 'ask'].includes(e.kind) && e.ts > target.ts).map(e => `${e.id} [${e.kind}${tracks.open ? ', thread ' + S.trackOf(e) : ''}]`) : [];
       if (later.length) die(`not posted: the latest answer${track ? ` in thread ${track}` : ''} (${target.id}) already has a grade (${prior.verdict}), and the learner has written since: ${later.slice(-4).join(', ')}. ` +
         `If one of those is the answer (sent from the Ask box, or in the other thread), name it: --grade-of <id>. To grade ${target.id} again: --grade-of ${target.id}.`);
       questionId = target.replyTo || null;

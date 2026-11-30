@@ -71,7 +71,7 @@ const P = {
     const tl = h('div', { class: 'page-list term-pages' });
     for (const { p, t } of tp) {
       tl.append(h('button', { class: 'page-row' + (t ? '' : ' missing'), onclick: () => t && go('wiki', 'term', t.term) },
-        h('div', { class: 'page-title' }, icon('book'), h('b', { text: t ? t.term : p.name }), t?.full ? h('span', { class: 'gl-full-line', html: md(t.full, { inline: true }) }) : null,
+        h('div', { class: 'page-title' }, icon('book'), h('b', { text: t ? t.term : p.name }), t?.full ? h('span', { class: 'gl-full-line' }, h('span', { html: md(t.full, { inline: true }) })) : null,
           h('span', { class: 'spacer' }), h('span', { class: 'muted small', text: t ? fmtDate(p.mtime.slice(0, 10)) : 'no glossary term with this name' })),
         h('div', { class: 'page-sum', text: pageSummary(p.text) })));
     }

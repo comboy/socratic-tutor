@@ -887,6 +887,15 @@ async function main() {
     assert(quoted.text === '> the selected words\n> of the tutor\n\nwhat is this?' && quoted.toTutor === 'answer in one line' && quoted.quote === qid && quoted.kind === 'ask', JSON.stringify(quoted));
     const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${quoted.id}`)), 'what wait printed');
     assert(waited.out.includes(`quote=${qid} ──\n> the selected words\n> of the tutor\n\nwhat is this?\n── INSTRUCTION TO YOU in the same message (not part of the answer) ──\nanswer in one line\n`), waited.out);
+    // ">" before a number, a sign or a formula is the answer's own "greater than", and stays in it
+    const { splitToTutor } = await import(path.join(CODE, 'web/js/journal.js'));
+    for (const t of ['> 5 so it grows', '>0 because squares are positive', 'x must be\n> 3\nand < 7', '$$\na\n> b\n$$', '> $x$ is larger', '> (x + 1)'])
+      assert(splitToTutor(t).text === t && !splitToTutor(t).toTutor, 'taken out of the answer: ' + JSON.stringify(splitToTutor(t)));
+    assert(splitToTutor('ok\n>shorter please').toTutor === 'shorter please', 'no space after ">"');
+    // the queued copy holds the text as typed (for a tutor whose wait predates the split), the answer beside it
+    const inbox = path.join(HOME, 'state');
+    const queuedCopy = fs.readdirSync(inbox, { recursive: true }).map(String).filter(f => f.endsWith(`-${quoted.id}.json`)).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), 'utf8')))[0];
+    assert(!queuedCopy || (queuedCopy.text.includes('> answer in one line') && queuedCopy.answer === quoted.text), JSON.stringify(queuedCopy));
     // a button press is never split
     const action = await api('/api/send', { topic: 'demo', kind: 'action', text: '> example' });
     assert(action.text === '> example' && !('toTutor' in action), JSON.stringify(action));
@@ -1144,8 +1153,9 @@ async function main() {
       await until(() => fakeLog().some(l => l.event === 'replied' && journal().find(e => e.id === l.id)?.text === 'filler ' + i) || sessions().length > before, 'reply ' + i);
     }
     await until(async () => sessions().length === before + 1 && (await api('/api/status')).phase === 'listening', 'auto handoff', 20000);
+    // (a filler sent while the tutors changed over is answered by the new one: "listening" can be read before it took it)
     const last = journal().filter(e => e.role === 'user').at(-1);
-    assert(journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === last.id), 'replied before handing off');
+    await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === last.id), 'every filler answered, before the handoff or by the new tutor');
   });
   await test('"Restart now" on a stuck tutor requeues the unanswered message', async () => {
     const before = sessions().length;

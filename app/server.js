@@ -282,7 +282,8 @@ const routes = {
     // stored apart, so everything that reads `text` reads the answer. A message that was only
     // that answers nothing: it is saved as an ask (the open question stays open, nothing to grade).
     if (b.kind === 'answer' || b.kind === 'ask') {
-      const sp = S.splitToTutor(text, { quoted: !!b.quote });
+      // (split as typed, less blank lines around it: the box tints the lines by the same function)
+      const sp = S.splitToTutor(String(b.text || '').replace(/^(\s*\n)+/, '').trimEnd(), { quoted: !!b.quote });
       if (sp.toTutor) {
         e.text = sp.text; e.toTutor = sp.toTutor;
         if (!sp.text) { e.kind = 'ask'; delete e.replyTo; }
@@ -292,7 +293,9 @@ const routes = {
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
-    S.enqueue(saved);
+    // the queued copy keeps the text as typed, with the answer beside it: a tutor whose `wait` was
+    // started before this code existed prints `text`, and would otherwise never see the ">" lines
+    S.enqueue(saved.toTutor ? { ...saved, text, answer: saved.text } : saved);
     if (cid) { sentByCid.set(cid, saved); if (sentByCid.size > 500) sentByCid.delete(sentByCid.keys().next().value); }
     log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''})`);
     announce(b.topic, [saved]);

@@ -37,7 +37,11 @@ export function splitToTutor(raw, { quoted = false } = {}) {
     let is = false;
     if (f && !fence) fence = f[1][0];
     else if (f && fence === f[1][0] && !l.replace(/^ {0,3}[`~]+/, '').trim()) fence = null;
-    else if (!fence && /^>(?!=)/.test(l)) is = !inQuote;
+    else if (!fence && l.trim() === '$$') fence = '$';
+    else if (fence === '$' && l.trim() === '$$') fence = null;
+    // an instruction is words: ">" before a number, a sign, a bracket or a formula is the answer's
+    // own "greater than" ("> 5 so it grows", ">0", "> $x$"), and taking it out would change the answer
+    else if (!fence && /^>+\s*($|(?![\d.,+\-−(\[\\$=<~≈±∞])\S)/u.test(l)) is = !inQuote;
     if (!/^>/.test(l)) inQuote = false;
     lines.push(is);
     if (is) { const t = l.replace(/^>+ ?/, '').trimEnd(); if (t) said.push(t); }

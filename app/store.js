@@ -348,7 +348,7 @@ function parseGlossary(md) {
 }
 function glossaryPath(slug) { return path.join(topicDir(slug), 'glossary.md'); }
 function readGlossary(slug) { return parseGlossary(readText(glossaryPath(slug), '')); }
-// The language the learner's `native:` names are in ("Polish"), for labels: a topic's own
+// The language the learner's `native:` names are in ("German"), for labels: a topic's own
 // (topic.json "nativeLanguage") or the learner's (config.json). null: shown without a label.
 function nativeLanguage(slug) { const v = (slug && loadTopicMeta(slug).nativeLanguage) || config().nativeLanguage; return v ? String(v).trim() || null : null; }
 // Append a glossary entry. Refuses a term (or alias) that already exists.
