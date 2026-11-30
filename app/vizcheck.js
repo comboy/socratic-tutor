@@ -260,7 +260,7 @@ function liveStep(press) {
   else { window.__livePressed = st.pressed = 'Next'; main.click(); }
   return st;
 }
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, keep = null, log = () => {} }) {
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
@@ -327,7 +327,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const run = async () => {
     page = await launch({ width, height: 900 });
     if (late) { try { await page.close(); } catch {} return; }
-    for (const theme of live ? ['dark'] : ['light', 'dark']) {
+    for (const theme of live || drive ? ['dark'] : ['light', 'dark']) {
       if (late) return;
       await page.size(width, 900);
       await page.dark(theme === 'dark');
@@ -337,7 +337,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       for (let attempt = 1, navErr = null; ; attempt++) {
         progress.run++; progress.at = -1;
         let ok = false, threw = false;
-        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); }
+        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live || drive ? '&live=1' : ''}`, 200); ok = await pageDone(); }
         catch (e) { if (late) throw e; if (page.dead) throw new Error(`${e.message} ${stuckOn()}; nothing was checked. Chrome itself failed (killed, crashed, out of memory), which is seldom the drawing's doing: run the check again.`); navErr = e; threw = true; }
         if (ok) break;
         if (late) return;
@@ -347,7 +347,8 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);
       for (const src of await page.eval('window.__slowImages || []')) if (!slow.includes(src)) slow.push(src);
-      if (!live) await sleep(900);   // transitions and entry animations settle
+      if (drive) await drive(page);   // visuals drive: the page is live, and the caller presses and drags; what follows measures where that left it
+      else if (!live) await sleep(900);   // transitions and entry animations settle
       else {
         // live: press Play all and let it run that long, noting how far it gets and when it ends
         const t0 = Date.now(), look = press => page.eval(`(${liveStep.toString()})(${press})`).catch(() => null);
@@ -392,7 +393,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         d.png[theme] = file;
       }
       // a block the page never drew (inside a fence the renderer treats otherwise): say so, once
-      if (theme === (live ? 'dark' : 'light') && !parts) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
+      if (theme === (live || drive ? 'dark' : 'light') && !parts) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
     }
   };
   try {

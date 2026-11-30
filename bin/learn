@@ -151,6 +151,7 @@ bin/learn viz-check [t] <msg-id | file.md | ->   draw the viz blocks headless (l
 bin/learn visuals [t] [find <words> | show <name>]   drawings and animations prepared ahead: ![caption](visual:<name>?step=2)
 bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for one (the visuals job builds it)
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
+bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…   open it live, press and drag in that order, a PNG after each
 bin/learn check [t]                      validate topic files (JSON, skill ids, links, map) after editing
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
@@ -1172,7 +1173,7 @@ commands.msgs = () => {
 // Prepared visuals (app/visuals.js, docs/visuals.md): drawings and animations made ahead of the
 // lesson, kept in topics/<t>/visuals/, embedded with ![caption](visual:<name>?step=2).
 commands.visuals = async () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', ref: 'string', reviewed: 'string', despite: 'string', width: 'string', with: 'list', live: 'string', mid: 'bool', all: 'bool' });
+  const f = flags(argv, { topic: 'string', skill: 'string', ref: 'string', reviewed: 'string', despite: 'string', width: 'string', with: 'list', live: 'string', mid: 'bool', all: 'bool', click: 'list', drag: 'list' });
   await require('../app/visuals').cli(f, x => topicOf(x), die);
 };
 

@@ -2718,6 +2718,16 @@ async function main() {
     const changed = run('visuals', 'cells', 'check', 'ball-crosses');
     fs.writeFileSync(ballFile, ballSrc);
     assert(changed.status === 0 && !/still there from earlier/.test(changed.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')) && fs.existsSync(path.join(dir, '4-dark.png')), 'PNGs of the file as it was are not left to be taken for current ones: ' + changed.stdout + changed.stderr);
+    // drive: the embed opened live, its slider moved and its buttons pressed in the order given, a PNG after each;
+    // an action that can't be done (the last step switches the slider off) is said, and the ones after it are not tried
+    const drv = run('visuals', 'cells', 'drive', 'ball-crosses', '--with', 'step=2', '--drag', 'Push=1', '--click', 'Next', '--drag', 'Push=0', '--click', 'Back');
+    assert(drv.status === 1 && /2 of 4 action\(s\) done|3 of 4 action\(s\) done/.test(drv.stdout) && /#1 drag "Push=1": slider set to 3 of 0…3, reads "hard"/.test(drv.stdout) && /#2 click "Next": <button> "[^"]*Next[^"]*"; now at 3 \/ 3/.test(drv.stdout)
+      && /#3 drag "Push=0": ✗ the slider "Push" is disabled here/.test(drv.stdout) && /not done: click "Back"/.test(drv.stdout) && !/JS error/.test(drv.stdout), 'drive: ' + drv.stdout + drv.stderr);
+    const drvDir = path.join(HOME, 'state', 'viz-check', 'visual-cells-ball-crosses-drive');
+    for (const f of ['0-start.png', '1-drag-Push-1.png', '2-click-Next.png']) assert(fs.statSync(path.join(drvDir, f)).size > 1000, 'no PNG ' + f);
+    fs.copyFileSync(path.join(drvDir, '2-click-Next.png'), path.join(OUT, 'visual-drive-after-next.png'));
+    const drv2 = run('visuals', 'cells', 'drive', 'ball-crosses', '--click', 'Play', '--click', 'Step 3: It settles', '--click', 'no such button');
+    assert(drv2.status === 1 && /#1 click "Play": <button> "▶ Play"; now at 1 \/ 3/.test(drv2.stdout) && /#2 click "Step 3: It settles"[^\n]*now at 3 \/ 3/.test(drv2.stdout) && /#3 click "no such button": ✗ nothing to click reads "no such button" \(buttons here: [^\n]*Back/.test(drv2.stdout), 'drive names what it could not find: ' + drv2.stdout + drv2.stderr);
     // a variant with a space in a value is drawn as the embed with %20 would be (the visual gets the space back);
     // one that can't stand in an embed line is refused by name, and the frames after it keep their own names
     const saysFile = path.join(HOME, 'topics/cells/visuals/says-it.js');

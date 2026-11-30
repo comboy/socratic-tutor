@@ -195,6 +195,20 @@ played (the whole takes about 31 s with the pauses to read: --live 33 covers it)
 pauses on each caption to read it, so the whole takes longer than the steps' `dur` add up to;
 `--live` takes up to 120.
 
+    bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…
+
+`drive` is for what only a press can show (a button that does nothing, a slider that leaves the
+drawing wrong, an error on the second click): it opens the embed live (dark theme), does the
+actions in the order given and saves a PNG after each, in `…/visual-<topic>-<name>-drive/`.
+`--click` takes what the button reads (or its tooltip, as for a step dot: "Step 3: …"; or a word
+on something in the drawing; or a CSS selector); `--drag "label=0.75"` moves the slider with that
+label to that fraction of its range, and `--drag "selector=40,-10"` drags anything else by that
+many px with the mouse. After a click it waits for a playing step to end. The report says what
+each action hit, where the scene stands after it, and any JS error it caused; an action that
+can't be done (nothing reads so, the control is disabled in that step) stops the run and lists
+the buttons or sliders that are there. It records nothing in `index.json`: `check` is still what
+`ready` asks for.
+
 When a frame draws nothing for 12 s the page is loaded again, and after three such tries (so
 about 36 s) the check stops with an error naming the visual and the frame ("hit its load limit …
 while drawing #3 of 6: visual x, step 2: …"): set-up that heavy would also freeze the learner's

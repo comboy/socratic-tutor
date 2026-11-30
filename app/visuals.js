@@ -257,7 +257,85 @@ function ready(slug, name, { reviewed, despite } = {}) {
   return get(slug, name);
 }
 
+// ---------- drive: open one embed live, press its buttons and move its sliders, a PNG after each
+// A still can't show what a press does, and each reviewer wrote a headless-Chrome driver by hand to
+// find out (each time it found real bugs). actions: [{ kind: 'click' | 'drag', arg }], done in order:
+//   click "Next"            the button (or link, or thing in the drawing) that reads so; else a CSS selector
+//   drag "Push=0.75"        the slider labelled so (or a selector) to that fraction of its range
+//   drag ".handle=40,-10"   anything else: a mouse drag from its middle, by that many px
+// Runs in the page: finds what the action means. -> { sel } to click, { drag: [x0, y0, x1, y1] }, { what }, or { error }
+function driveFind(a, i) {
+  const root = document.getElementById('body'), norm = s => String(s ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  const seen = e => e.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }), bySel = s => { try { return root.querySelector(s); } catch { return null; } };
+  if (a.kind === 'click') {
+    const want = norm(a.arg), all = [...root.querySelectorAll('button, [role=button], summary, a, label, option, svg text, svg g')].filter(seen), press = 'button, [role=button], summary, a';
+    const el = all.find(e => e.matches(press) && (norm(e.textContent) === want || norm(e.title) === want)) || all.find(e => norm(e.textContent) === want) || all.find(e => e.matches(press) && norm(e.textContent).includes(want)) || bySel(a.arg);
+    if (!el) return { error: `nothing to click reads "${a.arg}" (buttons here: ${[...root.querySelectorAll('button')].filter(seen).map(b => `"${b.textContent.replace(/\s+/g, ' ').trim() || b.title}"`).join(', ') || 'none'})` };
+    if (el.disabled) return { error: `"${a.arg}" is disabled here` };
+    el.setAttribute('data-drive', i);
+    return { sel: `[data-drive="${i}"]`, what: `<${el.tagName.toLowerCase()}> "${(el.textContent.replace(/\s+/g, ' ').trim() || el.title || '').slice(0, 40)}"` };
+  }
+  const m = a.arg.match(/^(.*)=\s*(-?[\d.]+)(?:\s*,\s*(-?[\d.]+))?\s*$/);
+  if (!m) return { error: `--drag "${a.arg}": write "slider label=0.75" (a fraction of its range) or "selector=dx,dy" (px)` };
+  const lab = [...root.querySelectorAll('label.slider')].filter(seen), named = lab.find(l => norm(l.querySelector('.slider-label')?.textContent) === norm(m[1])) || lab.find(l => norm(l.textContent).includes(norm(m[1])));
+  const el = named || bySel(m[1]), range = el?.matches('input[type=range]') ? el : el?.querySelector('input[type=range]');
+  if (!el) return { error: `nothing to drag is called "${m[1]}" (sliders here: ${lab.map(l => `"${(l.querySelector('.slider-label') || l).textContent.trim()}"`).join(', ') || 'none'})` };
+  if (m[3] == null && !range) return { error: `"${m[1]}" is not a slider: give the drag in px, "${m[1]}=40,0"` };
+  if (m[3] != null) { el.scrollIntoView({ block: 'center' }); const b = el.getBoundingClientRect(), x = b.left + b.width / 2, y = b.top + b.height / 2; return { drag: [x, y, x + Number(m[2]), y + Number(m[3])], what: `dragged by ${m[2]}, ${m[3]} px` }; }
+  if (range.disabled) return { error: `the slider "${m[1]}" is disabled here` };
+  const lo = Number(range.min || 0), hi = Number(range.max || 100);
+  range.value = lo + Math.max(0, Math.min(1, Number(m[2]))) * (hi - lo);
+  range.dispatchEvent(new Event('input', { bubbles: true })); range.dispatchEvent(new Event('change', { bubbles: true }));
+  return { what: `slider set to ${range.value} of ${lo}…${hi}${range.closest('label')?.querySelector('output') ? `, reads "${range.closest('label').querySelector('output').textContent.trim()}"` : ''}` };
+}
+async function drive(slug, name, { width, q = '', actions = [] } = {}) {
+  const v = get(slug, name);
+  if (!v) throw new Error(`no visual ${name} in ${slug} (${S.shown(dir(slug))}/)`);
+  const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}-drive`), sleep = ms => new Promise(r => setTimeout(r, ms));
+  const qs = String(q || '').replace(/^\?/, '').replace(/ /g, '%20'), done = [];
+  const shot = async (page, file) => {
+    const b = await page.eval(`(() => { const b = document.querySelector('#body .viz')?.getBoundingClientRect(); return b ? [b.x + scrollX, b.y + scrollY, b.width, b.height] : null; })()`);
+    if (b) fs.writeFileSync(file, await page.png({ x: Math.max(0, b[0] - 6), y: Math.max(0, b[1] - 6), width: b[2] + 12, height: Math.min(4000, b[3] + 12), scale: 2 }));
+    return b ? file : null;
+  };
+  const r = await require('./vizcheck').check({ text: `![](visual:${name}${qs ? '?' + qs : ''})\n`, topic: slug, label: `visual-${slug}-${name}-drive`, outDir, width, drive: async page => {
+    await sleep(600);
+    await shot(page, path.join(outDir, '0-start.png'));
+    for (const [i, a] of actions.entries()) {
+      const before = page.errors.length;
+      const res = await page.eval(`(${driveFind.toString()})(${JSON.stringify(a)}, ${i})`);
+      if (res.sel) await page.click(res.sel, 100);
+      if (res.drag) await page.drag(...res.drag);
+      // a step that the press started plays to its end before the picture
+      for (let k = 0; k < 120 && !res.error && await page.eval(`!!document.querySelector('#body .sc-playing')`).catch(() => false); k++) await sleep(150);
+      await sleep(400);
+      const at = await page.eval(`document.querySelector('#body .sc-bar:not([hidden]) .sc-count')?.textContent || ''`).catch(() => '');
+      const file = res.error ? null : await shot(page, path.join(outDir, `${i + 1}-${a.kind}-${a.arg.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'x'}.png`));
+      done.push({ ...a, ...res, at, file, errors: page.errors.slice(before) });
+      if (res.error) break;   // what comes after was meant for the state this one would have made
+    }
+  } });
+  const end = r.drawings[0] || { problems: [], png: {} };
+  return { v, r, qs, done, actions, end, problems: done.filter(d => d.error).length + r.errors.length + end.problems.length };
+}
+function driveReport({ v, r, qs, done, actions, end, problems }) {
+  const { LABEL } = require('./vizcheck');
+  const out = [`visuals drive ${v.name}${qs ? ' ?' + qs : ''}: live, dark, ${r.width}px wide, ${done.length} of ${actions.length} action(s) done: ${problems ? problems + ' problem(s)' : 'no errors, nothing measurable is wrong at the end'}`];
+  out.push(`start: ${S.shown(path.join(r.dir, '0-start.png'))}`);
+  done.forEach((d, i) => {
+    out.push(`#${i + 1} ${d.kind} "${d.arg}": ${d.error ? '✗ ' + d.error : d.what + (d.at ? `; now at ${d.at.replace(/\s+/g, ' ').trim()}` : '')}`);
+    for (const e of d.errors) out.push(`  ✗ JS error after it: ${String(e).split('\n')[0]}`);
+    if (d.file) out.push(`  look: ${S.shown(d.file)}`);
+  });
+  if (done.length < actions.length) out.push(`not done: ${actions.slice(done.length).map(a => `${a.kind} "${a.arg}"`).join(', ')}`);
+  for (const e of r.errors.filter(e => !done.some(d => d.errors.includes(e.text)))) out.push(`✗ JS error: ${String(e.text).split('\n')[0]}`);
+  for (const p of end.problems.slice(0, 6)) out.push(`✗ at the end, ${LABEL[p.kind] || p.kind}: ${p.text}`);
+  out.push('Look at the PNGs: did each press do what its button says, and is the drawing still true after it?');
+  return out.join('\n');
+}
+
 const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…';
+const DRIVE_USAGE = 'drive <name> [--with "step=2"] [--width 900] [--click "button text"]… [--drag "slider label=0.75"]…';
 // bin/learn visuals [t] [list | find <words> | show <name> | want "…" | wanted | check <name>|--all | ready <name>]
 async function cli(f, topicOf, die) {
   const slug = topicOf(f);
@@ -299,12 +377,21 @@ async function cli(f, topicOf, die) {
       if (res.problems) bad++;
     }
     if (bad) process.exitCode = 1;
+  } else if (sub === 'drive') {
+    if (!f._[0]) die(`usage: visuals [t] ${DRIVE_USAGE}   (the actions are done in the order given, a PNG after each; --drag "selector=dx,dy" drags anything by px)`);
+    // (the order of --click and --drag among each other is the command line's)
+    const actions = process.argv.map((a, i, all) => (a === '--click' || a === '--drag' ? { kind: a.slice(2), arg: String(all[i + 1] ?? '') } : null)).filter(Boolean);
+    try {
+      const res = await drive(slug, f._[0], { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), q: [].concat(f.with || [])[0] || '', actions });
+      console.log(driveReport(res));
+      if (res.problems) process.exitCode = 1;
+    } catch (e) { die(e.message); }
   } else if (sub === 'ready') {
     const name = f._[0];
     if (!name) die('usage: visuals [t] ready <name> --reviewed "who checked what" [--despite "why the checker\'s flags are fine"]');
     try { const v = ready(slug, name, { reviewed: f.reviewed, despite: f.despite }); console.log(`${v.name} is ready: tutors now see it in resume for skills ${v.skills.join(', ')}.\n${describe(v)}`); }
     catch (e) { die(e.message); }
-  } else die(`unknown: visuals ${sub}\nusage: visuals [t] [list | find <words> | show <name> | want "…" [--skill id] [--ref msg] | wanted | ${CHECK_USAGE} | ready <name> --reviewed "…" [--despite "…"]]`);
+  } else die(`unknown: visuals ${sub}\nusage: visuals [t] [list | find <words> | show <name> | want "…" [--skill id] [--ref msg] | wanted | ${CHECK_USAGE} | ${DRIVE_USAGE} | ready <name> --reviewed "…" [--despite "…"]]`);
 }
 
-module.exports = { NAME, dir, list, get, serve, find, want, requests, check, checkReport, ready, resumeSection, snapshotLine, parseHeader, setHeader, cli };
+module.exports = { NAME, dir, list, get, serve, find, want, requests, check, checkReport, drive, driveReport, ready, resumeSection, snapshotLine, parseHeader, setHeader, cli };

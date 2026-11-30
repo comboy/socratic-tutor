@@ -40,6 +40,9 @@ off with its work unmerged (your prompt's preamble has what happened).
 1. Write `visuals/<name>.js` with `status: draft` and a complete header.
 2. `bin/learn visuals <topic> check <name> --mid`, and look at every frame it saves, both themes.
    Fix and repeat until the checker is clean and each frame shows what its caption says.
+   If it has buttons or sliders of its own, press them too: `visuals <topic> drive <name> --click
+   "…" --drag "label=0.75"` saves a frame after each action (stills have missed a button that did
+   nothing and a slider that left the drawing wrong; docs/visuals.md, "drive").
 3. A second look by a fresh agent that didn't write it: give it the frames and the file, ask what
    a learner would wrongly conclude, and have it check the facts and numbers against a source
    (the header's `sources:`). Fix what it finds.
