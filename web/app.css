@@ -613,14 +613,23 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 .md .mx td.mx-cell { min-width: 46px; padding: 3px 7px; text-align: right; border-radius: 3px; font-variant-numeric: tabular-nums; background: var(--card); }
 .mx-mark { outline: 2px solid var(--fg); }
 .mx-shape { font: 11px var(--mono); color: var(--muted); }
-.bars { display: grid; gap: 4px; max-width: 560px; }
-.bar-row { display: grid; grid-template-columns: minmax(60px, auto) auto 1fr 52px; align-items: center; gap: 8px; border-radius: 4px; padding: 1px 3px; }
-.bar-row:not(:has(.bar-logit)) { grid-template-columns: minmax(60px, auto) 1fr 52px; }
-.bar-label { font-size: 13px; } .bar-logit { font: 11.5px var(--mono); color: var(--muted); }
+/* bars: one grid for the whole chart, so every label ends and every bar starts at the same x (each
+   row used to be its own grid: a bar began where its own label ended and lengths could not be
+   compared). The label column is as wide as the longest label, capped (ellipsis; title on hover). */
+.bars { display: grid; grid-template-columns: max-content minmax(0, 1fr) max-content; gap: 4px 8px; max-width: 560px; container-type: inline-size; }
+.bars:has(.bar-logit) { grid-template-columns: max-content max-content minmax(0, 1fr) max-content; }
+.bar-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; border-radius: 4px; padding: 1px 3px; }
+.bar-label { font-size: 13px; min-width: 28px; max-width: min(190px, 38cqw); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bar-logit { font: 11.5px var(--mono); color: var(--muted); text-align: right; }
 .bar-track { height: 12px; background: var(--line-soft); border-radius: 3px; overflow: hidden; }
-.bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width .2s; }
-.bar-fill.neg { background: var(--bad); }
-.bar-val { font: 12px var(--mono); text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+/* a bar without a key is grey: the accent blue is also the first key colour and often a legend colour, and would say something */
+.bar-fill { height: 100%; background: color-mix(in srgb, var(--muted) 72%, var(--line)); border-radius: 3px; transition: width .2s; }
+.bar-row[data-k] .bar-fill { background: var(--kc, var(--accent)); }
+/* a negative value: its size as a striped bar, the sign on the number */
+.bar-fill.neg { background-image: repeating-linear-gradient(135deg, transparent 0 3px, color-mix(in srgb, var(--card) 70%, transparent) 3px 6px); }
+.bar-val { font: 12px var(--mono); min-width: 34px; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
+.bar-axis { padding-block: 0; }
+.bar-scale { grid-column: 2; display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 2px; }
 .sliders { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .slider { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .slider input { width: 140px; accent-color: var(--accent); }
@@ -1131,6 +1140,9 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .sc-cap.on { visibility: visible; }
 .sc-cap p { margin: .25em 0; }
 .sc-controls[hidden], .sc-text[hidden], .sc-bar[hidden] { display: none; }
+/* what a visual hands to sc.control is never wider than the visual: a row of buttons (a flex div) wraps
+   (one did not, and its visual came out 1039px wide in the message) */
+.sc-controls > * { max-width: 100%; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
 .sc-controls .sc-off { opacity: .45; }
 .sc-controls .sc-off, .sc-controls .sc-off * { cursor: not-allowed; }
 .visual-note { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--muted); }

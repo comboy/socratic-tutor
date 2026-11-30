@@ -128,7 +128,10 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 ```
 ```viz bars        // probability distribution / any labelled values
 { items: [{label:"river", value:0.6, key:"river"}, {label:"money", value:0.3}], format: "pct", sort: true }
-```
+```               // bars start at one x and at zero, so lengths compare; an item's key: colours its bar (the legend
+                  // colour) and links it to the prose, a bar without a key is grey. unit: "mmHg" writes the scale under
+                  // the bars (0 … 100 mmHg); max: 100 sets its far end (a larger value stretches it: no bar is cut);
+                  // title:, caption:, digits:. A negative value is a striped bar of its size. Long labels end in …
 ```viz tokens      // token chips, optional attention arcs from one token
 { tokens: ["the","river","bank"], keys: ["the","river","bank"],
   weights: { from: 2, to: [0.1, 0.7, 0.2] }, causal: true }

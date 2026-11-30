@@ -105,6 +105,17 @@ function analyse() {
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
     if (box.height < 8 || !viz.querySelector('svg, canvas, img, div, table, span')) { bad('empty', 'the drawing is empty (nothing was appended to el)'); continue; }
     if (viz.scrollWidth > viz.clientWidth + 2) bad('wide', `the drawing is ${viz.scrollWidth}px wide in a ${viz.clientWidth}px column: it scrolls or is cut off (use a viewBox with width 100%)`);
+    // Bars are read by length, so the bars of one chart must start at the same x: a chart whose bars
+    // each began where their own label ended passed every other check (nothing overlapped) and showed
+    // a 90 shorter than it should be next to a 95. Measured on the built-in bar marks (.bars > .bar-track
+    // > .bar-fill: viz bars, viz softmax, a viz js that builds on them), where it cannot be a false alarm;
+    // hand-drawn SVG rects are not guessed at (stacked and floating bars rightly start apart): eyes, on the PNG.
+    for (const chart of viz.querySelectorAll('.bars')) {
+      const tracks = [...chart.querySelectorAll('.bar-track')].map(t => ({ t: t.getBoundingClientRect(), f: t.querySelector('.bar-fill')?.getBoundingClientRect() })).filter(x => x.t.width > 0);
+      const xs = tracks.map(x => x.t.left), gap = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
+      if (gap > 1.5) bad('baseline', `the bars of one chart start at different x (up to ${Math.round(gap)}px apart), so their lengths can't be compared: give the labels one column`);
+      else if (tracks.some(x => x.f && x.f.width > 0 && Math.abs(x.f.left - x.t.left) > 1.5)) bad('baseline', 'a bar does not start at the zero end of its track: lengths can\'t be compared');
+    }
     // every piece of text a reader sees: SVG <text>, and text nodes of the HTML parts
     const texts = [];
     // (a label of several lines is measured line by line: the box around all of it has empty corners)
@@ -125,7 +136,12 @@ function analyse() {
       // (text that wraps is measured line by line: the one box around a bold or term span that runs
       // over two lines covers both lines whole, and whatever stands next to it on the last line
       // then "overlaps" it)
-      for (const b of range.getClientRects()) {
+      // (text its own box cuts short with an ellipsis ends where the box does: the rest isn't painted,
+      // and counted as there it "overlapped" whatever stands beside the box)
+      let clip = null;
+      for (let a = p; a && viz.contains(a) && !clip; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') clip = a.getBoundingClientRect(); }
+      for (let b of range.getClientRects()) {
+        if (clip) { const l = Math.max(b.left, clip.left), r2 = Math.min(b.right, clip.right); b = { left: l, right: r2, top: b.top, bottom: b.bottom, width: r2 - l, height: b.height }; }
         if (b.width < 1 || b.height < 1) continue;
         texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
       }
@@ -216,7 +232,7 @@ function analyse() {
   return out;
 }
 
-const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
+const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
 // parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope.
@@ -244,7 +260,7 @@ function liveStep(press) {
   else { window.__livePressed = st.pressed = 'Next'; main.click(); }
   return st;
 }
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, log = () => {} }) {
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
@@ -266,7 +282,10 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   await new Promise((res, rej) => { server.once('error', rej); server.listen(0, '127.0.0.1', res); });
   const base = `http://127.0.0.1:${server.address().port}`;
   const dir = outDir || path.join(S.STATE, 'viz-check', label.replace(/[^\w.-]+/g, '-'));
-  fs.rmSync(dir, { recursive: true, force: true });
+  // The folder starts empty, so a PNG in it is of this run: except the ones the caller says are still
+  // true and wants left (keep(file name): visuals check, the variants of an earlier run of the same file).
+  if (keep && fs.existsSync(dir)) { for (const f of fs.readdirSync(dir)) if (!keep(f)) fs.rmSync(path.join(dir, f), { recursive: true, force: true }); }
+  else fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let page, late = null;
   const progress = { run: 0, at: -1 };   // which part the page said it is drawing (GET /__at), in which load of the page
@@ -308,7 +327,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   const run = async () => {
     page = await launch({ width, height: 900 });
     if (late) { try { await page.close(); } catch {} return; }
-    for (const theme of live ? ['dark'] : ['light', 'dark']) {
+    for (const theme of live || drive ? ['dark'] : ['light', 'dark']) {
       if (late) return;
       await page.size(width, 900);
       await page.dark(theme === 'dark');
@@ -318,7 +337,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       for (let attempt = 1, navErr = null; ; attempt++) {
         progress.run++; progress.at = -1;
         let ok = false, threw = false;
-        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live ? '&live=1' : ''}`, 200); ok = await pageDone(); }
+        try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live || drive ? '&live=1' : ''}`, 200); ok = await pageDone(); }
         catch (e) { if (late) throw e; if (page.dead) throw new Error(`${e.message} ${stuckOn()}; nothing was checked. Chrome itself failed (killed, crashed, out of memory), which is seldom the drawing's doing: run the check again.`); navErr = e; threw = true; }
         if (ok) break;
         if (late) return;
@@ -328,7 +347,8 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       const failed = await page.eval('window.__failed || null');
       if (failed) throw new Error('the check page did not load: ' + failed);
       for (const src of await page.eval('window.__slowImages || []')) if (!slow.includes(src)) slow.push(src);
-      if (!live) await sleep(900);   // transitions and entry animations settle
+      if (drive) await drive(page);   // visuals drive: the page is live, and the caller presses and drags; what follows measures where that left it
+      else if (!live) await sleep(900);   // transitions and entry animations settle
       else {
         // live: press Play all and let it run that long, noting how far it gets and when it ends
         const t0 = Date.now(), look = press => page.eval(`(${liveStep.toString()})(${press})`).catch(() => null);
@@ -373,7 +393,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         d.png[theme] = file;
       }
       // a block the page never drew (inside a fence the renderer treats otherwise): say so, once
-      if (theme === (live ? 'dark' : 'light') && !parts) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
+      if (theme === (live || drive ? 'dark' : 'light') && !parts) for (const d of drawings) if (!d.rect) d.notes.push('not found on the page (is the block nested in other markup?)');
     }
   };
   try {
@@ -388,11 +408,15 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   pruneOld(path.dirname(dir), dir);
   return { drawings, errors, dir, width, scenes, slow, live: liveState };
 }
-// state/viz-check keeps the last few checks; older folders go
+// state/viz-check keeps the last few checks; older folders go. Not by count for a prepared visual's
+// folder (visual-<topic>-<name>): `visuals check --all` on a topic with more than a dozen visuals
+// deleted the first ones' frames before anyone had looked at them. Those go after a month untouched.
 function pruneOld(root, keep, n = 12) {
   try {
     const all = fs.readdirSync(root).map(f => path.join(root, f)).filter(f => f !== keep && fs.statSync(f).isDirectory()).sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
-    for (const f of all.slice(n - 1)) fs.rmSync(f, { recursive: true, force: true });
+    const visual = f => path.basename(f).startsWith('visual-');
+    for (const f of all.filter(f => !visual(f)).slice(n - 1)) fs.rmSync(f, { recursive: true, force: true });
+    for (const f of all.filter(visual)) if (Date.now() - fs.statSync(f).mtimeMs > 30 * 86400e3) fs.rmSync(f, { recursive: true, force: true });
   } catch {}
 }
 

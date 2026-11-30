@@ -1921,6 +1921,48 @@ async function main() {
     await page.nav(`${BASE}/#/cells/wiki/term/cell%20membrane`, 900);
     assert(/membrane in diagrams|in diagrams/.test(await page.waitFor(`document.querySelector('.sheet .title-block .chip-legend')?.textContent`)), 'term page shows its colour');
   });
+  await test('viz bars: one label column so every bar starts at the same x, a key colours its bar, unit and max give the scale; viz-check flags bars that start apart', async () => {
+    const spec = '{ title: "Pressure", unit: "mmHg", max: 100, items: [{ label: "A", value: 90, key: "dna" }, { label: "a rather longer label", value: 95, key: "membrane" },'
+      + ' { label: "a label so long that it cannot be shown whole in the column the labels share", value: 40 }, { label: "other", value: 50, key: "zz" }, { label: "below", value: -20 }] }';
+    learn('legend', 'cells', 'set', 'membrane', '#d6b450', 'membrane'); learn('legend', 'cells', 'set', 'dna', '#3d7fd0', 'DNA strand');   // (as the legend test leaves them; here too so this test runs alone)
+    await sleep(400);
+    post('cells', ['Compare the bars.', '', '```viz bars', spec, '```'].join('\n'));
+    const sel = `[id="m-${lastTutor('cells').id}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const b = document.querySelector('${sel} .bars'); if (!b) return null; const rows = [...b.querySelectorAll('.bar-row:not(.bar-axis)')], box = e => e.getBoundingClientRect();
+      const probe = document.createElement('span'); probe.style.color = 'var(--k0)'; b.append(probe); const k0 = getComputedStyle(probe).color; probe.style.color = 'var(--accent)'; const accent = getComputedStyle(probe).color; probe.remove();
+      return { left: rows.map(x => Math.round(box(x.querySelector('.bar-track')).left)), valRight: rows.map(x => Math.round(box(x.querySelector('.bar-val')).right)),
+        share: rows.map(x => +(box(x.querySelector('.bar-fill')).width / box(x.querySelector('.bar-track')).width).toFixed(2)), fill: rows.map(x => getComputedStyle(x.querySelector('.bar-fill')).backgroundColor),
+        labelW: rows.map(x => Math.round(box(x.querySelector('.bar-label')).width)), title: rows.map(x => x.querySelector('.bar-label').title), vals: rows.map(x => x.querySelector('.bar-val').textContent),
+        scale: [...b.querySelectorAll('.bar-scale span')].map(x => x.textContent), scaleLeft: Math.round(box(b.querySelector('.bar-scale')).left), neg: rows[4].querySelector('.bar-fill').classList.contains('neg'), k0, accent }; })()`, { timeout: 4000 });
+    assert(new Set(r.left).size === 1 && new Set(r.valRight).size === 1 && r.scaleLeft === r.left[0], 'every bar starts at the same x, the values end at the same x, the scale sits under the bars: ' + JSON.stringify(r));
+    assert(r.share.join() === '0.9,0.95,0.4,0.5,0.2', 'lengths are value / max, from zero: ' + r.share);
+    assert(r.fill[0] === 'rgb(61, 127, 208)' && r.fill[1] === 'rgb(214, 180, 80)' && r.fill[3] === r.k0, 'a key colours its bar (legend colour, else a highlight colour): ' + r.fill);
+    assert(r.fill[2] === r.fill[4] && ![r.k0, r.accent, r.fill[0], r.fill[1]].includes(r.fill[2]), 'a bar without a key is a grey no key has: ' + JSON.stringify(r));
+    assert(r.scale.join('|') === '0|100 mmHg' && r.vals.join() === '90,95,40,50,-20' && r.neg, 'scale and values: ' + JSON.stringify(r));
+    assert(r.labelW[2] <= 190 && r.title[2].startsWith('a label so long') && !r.title[0] && !r.title[1], 'a long label is cut at the cap and says itself on hover: ' + JSON.stringify(r));
+    await page.eval(`document.querySelector('${sel} .bar-row[data-k="dna"]').id = 'zz-bar'`);
+    await page.hover('#zz-bar', 300);
+    assert(await page.eval(`document.querySelector('#zz-bar').classList.contains('hl')`), 'a keyed bar takes part in linked highlighting');
+    await page.mouse('mouseMoved', 5, 5);
+    // a value past max stretches the scale instead of being cut; no unit, no max: no scale line
+    const s2 = await page.eval(`(async () => { const { renderInto } = await import(location.origin + '/js/rich.js'); const d = document.createElement('div'); document.querySelector('${sel}').append(d);
+      renderInto(d, '\`\`\`viz bars\\n{ max: 10, items: [{ label: "x", value: 20 }, { label: "y", value: 10 }] }\\n\`\`\`\\n\\n\`\`\`viz bars\\n{ items: [3, 6] }\\n\`\`\`', { scope: false });
+      const out = [...d.querySelectorAll('.bars')].map(b => ({ w: [...b.querySelectorAll('.bar-fill')].map(f => f.style.width), scale: b.querySelector('.bar-scale')?.textContent || null })); d.remove(); return out; })()`);
+    assert(s2[0].w.join() === '100%,50%' && s2[0].scale === '020' && s2[1].w.join() === '50%,100%' && s2[1].scale === null, 'max is never smaller than the largest value: ' + JSON.stringify(s2));
+    // the checker: the chart passes at a narrow width and at the usual one in both themes; bars built to start after their own labels are flagged
+    const vc = (...a) => spawnSync(process.execPath, [BIN, 'viz-check', ...a], { env: ENV, encoding: 'utf8' });
+    const file = path.join(HOME, 'bars-check.md');
+    fs.writeFileSync(file, ['```viz bars', spec, '```', '', '```viz js', `const box = ctx.h('div', { class: 'bars', style: { display: 'block' } });`,
+      `for (const [l, v] of [['A', 90], ['a rather longer label', 95]]) box.append(ctx.h('div', { style: { display: 'flex', gap: '8px', alignItems: 'center', color: 'var(--fg)' } }, ctx.h('span', { text: l }), ctx.h('div', { class: 'bar-track', style: { flex: '1' } }, ctx.h('div', { class: 'bar-fill', style: { width: v + '%' } }))));`,
+      'el.append(box);', '```', ''].join('\n'));
+    fs.mkdirSync(OUT, { recursive: true });
+    for (const w of [360, 900]) {
+      const dir = path.join(HOME, 'bars-check-' + w), c = vc('cells', file, '--width', String(w), '--out', dir);
+      assert(c.status === 1 && /#1 viz bars \(line 1\): ok/.test(c.stdout) && /#2 viz js \(line 5\): 1 problem/.test(c.stdout) && /bars not aligned: the bars of one chart start at different x/.test(c.stdout), `viz-check at ${w}px: ` + c.stdout + c.stderr);
+      for (const t of ['light', 'dark']) fs.copyFileSync(path.join(dir, `1-${t}.png`), path.join(OUT, `bars-${w}-${t}.png`));
+    }
+  });
   await test('post refuses a message that ends with a question outside :::question (--force for a rhetorical one)', async () => {
     const n = lastTutor('cells').id;
     const err = (() => { try { post('cells', 'Here is the plan.\n\nShall I start with step 1?'); return ''; } catch (e) { return String(e.stderr); } })();
@@ -2811,6 +2853,28 @@ async function main() {
     assert(vars.status === 0 && /6 frame\(s\)/.test(vars.stdout) && /#5 with upto=2: ok/.test(vars.stdout) && /#6 with step=3&hl=ball: ok/.test(vars.stdout), vars.stdout + vars.stderr);
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'no PNG ' + f);
     assert(vars.stdout.includes('with-step-3-hl-ball-light.png') && !fs.existsSync(path.join(dir, '5-dark.png')), 'the report points at the named PNGs');
+    // a later check of the same file (no --with, as check --all runs it) leaves those variants' PNGs, which a reviewer may be
+    // looking at, and says so; a numbered frame it doesn't draw goes; once the file has changed, the old variants go too
+    fs.writeFileSync(path.join(dir, '9-dark.png'), 'left by a run with more frames');
+    const again = run('visuals', 'cells', 'check', '--all');
+    assert(again.status === 0 && /4 frame\(s\)/.test(again.stdout) && /still there from earlier checks of this same file[^\n]*with-step-3-hl-ball-dark\.png[^\n]*with-upto-2-light\.png/.test(again.stdout), 'the report names what was kept: ' + again.stdout + again.stderr);
+    for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
+    assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
+    const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
+    fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
+    const changed = run('visuals', 'cells', 'check', 'ball-crosses');
+    fs.writeFileSync(ballFile, ballSrc);
+    assert(changed.status === 0 && !/still there from earlier/.test(changed.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')) && fs.existsSync(path.join(dir, '4-dark.png')), 'PNGs of the file as it was are not left to be taken for current ones: ' + changed.stdout + changed.stderr);
+    // drive: the embed opened live, its slider moved and its buttons pressed in the order given, a PNG after each;
+    // an action that can't be done (the last step switches the slider off) is said, and the ones after it are not tried
+    const drv = run('visuals', 'cells', 'drive', 'ball-crosses', '--with', 'step=2', '--drag', 'Push=1', '--click', 'Next', '--drag', 'Push=0', '--click', 'Back');
+    assert(drv.status === 1 && /2 of 4 action\(s\) done|3 of 4 action\(s\) done/.test(drv.stdout) && /#1 drag "Push=1": slider set to 3 of 0…3, reads "hard"/.test(drv.stdout) && /#2 click "Next": <button> "[^"]*Next[^"]*"; now at 3 \/ 3/.test(drv.stdout)
+      && /#3 drag "Push=0": ✗ the slider "Push" is disabled here/.test(drv.stdout) && /not done: click "Back"/.test(drv.stdout) && !/JS error/.test(drv.stdout), 'drive: ' + drv.stdout + drv.stderr);
+    const drvDir = path.join(HOME, 'state', 'viz-check', 'visual-cells-ball-crosses-drive');
+    for (const f of ['0-start.png', '1-drag-Push-1.png', '2-click-Next.png']) assert(fs.statSync(path.join(drvDir, f)).size > 1000, 'no PNG ' + f);
+    fs.copyFileSync(path.join(drvDir, '2-click-Next.png'), path.join(OUT, 'visual-drive-after-next.png'));
+    const drv2 = run('visuals', 'cells', 'drive', 'ball-crosses', '--click', 'Play', '--click', 'Step 3: It settles', '--click', 'no such button');
+    assert(drv2.status === 1 && /#1 click "Play": <button> "▶ Play"; now at 1 \/ 3/.test(drv2.stdout) && /#2 click "Step 3: It settles"[^\n]*now at 3 \/ 3/.test(drv2.stdout) && /#3 click "no such button": ✗ nothing to click reads "no such button" \(buttons here: [^\n]*Back/.test(drv2.stdout), 'drive names what it could not find: ' + drv2.stdout + drv2.stderr);
     // a variant with a space in a value is drawn as the embed with %20 would be (the visual gets the space back);
     // one that can't stand in an embed line is refused by name, and the frames after it keep their own names
     const saysFile = path.join(HOME, 'topics/cells/visuals/says-it.js');
@@ -2820,6 +2884,15 @@ async function main() {
     assert(/✗ with label=f\(x\): a "\(" can't stand in an embed's parameters[^\n]*%28/.test(odd.stdout) && /with-label-last-dark\.png/.test(odd.stdout), 'the variant that cannot be embedded is an error of its own, with what to write: ' + odd.stdout);
     for (const f of ['with-label-two-words-dark.png', 'with-label-last-light.png']) assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-says-it', f)).size > 500, 'no PNG ' + f);
     fs.rmSync(saysFile);
+    // a row of buttons given to sc.control wraps in a narrow column (one came out 1039px wide and pushed the whole visual past its message)
+    const rowFile = path.join(HOME, 'topics/cells/visuals/button-row.js');
+    fs.writeFileSync(rowFile, '/* visual\ntitle: Button row\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "pick one");\n'
+      + 'sc.control(ctx.h("div", { style: { display: "flex", gap: "6px" } }, ["resting", "depolarising", "at the peak", "repolarising", "overshooting", "back at rest"].map(t => ctx.h("button", { class: "btn btn-small", text: t }))));\n');
+    const row = run('visuals', 'cells', 'check', 'button-row', '--width', '360');
+    const rowDir = path.join(HOME, 'state', 'viz-check', 'visual-cells-button-row');
+    if (fs.existsSync(path.join(rowDir, '1-light.png'))) fs.copyFileSync(path.join(rowDir, '1-light.png'), path.join(OUT, 'visual-button-row-360.png'));
+    fs.rmSync(rowFile);
+    assert(row.status === 0 && !/too wide/.test(row.stdout), 'a button row in sc.control wraps: ' + row.stdout + row.stderr);
     // and the checker itself never shifts names: a part that is not read as a drawing is a problem of that part, the next keeps its picture
     const shift = spawnSync(process.execPath, ['-e', `const P = ['![](visual:ball-crosses?step=1)\\n', '![](visual:ball-crosses?hl=a b)\\n', '![](visual:ball-crosses?step=3)\\n'];
       require(${JSON.stringify(path.join(CODE, 'app', 'vizcheck.js'))}).check({ text: P.join('\\n'), parts: P, names: ['one', 'two', 'three'], topic: 'cells', label: 'shift-test' })

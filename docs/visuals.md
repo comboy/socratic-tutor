@@ -110,7 +110,9 @@ running time, for jiggle), `still` (true in the headless check).
   `rng(seed)`, `wobble(time, n)` (smooth seeded jiggle in −1…1).
 - Controls: `control(node)` puts a slider under the caption: `sc.control(ctx.slider(…))`, then
   `sc.redraw()` in its handler. `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
-  the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`.
+  the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`. Any node
+  works: a row of buttons is `sc.control(ctx.h('div', { style: { display: 'flex', gap: '6px' } },
+  buttons))`, and it wraps when the column is narrow (don't set `flex-wrap: nowrap` on it).
 - A control that means nothing in some step is added with a name, `sc.control(node, { id:
   'temp' })`, and switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really
   disabled and greyed while that step shows. An `off` id that no control has is a JS error in
@@ -178,6 +180,12 @@ a variant with a bracket, tab or line break can't be an embed at all and is repo
 for that variant (`%28` and `%29` for brackets) while the other frames are drawn. A frame that
 draws nothing is a problem of that frame, never a silent shift of the PNG names after it.
 
+The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites the numbered
+frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was
+when they were drawn, and the report lists them, so `check --all` doesn't take away the variants
+someone is looking at. Once the file has changed, the next check clears the folder: a PNG there is
+always a picture of the file as it is now.
+
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error
 half-way through the motion or things drifting over each other. The live run is always the plain
@@ -186,6 +194,20 @@ played all 6 step(s), done after 31 s", or "reached step 4 of 6 in 20 s; steps 5
 played (the whole takes about 31 s with the pauses to read: --live 33 covers it)". Play all
 pauses on each caption to read it, so the whole takes longer than the steps' `dur` add up to;
 `--live` takes up to 120.
+
+    bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…
+
+`drive` is for what only a press can show (a button that does nothing, a slider that leaves the
+drawing wrong, an error on the second click): it opens the embed live (dark theme), does the
+actions in the order given and saves a PNG after each, in `…/visual-<topic>-<name>-drive/`.
+`--click` takes what the button reads (or its tooltip, as for a step dot: "Step 3: …"; or a word
+on something in the drawing; or a CSS selector); `--drag "label=0.75"` moves the slider with that
+label to that fraction of its range, and `--drag "selector=40,-10"` drags anything else by that
+many px with the mouse. After a click it waits for a playing step to end. The report says what
+each action hit, where the scene stands after it, and any JS error it caused; an action that
+can't be done (nothing reads so, the control is disabled in that step) stops the run and lists
+the buttons or sliders that are there. It records nothing in `index.json`: `check` is still what
+`ready` asks for.
 
 When a frame draws nothing for 12 s the page is loaded again, and after three such tries (so
 about 36 s) the check stops with an error naming the visual and the frame ("hit its load limit …
