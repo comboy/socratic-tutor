@@ -105,6 +105,17 @@ function analyse() {
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
     if (box.height < 8 || !viz.querySelector('svg, canvas, img, div, table, span')) { bad('empty', 'the drawing is empty (nothing was appended to el)'); continue; }
     if (viz.scrollWidth > viz.clientWidth + 2) bad('wide', `the drawing is ${viz.scrollWidth}px wide in a ${viz.clientWidth}px column: it scrolls or is cut off (use a viewBox with width 100%)`);
+    // Bars are read by length, so the bars of one chart must start at the same x: a chart whose bars
+    // each began where their own label ended passed every other check (nothing overlapped) and showed
+    // a 90 shorter than it should be next to a 95. Measured on the built-in bar marks (.bars > .bar-track
+    // > .bar-fill: viz bars, viz softmax, a viz js that builds on them), where it cannot be a false alarm;
+    // hand-drawn SVG rects are not guessed at (stacked and floating bars rightly start apart): eyes, on the PNG.
+    for (const chart of viz.querySelectorAll('.bars')) {
+      const tracks = [...chart.querySelectorAll('.bar-track')].map(t => ({ t: t.getBoundingClientRect(), f: t.querySelector('.bar-fill')?.getBoundingClientRect() })).filter(x => x.t.width > 0);
+      const xs = tracks.map(x => x.t.left), gap = xs.length ? Math.max(...xs) - Math.min(...xs) : 0;
+      if (gap > 1.5) bad('baseline', `the bars of one chart start at different x (up to ${Math.round(gap)}px apart), so their lengths can't be compared: give the labels one column`);
+      else if (tracks.some(x => x.f && x.f.width > 0 && Math.abs(x.f.left - x.t.left) > 1.5)) bad('baseline', 'a bar does not start at the zero end of its track: lengths can\'t be compared');
+    }
     // every piece of text a reader sees: SVG <text>, and text nodes of the HTML parts
     const texts = [];
     // (a label of several lines is measured line by line: the box around all of it has empty corners)
@@ -125,7 +136,12 @@ function analyse() {
       // (text that wraps is measured line by line: the one box around a bold or term span that runs
       // over two lines covers both lines whole, and whatever stands next to it on the last line
       // then "overlaps" it)
-      for (const b of range.getClientRects()) {
+      // (text its own box cuts short with an ellipsis ends where the box does: the rest isn't painted,
+      // and counted as there it "overlapped" whatever stands beside the box)
+      let clip = null;
+      for (let a = p; a && viz.contains(a) && !clip; a = a.parentElement) { const cs = getComputedStyle(a); if (cs.textOverflow === 'ellipsis' && cs.overflowX !== 'visible') clip = a.getBoundingClientRect(); }
+      for (let b of range.getClientRects()) {
+        if (clip) { const l = Math.max(b.left, clip.left), r2 = Math.min(b.right, clip.right); b = { left: l, right: r2, top: b.top, bottom: b.bottom, width: r2 - l, height: b.height }; }
         if (b.width < 1 || b.height < 1) continue;
         texts.push({ el: p, s, b, px: parseFloat(getComputedStyle(p).fontSize), html: true, katex: !!p.closest('.katex') });
       }
@@ -216,7 +232,7 @@ function analyse() {
   return out;
 }
 
-const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text' };
+const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
 // parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope.

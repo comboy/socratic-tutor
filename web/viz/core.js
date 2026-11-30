@@ -77,21 +77,34 @@ register('vector', (el, spec, ctx) => {
 });
 
 // ---------------------------------------------------------------- bars
+// Lengths are only comparable when every bar starts at the same x and at zero: the labels share one
+// column (as wide as the longest needs, capped; longer ones end in … and say the rest on hover), the
+// values another, and the scale runs from 0 to `max` (or the largest value, whichever is larger: a
+// bar is never cut short). An item's key colours its bar; a bar without one is grey, which no legend
+// colour means. `unit` (or `max`, or axis: true) writes the scale under the bars: 0 … 100 mmHg.
 register('bars', (el, spec, ctx) => {
-  let items = (spec.items || []).map((it, i) => (typeof it === 'number' ? { label: String(i), value: it } : it));
+  const num = v => (Number.isFinite(Number(v)) ? Number(v) : 0);
+  let items = (spec.items || []).map((it, i) => (typeof it === 'number' ? { label: String(i), value: it } : { ...it, value: num(it?.value) }));
   if (spec.sort) items = [...items].sort((a, b) => b.value - a.value);
-  const max = spec.max ?? Math.max(1e-9, ...items.map(i => Math.abs(i.value)));
-  const f = v => spec.format === 'pct' ? (v * 100).toFixed(v < 0.1 ? 1 : 0) + '%' : fmt(v, spec.digits ?? 2);
+  const max = Math.max(1e-9, num(spec.max), ...items.map(i => Math.abs(i.value)));
+  const f = v => spec.format === 'pct' ? (v * 100).toFixed(v < 0.1 && v > 0 ? 1 : 0) + '%' : fmt(v, spec.digits ?? 2);
   const box = h('div', { class: 'bars' });
   for (const it of items) {
     box.append(h('div', { class: 'bar-row', 'data-k': it.key || null },
-      h('div', { class: 'bar-label', html: ctx.inline(it.label) }),
+      h('div', { class: 'bar-label', html: ctx.inline(String(it.label ?? '')) }),
       h('div', { class: 'bar-track' }, h('div', { class: 'bar-fill' + (it.value < 0 ? ' neg' : ''), style: { width: (Math.abs(it.value) / max * 100) + '%' } })),
       h('div', { class: 'bar-val', text: f(it.value) })));
+  }
+  if (spec.unit || spec.max != null || spec.axis) {
+    box.append(h('div', { class: 'bar-row bar-axis' }, h('div', { class: 'bar-scale' },
+      h('span', { text: '0' }), h('span', { text: f(max) + (spec.unit ? ' ' + spec.unit : '') }))));
   }
   if (spec.title) el.append(h('div', { class: 'viz-title', html: ctx.inline(spec.title) }));
   el.append(box);
   if (spec.caption) el.append(ctx.md(spec.caption, 'viz-caption'));
+  // a label cut at the cap says the whole of itself on hover
+  const tips = () => { for (const l of box.querySelectorAll('.bar-label')) { if (l.scrollWidth > l.clientWidth + 1) l.title = l.textContent; else l.removeAttribute('title'); } };
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(tips).observe(box); else tips();
 });
 
 // ---------------------------------------------------------------- tokens (+ attention arcs)
