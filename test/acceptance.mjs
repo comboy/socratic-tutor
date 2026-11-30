@@ -2727,6 +2727,15 @@ async function main() {
     assert(/✗ with label=f\(x\): a "\(" can't stand in an embed's parameters[^\n]*%28/.test(odd.stdout) && /with-label-last-dark\.png/.test(odd.stdout), 'the variant that cannot be embedded is an error of its own, with what to write: ' + odd.stdout);
     for (const f of ['with-label-two-words-dark.png', 'with-label-last-light.png']) assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-says-it', f)).size > 500, 'no PNG ' + f);
     fs.rmSync(saysFile);
+    // a row of buttons given to sc.control wraps in a narrow column (one came out 1039px wide and pushed the whole visual past its message)
+    const rowFile = path.join(HOME, 'topics/cells/visuals/button-row.js');
+    fs.writeFileSync(rowFile, '/* visual\ntitle: Button row\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "pick one");\n'
+      + 'sc.control(ctx.h("div", { style: { display: "flex", gap: "6px" } }, ["resting", "depolarising", "at the peak", "repolarising", "overshooting", "back at rest"].map(t => ctx.h("button", { class: "btn btn-small", text: t }))));\n');
+    const row = run('visuals', 'cells', 'check', 'button-row', '--width', '360');
+    const rowDir = path.join(HOME, 'state', 'viz-check', 'visual-cells-button-row');
+    if (fs.existsSync(path.join(rowDir, '1-light.png'))) fs.copyFileSync(path.join(rowDir, '1-light.png'), path.join(OUT, 'visual-button-row-360.png'));
+    fs.rmSync(rowFile);
+    assert(row.status === 0 && !/too wide/.test(row.stdout), 'a button row in sc.control wraps: ' + row.stdout + row.stderr);
     // and the checker itself never shifts names: a part that is not read as a drawing is a problem of that part, the next keeps its picture
     const shift = spawnSync(process.execPath, ['-e', `const P = ['![](visual:ball-crosses?step=1)\\n', '![](visual:ball-crosses?hl=a b)\\n', '![](visual:ball-crosses?step=3)\\n'];
       require(${JSON.stringify(path.join(CODE, 'app', 'vizcheck.js'))}).check({ text: P.join('\\n'), parts: P, names: ['one', 'two', 'three'], topic: 'cells', label: 'shift-test' })

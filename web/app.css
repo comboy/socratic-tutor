@@ -1110,6 +1110,9 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .sc-cap.on { visibility: visible; }
 .sc-cap p { margin: .25em 0; }
 .sc-controls[hidden], .sc-text[hidden], .sc-bar[hidden] { display: none; }
+/* what a visual hands to sc.control is never wider than the visual: a row of buttons (a flex div) wraps
+   (one did not, and its visual came out 1039px wide in the message) */
+.sc-controls > * { max-width: 100%; min-width: 0; flex-wrap: wrap; row-gap: 6px; }
 .sc-controls .sc-off { opacity: .45; }
 .sc-controls .sc-off, .sc-controls .sc-off * { cursor: not-allowed; }
 .visual-note { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--muted); }

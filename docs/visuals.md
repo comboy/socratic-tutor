@@ -110,7 +110,9 @@ running time, for jiggle), `still` (true in the headless check).
   `rng(seed)`, `wobble(time, n)` (smooth seeded jiggle in −1…1).
 - Controls: `control(node)` puts a slider under the caption: `sc.control(ctx.slider(…))`, then
   `sc.redraw()` in its handler. `ctx.slider`'s last argument `{ format: v => v + ' °C' }` writes
-  the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`.
+  the value with its unit, or maps slider positions to stops: `v => STOPS[v] + ' µM'`. Any node
+  works: a row of buttons is `sc.control(ctx.h('div', { style: { display: 'flex', gap: '6px' } },
+  buttons))`, and it wraps when the column is narrow (don't set `flex-wrap: nowrap` on it).
 - A control that means nothing in some step is added with a name, `sc.control(node, { id:
   'temp' })`, and switched off there by the step, `{ id: 'bind', …, off: ['temp'] }`: really
   disabled and greyed while that step shows. An `off` id that no control has is a JS error in
@@ -178,14 +180,14 @@ a variant with a bracket, tab or line break can't be an embed at all and is repo
 for that variant (`%28` and `%29` for brackets) while the other frames are drawn. A frame that
 draws nothing is a problem of that frame, never a silent shift of the PNG names after it.
 
-`--live 20` also presses Play all (on a scene too short to have that button: Next, step after
-step) and lets it really run for 20 seconds before one more picture: a still can't show an error
 The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites the numbered
 frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was
 when they were drawn, and the report lists them, so `check --all` doesn't take away the variants
 someone is looking at. Once the file has changed, the next check clears the folder: a PNG there is
 always a picture of the file as it is now.
 
+`--live 20` also presses Play all (on a scene too short to have that button: Next, step after
+step) and lets it really run for 20 seconds before one more picture: a still can't show an error
 half-way through the motion or things drifting over each other. The live run is always the plain
 embed, whatever `--with` says, and its report line says how much of the motion it saw: "Play all
 played all 6 step(s), done after 31 s", or "reached step 4 of 6 in 20 s; steps 5 to 6 were not
