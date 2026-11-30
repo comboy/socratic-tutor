@@ -426,7 +426,15 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
-- `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`)
+- `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
+  `toTutor`). `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
+  instructions to the tutor ("> shorter please") and not part of the answer. The server takes
+  them out of `text` when it saves the message (`splitToTutor` in `web/js/journal.js`: not inside
+  a code fence, not `>=`, not the quoted selection that opens an ask with `quote`) and keeps them
+  here, one per line, without the `>`. So everything that reads `text` reads the answer. A
+  message that was only such lines is saved as an `ask` with an empty `text` (it answers nothing:
+  the open question stays open, nothing to grade) and counts as app talk, below (`noteOnly`).
+  Entries from before this (2026-11-30) keep such lines in `text`; they are not rewritten.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
   for a review question prepared ahead: open alongside others in its thread until answered,
   skipped or graded, `openQueue` in `web/js/journal.js`)
@@ -448,9 +456,12 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   question (`web/js/journal.js`).
 
 **App talk** (`web/js/journal.js`): an entry with `"meta": true` (the learner's "About the app"
-message, kind `meta`; a tutor reply posted with `--meta`), a tag entry, or an entry a tag names. It
-stays in the conversation (dimmed, folded) but is left out of the learning record: wiki, session
-pages, stats, term mentions, `msgs`, `grep`, `resume`, and the pending question.
+message, kind `meta`; a tutor reply posted with `--meta`), a tag entry, an entry a tag names, or a
+learner's message that was only instructions to the tutor (`toTutor`, empty `text`). It
+stays in the conversation (dimmed, folded; an instruction as a small amber note) but is left out
+of the learning record: wiki, session pages, stats, term mentions, `msgs`, `grep`, `resume`, and
+the pending question. (`resume` and `recent` do show a past instruction, as one marked line, so a
+tutor taking over doesn't miss what the learner asked for two messages ago.)
 
 ### tags.json (optional)
 
