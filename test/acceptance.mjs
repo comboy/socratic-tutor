@@ -782,6 +782,120 @@ async function main() {
     const bad = (() => { try { execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--meta', '--skill', '4.1'], { env: ENV, stdio: 'pipe', input: 'x', encoding: 'utf8' }); return ''; } catch (e) { return String(e.stderr); } })();
     assert(/--meta is a reply about the app/.test(bad), 'post --meta --skill accepted: ' + bad);
   });
+  await test('lines begun with ">" are instructions to the tutor: tinted while typed, stored apart from the answer, printed under their own heading by wait, shown as a slip; kept out of grep', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
+    assert(/starts with > is a note to the tutor/.test(await page.eval(`document.querySelector('#answerBox').placeholder`)), 'the placeholder does not say what a > line is');
+    await page.click('#answerBox');
+    await page.type('softmax turns the scores into probabilities\nand they sum to one\n> shorter explanations please, and skip the recap');
+    const tint = await page.waitFor(`(() => {
+      const ta = document.querySelector('#answerBox'), tt = [...document.querySelectorAll('#composer .ta-back .tt')], chip = document.querySelector('#composer .tt-chip');
+      if (tt.length !== 1 || chip.hidden) return null;
+      const r = tt[0].getBoundingClientRect(), b = ta.getBoundingClientRect(), lh = parseFloat(getComputedStyle(ta).lineHeight);
+      return { text: tt[0].textContent, top: r.top - b.top, h: r.height, lh, w: r.width, bw: b.width, chip: chip.innerText.trim(), bg: getComputedStyle(tt[0]).backgroundColor, taBg: getComputedStyle(ta).backgroundColor,
+        innerW: document.querySelector('#composer .ta-back-in').offsetWidth, cw: ta.clientWidth };
+    })()`, { timeout: 3000 });
+    assert(tint.text === '> shorter explanations please, and skip the recap', 'tinted line: ' + tint.text);
+    assert(Math.abs(tint.top - (9 + 2 * tint.lh)) < 1.5 && Math.abs(tint.h - tint.lh) < 1.5, 'the tint is not behind the third line: ' + JSON.stringify(tint));
+    assert(tint.w >= tint.bw - 20 && tint.innerW === tint.cw, 'the tint does not span the box: ' + JSON.stringify(tint));
+    assert(tint.chip === '1 line to the tutor' && tint.taBg === 'rgba(0, 0, 0, 0)' && tint.bg !== 'rgba(0, 0, 0, 0)', JSON.stringify(tint));
+    await page.shot('to-tutor-typing-dark');
+    await page.dark(false); await sleep(250);
+    await page.shot('to-tutor-typing-light');
+    await page.dark(true);
+    // a long draft scrolls: the tint moves with its line
+    await page.type('\n' + Array.from({ length: 22 }, (_, i) => 'line ' + i).join('\n'));
+    await page.eval(`document.querySelector('#answerBox').scrollTop = 40`);
+    await page.waitFor(`document.querySelector('#answerBox').scrollTop === 40 && /translateY\\(-40px\\)/.test(document.querySelector('#composer .ta-back-in').style.transform)`, { timeout: 2000 });
+    // without the line there is no tint and no chip
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = 'softmax turns the scores into probabilities\\nand they sum to one\\n> shorter explanations please, and skip the recap'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.click('#answerBox');
+    await page.key('Enter', { meta: true });
+    const sent = await until(() => journal().find(e => e.role === 'user' && e.toTutor && /sum to one/.test(e.text)), 'the entry');
+    assert(sent.kind === 'answer' && sent.text === 'softmax turns the scores into probabilities\nand they sum to one' && sent.toTutor === 'shorter explanations please, and skip the recap' && sent.replyTo, JSON.stringify(sent));
+    // the tutor: the answer as the answer (graded), the instruction under its own heading
+    const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === sent.id), 'reply');
+    assert(reply.text.startsWith('Echo (answer): softmax turns the scores into probabilities\nand they sum to one\n\n:::question'), 'the tutor read: ' + reply.text);
+    assert(journal().some(e => e.kind === 'grade' && e.target === sent.id), 'the answer was not graded');
+    const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
+    assert(new RegExp(`── ANSWER  id=${sent.id.replace('.', '\\.')}  topic=demo  replying-to=\\S+ ──\nsoftmax turns the scores into probabilities\nand they sum to one\n── INSTRUCTION TO YOU in the same message \\(not part of the answer\\) ──\nshorter explanations please, and skip the recap\n\\(The learner began these lines with ">": .*don't grade them.*profile\\.md.*\\)\n`).test(waited.out), waited.out);
+    // shown: the answer, and under it the slip; the same after a reload
+    const shown = `(() => { const m = document.querySelector('[id="m-${sent.id}"]'); return m && m.querySelector('.to-tutor') && { body: m.querySelector('.msg-body').innerText.trim(), slip: m.querySelector('.to-tutor .tt-text').textContent, label: m.querySelector('.to-tutor .tt-label').innerText.trim(), cls: m.className, mono: /mono/i.test(getComputedStyle(m.querySelector('.tt-text')).fontFamily) }; })()`;
+    for (const again of [false, true]) {
+      if (again) await page.nav(`${BASE}/#/demo/learn`, 900);
+      const m = await page.waitFor(shown, { timeout: 5000 });
+      assert(!/shorter/.test(m.body) && /sum to one/.test(m.body) && m.slip === sent.toTutor && m.label === 'To the tutor' && /kind-answer/.test(m.cls) && !/msg-meta/.test(m.cls) && m.mono, (again ? 'after a reload: ' : '') + JSON.stringify(m));
+    }
+    assert(await page.eval(`document.querySelector('#answerBox').value === '' && document.querySelector('#composer .tt-chip').hidden && !document.querySelector('#composer .ta-back .tt')`), 'the tint stayed after sending');
+    await page.eval(`document.querySelector('[id="m-${sent.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
+    await page.shot('to-tutor-message-dark');
+    await page.dark(false); await sleep(250);
+    await page.shot('to-tutor-message-light');
+    await page.dark(true);
+    // the record: the answer without the line; a later tutor still finds the instruction, marked
+    assert(!learn('grep', 'shorter explanations', '--topic', 'demo').trim() && /sum to one/.test(learn('grep', 'sum to one', '--topic', 'demo')), 'grep');
+    const mark = '[instruction to the tutor, not part of the answer] shorter explanations please, and skip the recap';
+    const r = learn('resume', 'demo'), last = r.slice(r.indexOf('## Last'));
+    assert(last.includes(`${sent.id} [answer]\n  softmax turns the scores into probabilities\n  and they sum to one\n  ${mark}`), last);
+    assert(learn('recent', '6', '--topic', 'demo').includes(`  and they sum to one\n  ${mark}`), 'recent');
+    assert(/sum to one\n\n\(instruction to the tutor in this message, not part of the answer:\n  shorter explanations/.test(learn('show', `demo/${sent.id}`)), 'show');
+  });
+  await test('a message that is only ">" lines answers nothing: saved as an instruction (no answer, no grade, the question stays open), delivered as INSTRUCTION, shown as a note; a narrow window', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const pendBefore = learn('pending', 'demo').split('\n')[0];
+    const grades = journal().filter(e => e.kind === 'grade').length;
+    await page.size(1100, 800); await sleep(300);
+    await page.click('#answerBox');
+    await page.type('> one example fewer next time\n> and plain words');
+    await page.waitFor(`document.querySelectorAll('#composer .ta-back .tt').length === 2`, { timeout: 3000 });
+    // a narrow box: the header keeps its buttons whole (the chip gives way: the tint says it already)
+    const fits = await page.eval(`(() => { const b = document.querySelector('#composer .box-h').getBoundingClientRect(), h = document.querySelector('#hideComposer').getBoundingClientRect(), q = document.querySelector('#composer .hideq'); return h.right <= b.right + 1 && q.scrollWidth <= q.clientWidth + 1; })()`);
+    assert(fits, 'the chip pushes the header out of a narrow box');
+    await page.shot('to-tutor-only-narrow');
+    await page.size(1400, 900); await sleep(300);
+    const chip = await page.waitFor(`document.querySelectorAll('#composer .ta-back .tt').length === 2 && document.querySelector('#composer .tt-chip').innerText.trim()`, { timeout: 3000 });
+    assert(chip === 'a note to the tutor only: the question stays open', chip);
+    await page.click('#answerBox');
+    await page.key('Enter', { meta: true });
+    const sent = await until(() => journal().find(e => e.role === 'user' && /one example fewer/.test(e.toTutor || '')), 'the entry');
+    assert(sent.kind === 'ask' && sent.text === '' && sent.toTutor === 'one example fewer next time\nand plain words' && !sent.replyTo, JSON.stringify(sent));
+    const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === sent.id), 'reply');
+    assert(reply.text === 'Noted (instruction): one example fewer next time', reply.text);
+    const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
+    assert(new RegExp(`── INSTRUCTION  id=${sent.id.replace('.', '\\.')}  topic=demo  \\(only an instruction to you: [^\n]*the pending question stays open\\) ──\none example fewer next time\nand plain words\n\\(The learner began`).test(waited.out), waited.out);
+    assert(learn('pending', 'demo').split('\n')[0] === pendBefore && journal().filter(e => e.kind === 'grade').length === grades, 'it closed the question or was graded');
+    const m = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); return m && m.querySelector('.to-tutor') && { cls: m.className, body: !!m.querySelector('.msg-body'), tag: m.querySelector('.kind-tag').innerText.trim(), slip: m.querySelector('.tt-text').textContent, label: !!m.querySelector('.tt-label') }; })()`, { timeout: 5000 });
+    assert(/kind-note/.test(m.cls) && !/msg-meta|folded/.test(m.cls) && !m.body && m.tag === 'To the tutor' && m.slip === sent.toTutor && !m.label, JSON.stringify(m));
+    await page.waitFor(`document.querySelector('#answerBox') && document.querySelector('#composer .box-q')`, { timeout: 3000 });   // still answering the same question
+    await page.shot('to-tutor-only-message');
+    // not part of the learning record, but a tutor taking over sees it
+    assert(!/\[user\]/.test(learn('grep', 'example fewer', '--topic', 'demo', '--all')), 'grep');   // (the fake tutor's reply repeats the words)
+    const r = learn('resume', 'demo');
+    assert(r.includes(`${sent.id} [instruction]\n  [instruction to the tutor, not part of the answer] one example fewer next time / and plain words`), r.slice(r.indexOf('## Last')));
+    assert(!new RegExp(`Learner messages since:[^\n]*${sent.id.replace('.', '\\.')}`).test(r), 'resume counts it as a message on the pending question');
+    assert(learn('recent', '4', '--topic', 'demo').includes(`${sent.id} [instruction]\n  [instruction to the tutor`), 'recent');
+    assert(/\(only an instruction to the tutor\)/.test(learn('show', `demo/${sent.id}`)), 'show');
+    const sess = await page.eval(`(async () => { location.hash = '#/demo/wiki/sessions'; await new Promise(r => setTimeout(r, 900)); return document.querySelector('#center').innerText; })()`);
+    assert(!/one example fewer/.test(sess), 'the session pages show it');
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('">" inside a code fence, ">=" and the quoted selection of an Ask are not instructions; a message without such lines is stored as before', async () => {
+    const fence = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'what does this print?\n```\n> not an instruction\n```\n>= 3 tokens, right?' });
+    assert(fence.text === 'what does this print?\n```\n> not an instruction\n```\n>= 3 tokens, right?' && !('toTutor' in fence), JSON.stringify(fence));
+    const qid = journal().filter(e => e.role === 'tutor' && e.kind === 'message').at(-1).id;
+    const quoted = await api('/api/send', { topic: 'demo', kind: 'ask', quote: qid, text: '> the selected words\n> of the tutor\n\n> answer in one line\nwhat is this?' });
+    assert(quoted.text === '> the selected words\n> of the tutor\n\nwhat is this?' && quoted.toTutor === 'answer in one line' && quoted.quote === qid && quoted.kind === 'ask', JSON.stringify(quoted));
+    const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${quoted.id}`)), 'what wait printed');
+    assert(waited.out.includes(`quote=${qid} ──\n> the selected words\n> of the tutor\n\nwhat is this?\n── INSTRUCTION TO YOU in the same message (not part of the answer) ──\nanswer in one line\n`), waited.out);
+    // a button press is never split
+    const action = await api('/api/send', { topic: 'demo', kind: 'action', text: '> example' });
+    assert(action.text === '> example' && !('toTutor' in action), JSON.stringify(action));
+    await until(() => [fence, quoted, action].every(m => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.ts > m.ts)) && fakeLog().filter(l => l.event === 'replied' && [fence.id, quoted.id, action.id].includes(l.id)).length === 3, 'the replies');
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const q = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${quoted.id}"]'); return m && m.querySelector('.to-tutor') && { quote: m.querySelector('.msg-body blockquote')?.innerText.trim(), slip: m.querySelector('.tt-text').textContent }; })()`, { timeout: 5000 });
+    assert(/the selected words/.test(q.quote || '') && q.slip === 'answer in one line', JSON.stringify(q));
+    await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
+  });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
     // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track
     try {
@@ -1896,7 +2010,7 @@ async function main() {
     assert(/is a grade entry/.test((() => { try { learn('meta', 'demo', '2026-01-08.4'); return ''; } catch (e) { return String(e.stderr); } })()), 'tagged a grade');
     assert(!/2026-01-08\.13/.test(learn('msgs', 'demo', '--skill', '4.4')), 'msgs --skill still lists it');
     assert(!/2026-01-08\.1[23] \[/.test(learn('resume', 'demo')), 'resume still shows it');
-    assert(/^2026-01-08\.13 \[tutor, app talk\]/m.test(learn('recent', '80', '--topic', 'demo')) && /\(app talk\)/.test(learn('show', '2026-01-08.13')), 'recent/show do not mark it');
+    assert(/^2026-01-08\.13 \[tutor, app talk\]/m.test(learn('recent', '120', '--topic', 'demo')) && /\(app talk\)/.test(learn('show', '2026-01-08.13')), 'recent/show do not mark it');
     assert(!/KV cache last time/.test(learn('grep', 'KV cache', '--topic', 'demo')), 'grep finds it');
     assert(await yours() === n0 - 1, 'stats still count the tagged ask');
     assert(!await skillLists(), 'the skill page lists it');
