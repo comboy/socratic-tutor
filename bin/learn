@@ -390,12 +390,16 @@ commands.resume = () => {
   // the lesson only: app talk (META messages, replies posted with --meta, tagged entries) is left out
   const n = Number(f.messages) || 6;
   const shown = e => (['message', 'answer', 'ask', 'action', 'start', 'meta'].includes(e.kind) || e.kind === 'grade');
-  const vis = J.filter(e => shown(e) && !appTalk.has(e.id)).slice(-n);
-  const skipped = vis.length ? J.filter(e => shown(e) && appTalk.has(e.id) && e.ts >= vis[0].ts).length : 0;
+  // (a message that was only an instruction to the tutor is no lesson entry, but a tutor taking
+  // over must not miss what the learner asked for two messages ago: it is shown, marked)
+  const lesson = e => !appTalk.has(e.id) || S.noteOnly(e);
+  const vis = J.filter(e => shown(e) && lesson(e)).slice(-n);
+  const skipped = vis.length ? J.filter(e => shown(e) && !lesson(e) && e.ts >= vis[0].ts).length : 0;
   sec(`Last ${vis.length} journal entries (more: \`bin/learn recent 20\`, \`bin/learn show <id>\`)`, vis.map(e => {
     if (e.kind === 'grade') return `${e.id} [grade] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`;
     const text = e.role === 'tutor' && e.text.length > 900 ? e.text.slice(0, 450) + ' … ' + e.text.slice(-400) : e.text;
-    return `${e.id} [${e.role === 'tutor' ? 'tutor' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}\n${text.replace(/^/gm, '  ')}`;
+    const head = `${e.id} [${e.role === 'tutor' ? 'tutor' : S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}`;
+    return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`;
   }).join('\n') + (skipped ? `\n(+ ${skipped} app-talk entr${skipped > 1 ? 'ies' : 'y'} since ${vis[0].id}, not shown: \`bin/learn recent\` has them)` : ''));
   const q = S.inboxIds().length;
   if (q) out.push(`\n(${q} learner message(s) queued: \`bin/learn wait\` returns them right away)`);
@@ -528,7 +532,12 @@ commands.wait = async () => {
     if (m.kind !== 'meta' && extra(() => S.tracksState(J).open)) bits.push(`track=${S.trackOf(m)}`);
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
     if (m.redelivered) bits.push('(DELIVERED AGAIN: you were given this message a while ago and it had no reply when this was printed. If you never saw it, answer it now and tell the learner it got lost on the way. If you saw it and left it, answer it now: a line is enough. If your reply went out in the meantime, or it is a button press that needs none, carry on)');
-    let text = `── ${String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${m.text}\n`;
+    // lines the learner began with ">" (journal.js splitToTutor): said to the tutor, under their
+    // own heading, apart from the answer and from a quoted selection (which stays a ">" block)
+    const only = S.noteOnly(m);
+    if (only) bits.push('(only an instruction to you: it answers nothing and asks nothing, the pending question stays open)');
+    let text = `── ${only ? 'INSTRUCTION' : String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${only ? '' : m.text + '\n'}`;
+    if (m.toTutor) text += `${only ? '' : '── INSTRUCTION TO YOU in the same message (not part of the answer) ──\n'}${m.toTutor}\n${TO_TUTOR_HOW}\n`;
     // an answer to (or a skip of) a queued review question: which one, its rubric, how to grade it
     const q = m.replyTo && m.kind !== 'meta' ? J.find(e => e.id === m.replyTo) : null;
     if (q?.queue) text += extra(() => {
@@ -582,6 +591,9 @@ commands.wait = async () => {
     out(`(reply: bin/learn post …${two ? ' --track <the message\'s track>' : ''} ; then re-run \`bin/learn wait\` in the background${ctx ? `; context ~${Math.round(ctx.tokens / 1000)}k tokens` : ''})`);
   }
 };
+// a past instruction, as `resume`, `recent` and `show` print it under its message
+const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part of the answer] ${e.toTutor.replace(/\n/g, ' / ')}` : '');
+const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
 const HANDOFF_STEPS = why => `── HANDOFF ── ${why} Then, instead of re-arming wait:
   1. Update progress.md "Resume here": where we are, what you planned next, the learner's current state of mind. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked from notes.json.) Update skill summaries if you taught something new.
   2. \`bin/learn commit "…"\` if there are changes.
@@ -693,7 +705,7 @@ commands.post = async () => {
       const prior = J.filter(e => e.kind === 'grade' && e.target === target.id).pop();
       // graded already, and the learner has written since: the grade is most likely meant for one
       // of those messages. (Graded already and nothing since: the tutor is correcting its verdict.)
-      const later = prior ? J.filter(e => e.role === 'user' && !e.imported && !e.meta && ['answer', 'ask'].includes(e.kind) && e.ts > target.ts).map(e => `${e.id} [${e.kind}${tracks.open ? ', thread ' + S.trackOf(e) : ''}]`) : [];
+      const later = prior ? J.filter(e => e.role === 'user' && !e.imported && !e.meta && !S.noteOnly(e) && ['answer', 'ask'].includes(e.kind) && e.ts > target.ts).map(e => `${e.id} [${e.kind}${tracks.open ? ', thread ' + S.trackOf(e) : ''}]`) : [];
       if (later.length) die(`not posted: the latest answer${track ? ` in thread ${track}` : ''} (${target.id}) already has a grade (${prior.verdict}), and the learner has written since: ${later.slice(-4).join(', ')}. ` +
         `If one of those is the answer (sent from the Ask box, or in the other thread), name it: --grade-of <id>. To grade ${target.id} again: --grade-of ${target.id}.`);
       questionId = target.replyTo || null;
@@ -1215,9 +1227,10 @@ commands.recent = () => {
     if (e.kind === 'correction') { console.log(`${e.id} [correction] of ${e.target}: ${e.note || ''}`); continue; }
     if (e.kind === 'tracks') { console.log(`${e.id} [threads] ${e.open ? `two open: a = ${e.titles?.a || '-'}, b = ${e.titles?.b || '-'}` : 'back to one'}`); continue; }
     if (typeof e.text !== 'string') { console.log(`${e.id} [${e.kind}]`); continue; }
+    if (S.noteOnly(e)) { console.log(`${e.id} [instruction${e.track ? `, thread ${e.track}` : ''}]${toTutorLine(e)}`); continue; }
     const tag = (e.role === 'tutor' ? `tutor${e.question ? ' ?' : ''}` : `${e.kind}${e.replyTo ? ' → ' + e.replyTo : ''}`) + (e.track ? `, thread ${e.track}` : '') + (meta.has(e.id) && e.kind !== 'meta' ? ', app talk' : '');
     const text = e.role === 'tutor' && e.text.length > 700 ? e.text.slice(0, 350) + ' … ' + e.text.slice(-300) : e.text;
-    console.log(`${e.id} [${tag}]${e.skills?.length ? ' skills=' + e.skills.join(',') : ''}\n${text.replace(/^/gm, '  ')}`);
+    console.log(`${e.id} [${tag}]${e.skills?.length ? ' skills=' + e.skills.join(',') : ''}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`);
   }
   const queued = S.inboxIds();
   console.log(queued.length ? `\n(${queued.length} message(s) queued for \`bin/learn wait\`)` : '');
@@ -1282,14 +1295,14 @@ commands.show = () => {
     const also = S.listTopics().filter(t => t !== e.topic && S.findEntry(`${t}/${id}`));
     if (also.length) console.error(`(${id} is in ${e.topic}; also in ${also.join(', ')}: \`show ${also[0]}/${id}\`)`);
   }
-  const app = e.kind !== 'meta' && S.metaIds(S.readJournal(e.topic)).has(e.id) ? ' (app talk)' : '';
+  const app = S.noteOnly(e) ? ' (only an instruction to the tutor)' : e.kind !== 'meta' && S.metaIds(S.readJournal(e.topic)).has(e.id) ? ' (app talk)' : '';
   if (f.previous) {
     if (!e.versions?.length) die(`${e.id} was never corrected`);
     e.versions.forEach((v, i) => console.log(`── ${e.id}, version ${i + 1} of ${e.versions.length + 1} (as posted ${v.ts}) ──\n\n${v.text}\n`));
     return;
   }
   const corr = e.corrected ? `\n(corrected ${e.corrected.ts}${e.corrected.note ? ': ' + e.corrected.note : ''}; this is the current text, \`show ${e.id} --previous\` prints the earlier one)` : '';
-  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${e.text || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${e.newText}` : JSON.stringify(e, null, 2))}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
+  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${e.text || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${e.newText}` : e.toTutor ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
 };
 
 commands.grep = () => {

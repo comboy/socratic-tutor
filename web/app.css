@@ -288,6 +288,17 @@ body.resizing { cursor: col-resize; user-select: none; }
 .msg time { color: var(--faint); font-size: 11.5px; }
 .msg .head-actions { display: flex; gap: 2px; }
 .imported-tag { font-size: 10.5px; font-weight: 600; color: var(--faint); border: 1px solid var(--line); border-radius: 3px; padding: 0 4px; }
+/* said to the tutor (lines the learner began with ">"): an amber slip under the answer, or the
+   whole message when it was only that. Amber and monospace: the learner's wish (2026-11-29). */
+:root { --note: var(--warn); --note-soft: color-mix(in srgb, var(--warn) 19%, var(--card)); }
+.to-tutor { display: flex; align-items: baseline; gap: 10px; padding: 6px 14px 7px 13px; background: var(--note-soft); box-shadow: inset 3px 0 var(--note); border-top: 1px solid color-mix(in srgb, var(--note) 25%, var(--line-soft)); }
+.tt-label { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; font-weight: 700; color: var(--note); white-space: nowrap; }
+.tt-label .ico { width: 12px; height: 12px; align-self: center; }
+.tt-text { flex: 1; min-width: 0; font: 12.5px/1.5 var(--mono); color: var(--fg); white-space: pre-wrap; overflow-wrap: anywhere; }
+.msg-user.kind-note { border-left: 3px solid var(--note); }
+.msg-user.kind-note .msg-head { border-bottom: 0; }
+.kind-note .kind-tag { background: var(--note-soft); color: var(--note); }
+.kind-note .to-tutor { box-shadow: none; }
 /* app talk ("About the app"): dimmed, folded to one line until opened; not part of the lesson */
 .msg.msg-meta { background: var(--well); border-style: dashed; box-shadow: none; }
 .msg-meta .msg-head { background: transparent; }
@@ -353,7 +364,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .composer.sized .composer-inner { flex: 1; min-height: 0; width: 100%; display: flex; flex-direction: column; }
 .composer.sized .box { flex: 1; min-height: 0; }
 .composer.sized .box-q { max-height: none; flex: 0 1 auto; min-height: 2.5em; }
-.composer.sized .box textarea.input { flex: 1 1 60px; min-height: 48px; resize: none; }
+.composer.sized .box .ta-wrap { flex: 1 1 60px; min-height: 48px; }
+.composer.sized .box textarea.input { flex: 1; min-height: 48px; resize: none; }
 .box { display: flex; flex-direction: column; border: 1px solid var(--line); border-radius: 8px; background: var(--card); overflow: hidden; box-shadow: var(--shadow); }
 .box-h { display: flex; align-items: center; gap: 7px; min-height: 30px; white-space: nowrap; overflow: hidden; padding: 3px 8px 3px 10px; font-size: 12px; font-weight: 700; }
 .box-answer .box-h { background: var(--answer-soft); color: var(--answer); border-bottom: 1px solid color-mix(in srgb, var(--answer) 30%, var(--line)); }
@@ -362,7 +374,18 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-h .sub { font-weight: 500; color: var(--muted); }
 .box-q { padding: 8px 14px; border-bottom: 1px solid var(--line-soft); background: color-mix(in srgb, var(--answer-soft) 35%, var(--card)); max-height: 34vh; overflow: auto; flex: none; }
 .box-q .md { font-size: 14.5px; line-height: 1.55; } .box-q .md p { margin: 3px 0; }
-.box textarea.input { flex: 1; border: 0; border-radius: 0; background: var(--card); box-shadow: none; padding: 9px 12px; }
+/* the text box sits on a backdrop that repeats its text line by line, so the lines begun with ">"
+   (said to the tutor, journal.js splitToTutor) can carry a tint: a textarea can't style a line */
+.box .ta-wrap { position: relative; display: flex; flex: 1; min-height: 0; background: var(--card); overflow: hidden; }
+.box textarea.input { position: relative; flex: 1; border: 0; border-radius: 0; background: transparent; box-shadow: none; padding: 9px 12px; }
+.ta-back { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.ta-back-in { box-sizing: border-box; padding: 9px 12px; font: 14.5px/1.5 var(--sans); white-space: pre-wrap; overflow-wrap: break-word; color: transparent; will-change: transform; }
+.ta-back .tt { margin: 0 -12px; padding: 0 12px; background: var(--note-soft); box-shadow: inset 3px 0 var(--note); }
+.tt-chip { display: inline-flex; align-items: center; gap: 4px; flex: 0 100 auto; min-width: 28px; overflow: hidden; height: 19px; padding: 0 7px; border-radius: 4px; font-size: 11px; font-weight: 700; background: var(--note-soft); color: var(--note); border: 1px solid color-mix(in srgb, var(--note) 35%, transparent); }
+.tt-chip[hidden] { display: none; }
+@container (max-width: 420px) { .tt-chip { display: none; } }
+.tt-chip .ico { width: 12px; height: 12px; flex: none; }
+.tt-chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .box textarea.input:focus { box-shadow: none; }
 .box:focus-within { border-color: var(--accent-line); }
 .box-ask:focus-within { border-color: color-mix(in srgb, var(--ask) 55%, var(--line)); }

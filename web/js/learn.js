@@ -7,7 +7,7 @@ import { plain } from './md.js';
 import { icon } from './icons.js';
 import { app, send, go } from './app.js';
 import { openDock, togglePin, isPinned, renderDock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -280,19 +280,29 @@ const openMeta = new Set();
 // every earlier version one click away: nothing the learner read disappears without a trace.
 // shownVersion: message id -> index into e.versions of the earlier version on screen.
 const shownVersion = new Map();
+// Lines the learner began with ">" are said to the tutor, not part of the answer (journal.js
+// splitToTutor; the server stores them apart, in e.toTutor). They are shown as what they are: a
+// small amber slip under the answer, or alone when the message was only that (noteOnly: no
+// lesson entry, but not "about the app" either, so it is neither dimmed nor folded).
+const TO_TUTOR_TIP = 'Said to the tutor, not part of your answer: lines you begin with > are kept out of the learning record (the wiki, the session pages, the stats)';
+const toTutorSlip = (e, label) => h('div', { class: 'to-tutor', title: TO_TUTOR_TIP },
+  label ? h('span', { class: 'tt-label' }, icon('prompt'), 'To the tutor') : null,
+  h('div', { class: 'tt-text', text: e.toTutor }));
 export function messageNode(e, opts = {}) {
   const { compact = false, pinnable = false } = opts;
   const tutor = e.role === 'tutor';
+  const note = noteOnly(e), appTalk = e._meta && !note;
   const nV = e.versions?.length || 0;
   const vi = nV && shownVersion.has(e.id) ? Math.min(shownVersion.get(e.id), nV - 1) : -1;   // -1: the current text
   const showVersion = i => { if (i < 0 || i >= nV) shownVersion.delete(e.id); else shownVersion.set(e.id, i); art.replaceWith(messageNode(e, opts)); if (!compact) takeAnchor(); };
-  const folded = e._meta && !compact && !openMeta.has(e.id);
-  const art = h('article', { class: `msg ${tutor ? 'msg-tutor' : 'msg-user'} kind-${e.kind} hl-scope` + (e.imported ? ' imported' : '') + (e._meta ? ' msg-meta' : '') + (folded ? ' folded' : ''),
+  const folded = appTalk && !compact && !openMeta.has(e.id);
+  const art = h('article', { class: `msg ${tutor ? 'msg-tutor' : 'msg-user'} kind-${note ? 'note' : e.kind} hl-scope` + (e.imported ? ' imported' : '') + (appTalk ? ' msg-meta' : '') + (folded ? ' folded' : ''),
     id: compact ? null : 'm-' + e.id, 'data-id': e.id });
   const fold = () => toggleMeta(e, art);
   const head = h('header', { class: 'msg-head' });
   head.append(h('span', { class: 'who' }, tutor ? icon('bulb') : null, tutor ? 'Tutor' : 'You'));
-  if (e._meta) head.append(h('span', { class: 'kind-tag meta-tag', title: 'About the app, not the lesson: kept out of the wiki, the session pages and the stats' }, icon('feedback'), 'About the app'));
+  if (note) head.append(h('span', { class: 'kind-tag', title: TO_TUTOR_TIP }, icon('prompt'), 'To the tutor'));
+  else if (e._meta) head.append(h('span', { class: 'kind-tag meta-tag', title: 'About the app, not the lesson: kept out of the wiki, the session pages and the stats' }, icon('feedback'), 'About the app'));
   else if (!tutor && KIND[e.kind]) head.append(h('span', { class: 'kind-tag' }, icon(KIND[e.kind][1]), KIND[e.kind][0]));
   if (e.kind === 'action') head.append(h('span', { class: 'action-text', text: e.text, title: e.text }));
   else if (folded) head.append(h('button', { class: 'meta-preview', title: 'Show the whole message', text: plain(e.text || '', 240), onclick: fold }));
@@ -322,7 +332,7 @@ export function messageNode(e, opts = {}) {
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts, text: compact ? shortId(e.id) : fmtTime(e.ts) }));
   if (!compact) head.append(h('button', { class: 'msg-id', title: 'Open this message in the side panel', text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
-  if (e._meta && !compact) head.append(h('button', { class: 'icon-btn meta-fold' + (folded ? '' : ' open'), title: folded ? 'Show the whole message' : 'Fold it away', onclick: fold }, icon('chev')));
+  if (appTalk && !compact) head.append(h('button', { class: 'icon-btn meta-fold' + (folded ? '' : ' open'), title: folded ? 'Show the whole message' : 'Fold it away', onclick: fold }, icon('chev')));
   if (tutor && !folded && (!compact || pinnable)) {
     const pinned = isPinned(e.id);
     head.append(h('span', { class: 'head-actions' },
@@ -348,11 +358,12 @@ export function messageNode(e, opts = {}) {
         vi < nV - 1 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi + 1) }, 'Newer') : null,
         h('button', { class: 'btn btn-tiny btn-primary cur-version', onclick: () => showVersion(-1) }, 'Back to the corrected one')));
   }
-  if (e.kind !== 'action') {
+  if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
     renderInto(body, (vi >= 0 ? e.versions[vi].text : e.text) || '', { scope: false });
   }
+  if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
   return art;
 }
@@ -639,9 +650,27 @@ function drawComposer(keepFocus) {
       q.id !== pend.id && passedOver(app.topic.journal, q) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to the questions asked after it`, text: 'waiting' }) : null,
       store.get(draftKey('answer') + (q.queue ? ':' + q.id : ''), '').trim() ? h('span', { class: 'q-draft', title: 'You have a draft for this one', text: '✎' }) : null))) : null;
   const ta = h('textarea', { id: mode === 'ask' ? 'askBox' : 'answerBox', class: 'input', rows: 3,
-    placeholder: mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
-      : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.' });
+    placeholder: (mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
+      : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
+      + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer') });
   ta.value = store.get(key, '');
+  // lines begun with ">" go to the tutor as instructions: tinted while they are typed (a backdrop
+  // behind the transparent box), and counted in the header
+  const back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
+  const ttChip = h('span', { class: 'tt-chip', hidden: true, title: 'Lines you begin with > are said to the tutor (“> shorter please”): it acts on them, they are not graded and not kept as part of your answer' });
+  const tint = () => {
+    const sp = splitToTutor(ta.value), n = sp.lines.filter(Boolean).length, inner = back.firstChild;
+    ttChip.hidden = !n;
+    if (!n) { inner.replaceChildren(); return; }
+    ttChip.replaceChildren(icon('prompt'), h('span', { text: sp.text ? `${n} line${n > 1 ? 's' : ''} to the tutor` : 'a note to the tutor only' + (pend && mode === 'answer' ? ': the question stays open' : '') }));
+    // the same text, line by line, wrapped as the box wraps it (its width without the scrollbar)
+    const src = ta.value.split('\n');
+    inner.style.width = ta.clientWidth + 'px';
+    inner.replaceChildren(...src.map((l, i) => h('div', { class: sp.lines[i] ? 'tt' + (sp.lines[i - 1] ? '' : ' tt-first') + (sp.lines[i + 1] ? '' : ' tt-last') : null, text: l || '\u200b' })));
+    inner.style.transform = `translateY(${-ta.scrollTop}px)`;
+  };
+  ta.addEventListener('scroll', () => { back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (ta.isConnected && back.firstChild.childElementCount) tint(); }).observe(ta);
   // glossary terms while writing (complete.js); first, so a key its list takes doesn't also reach the box
   attachComplete(ta, () => app.topic.glossary);
   const busy = sending === key;
@@ -664,8 +693,8 @@ function drawComposer(keepFocus) {
   };
   if (hadParts) showParts([thread]);   // another question's marks
   for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, parts);
-  ta.addEventListener('input', () => { store.set(key, ta.value); fit(); parts(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
-  requestAnimationFrame(fit);
+  ta.addEventListener('input', () => { store.set(key, ta.value); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
+  requestAnimationFrame(() => { fit(); tint(); });
   const sendIt = async () => {
     let text = ta.value.trim();
     if (sending) return;
@@ -689,6 +718,7 @@ function drawComposer(keepFocus) {
         modeBtn('ask', 'Ask', 'ask', 'A side question or "tell me more": the open question stays open  (q)')),
       trackBar,
       h('span', { class: 'sub', text: mode === 'ask' ? (pend ? 'the question stays open' : '') : pend ? 'closes the question; the tutor grades it' : '' }),
+      ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
       pend && (mode !== 'answer' || qCollapsed) ? h('button', { class: 'btn btn-tiny goq', title: 'Scroll the conversation back to the message that asked the question', onclick: () => revealQuestion(pend.id) }, icon('up'), 'Go to question') : null,
@@ -703,7 +733,7 @@ function drawComposer(keepFocus) {
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
-    ta,
+    h('div', { class: 'ta-wrap' }, back, ta),
     h('div', { class: 'box-f' },
       h('div', { class: 'quick' }, ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3], onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' })),
         // one thread open: the second one is a click away (and what it is for, in the panel)

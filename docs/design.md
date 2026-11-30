@@ -71,6 +71,14 @@ a minimalist "modern web" page.
   finished word), never take Enter, take the arrow keys only when there is a choice, and Esc
   closes the list before it hides the input. "Find term" (Ctrl+Space) is for the case the
   learner described: the word is gone, what it does is remembered.
+- **Small delights are part of the job.** The learner, when asking for a tint on the lines they
+  address to the tutor: "I like little delightful things you add in the interface, it makes
+  learning more enjoyable and so I like to want it more then and it's more efficient". So a
+  small touch that makes the tool pleasant is worth its care, as long as it stays quiet and
+  carries meaning. That request: a line begun with `>` is said to the tutor, not part of the
+  answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
+  is shown as an amber monospace slip under the answer, and the placeholder is the one place
+  that says so.
 - **No dependencies, no build step,** so anyone can clone it and run it. Plain ES modules; d3,
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.

@@ -7,14 +7,46 @@
 //  - it is a tag entry itself (kind "tag": bookkeeping), or
 //  - a tag entry { kind: "tag", tag: "meta", ids: [...] } names it (`bin/learn meta <id>…`), and
 //    no later one with "off": true takes it back. Tags are appended; entries are never rewritten.
+//  - it is a message of the learner that was only instructions to the tutor (noteOnly, below):
+//    it has no answer or question in it, so it is not part of the lesson either.
 export function metaIds(J) {
   const out = new Set();
   for (const e of J) {
-    if (e.meta === true || e.kind === 'tag') out.add(e.id);
+    if (e.meta === true || e.kind === 'tag' || noteOnly(e)) out.add(e.id);
     if (e.kind === 'tag' && e.tag === 'meta') for (const id of e.ids || []) { if (e.off) out.delete(id); else out.add(id); }
   }
   return out;
 }
+
+// Instructions to the tutor inside a message. A line the learner begins with ">" is said to the
+// tutor ("> shorter explanations please"), not part of their answer (the learner, 2026-11-29:
+// keep them out of the stored answer, so later tutors and the wiki have less noise). The server
+// splits a message when it saves it: the entry's "text" is the answer without those lines and
+// "toTutor" holds them, one per line, without the ">". The composer uses the same function to
+// tint the lines while they are typed, so what looks like an instruction is one.
+//  - a line inside a fenced code block (``` or ~~~) is never one, nor is a line beginning ">="
+//    (a comparison at the start of a line);
+//  - quoted: the message begins with the selection the learner asked about, which the UI writes
+//    as a ">" block (entry.quote names its message). That first block stays in the text.
+// -> { text, toTutor, lines: [true where line i of the input is an instruction] }
+export function splitToTutor(raw, { quoted = false } = {}) {
+  const src = String(raw || '').split('\n'), lines = [], keep = [], said = [];
+  let fence = null, inQuote = quoted;
+  for (const l of src) {
+    const f = l.match(/^ {0,3}(`{3,}|~{3,})/);
+    let is = false;
+    if (f && !fence) fence = f[1][0];
+    else if (f && fence === f[1][0] && !l.replace(/^ {0,3}[`~]+/, '').trim()) fence = null;
+    else if (!fence && /^>(?!=)/.test(l)) is = !inQuote;
+    if (!/^>/.test(l)) inQuote = false;
+    lines.push(is);
+    if (is) { const t = l.replace(/^>+ ?/, '').trimEnd(); if (t) said.push(t); }
+    else keep.push(l);
+  }
+  return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), toTutor: said.join('\n'), lines };
+}
+// a learner's message that was only instructions to the tutor: nothing to grade, nothing asked
+export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim();
 
 // Two threads (an experiment against reply latency, docs/method.md "Two threads"): next to the
 // main thread "a" the tutor can open a second, closely related thread "b". When the learner answers

@@ -278,13 +278,23 @@ const routes = {
     if (cid) e.cid = cid;
     if (b.kind === 'meta') e.meta = true;
     if (b.replyTo) e.replyTo = b.replyTo;
+    // lines begun with ">" are said to the tutor, not part of the answer (journal.js splitToTutor):
+    // stored apart, so everything that reads `text` reads the answer. A message that was only
+    // that answers nothing: it is saved as an ask (the open question stays open, nothing to grade).
+    if (b.kind === 'answer' || b.kind === 'ask') {
+      const sp = S.splitToTutor(text, { quoted: !!b.quote });
+      if (sp.toTutor) {
+        e.text = sp.text; e.toTutor = sp.toTutor;
+        if (!sp.text) { e.kind = 'ask'; delete e.replyTo; }
+      }
+    }
     if (b.quote) e.quote = b.quote;
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     S.enqueue(saved);
     if (cid) { sentByCid.set(cid, saved); if (sentByCid.size > 500) sentByCid.delete(sentByCid.keys().next().value); }
-    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars)`);
+    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''})`);
     announce(b.topic, [saved]);
     // app remarks for the tutor ("Tell the tutor now"): the tutor gets it (labelled META), and it is also an open item in
     // feedback.md, so later interface work can mine what the learner wanted

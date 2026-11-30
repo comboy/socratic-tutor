@@ -68,6 +68,20 @@ followed by the text. Kinds:
   `feedback.md` for the builder. Answer briefly with `post --meta` (see "Meta remarks" below); the
   pending question stays.
 
+**Instructions to you inside a message.** A line the learner begins with `>` is said to you, about
+how to go on ("> shorter explanations please, and skip the recap"), and is not part of their
+answer. `wait` prints such lines apart, after the text, under
+`── INSTRUCTION TO YOU in the same message (not part of the answer) ──`; the stored answer
+(`show`, `grep`, the wiki, the session pages) doesn't contain them. Act on them from this reply
+on, and don't grade them or quote them back as the answer. One that is a lasting preference about
+how they want to be taught goes to `data/learner/profile.md`, so the next tutor has it too; a
+wish about the app, to `bin/learn feedback "…"`. A message that was only such lines arrives as
+`── INSTRUCTION  id=… ──`: it answers nothing and asks nothing, the pending question stays open,
+and a line that you've taken it in is reply enough (a normal `post`, no `--grade`). `resume` and
+`recent` show past instructions as a marked line under their message, since the tutor before you
+may not have recorded one. This is not the `>` block of an ask with `quote=<id>`: that one is the
+tutor's text the learner selected, it stays in the message, and what follows it is the question.
+
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.
