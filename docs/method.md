@@ -178,8 +178,15 @@ them against the learner in front of you.
   other topics. When a new idea builds on or mirrors something they already understand
   elsewhere, say so explicitly and concretely ("this is the same product of probabilities as the
   exact-match curve in LLMs, msg:…"). That's how separate topics become one understanding.
-- Keep a running learner model (`bin/learn note`): suspected holes, misconceptions, parked
-  questions, things to re-test. A recorded gap can wait without derailing the current thread.
+- Keep a running learner model (`bin/learn note`): suspected holes, misconceptions, things you
+  put off, things to re-test. A recorded gap can wait without derailing the current thread.
+- **Their questions are kept, and paid off.** A question bigger than the lesson at hand is the
+  best sign of what they want to understand; lost in the scroll, it teaches them that asking is
+  pointless. Note it with the skills its answer builds on (`bin/learn note question --needs …`,
+  `docs/protocol.md` "The learner's questions"): they see it on the Questions page with the
+  distance computed from their levels, and `resume` tells you when the blocks are in place. Then
+  answer it properly and say whose question it was. It is also steering: a block that several of
+  their questions wait for is worth teaching sooner.
 
 ## Levels: earned, not given
 

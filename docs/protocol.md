@@ -16,7 +16,8 @@ you need when you need it.
 2. **Load the topic when its first message arrives:** `bin/learn resume <topic>` prints
    everything you need in one go: the learner profile, knowledge across topics, the "Resume here"
    notes, the skill tree with levels and focus, the pending question with its rubric, open notes
-   (reviews due, holes, parked questions), glossary term names, and the last messages. For a new
+   (reviews due, holes, what was put off, the learner's own questions with how near each answer
+   is), glossary term names, and the last messages. For a new
    topic it says so; then follow `docs/bootstrap.md`. Recaps are the learner's call: after a gap
    the UI offers a "welcome back" button, which arrives as an action asking for one; size it by
    the gap `resume` reports (`docs/method.md`, "Pacing").
@@ -205,7 +206,10 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn level [t] <skill> <0-5> "reason"     # levels: earned, see docs/method.md
     bin/learn focus [t] <skill>                    # the current focus (shown in the UI)
     bin/learn note review|hole|parked|misconception [--skill id|@foundation] [--ref msg] [--due 3d] "text"
-    bin/learn note done <id> ["outcome"]            # close a note (a review passed, a hole fixed)
+    bin/learn note done <id> ["outcome"] [--by msg] # close a note (a review passed, a hole fixed, a question answered in full by msg)
+    bin/learn note question [--needs 2.1,2.3,@chem] [--ref msg[,msg]] [--short "answer in a line"] [--answer msg] [--remark "…"] "their question"
+    bin/learn note update <id> [--needs ids] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] ["new text"]   # change a note in place
+    bin/learn note questions · note show <id>      # the learner's questions with their blocks as they stand
     bin/learn summary [t] <skill> "- what was covered ([explained](msg:…))"
     bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y]
     bin/learn terms-missing [t]                    # bold phrases in recent messages that aren't terms yet
@@ -242,11 +246,39 @@ yet covered go in `:::fog`.
 
 **The learner model** (`notes.json`): keep a running picture of what the learner understands.
 When you notice a gap that's worth fixing but would derail the current thread, record it as a
-`hole` instead of chasing it; when you defer one of their questions, `parked`; a confusion,
+`hole` instead of chasing it; something of your own that you put off, `parked`; a confusion,
 `misconception` (close it when resolved); something to re-test, `review` with a due date. Close
-notes when they're settled. Cross-topic observations (shaky maths, a link to another topic) go to
+notes when they're settled. Their own bigger questions are notes too, of kind `question` (next
+paragraph). Cross-topic observations (shaky maths, a link to another topic) go to
 `data/learner/knowledge.md`; lasting preferences about how they like to be taught go to
 `data/learner/profile.md`.
+
+**The learner's questions** (`bin/learn note question`): the learner asked for their questions to
+be kept as a list, each with what it depends on, so they can "look how far away I am from
+understanding the answer on a decent level" (2026-12-01). A question that is bigger than the
+lesson at hand is curiosity you can't pay off yet, and a learner who sees it kept, and sees the
+distance shrink as they learn, keeps asking. So when one comes: answer in short if a short answer
+is honest, and note it in their words with the skills the full answer builds on, in the order
+you'd teach them:
+
+    bin/learn note question --needs 1.2,6.1,6.2 --ref <msg where they asked> \
+        --short "the short answer, one line" --answer <msg that gave it> "the question, as they'd recognise it"
+
+The Questions page of the wiki (`wiki:questions`) draws each one with its chain of blocks and
+every block's level *as the tree has it now*, so "how far" is never typed and never stale; that
+is why there is no hand-kept questions page any more (one was kept by hand for a few days, and
+its "how far" column was out of date after every level change). The same page lists, below,
+every question they put in an Ask or in the middle of an answer with a link to your reply,
+derived from the journal: nothing to keep up there either, and no need to note a small question
+you answered on the spot (do note it, with `--by <your reply>`, when the answer is one they
+will want to find again in a line: `--short` is what the page shows).
+Later, without retyping: `note update <id> --ref <msg>` when they ask it again, `--answer` /
+`--short` when a short answer was given, `--needs` when the plan changes (a need that isn't a
+skill yet is a sign the tree lacks it; `--remark` holds a line the chain can't say, like "comes
+with each chapter"). A block counts as in place at level 2. When the last one gets there, `level`
+tells you at once and `resume` puts the question on top of its list: that is the moment the
+learner was promised, so give the full answer at the next fitting point, say that it is the
+answer to what they asked back then, and close it with `note done <id> --by <that message> "…"`.
 
 ## Topic switch and handoff
 
