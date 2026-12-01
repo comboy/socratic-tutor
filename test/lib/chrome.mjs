@@ -132,6 +132,14 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
       const p = await page.center(sel);
       if (!p) throw new Error('not found: ' + sel);
       await page.mouse('mouseMoved', p[0], p[1]); await sleep(wait);
+      // The page may still have been settling (a drawing rendered late above, a scroll to a new reply):
+      // if the element moved from under the pointer meanwhile, nothing was hovered. Follow it.
+      for (let i = 0; i < 2; i++) {
+        const q = await page.center(sel);
+        if (!q || (Math.abs(q[0] - p[0]) < 2 && Math.abs(q[1] - p[1]) < 2)) break;
+        await page.mouse('mouseMoved', q[0], q[1]); await sleep(wait);
+        p[0] = q[0]; p[1] = q[1];
+      }
     },
     async click(sel, wait = 300) {
       const p = await page.center(sel);
