@@ -266,7 +266,8 @@ of being reinvented in each diagram:
 - `el.append(ctx.legend(["adenine", "template"]))` draws the key under a drawing: swatches with
   labels, and hovering one lights up its parts. Prefer it to hand-drawn legends. An entry may be
   `{ key: "template", label: "the strand being read" }` when this drawing needs its own words for it.
-- `term` (optional) ties the colour to a glossary term: its page shows the swatch.
+- `term` (optional) ties the colour to a glossary term: its page shows the swatch, and in a
+  drawing the key's legend entry and its names (`sc.name`, `ctx.name`) show that term's hover card.
 - The wiki's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
   it, so every session draws with the same colours.
 - Edit with `bin/learn legend [t] set <key> <#color> "label" [--term name]` / `legend [t] rm <key>`
@@ -583,9 +584,11 @@ An RL algorithm that improves the policy in small, clipped steps.
   ends at the first line that isn't `key: value`.
 - Auto-linking (`web/js/terms.js`) matches the term and each alias separately, everywhere in
   the text: bold, lists, tables, callouts and headings too, but not in code, formulas, existing
-  links, `{{…}}` highlights, page titles, callout labels or viz drawings (viz captions and step
-  text are prose and are linked). Every occurrence gets the hover card; the first one in a
-  message is underlined clearly, repeats faintly.
+  links, `{{…}}` highlights, page titles or callout labels. Every occurrence gets the hover card;
+  the first one in a message is underlined clearly, repeats faintly. In viz drawings the labels
+  get the card too (bars, flow nodes, matrix headers, a figure's list and arrows, legend entries,
+  SVG labels; `web/viz/README.md`), without the underline until the pointer is on the drawing;
+  captions and step text are prose and look like it.
 - A form in lower case matches any case. A form with capitals keeps them ("KV cache" matches
   "KV Cache" but not "kv cache"; add an alias "kv cache" for that). Words may be separated by
   spaces or a hyphen ("non-polar" = "non polar"). Plurals are allowed: -s/-es, y→ies, us→i,

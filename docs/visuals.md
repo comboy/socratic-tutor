@@ -136,6 +136,17 @@ markdown: step `text`, `ctx.slider` labels, `ctx.md` captions. All of them carry
 hovering one lights up the others. A recurring thing with no legend colour yet gets one first
 (`bin/learn legend`).
 
+**Labels that name a glossary term show its card on hover,** by themselves (`web/viz/terms.js`,
+and `web/viz/README.md` for the details): write the label with the glossary's word and the
+learner can look it up where they meet it. With `label`, `name`, `inlabel` and `phrase` the card
+is on the term's own words inside the label; text appended with raw d3 carries one card for the
+whole label. A `name` whose legend entry has a `term` gets that term's card whatever its words
+are. Labels stay out of the pointer's way as before (what is under them is still hovered,
+clicked, dragged); a click on a term label opens the term unless it lies on a control of yours,
+which the app recognises by d3 listeners (`.on('click', …)`, `d3.drag`) or a `cursor: pointer`
+style. Under the pointer the term labels are underlined, so `visuals check` frames (no pointer)
+show the drawing as it is at rest.
+
 `kit` is the topic's own: open `_kit.js` and STYLE.md before drawing, and draw recurring things
 with it. If the thing you need will recur, add it to the kit, not to your visual.
 
