@@ -9,7 +9,7 @@ const path = require('path');
 const S = require('./store');
 
 const LINK = /\]\((msg|term|skill|map|wiki):([^)\n]+)\)/g;
-const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
+const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|questions|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
 const TEXT_KINDS = new Set(['message', 'answer', 'ask', 'action', 'start', 'meta']);
 
 // -> fn(text) returning [{ type, id, error: bool, why }]. Reads the topic once.
@@ -133,6 +133,8 @@ function checkTopic(slug) {
   for (const n of notes?.items || []) {
     if (!S.NOTE_KINDS.includes(n.kind)) bad(`note ${n.id}`, `unknown kind ${n.kind}`);
     if (n.skill && !skills.has(String(n.skill)) && !found.has(String(n.skill))) warn(`note ${n.id}`, `unknown skill or foundation ${n.skill}`);
+    // a question's building blocks: one that left the tree counts as missing for ever on the Questions page
+    for (const id of n.needs || []) if (!skills.has(String(id)) && !found.has(String(id))) warn(`note ${n.id}`, `needs ${id}, which is not a skill or foundation (bin/learn note update ${n.id} --needs …)`);
   }
 
   try { for (const f of fs.readdirSync(file('pages'))) if (!(f.endsWith('.md') && S.PAGE_NAME.test(f.slice(0, -3)))) warn('pages/', `${f}: not shown (pages are <name>.md, name a-z 0-9 -)`); } catch {}
