@@ -837,12 +837,14 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     await page.eval(`for (const m of ['answer', 'ask']) localStorage['learn:draft:' + m + ':demo'] = '""'; localStorage['learn:composerMode'] = '"answer"'; localStorage['learn:composerHidden'] = 'false'; localStorage['learn:composerH'] = '0'`);
     await page.nav(`${BASE}/#/demo/learn`, 1200);
-    // somewhere in the middle of the conversation, reading
-    await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop = Math.round(sc.scrollHeight / 2); })()`); await sleep(300);
+    // somewhere in the middle of the conversation, reading: a stretch of plain prose near the top of the view
+    const plainP = `p => !p.querySelector('.katex, svg, button:not(.ref)') && p.innerText.trim().length > 20 && p.innerText.trim().length < 180`;
+    await page.eval(`(() => { const sc = document.querySelector('#threadScroll'), ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(${plainP});
+      const p = ps[Math.floor(ps.length / 2)]; if (p) sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - 80; })()`); await sleep(300);
     const n0 = journal().length;
     // the i-th plain paragraph on screen: select it as a drag would, and say what was selected
     const select = i => page.eval(`(() => { const sc = document.querySelector('#threadScroll').getBoundingClientRect();
-      const ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(p => { const b = p.getBoundingClientRect(); return b.top > sc.top + 50 && b.bottom < sc.bottom && !p.querySelector('.katex, svg, button:not(.ref)') && p.innerText.trim().length > 20 && p.innerText.trim().length < 180; });
+      const ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(p => { const b = p.getBoundingClientRect(); return b.top > sc.top + 50 && b.bottom < sc.bottom && (${plainP})(p); });
       const p = ps[${i}] || ps[0]; if (!p) return null;
       const r = document.createRange(); r.selectNodeContents(p); const g = getSelection(); g.removeAllRanges(); g.addRange(r);
       document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return p.innerText.replace(/\\s+/g, ' ').trim(); })()`);
@@ -881,11 +883,11 @@ async function main() {
     await page.key('Escape');
     await page.waitFor(`document.querySelector('.composer.collapsed')`, { timeout: 2000 });
     const top1 = (await st()).top;
-    await select(1);
+    const c = await select(1);
     await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
     await page.click('.seljot', 300);
     s = await st();
-    assert(s.collapsed && s.val === null && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n` && s.top === top1, 'hidden input: quoted into the draft, still hidden, nothing moved: ' + JSON.stringify(s));
+    assert(s.collapsed && s.val === null && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n` && s.top === top1, 'hidden input: quoted into the draft, still hidden, nothing moved: ' + JSON.stringify(s));
     assert(await page.eval(`!!document.querySelector('.corner-answer .corner-draft')`), 'the corner button does not say a draft is kept');
     await page.shot('jot-hidden');
     assert(journal().length === n0, 'quoting sent something');
@@ -893,15 +895,15 @@ async function main() {
     await page.key('q');
     await page.waitFor(`document.activeElement?.id === 'askBox'`, { timeout: 2000 });
     await page.type('first: ');
-    await select(0);
+    const d = await select(0);
     await page.waitFor(`document.querySelector('.selacts .seljot')?.textContent === 'Quote in my question'`, { timeout: 2000 });
     await page.click('.seljot', 300);
     s = await st();
-    assert(s.id === 'askBox' && s.val === `first: \n\n“${a}”\n` && s.ask === s.val && !s.chip && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n`, 'Ask mode: into the question, the answer draft untouched: ' + JSON.stringify(s));
+    assert(s.id === 'askBox' && s.val === `first: \n\n“${d}”\n` && s.ask === s.val && !s.chip && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n`, 'Ask mode: into the question, the answer draft untouched: ' + JSON.stringify(s));
     // a reload keeps both
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     s = await st();
-    assert(s.ask === `first: \n\n“${a}”\n` && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n`, 'drafts after a reload: ' + JSON.stringify(s));
+    assert(s.ask === `first: \n\n“${d}”\n` && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n`, 'drafts after a reload: ' + JSON.stringify(s));
     // a long selection is cut, with an ellipsis
     const cut = await page.eval(`import('/js/learn.js').then(m => m.jotLine('word '.repeat(80) + '\\n  end'))`);
     assert(cut.length === 203 && cut.startsWith('“word word') && cut.endsWith('…”\n') && !/\n./.test(cut), 'long quote: ' + JSON.stringify(cut));
