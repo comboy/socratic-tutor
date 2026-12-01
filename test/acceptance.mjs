@@ -1732,7 +1732,7 @@ async function main() {
       const b = idOf(learn('note', 'question', '--topic', 'demo', '--needs', '1.1,1.2,1.3', '--short', 'merges of the most frequent pairs, see [BPE](term:BPE)', '--answer', '2026-01-05.5', '--remark', 'the full story is chapter 1', 'How is the vocabulary chosen in the first place?'));
       const c = idOf(learn('note', 'question', '--topic', 'demo', '--ref', '2026-01-06.15', '--by', '2026-01-06.17', '--short', 'no: each head has its own pattern', 'Are more heads just faster?'));
       await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
-      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.tab.on')?.textContent === 'Questions'`, { timeout: 4000 });
+      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.views button.on')?.dataset.view === 'questions'`, { timeout: 4000 });
       const card = id => `document.querySelector('.q-card[data-id="${id}"]')`;
       const A = await page.eval(`(() => { const c = ${card(a)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, pips: c.querySelectorAll('.q-pips i').length, on: c.querySelectorAll('.q-pips i.on').length, blocks: [...c.querySelectorAll('.q-block')].map(x => x.querySelector('.lv').textContent + (x.classList.contains('met') ? '+' : '-')).join(' ') }; })()`);
       assert(/qs-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
@@ -1760,7 +1760,7 @@ async function main() {
       const days = await page.eval(`[...document.querySelectorAll('.aq-day')].map(d => d.open)`);
       assert(days.length >= 3 && days[0] && days[1] && !days.at(-1), 'days: ' + JSON.stringify(days));
       await page.click('#askedFilter'); await page.type('probability');
-      await page.waitFor(`document.querySelectorAll('.aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '2026-01-05.8' && document.querySelector('.aq-day').open`, { timeout: 3000 });
+      await page.waitFor(`document.querySelectorAll('.aq-day:not(.aq-inreply) .aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '2026-01-05.8' && document.querySelector('.aq-day').open`, { timeout: 3000 });
       await page.eval(`(() => { const q = document.querySelector('#askedFilter'); q.value = ''; q.dispatchEvent(new Event('input')); document.querySelector('.view-body').scrollTop = 0; })()`);
       await page.shot('questions-ready');
       await page.dark(false); await sleep(250);
@@ -1859,6 +1859,37 @@ async function main() {
     await page.nav(`${BASE}/#/demo/wiki/skill/4.1`, 900);
     await page.waitFor(`[...document.querySelectorAll('.sheet .chip-btn')].some(b => b.textContent.includes('layer by layer'))`, { timeout: 3000 });
   });
+  await test('Questions in the top bar: a button like the other views, with the count of kept questions still open; 6 opens it; the old wiki link leads there; the bar fits a narrow window', async () => {
+    const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
+    const btn = `document.querySelector('.views button[data-view="questions"]')`;
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert(await page.eval(`!!${btn} && !${btn}.querySelector('.count')`), 'the button is there, with no count while nothing is kept');
+      learn('note', 'question', '--topic', 'demo', '--needs', '1.1', 'Why does only the gap between two logits matter?');
+      await page.waitFor(`${btn}.querySelector('.count')?.textContent === '1'`, { timeout: 5000 });
+      await page.eval(`${btn}.click()`);
+      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1 && !document.querySelector('.views button[data-view="wiki"]').classList.contains('on')`, { timeout: 4000 });
+      await page.eval(`document.querySelector('.views button[data-view="stats"]').click()`);
+      await page.waitFor(`location.hash === '#/demo/stats'`, { timeout: 3000 });
+      await page.eval(`document.activeElement?.blur()`);
+      await page.key('6');
+      await page.waitFor(`location.hash === '#/demo/questions' && document.querySelectorAll('.q-card').length === 1`, { timeout: 3000 });
+      // the wiki no longer has the tab; its old address, and so wiki:questions links, lead to the view
+      await page.nav(`${BASE}/#/demo/wiki/questions`, 700);
+      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1`, { timeout: 4000 });
+      await page.nav(`${BASE}/#/demo/wiki`, 700);
+      assert(await page.eval(`![...document.querySelectorAll('.tab')].some(t => t.textContent === 'Questions')`), 'the wiki still has a Questions tab');
+      // a narrow window: every control of the bar is inside it, nothing is clipped or wraps
+      for (const w of [1100, 900]) {
+        await page.size(w, 800); await sleep(300);
+        const bar = await page.eval(`(() => { const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views button')].some(b => b.offsetHeight > 30) }; })()`);
+        await page.shot('toolbar-' + w);
+        assert(!bar.over && !bar.out.length && bar.h <= 48 && !bar.wrap, `the bar at ${w}px: ` + JSON.stringify(bar));
+      }
+      await page.dark(false); await sleep(200); await page.shot('toolbar-900-light'); await page.dark(true);
+    } finally { await page.size(1400, 900); fs.writeFileSync(nf, notes0); }
+    await page.waitFor(`!${btn}.querySelector('.count')`, { timeout: 5000 });
+  });
   await test('search finds terms and messages', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1000);
     await page.eval(`document.querySelector('#searchBtn').click()`);
@@ -1866,6 +1897,104 @@ async function main() {
     const n = await page.waitFor(`document.querySelectorAll('.sr').length`);
     assert(n > 3, 'results ' + n);
     await page.key('Escape');
+  });
+  await test('search finds something I asked, vaguely remembered: scopes with counts, my message matched together with its reply, other word forms and a typo below the words as typed, newest first; a result says who, when, which thread and how the reply begins; picking it shows the exchange in its thread; fast on a long journal; the Questions filter matches the same way', async () => {
+    // the matching itself (web/js/find.js)
+    const { finder, stem, excerpt } = await import('../web/js/find.js');
+    assert(['stops', 'stopped', 'stopping'].every(w => stem(w) === 'stop') && stem('normalization') === stem('normalized') && stem('applies') === stem('apply') && stem('gas') === 'gas', 'stems: ' + ['stopped', 'normalization', 'applies'].map(stem));
+    const texts = ['would sampling keep working once the temperature drops to zero?', 'at temperature zero the randomness stops: greedy decoding.', 'layers and gradients'];
+    const F = finder('whether sampling still works after temperature stopped', texts);
+    assert(F.rank(texts[0]) === 1 && F.rank(texts[0] + '\n' + texts[1]) === 2 && F.rank(texts[2]) === 0 && finder('sampling zero', texts).rank(texts[0]) === 3, 'tiers: ' + [F.rank(texts[0]), F.rank(texts[0] + '\n' + texts[1]), F.rank(texts[2])]);
+    assert(finder('temprature', texts).rank(texts[1]) === 2 && finder('temprature', texts).needles(texts[1]).includes('temperature') && finder('xylophone', texts).rank(texts[1]) === 0, 'a typo finds the word the journal has');
+    const ex = excerpt('At temperature zero the randomness stops: greedy decoding.', F.needles(texts[1]));
+    assert(ex.marks.map(([a, b]) => ex.text.slice(a, b)).join('|') === 'temperature|stops', 'marks: ' + JSON.stringify(ex));
+
+    // a long journal with two threads: the exchange is old, in thread b, under 3000 later messages
+    const T = path.join(HOME, 'topics/findme');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = []; let n = 0;
+    const add = (day, x) => { const i = ++n; J.push({ id: `${day}.${i}`, ts: `${day}T10:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`, ...x }); return J.at(-1).id; };
+    add('2026-02-01', { role: 'system', kind: 'session', text: 'Session started' });
+    add('2026-02-01', { role: 'system', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' } });
+    const q0 = add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', text: 'Sampling picks the next token from the softmax output.\n\n:::question\nWhat does a low temperature do?\n:::', question: true });
+    const mine = add('2026-02-01', { role: 'user', kind: 'ask', track: 'b', text: 'Would sampling keep working once the temperature drops to zero?' });
+    add('2026-02-01', { role: 'tutor', kind: 'message', track: 'a', text: 'Meanwhile in the lesson thread: membranes are **lipid bilayers**.' });
+    const reply = add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', replyTo: mine, text: 'It does, in a way: at temperature zero the randomness stops and you get **greedy decoding**, always the top logit.' });
+    const exact = add('2026-02-01', { role: 'user', kind: 'answer', track: 'b', replyTo: q0, text: 'A low temperature sharpens the distribution, sampling gets predictable.' });
+    add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', replyTo: exact, text: 'Right. Next: organelles.' });
+    n = 0;
+    for (let i = 0; i < 1500; i++) {
+      const u = add('2026-02-02', { role: 'user', kind: 'answer', track: 'a', text: `Filler answer ${i}: the organelle number ${i} has a membrane and a job, I think it is transport. `.repeat(4) + (i % 300 ? '' : 'Is that the whole job?') });
+      add('2026-02-02', { role: 'tutor', kind: 'message', track: 'a', replyTo: u, text: `Filler reply ${i}: yes, vesicles carry cargo between compartments; kinesin walks along microtubules. `.repeat(8) });
+    }
+    for (const day of ['2026-02-01', '2026-02-02']) fs.writeFileSync(path.join(T, 'journal', day + '.jsonl'), J.filter(e => e.id.startsWith(day)).map(e => JSON.stringify(e)).join('\n') + '\n');
+    const typeIn = text => page.eval(`(() => { const i = document.querySelector('.search-input'); i.value = ${JSON.stringify(text)}; const t0 = performance.now(); i.dispatchEvent(new Event('input')); return performance.now() - t0; })()`);
+    const rows = () => page.eval(`[...document.querySelectorAll('.sr')].map(r => ({ id: r.dataset.id, type: r.dataset.type, text: r.innerText, marks: [...r.querySelectorAll('mark')].map(m => m.textContent), loose: !!r.querySelector('.sr-loose') }))`);
+    const scopes = () => page.eval(`Object.fromEntries([...document.querySelectorAll('.search-scope button')].map(b => [b.dataset.scope, (b.classList.contains('on') ? '*' : '') + (b.querySelector('.count')?.textContent ?? '')]))`);
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === 'findme'), 'the server lists the topic');
+      await page.nav(`${BASE}/?find#/findme/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('.thread .msg').length > 3`, { timeout: 8000 });
+      await page.key('/');
+      await page.waitFor(`document.activeElement?.classList.contains('search-input')`, { timeout: 3000 });
+      // the words as typed: one message has them all; the scopes say how many each holds
+      await typeIn('sampling temperature');
+      let r = await rows(), s = await scopes();
+      assert(s.all.startsWith('*') && s.msgs === '3' && s.mine === '2', 'scopes: ' + JSON.stringify(s));
+      assert(r.filter(x => x.type === 'msg').map(x => x.id).join() === [exact, mine, q0].join() && !r[0].loose, 'as typed, newest first: ' + JSON.stringify(r.map(x => x.id)));
+      // what is remembered: the subject, in today's words. Tab: "What I wrote", matched with the reply
+      await typeIn('whether sampling still works after temperature stopped');
+      await page.key('Tab'); await page.key('Tab');
+      await page.waitFor(`document.querySelector('.search-scope button.on')?.dataset.scope === 'mine' && document.querySelectorAll('.sr').length >= 1`, { timeout: 3000 });
+      r = await rows();
+      const top = r[0];
+      assert(top.id === mine && top.loose && /You asked · .*Feb 1.* · thread B/.test(top.text) && /Would sampling keep working once the temperature drops to zero\?/.test(top.text) && /↳ Tutor: .*the randomness stops/.test(top.text)
+        && ['sampling', 'working', 'temperature', 'stops'].every(w => top.marks.includes(w)), 'the exchange, recognisable: ' + JSON.stringify(top));
+      assert(r.every(x => x.type === 'msg'), 'only messages in this scope');
+      await page.shot('search-mine');
+      await page.dark(false); await sleep(200); await page.shot('search-mine-light'); await page.dark(true);
+      // a typo, and the speed over 3000 messages (every keystroke runs this)
+      const ms = [await typeIn('temprature zero'), await typeIn('organelle transport vesicles'), await typeIn('whether sampling still works after temperature stopped')];
+      assert(Math.max(...ms) < 400, 'a search took too long: ' + ms.map(Math.round) + ' ms');
+      await typeIn('temprature zero');
+      r = await rows();
+      assert(r[0]?.id === mine && r[0].marks.includes('temperature'), 'a typo: ' + JSON.stringify(r[0]));
+      // nothing typed: the latest of what I wrote, to browse
+      await typeIn('');
+      r = await rows();
+      assert(r.length === 60 && /Filler answer 1499/.test(r[0].text) && /The latest 60 of 1502/.test(await page.eval(`document.querySelector('.search-results').innerText`)), 'browse: ' + r.length + ' ' + r[0]?.text);
+      // picking it shows the exchange in the conversation: its thread, the question, the reply after it
+      await typeIn('sampling still works after temperature stopped');
+      await page.key('Enter');
+      await page.waitFor(`location.hash === '#/findme/learn/m/${mine}' && !document.querySelector('.search-overlay') && document.getElementById('m-${mine}')?.classList.contains('flash')`, { timeout: 5000 });
+      await sleep(900);
+      const seen = await page.eval(`(() => { const sc = document.querySelector('#threadScroll').getBoundingClientRect(), m = document.getElementById('m-${mine}'), re = document.getElementById('m-${reply}'), b = m.getBoundingClientRect();
+        return { inView: b.top >= sc.top - 1 && b.bottom <= sc.bottom + 1, replyNext: !!re && !!(m.compareDocumentPosition(re) & Node.DOCUMENT_POSITION_FOLLOWING), replyTop: re?.getBoundingClientRect().top < sc.bottom, track: JSON.parse(localStorage['learn:track:findme'] || 'null') }; })()`);
+      assert(seen.inView && seen.replyNext && seen.replyTop && seen.track === 'b', 'the exchange on screen: ' + JSON.stringify(seen));
+      await page.shot('search-revealed');
+      // Shift+Enter keeps the page and opens the message beside it
+      await page.nav(`${BASE}/?find#/findme/stats`, 1200);
+      await page.key('/'); await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
+      await typeIn('greedy decoding');
+      await page.eval(`document.querySelector('.search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }))`);
+      await page.waitFor(`location.hash === '#/findme/stats' && /greedy decoding/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
+      // the Questions page: its filter finds the question by the reply's words and other forms, and offers the wider search
+      await page.nav(`${BASE}/?find#/findme/questions`, 1200);
+      await page.click('#askedFilter'); await page.type('randomness stopped');
+      await page.waitFor(`document.querySelectorAll('.aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '${mine}' && /in the reply: .*randomness stops/.test(document.querySelector('.aq-found')?.textContent || '')`, { timeout: 3000 });
+      await page.shot('questions-filter-reply');
+      await page.eval(`(() => { const q = document.querySelector('#askedFilter'); q.value = 'sharpens distribution'; q.dispatchEvent(new Event('input')); })()`);
+      await page.waitFor(`!!document.querySelector('#askedElsewhere')`, { timeout: 3000 });
+      await page.eval(`document.querySelector('#askedElsewhere').click()`);
+      await page.waitFor(`document.querySelector('.search-scope button.on')?.dataset.scope === 'mine' && document.querySelector('.search-input').value === 'sharpens distribution' && document.querySelector('.sr')?.dataset.id === '${exact}'`, { timeout: 3000 });
+      await page.key('Escape');
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await page.eval(`localStorage.removeItem('learn:track:findme'); localStorage.removeItem('learn:topic')`).catch(() => {});
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === 'findme'), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
   });
 
   console.log('\nGlossary & feedback');
@@ -1972,7 +2101,7 @@ async function main() {
       await served(t => t.pages.some(p => p.name === 'questions'));
       await page.nav(`${BASE}/#/demo/wiki`, 900);
       await page.eval(`[...document.querySelectorAll('.mp-links .btn')].find(b => /Your questions/.test(b.textContent)).click()`);
-      await page.waitFor(`/^#\\/demo\\/wiki\\/(questions|page\\/questions)$/.test(location.hash)`, { timeout: 3000 });
+      await page.waitFor(`/^#\\/demo\\/(questions|wiki\\/page\\/questions)$/.test(location.hash)`, { timeout: 3000 });
     } finally {
       fs.writeFileSync(path.join(T, 'topic.json'), topicJson);
       for (const f of ['pages/zz-loose.md', 'pages/questions.md']) fs.rmSync(path.join(T, f), { force: true });
@@ -2662,7 +2791,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1000);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 4`, { timeout: 3000 });
+    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 5`, { timeout: 3000 });
     await page.click('#tellTab-app');
     await page.waitFor(`document.activeElement?.id === 'feedbackBox' && /Save for the builder/.test(document.querySelector('#feedbackSave').textContent)`, { timeout: 3000 });
     await page.type('UI feedback from the box');
@@ -2740,6 +2869,67 @@ async function main() {
     await page.nav(`${BASE}/#/demo/system/settings`, 900);
     await page.eval(`document.querySelector('#setTheme button[data-v="auto"]').click()`);
     await page.waitFor(`!document.documentElement.dataset.theme && localStorage['learn:theme'] === '"auto"'`, { timeout: 2000 });
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
+  await test('keyboard shortcuts: one list (web/js/keys.js) that the global keys are bound from; "?" shows it anywhere and System → Shortcuts has the same; every keydown handler in the code is on it; the listed keys do what they say', async () => {
+    const { SHORTCUTS, globalShortcuts } = await import('../web/js/keys.js');
+    // every key a handler compares (e.key === '…', ev.key === '…') is named by an entry, and every entry names one that exists
+    const web = path.join(CODE, 'web'), inCode = new Set();
+    for (const dir of ['js', 'viz']) for (const f of fs.readdirSync(path.join(web, dir)).filter(f => f.endsWith('.js') && f !== 'keys.js'))
+      for (const m of fs.readFileSync(path.join(web, dir, f), 'utf8').matchAll(/\b(?:e|ev|event)\.key === '([^']*)'/g)) inCode.add(`${dir}/${f} ${JSON.stringify(m[1])}`);
+    const listed = new Set(SHORTCUTS.flatMap(g => g.items).flatMap(x => x.at || []).map(([f, k]) => `${f} ${JSON.stringify(k)}`));
+    const undocumented = [...inCode].filter(x => !listed.has(x)), gone = [...listed].filter(x => !inCode.has(x));
+    assert(!undocumented.length, 'a keydown handler compares a key that web/js/keys.js does not list (add a line there, in the words the learner would look for; `at` names the file and the key): ' + undocumented.join(', '));
+    assert(!gone.length, 'web/js/keys.js lists a key whose handler is gone (remove the line or fix its `at`): ' + gone.join(', '));
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    // the global ones: an action for each id, and no action without an entry
+    const ids = globalShortcuts().map(s => s.id).sort().join();
+    assert(await page.eval(`import('/js/app.js').then(m => Object.keys(m.ACTIONS).sort().join())`) === ids, 'app.js ACTIONS and the global entries of keys.js differ: ' + ids);
+    // "?" anywhere: the whole list; again or Esc closes it
+    const press = (key, o = {}) => page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(o)} }))`);
+    await page.eval(`document.activeElement?.blur()`);
+    await press('?');
+    const ov = await page.waitFor(`(() => { const o = document.querySelector('.keys-overlay'); return o && { rows: o.querySelectorAll('.keys-row').length, groups: [...o.querySelectorAll('.keys-h b')].map(b => b.textContent), text: o.innerText, fits: o.querySelector('.keys-box').getBoundingClientRect().bottom <= innerHeight }; })()`, { timeout: 3000 });
+    assert(ov.rows === SHORTCUTS.reduce((a, g) => a + g.items.length, 0) && ov.groups.join() === SHORTCUTS.map(g => g.group).join() && /Ctrl\+K|⌘K/.test(ov.text) && !/Mod/.test(ov.text) && ov.fits, 'the overlay: ' + JSON.stringify(ov));
+    await page.shot('shortcuts');
+    await page.dark(false); await sleep(200); await page.shot('shortcuts-light'); await page.dark(true);
+    await page.size(1100, 800); await sleep(200);
+    assert(await page.eval(`(() => { const b = document.querySelector('.keys-box'), l = b.querySelector('.keys-list'); return b.getBoundingClientRect().right <= innerWidth && l.scrollWidth <= l.clientWidth + 1; })()`), 'the list in a narrow window');
+    await page.shot('shortcuts-narrow');
+    await page.size(1400, 900);
+    await press('Escape');
+    await page.waitFor(`!document.querySelector('.keys-overlay')`, { timeout: 2000 });
+    await press('?'); await page.waitFor(`!!document.querySelector('.keys-overlay')`, { timeout: 2000 });
+    // each view key leads where its line says; a key picked from the list closes the list
+    for (const s of globalShortcuts().filter(s => s.id.startsWith('view:'))) {
+      await press(s.on[0].key);
+      await page.waitFor(`location.hash.startsWith('#/demo/${s.id.slice(5)}') && !document.querySelector('.keys-overlay')`, { timeout: 3000 });
+    }
+    // the panels, the answer box, the search: as listed
+    const cls = c => page.eval(`document.body.classList.contains('${c}')`);
+    const left0 = await cls('left-closed'), dock0 = await cls('dock-open');
+    await press('['); assert(await cls('left-closed') === !left0, '[ toggles the skills sidebar');
+    await press('['); await press(']'); assert(await cls('dock-open') === !dock0, '] toggles the reference panel');
+    await press('g'); assert(await cls('dock-open') === dock0, 'g does too');
+    await press('q');
+    await page.waitFor(`location.hash.startsWith('#/demo/learn') && document.activeElement?.tagName === 'TEXTAREA' && !!document.querySelector('#composer .mode-ask.on')`, { timeout: 3000 });
+    // while typing, the plain keys are text; ⌘/Ctrl+K still searches
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))`);
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }))`);
+    assert(await page.eval(`location.hash.startsWith('#/demo/learn') && !document.querySelector('.keys-overlay')`), 'a key typed in the box is not a shortcut');
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
+    await page.waitFor(`!!document.querySelector('.search-overlay')`, { timeout: 2000 });
+    await page.key('Escape');
+    await page.eval(`document.activeElement?.blur()`);
+    await press('a');
+    await page.waitFor(`!!document.querySelector('#composer .mode-answer.on')`, { timeout: 3000 });
+    await page.eval(`document.activeElement?.blur()`);
+    // findable without knowing the key: the gear, Shortcuts
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    const tab = await page.waitFor(`(() => { const t = document.querySelector('#tellTab-keys'); return t?.classList.contains('on') && { rows: document.querySelectorAll('.view.system .keys-row').length, tip: document.querySelector('#systemBtn').title }; })()`, { timeout: 3000 });
+    assert(tab.rows === ov.rows && /keyboard shortcuts \(\?\)/.test(tab.tip), 'System → Shortcuts shows the same list: ' + JSON.stringify(tab));
+    await page.shot('system-shortcuts');
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });

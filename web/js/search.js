@@ -1,50 +1,157 @@
-// Global search overlay (/ or ⌘K): terms, skills, map nodes and every message.
-import { h, $, flatSkills, levelOf, fmtLevel, shortId } from './util.js';
+// Global search overlay (/ or ⌘K): terms, skills, map nodes, wiki pages and every message.
+//
+// "Find something I said" is the hard case, and the one this is built around. The learner
+// remembered asking, two hours earlier and in the other thread, "whether <X> still works after
+// <Y> stops", could not find it and asked the tutor to (2026-12-01): a round trip for something
+// the app had. Why the overlay had not served them, each seen on the fixture:
+//  - messages came last, under every term and skill whose description had the words, and the
+//    list stopped at 60;
+//  - a result was "You · Jan 5 · #11" and a cut around the first word: no thread, no time, no
+//    sign of what the tutor said, so an exchange could not be recognised;
+//  - every word had to be in the one message as typed. What is remembered is the subject, so
+//    half the words were in the reply and "stops" was "stopped";
+//  - picking one opened that single message in the side panel, not the exchange.
+// So: three scopes (Tab switches; each button says how many it holds, which is what tells the
+// learner that the messages are there), messages newest first, a result with who, when, which
+// thread, the found words marked, and the first line of the reply; the learner's message is
+// matched together with its reply; forms of a word and typos match, ranked below the words as
+// typed (find.js); and picking a message shows it in the conversation, where the reply follows
+// it (Shift+Enter keeps the old way, the side panel).
+import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime } from './util.js';
 import { plain } from './md.js';
 import { pageForTerm } from './terms.js';
 import { icon } from './icons.js';
 import { app, go } from './app.js';
-import { openDock, snippet } from './panels.js';
+import { openDock } from './panels.js';
+import { trackOf } from './journal.js';
+import { replyIndex } from './asked.js';
+import { finder, excerpt } from './find.js';
 
-// ---------------------------------------------------------------- search
-export function openSearch() {
+const SCOPES = [['all', 'Everything', 'Terms, skills, the map, wiki pages and every message'],
+  ['msgs', 'Messages', 'Every message, yours and the tutor’s, newest first'],
+  ['mine', 'What I wrote', 'Your own questions and answers, each matched together with the tutor’s reply to it, newest first']];
+const MAX = 60;
+
+// The messages as the search reads them, built once per journal state: lowercase texts (and the
+// plain text for the excerpt, made only for what is shown).
+let corpus = null;
+function messages() {
+  const J = app.topic.journal;
+  if (corpus && corpus.J === J && corpus.n === J.length && corpus.last === J[J.length - 1]?.id) return corpus;
+  const replies = replyIndex(J), docs = [];
+  const two = J.some(e => e.track === 'b');
+  for (const e of J) {
+    if (!e.text || e._held || !(e.kind === 'message' || e.role === 'user')) continue;
+    const r = e.role === 'user' ? replies.get(e.id) : null, reply = r && !r._held && r.text ? r : null;
+    docs.push({ e, low: e.text.toLowerCase(), reply, replyLow: reply ? reply.text.toLowerCase() : '', mine: e.role === 'user' && !e.imported, two });
+  }
+  docs.reverse();   // newest first
+  corpus = { J, n: J.length, last: J[J.length - 1]?.id, docs, texts: docs.map(d => d.low) };
+  return corpus;
+}
+const plains = new WeakMap();
+const plainOf = e => { if (!plains.has(e)) plains.set(e, plain(e.text, 100000)); return plains.get(e); };
+const firstLine = e => plain(e.text, 400).replace(/^\[(?:code|formula)\]\s*/, '');
+// "You asked · Mon, Jan 5, 14:02 · thread B"
+function who(d) {
+  const e = d.e;
+  const role = e.role === 'tutor' ? 'Tutor' : e.kind === 'ask' ? 'You asked' : e.kind === 'answer' ? 'You answered' : 'You';
+  return [role, `${fmtDate(e.ts.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })}, ${fmtTime(e.ts)}`, d.two ? 'thread ' + trackOf(e).toUpperCase() : null, e._meta ? 'about the app' : null].filter(Boolean).join(' · ');
+}
+// text with the found words marked
+function marked(cls, { text, marks }, lead = null) {
+  const kids = []; let at = 0;
+  for (const [a, b] of marks) { if (a > at) kids.push(text.slice(at, a)); kids.push(h('mark', { text: text.slice(a, b) })); at = b; }
+  kids.push(text.slice(at));
+  return h('span', { class: cls }, lead, ...kids);
+}
+
+export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
   if ($('.search-overlay')) return;
-  const input = h('input', { class: 'input search-input', placeholder: 'Search terms, skills, the map and every message…', type: 'search' });
+  const input = h('input', { class: 'input search-input', placeholder: 'Search terms, skills, the map and every message…', type: 'search', value: query });
   const results = h('div', { class: 'search-results' });
-  let items = [], sel = 0, total = 0;
-  const ov = h('div', { class: 'search-overlay', onclick: e => { if (e.target === ov) ov.remove(); } },
-    h('div', { class: 'search-box' }, h('div', { class: 'search-top' }, icon('search'), input), results,
-      h('div', { class: 'search-hint', text: '↑↓ move · Enter opens in the side panel · Esc closes' })));
+  const seg = h('div', { class: 'seg seg-small search-scope', role: 'group' });
+  const hint = h('div', { class: 'search-hint' });
+  let items = [], sel = 0, total = 0, scope = SCOPES.some(s => s[0] === scope0) ? scope0 : 'all', counts = {};
+  const close = () => ov.remove();
+  const ov = h('div', { class: 'search-overlay', onclick: e => { if (e.target === ov) close(); } },
+    h('div', { class: 'search-box' }, h('div', { class: 'search-top' }, icon('search'), input), h('div', { class: 'search-scopes' }, seg), results, hint));
   document.body.append(ov);
   input.focus();
+
+  const msgItem = (d, F, tier, inReply = false) => ({ type: 'msg', id: d.e.id, d, F, tier, inReply, ts: d.e.ts });
   const run = () => {
-    const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    items = []; total = 0;
-    if (words.length) {
-      const has = s => words.every(w => String(s).toLowerCase().includes(w));
-      for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(pageForTerm(t, app.topic.termPages)?.text || '')) items.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) ? 3 : 1 });
-      for (const s of flatSkills(app.topic.meta.skills)) if (has(s.name) || has(s.summary || '')) items.push({ type: 'skill', id: s.id, title: `${s.id} ${s.name}`, sub: `level ${fmtLevel(levelOf(s.node))}`, score: has(s.name) ? 2.5 : 1 });
-      for (const pg of app.topic.pages || []) if (has(pg.title) || has(pg.text)) items.push({ type: 'page', id: pg.name, title: pg.title, sub: `wiki page · pages/${pg.name}.md`, score: has(pg.title) ? 2.8 : 1.2 });
-      for (const n of app.topic.map?.nodes || []) if (has(n.label) || has(n.desc || '')) items.push({ type: 'node', id: n.id, title: n.label, sub: n.sub || '', score: 2 });
-      for (const e of app.topic.journal) if (e.text && !e._held && (e.kind === 'message' || e.role === 'user') && has(e.text)) items.push({ type: 'msg', id: e.id, title: `${e.role === 'tutor' ? 'Tutor' : 'You'}${e._meta ? ' · about the app' : ''} · ${shortId(e.id)}`, sub: snippet(e.text, words[0], 140), score: e.role === 'tutor' ? 0.5 : 0.3, ts: e.ts });
-      items.sort((a, b) => b.score - a.score || (b.ts || '').localeCompare(a.ts || ''));
-      total = items.length; items = items.slice(0, 60);
+    const F = finder(input.value, messages().texts), docs = messages().docs;
+    const words = F.raw, has = s => words.every(w => String(s).toLowerCase().includes(w));
+    // ---- messages: each alone ("msgs"), and the learner's own together with the reply ("mine")
+    const msgs = [], mine = [];
+    for (const d of docs) {
+      if (F.empty) { msgs.push(msgItem(d, F, 0)); if (d.mine) mine.push(msgItem(d, F, 0)); continue; }   // nothing typed: the latest, to browse
+      const own = F.rank(d.low);
+      if (own) msgs.push(msgItem(d, F, own));
+      if (!d.mine) continue;
+      // in their own words: first; found only with the reply's words: after it, tier by tier
+      const both = own === 3 || !d.reply ? own : F.rank(d.low + '\n' + d.replyLow);
+      if (both) mine.push(msgItem(d, F, own === 3 ? 4 : both, both > own));
     }
+    const byTier = (a, b) => b.tier - a.tier;   // (stable: newest first inside a tier)
+    msgs.sort(byTier); mine.sort(byTier);
+    // ---- everything else, as typed only
+    const rest = [];
+    if (!F.empty) {
+      for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(pageForTerm(t, app.topic.termPages)?.text || '')) rest.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) ? 3 : 1 });
+      for (const s of flatSkills(app.topic.meta.skills)) if (has(s.name) || has(s.summary || '')) rest.push({ type: 'skill', id: s.id, title: `${s.id} ${s.name}`, sub: `level ${fmtLevel(levelOf(s.node))}`, score: has(s.name) ? 2.5 : 1 });
+      for (const pg of app.topic.pages || []) if (has(pg.title) || has(pg.text)) rest.push({ type: 'page', id: pg.name, title: pg.title, sub: `wiki page · pages/${pg.name}.md`, score: has(pg.title) ? 2.8 : 1.2 });
+      for (const n of app.topic.map?.nodes || []) if (has(n.label) || has(n.desc || '')) rest.push({ type: 'node', id: n.id, title: n.label, sub: n.sub || '', score: 2 });
+      rest.sort((a, b) => b.score - a.score);
+    }
+    // Everything: what the words name (a term, a skill, a page by its title), then the messages
+    // that have them as typed, then where they are only mentioned, then the looser message matches
+    const named = rest.filter(x => x.score >= 2), mentioned = rest.filter(x => x.score < 2);
+    const all = F.empty ? [] : [...named, ...msgs.filter(x => x.tier === 3), ...mentioned, ...msgs.filter(x => x.tier < 3)];
+    counts = { all: all.length, msgs: msgs.length, mine: mine.length };
+    const list = { all, msgs, mine }[scope];
+    total = list.length; items = list.slice(0, MAX);
     sel = 0; draw();
   };
-  const LBL = { term: 'term', skill: 'skill', node: 'map', msg: 'msg', page: 'page' };
+  const LBL = { term: 'term', skill: 'skill', node: 'map', page: 'page' };
+  const row = (it, i) => {
+    const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, onclick: ev => pick(it, ev.shiftKey) };
+    if (it.type !== 'msg') return h('button', attrs, h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
+    const d = it.d, e = d.e, kind = e.role === 'tutor' ? 'tutor' : e.kind === 'ask' ? 'ask' : 'you';
+    const own = it.F.empty ? { text: plainOf(e).slice(0, 170) + (plainOf(e).length > 170 ? '…' : ''), marks: [] } : excerpt(plainOf(e), it.F.needles(d.low));
+    // the reply: around what was found in it when the match needed it, else how it begins
+    const rep = !d.reply ? null : it.inReply ? excerpt(plainOf(d.reply), it.F.needles(d.replyLow), 150) : { text: firstLine(d.reply).slice(0, 150), marks: [] };
+    return h('button', attrs,
+      h('span', { class: 'sr-type t-msg t-' + kind, text: kind }),
+      h('span', { class: 'sr-title sr-who' }, who(d), it.tier && it.tier < 3 ? h('span', { class: 'sr-loose', title: 'Not every word as you typed it: other forms of a word, a likely typo, or most of the words', text: 'similar' }) : null),
+      marked('sr-sub', own),
+      rep ? marked('sr-sub sr-reply', rep, h('span', { class: 'sr-reply-l', text: '↳ Tutor: ' })) : d.mine ? h('span', { class: 'sr-sub sr-reply muted', text: '↳ no reply yet' }) : null);
+  };
   const draw = () => {
-    results.replaceChildren(...items.map((it, i) => h('button', { class: 'sr' + (i === sel ? ' on' : ''), onclick: () => pick(it) },
-      h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }))));
-    if (total > items.length) results.append(h('div', { class: 'empty-row', text: `The best ${items.length} of ${total} matches. Add a word to narrow it down.` }));
+    seg.replaceChildren(...SCOPES.map(([id, label, title]) => h('button', { class: scope === id ? 'on' : '', 'data-scope': id, title, 'aria-pressed': String(scope === id), onclick: () => { scope = id; run(); input.focus(); } },
+      label, input.value.trim() ? h('span', { class: 'count', text: String(counts[id] ?? 0) }) : null)));
+    results.replaceChildren(...items.map(row));
+    const typed = input.value.trim();
+    if (total > items.length) results.append(h('div', { class: 'empty-row', text: typed ? `The ${scope === 'all' ? 'best' : 'latest'} ${items.length} of ${total} matches. Add a word to narrow it down.` : `The latest ${items.length} of ${total}. Type what you remember of it.` }));
+    else if (!items.length && typed) results.append(h('div', { class: 'empty-row' }, scope === 'all' ? 'Nothing found.' : 'No message found. ',
+      scope !== 'all' && counts.all ? h('button', { class: 'linkish', text: `${counts.all} in Everything`, onclick: () => { scope = 'all'; run(); input.focus(); } }) : null));
+    hint.textContent = '↑↓ move · Enter opens; a message is shown in the conversation (Shift+Enter: in the side panel) · Tab: what to search · Esc closes';
     results.children[sel]?.scrollIntoView({ block: 'nearest' });
   };
-  const pick = it => { ov.remove(); if (it.type === 'page') go('wiki', 'page', it.id); else openDock(it.type, it.id); };
+  const pick = (it, side = false) => {
+    close();
+    if (it.type === 'page') go('wiki', 'page', it.id);
+    else if (it.type === 'msg' && !side) go('learn', 'm', it.id);
+    else openDock(it.type, it.id);
+  };
   input.addEventListener('input', run);
   input.addEventListener('keydown', e => {
     if (e.key === 'ArrowDown') { sel = Math.min(items.length - 1, sel + 1); draw(); e.preventDefault(); }
     else if (e.key === 'ArrowUp') { sel = Math.max(0, sel - 1); draw(); e.preventDefault(); }
-    else if (e.key === 'Enter' && items[sel]) pick(items[sel]);
-    else if (e.key === 'Escape') ov.remove();
+    else if (e.key === 'Enter' && items[sel]) pick(items[sel], e.shiftKey);
+    else if (e.key === 'Tab') { e.preventDefault(); const i = SCOPES.findIndex(s => s[0] === scope); scope = SCOPES[(i + (e.shiftKey ? SCOPES.length - 1 : 1)) % SCOPES.length][0]; run(); }
+    else if (e.key === 'Escape') close();
   });
+  run();
 }

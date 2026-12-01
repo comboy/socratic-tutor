@@ -12,7 +12,7 @@ import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
 
 export const routeAlways = true;
-const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['questions', 'Questions', 'ask'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
+const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
 const PARENT = { term: 'glossary', skill: 'skills', session: 'sessions', page: 'pages' };
 
 export function render(center, _app, args) {

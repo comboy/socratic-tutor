@@ -65,11 +65,11 @@ a minimalist "modern web" page.
   the reply went on to answer is deleted like any text. Quotation marks, not `>`: that already
   means "said to the tutor" (below).
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
-  System (the toolbar's gear, `web/js/system.js`), in four tabs. "Change the app" saves a
+  System (the toolbar's gear, `web/js/system.js`), in five tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
-  taste (term suggestions, theme). "Status" shows what the machinery does: the tutor session and
+  taste (term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
   its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.
@@ -132,6 +132,34 @@ a minimalist "modern web" page.
   the meaning. The light tokens are repeated in `print.css`; change them together with
   `app.css`. Check a change with `page.print()` / `page.pdf()` in the tests (print media in
   headless Chrome) and look at the PDF in `test/out/`.
+- **What the learner returns to is in the top bar.** Questions was the sixth tab of the wiki, and
+  the learner asked for it "linked from the main top bar just like the wiki is" (2026-12-01):
+  their own questions are a place they go back to, and two clicks through another view hid it.
+  So it is a view of its own (`6`, after Stats so the keys they know keep their numbers), with a
+  plain grey count of the kept questions still open; the old `wiki/questions` address and
+  `wiki:questions` links lead there. Six views is about what the bar holds: below 1250px the
+  view buttons lose their icons (the words say more), and the test checks the bar at 1100 and
+  900px. A seventh view should replace something or live inside one.
+- **Finding what they said must not need the tutor.** The learner half-remembered asking
+  something two hours earlier in the other thread, could not find it, and asked the tutor to
+  (2026-12-01): a round trip, and tutor context, for something the app had. The search matched
+  every message already; it failed on everything around the match (`web/js/search.js` lists what,
+  `web/js/find.js` is the matching). What carries over to any "find" in the app: people remember
+  the subject, not the wording, so match the exchange (their message with its reply), accept
+  other forms of a word and typos, and rank those under the words as typed; a result has to be
+  recognisable without opening it (who, when, which thread, the found words marked, how the reply
+  begins); picking it shows it in its place, not alone; and a scope that holds results says how
+  many, or what is buried under another kind of result is not known to be there. Checked on a
+  journal of 3000 messages in the test (well under a keystroke); if it ever gets slow, the place
+  to look is `messages()` in search.js (lowercased once per journal state).
+- **Every shortcut is on one list, and the list is what binds them.** Shortcuts were added one at
+  a time for weeks, each mentioned once in a tooltip, until the learner said they were "worth
+  documenting somewhere" (2026-12-01). `web/js/keys.js` is the list; `?` shows it anywhere and
+  the gear's Shortcuts tab has the same one, for whoever doesn't know the key. A list written
+  beside the code goes stale, so the global keys are bound from it (`app.js` `ACTIONS`, one
+  action per entry), and the test greps every `e.key === '…'` in `web/` and fails on a handler
+  no entry names. When that test fails after a change of yours: add the line to keys.js, in
+  the words the learner would look for, not the code's.
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

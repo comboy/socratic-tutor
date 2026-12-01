@@ -1,26 +1,29 @@
 // The System page (the toolbar's gear button): everything about the tool rather than the
-// topic, in one place, as four tabs.
+// topic, in one place, as five tabs.
 //  - How to teach me, Change the app: the two writing tabs (tell.js), as they were when this was
 //    the "Tell" page. The button opens the tab used last, so the feedback box is where it was.
 //  - Settings: the few choices that are the learner's taste (term suggestions, theme). Kept in this
 //    browser, like the drafts and the panel sizes.
+//  - Shortcuts: every keyboard shortcut, from the one list (keys.js) that also binds the global
+//    ones and that `?` shows anywhere.
 //  - Status: what the machinery is doing and has done (GET /api/system, app/sysstats.js):
 //    the tutor session and its status light, tokens, reply times, delivery, sessions, background
 //    jobs, the server. Only what is measured; what isn't says so. On top, "Needs you": what only
 //    the learner can fix (a login, a permission), left by the agents (app/store.js needs-you.md,
 //    GET /api/needs); the gear and this tab carry the count while anything is open.
-import { h, $, store, fmtTime, fmtDate } from './util.js';
+import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
 import { icon } from './icons.js';
 import { app, go, getJSON, postJSON, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
 import { healthOf, handoff, LIGHT } from './tutor.js';
+import { SHORTCUTS } from './keys.js';
 
 export const routeAlways = true;
-const TABS = [['instructions', 'How to teach me', 'hole'], ['app', 'Change the app', 'feedback'], ['settings', 'Settings', 'sliders'], ['status', 'Status', 'pulse']];
-const TIPS = { instructions: 'Your instructions to every tutor', app: 'Something awkward, missing or broken: tell the builder (or the tutor, now)', settings: 'Term suggestions, theme', status: 'The tutor session and its light, tokens used, reply times, delivery, background jobs, the server' };
-const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, status: statusTab };
+const TABS = [['instructions', 'How to teach me', 'hole'], ['app', 'Change the app', 'feedback'], ['settings', 'Settings', 'sliders'], ['keys', 'Shortcuts', 'keys'], ['status', 'Status', 'pulse']];
+const TIPS = { instructions: 'Your instructions to every tutor', app: 'Something awkward, missing or broken: tell the builder (or the tutor, now)', settings: 'Term suggestions, theme', keys: 'Every keyboard shortcut of the app (? shows this list anywhere)', status: 'The tutor session and its light, tokens used, reply times, delivery, background jobs, the server' };
+const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, keys: keysTab, status: statusTab };
 let tab = null, timer = null;
 
 export function render(center, _app, args) {
@@ -77,6 +80,38 @@ function settingsTab(body) {
         choice('setTheme', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), getTheme(), v => { setTheme(v); redraw(); }))),
     h('p', { class: 'sys-foot' }, 'These are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the ',
       h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, 'How to teach me'), ' tab; two threads are switched in the conversation, where they are used.')));
+}
+
+// ---------------------------------------------------------------- keyboard shortcuts
+// One list (keys.js), drawn in two places: this tab, for whoever looks for it, and the overlay
+// that `?` opens anywhere, for whoever knows the key. The global ones are bound from the same
+// list (app.js), so what is shown is what works.
+const modText = t => t.replace(/Mod\+/g, MOD);   // ⌘ on a Mac, Ctrl+ elsewhere
+const keyCap = k => h('kbd', { text: modText(k) });
+export function shortcutList() {
+  return h('div', { class: 'keys-list' }, ...SHORTCUTS.map(g => h('section', { class: 'keys-group' },
+    h('div', { class: 'keys-h' }, h('b', { text: g.group }), g.note ? h('span', { class: 'keys-note', text: g.note }) : null),
+    ...g.items.map(x => h('div', { class: 'keys-row', 'data-id': x.id || null },
+      h('span', { class: 'keys-k' }, ...x.keys.map(keyCap)),
+      h('span', { class: 'keys-what' }, x.what, x.more ? h('span', { class: 'keys-more', text: ' · ' + modText(x.more) }) : null))))));
+}
+function keysTab(body) {
+  body.replaceChildren(page(panel('Keyboard shortcuts', ['press ', h('kbd', { text: '?' }), ' anywhere for this list']), shortcutList()));
+  body.querySelector('.sys-panel').append(body.querySelector('.keys-list'));
+}
+let keysOv = null;
+const onKeysEsc = e => { if (e.key === 'Escape') closeShortcuts(); };
+export function closeShortcuts() { keysOv?.remove(); keysOv = null; document.removeEventListener('keydown', onKeysEsc, true); }
+export function toggleShortcuts() {
+  if (keysOv) return closeShortcuts();
+  keysOv = h('div', { class: 'keys-overlay', onclick: e => { if (e.target === keysOv) closeShortcuts(); } },
+    h('div', { class: 'keys-box', role: 'dialog', 'aria-label': 'Keyboard shortcuts' },
+      h('div', { class: 'keys-top' }, icon('keys'), h('b', { text: 'Keyboard shortcuts' }), h('span', { class: 'spacer' }),
+        h('span', { class: 'keys-note' }, h('kbd', { text: '?' }), ' or ', h('kbd', { text: 'Esc' }), ' closes · also under the gear, Shortcuts'),
+        h('button', { class: 'icon-btn', title: 'Close', onclick: closeShortcuts }, icon('close'))),
+      shortcutList()));
+  document.body.append(keysOv);
+  document.addEventListener('keydown', onKeysEsc, true);
 }
 
 // ---------------------------------------------------------------- needs you

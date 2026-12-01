@@ -16,13 +16,20 @@ humans.
 - Hover an underlined term for its definition; click it for the full entry and every message
   that explained it. Hover a coloured symbol in a formula, a matrix row or a highlighted phrase,
   and the matching parts light up. Select text in any message and press **Ask about this**.
-- **Pin** a message to keep it in the side panel while you answer. `/` or ⌘K searches everything.
-- Views (keys `1`–`5`): **Learn**, **Map** (how the subject works, coloured by your level),
+- **Pin** a message to keep it in the side panel while you answer.
+- **Search** (`/` or ⌘K) looks through terms, skills, the map, wiki pages and every message. Tab
+  narrows it to the messages, or to what you wrote: your message is matched together with the
+  tutor's reply, other forms of a word and typos count (below the words as typed), the newest
+  first. A result says who, when and which thread, and how the reply begins; Enter shows the
+  exchange in the conversation.
+- Views (keys `1`–`6`): **Learn**, **Map** (how the subject works, coloured by your level),
   **Tree** (the skills as a tech tree: what builds on what, what you're ready for, and
   foundations from outside the topic), **Wiki** (a main page listing what you've covered, cheat sheet, pages, glossary, skills,
-  your questions: each with the skills its answer builds on and how many are in place, and every
-  question you asked along the way with its reply,
-  "You": what the tutor has noticed about your understanding, sessions), **Stats**.
+  "You": what the tutor has noticed about your understanding, sessions), **Stats**, and
+  **Questions** (yours: each kept question with the skills its answer builds on and how many
+  are in place, and every question you asked along the way with its reply; the button carries
+  the number still open).
+- **Keyboard:** `?` lists every shortcut (also under the gear, Shortcuts).
 - **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
   takes you to the other, where the reply is usually ready, so you don't wait while it writes
   (`t` switches). The tutor can prepare review questions for the second thread ahead: you get

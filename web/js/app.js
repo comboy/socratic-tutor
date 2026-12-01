@@ -14,6 +14,8 @@ import * as tree from './tree.js';
 import * as wiki from './wiki.js';
 import * as stats from './stats.js';
 import * as system from './system.js';
+import * as questions from './questions.js';
+import { shortcutFor } from './keys.js';
 
 export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
@@ -22,8 +24,7 @@ export const app = {
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
-const VIEWS = { learn, map: mapView, tree, wiki, stats, system, tell: system };
-const VIEW_KEYS = { '1': 'learn', '2': 'map', '3': 'tree', '4': 'wiki', '5': 'stats' };
+const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system };
 
 // ---------------------------------------------------------------- data
 export async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error((await r.json()).error || r.status); return r.json(); }
@@ -61,6 +62,16 @@ async function loadTopic(slug, keepJournal = false) {
   app.d = derive(t);
   configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [] });
   document.title = `${t.meta.title} · learn`;
+  renderViewCounts();
+}
+// The Questions button says how many kept questions are still open (the same number the wiki's
+// main page shows): a plain grey count, not a badge, since nothing here asks for attention.
+function renderViewCounts() {
+  const b = $('.views button[data-view="questions"]');
+  if (!b) return;
+  const n = (app.topic?.notes?.items || []).filter(x => x.kind === 'question' && x.status !== 'done').length;
+  b.querySelector('.count')?.remove();
+  if (n) b.append(h('span', { class: 'count', title: `${n} kept question${n === 1 ? '' : 's'} still open`, text: String(n) }));
 }
 function ingest(entries) {
   const known = new Set(app.topic.journal.map(e => e.id));
@@ -136,6 +147,9 @@ async function route() {
   if (!slug || !app.topics.some(t => t.slug === slug)) slug = store.get('topic', null);
   if (!app.topics.some(t => t.slug === slug)) slug = [...app.topics].sort((a, b) => (b.last || '').localeCompare(a.last || ''))[0]?.slug;   // the latest activity
   if (!VIEWS[view]) view = 'learn';
+  // Questions was a tab of the wiki until it got its own place in the top bar: old links, bookmarks
+  // and the tutor's [..](wiki:questions) go on working
+  if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
   if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); }
   const prev = app.view;
@@ -185,7 +199,7 @@ function renderNeedsMark() {
   const b = $('#systemBtn'), n = app.needs.open.length;
   if (!b) return;
   b.querySelector('.badge-n')?.remove();
-  b.title = (n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you (a login, a permission…): click to read. ` : '') + 'System: how the tutors should work with you, changes you want in the app, settings, status';
+  b.title = (n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you (a login, a permission…): click to read. ` : '') + 'System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status';
   if (n) b.append(h('span', { class: 'badge-n warn', id: 'needsMark', text: String(n) }));
 }
 
@@ -280,17 +294,30 @@ function initResizers() {
 function setLeft(open) { document.body.classList.toggle('left-closed', !open); store.set('leftOpen', open); $('#leftToggle').classList.toggle('on', open); }
 
 // ---------------------------------------------------------------- boot
+// The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay
+// and System → Shortcuts show); here is what each does. A new one: an entry there and an action
+// here, under the same id (the test compares the two).
+const toggleDock = () => { setDock(!document.body.classList.contains('dock-open')); renderDock(); };
+export const ACTIONS = {
+  search: () => openSearch(),
+  'view:learn': () => go('learn'), 'view:map': () => go('map'), 'view:tree': () => go('tree'), 'view:wiki': () => go('wiki'), 'view:stats': () => go('stats'), 'view:questions': () => go('questions'),
+  answer: () => learn.openComposer('answer'),
+  ask: () => learn.openComposer('ask'),
+  thread: () => { if (app.d?.tracks?.open && app.view === 'learn') learn.switchTrack(store.get('track:' + app.topic.slug, 'a') === 'b' ? 'a' : 'b', { toReply: true }); },
+  dock: toggleDock,
+  left: () => setLeft(document.body.classList.contains('left-closed')),
+  keys: () => system.toggleShortcuts(),
+};
+const NO_TOPIC = ['keys'];   // what works on the first screen too
 document.addEventListener('keydown', e => {
-  const typing = e.target.closest('input, textarea, select, [contenteditable]');
-  if ((e.key === 'k' && (e.metaKey || e.ctrlKey)) || (e.key === '/' && !typing)) { e.preventDefault(); openSearch(); return; }
-  if (typing || e.metaKey || e.ctrlKey || e.altKey) return;
-  if (!app.topic) return;
-  if (VIEW_KEYS[e.key]) go(VIEW_KEYS[e.key]);
-  else if (e.key === 'a') { learn.openComposer('answer'); e.preventDefault(); }
-  else if (e.key === 'q') { learn.openComposer('ask'); e.preventDefault(); }
-  else if (e.key === 't' && app.d?.tracks?.open && app.view === 'learn') learn.switchTrack(store.get('track:' + app.topic.slug, 'a') === 'b' ? 'a' : 'b', { toReply: true });
-  else if (e.key === ']' || e.key === 'g') { setDock(!document.body.classList.contains('dock-open')); renderDock(); }
-  else if (e.key === '[') setLeft(document.body.classList.contains('left-closed'));
+  const typing = !!e.target.closest?.('input, textarea, select, [contenteditable]');
+  const s = shortcutFor(e, typing);
+  if (!s || !ACTIONS[s.id]) return;
+  if (s.id === 'search') e.preventDefault();   // (the browser's own quick find, the address bar)
+  if (!app.topic && !NO_TOPIC.includes(s.id)) return;
+  if (['answer', 'ask', 'keys'].includes(s.id)) e.preventDefault();   // (the letter must not land in the box that opens)
+  if (s.id !== 'keys') system.closeShortcuts();   // the list was read; the key they picked from it acts
+  ACTIONS[s.id]();
 });
 
 async function boot() {
@@ -309,7 +336,7 @@ async function boot() {
   });
   $('#awayBtn')?.addEventListener('click', toggleAway);
   $('#reloadBtn')?.addEventListener('click', reloadKeepingPlace);
-  $('#dockBtn').addEventListener('click', () => { setDock(!document.body.classList.contains('dock-open')); renderDock(); });
+  $('#dockBtn').addEventListener('click', toggleDock);
   $('#leftToggle').addEventListener('click', () => setLeft(document.body.classList.contains('left-closed')));
   setTheme(getTheme());
   $('#themeBtn').addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]));
