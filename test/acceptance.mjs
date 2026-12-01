@@ -832,6 +832,91 @@ async function main() {
     await page.eval(`document.querySelector('#answerBox').value = ''; localStorage['learn:draft:answer:demo'] = '""'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
+  // The learner types their reply while reading the tutor's, or forgets what they wanted to say by its end.
+  await test('jotting while reading: "Quote in my answer" on a selection puts the words in the draft (nothing sent, mode, view and place kept; hidden input stays hidden); a long draft leaves the conversation its share', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    await page.eval(`for (const m of ['answer', 'ask']) localStorage['learn:draft:' + m + ':demo'] = '""'; localStorage['learn:composerMode'] = '"answer"'; localStorage['learn:composerHidden'] = 'false'; localStorage['learn:composerH'] = '0'`);
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    // somewhere in the middle of the conversation, reading
+    await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop = Math.round(sc.scrollHeight / 2); })()`); await sleep(300);
+    const n0 = journal().length;
+    // the i-th plain paragraph on screen: select it as a drag would, and say what was selected
+    const select = i => page.eval(`(() => { const sc = document.querySelector('#threadScroll').getBoundingClientRect();
+      const ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(p => { const b = p.getBoundingClientRect(); return b.top > sc.top + 50 && b.bottom < sc.bottom && !p.querySelector('.katex, svg, button:not(.ref)') && p.innerText.trim().length > 20 && p.innerText.trim().length < 180; });
+      const p = ps[${i}] || ps[0]; if (!p) return null;
+      const r = document.createRange(); r.selectNodeContents(p); const g = getSelection(); g.removeAllRanges(); g.addRange(r);
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return p.innerText.replace(/\\s+/g, ' ').trim(); })()`);
+    const st = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), ta = document.querySelector('#composer textarea'); return { top: Math.round(sc.scrollTop), share: sc.clientHeight / document.querySelector('.learn').clientHeight,
+      val: ta?.value ?? null, id: ta?.id || null, focus: document.activeElement?.id || '', collapsed: document.querySelector('#composer').classList.contains('collapsed'), chip: !!document.querySelector('.quote-chip'),
+      ans: JSON.parse(localStorage['learn:draft:answer:demo'] || '""'), ask: JSON.parse(localStorage['learn:draft:ask:demo'] || '""'), sel: String(getSelection()), acts: [...document.querySelectorAll('.selacts .btn')].map(b => b.textContent) }; })()`);
+    const s0 = await st();
+    const what = await page.eval(`document.querySelector('#composer .box-q') ? 'answer' : 'reply'`);
+    const a = await select(0);
+    assert(a, 'no plain paragraph on screen to select');
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    let s = await st();
+    assert(s.acts.join('|') === `Ask about this|Quote in my ${what}`, 'two actions on a selection, the second named for the box as it stands: ' + JSON.stringify(s.acts));
+    const fit = await page.eval(`(() => { const b = document.querySelector('.selacts').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.height < 40; })()`);
+    assert(fit, 'the two actions fit on one row inside the window');
+    await page.shot('jot-actions');
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.val === `“${a}”\n` && s.ans === s.val && s.id === 'answerBox' && s.focus === 'answerBox' && !s.chip && !s.sel && !s.acts.length, 'the words are in the answer draft as a quoted line, the caret under it: ' + JSON.stringify(s));
+    assert(s.top === s0.top, `the conversation moved: ${s0.top} → ${s.top}`);
+    assert(await page.eval(`(() => { const t = document.querySelector('#answerBox'); return t.selectionStart === t.value.length; })()`), 'caret not at the end');
+    assert(!/^>/m.test(s.val) && await page.eval(`document.querySelector('#composer .tt-chip').hidden`), 'the quote reads as a note to the tutor');
+    // the remark, typed; then a second quote from further on: its own paragraph
+    await page.type('why is that?');
+    const b = await select(1);
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.val === `“${a}”\nwhy is that?\n\n“${b}”\n` && s.ans === s.val && s.top === s0.top && s.focus === 'answerBox', 'a second quote collects under the first: ' + JSON.stringify(s));
+    await page.shot('jot-collected');
+    // one undo takes the last quote back (it went in as typed input)
+    await page.eval(`document.execCommand('undo')`); await sleep(150);
+    s = await st();
+    assert(s.val === `“${a}”\nwhy is that?` && s.ans === s.val, 'undo takes the quote back: ' + JSON.stringify(s.val));
+    // the input hidden for reading stays hidden: the quote waits in the draft, and the corner says so
+    await page.key('Escape');
+    await page.waitFor(`document.querySelector('.composer.collapsed')`, { timeout: 2000 });
+    const top1 = (await st()).top;
+    await select(1);
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.collapsed && s.val === null && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n` && s.top === top1, 'hidden input: quoted into the draft, still hidden, nothing moved: ' + JSON.stringify(s));
+    assert(await page.eval(`!!document.querySelector('.corner-answer .corner-draft')`), 'the corner button does not say a draft is kept');
+    await page.shot('jot-hidden');
+    assert(journal().length === n0, 'quoting sent something');
+    // in Ask mode it goes to the question being written (and is not the "Ask about this" quote)
+    await page.key('q');
+    await page.waitFor(`document.activeElement?.id === 'askBox'`, { timeout: 2000 });
+    await page.type('first: ');
+    await select(0);
+    await page.waitFor(`document.querySelector('.selacts .seljot')?.textContent === 'Quote in my question'`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.id === 'askBox' && s.val === `first: \n\n“${a}”\n` && s.ask === s.val && !s.chip && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n`, 'Ask mode: into the question, the answer draft untouched: ' + JSON.stringify(s));
+    // a reload keeps both
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    s = await st();
+    assert(s.ask === `first: \n\n“${a}”\n` && s.ans === `“${a}”\nwhy is that?\n\n“${b}”\n`, 'drafts after a reload: ' + JSON.stringify(s));
+    // a long selection is cut, with an ellipsis
+    const cut = await page.eval(`import('/js/learn.js').then(m => m.jotLine('word '.repeat(80) + '\\n  end'))`);
+    assert(cut.length === 203 && cut.startsWith('“word word') && cut.endsWith('…”\n') && !/\n./.test(cut), 'long quote: ' + JSON.stringify(cut));
+    // many notes: the box stops growing where the conversation would lose its share of the height, and scrolls
+    await page.key('a');
+    await page.waitFor(`document.activeElement?.id === 'answerBox'`, { timeout: 2000 });
+    await page.type('\n' + Array.from({ length: 16 }, (_, i) => 'note ' + i).join('\n'));
+    await sleep(300);
+    s = await st();
+    const ta = await page.eval(`(() => { const t = document.querySelector('#answerBox'); return { h: t.offsetHeight, sh: t.scrollHeight }; })()`);
+    assert(s.share >= 0.29 && ta.sh > ta.h + 40 && ta.h >= 64, `a long draft took the conversation's room: share ${s.share.toFixed(2)}, box ${JSON.stringify(ta)}`);
+    await page.shot('jot-long-draft');
+    await page.eval(`for (const m of ['answer', 'ask']) localStorage['learn:draft:' + m + ':demo'] = '""'; localStorage['learn:composerMode'] = '"answer"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
   await test('"Tell the tutor now" in the feedback box: journaled as meta, delivered as META, added to feedback.md; the --meta reply is dimmed; kept out of msgs, grep, resume', async () => {
     const pendBefore = learn('pending', 'demo').split('\n')[0];
     assert(await page.eval(`!document.querySelector('#metaBtn')`), 'the input box should no longer have its own "About the app" button');

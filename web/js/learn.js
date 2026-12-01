@@ -662,6 +662,7 @@ const QUICK = [
   null,
   ['Progress', 'show progress', 'progress', 'Ask the tutor for a progress summary'],
 ];
+const READING_SHARE = 0.3;   // of the view's height, kept for the conversation while the box grows by itself
 const TWO_OFF = 'two threads: off (fold the second thread back into the main one)';
 const TWO_ON = 'two threads: on (open a second, closely related thread, so I can read and answer one while you write the other; docs/method.md "Two threads")';
 
@@ -671,6 +672,15 @@ const TWO_ON = 'two threads: on (open a second, closely related thread, so I can
 // chevron) so the conversation gets the whole height; a, q or the corner buttons bring it back.
 let mode = store.get('composerMode', 'answer'), seenPend;
 function setMode(m) { mode = m; store.set('composerMode', m); }
+// The first character of an answer pins it to the question the box shows then ({ auto }: the pin
+// goes when the text does). Typed, or put there by "Quote in my answer" (jot).
+function pinAnswer(text, pend) {
+  const t = curTrack();
+  if (mode !== 'answer' || !t) return;
+  const p = pinOf(t);
+  if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true }); }
+  else if (p?.auto) store.set(pickKey(t), null);
+}
 const draftKey = (m, t = curTrack()) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
 export function openComposer(m, focus = true) {
   if (m) setMode(m);
@@ -743,9 +753,16 @@ function drawComposer(keepFocus) {
   attachComplete(ta, () => app.topic.glossary);
   const busy = sending === key;
   if (busy) { ta.readOnly = true; ta.classList.add('sending'); }
+  // The box grows with its text, but only while the conversation keeps READING_SHARE of the
+  // height: notes are jotted while reading the reply, and a ten-line draft used to leave the reply
+  // a strip of 90px on a laptop (measured at 1400x800 with the question shown). Past that the box
+  // scrolls; dragging its top edge is the learner's own way to a taller one.
   const fit = () => {
     if (composer.classList.contains('sized')) { ta.style.height = ''; return; }
-    ta.style.height = 'auto'; ta.style.height = Math.min(300, Math.max(64, ta.scrollHeight + 2)) + 'px';
+    ta.style.height = 'auto';
+    const all = composer.parentNode?.clientHeight || 0, rest = composer.offsetHeight - ta.offsetHeight;
+    const room = all ? all * (1 - READING_SHARE) - rest : 300;
+    ta.style.height = Math.max(64, Math.min(300, room, ta.scrollHeight + 2)) + 'px';
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
@@ -762,12 +779,7 @@ function drawComposer(keepFocus) {
   if (hadParts) showParts([thread]);   // another question's marks
   for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, parts);
   // the first character pins the answer to the question the box shows now (curPending)
-  const pin = () => {
-    if (mode !== 'answer' || !t) return;
-    const p = pinOf(t);
-    if (ta.value.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true }); }
-    else if (p?.auto) store.set(pickKey(t), null);
-  };
+  const pin = () => pinAnswer(ta.value, pend);
   ta.addEventListener('input', () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
   requestAnimationFrame(() => { fit(); tint(); });
   const sendIt = async () => {
@@ -837,12 +849,14 @@ function drawComposer(keepFocus) {
 }
 // the hidden input: two buttons in the corner, saying whether a question waits or a draft is kept
 function cornerButtons(pend) {
-  const hasDraft = m => !!store.get(draftKey(m), '').trim();
-  const b = (m, label, ic, title, extra) => h('button', { class: `btn corner-btn corner-${m}`, title, onclick: () => openComposer(m) }, icon(ic), label, extra);
+  // (a quote just jotted from the conversation shows on the button it went to: jot, below)
+  const draftTag = m => store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
+  setTimeout(() => { jotted = null; }, 0);
+  const b = (m, label, ic, title, ...extra) => h('button', { class: `btn corner-btn corner-${m}`, title, onclick: () => openComposer(m) }, icon(ic), label, ...extra);
   return h('div', { class: 'corner-btns' },
     b('answer', pend ? 'Answer' : 'Reply', 'compose', (pend ? 'A question is waiting. ' : '') + 'Show the input  (a)',
-      pend ? h('span', { class: 'corner-dot', title: 'A question is waiting' }) : hasDraft('answer') ? h('span', { class: 'corner-draft', text: 'draft' }) : null),
-    b('ask', 'Ask', 'ask', 'Ask a side question  (q)', hasDraft('ask') ? h('span', { class: 'corner-draft', text: 'draft' }) : null));
+      pend ? h('span', { class: 'corner-dot', title: 'A question is waiting' }) : null, draftTag('answer')),
+    b('ask', 'Ask', 'ask', 'Ask a side question  (q)', draftTag('ask')));
 }
 // "Welcome back": after a gap, the learner decides whether they want a recap (the tutor doesn't post
 // one unasked). Hidden after a short gap, once used or dismissed, or while a reply is pending.
@@ -960,6 +974,37 @@ function selectedWords(sel) {
     return out;
   } catch { return txt; }
 }
+// "Quote in my answer": the cheap way to hold a thought while reading on. The learner types their
+// reply as they read, or forgets what they wanted to say by the end of the message; the selected
+// words go into the draft of the box as it stands (answer or ask; nothing is sent, the mode and the
+// view stay), as a line in quotation marks with the caret on the line under it for the remark.
+// Several collect, each a paragraph of plain text: one that the rest of the reply answered is
+// deleted like any text. Not "> …": a line begun with > is said to the tutor (splitToTutor).
+// With the input hidden for reading it stays hidden: the quote waits in the draft, and the
+// corner button says so.
+let jotted = null;   // the mode whose corner button shows a quote just arrived
+export const jotLine = text => { const t = String(text).replace(/\s+/g, ' ').trim(); return '\u201c' + (t.length > 200 ? t.slice(0, 199).trimEnd() + '\u2026' : t) + '\u201d\n'; };
+function jot(text) {
+  const key = draftKey(mode);
+  if (sending === key) return;
+  const draft = store.get(key, '');
+  const add = (draft.trim() ? (draft.endsWith('\n\n') ? '' : draft.endsWith('\n') ? '\n' : '\n\n') : '') + jotLine(text);
+  const ta = !store.get('composerHidden', false) && $('#composer textarea');
+  if (!ta) {
+    store.set(key, (draft.trim() ? draft : '') + add);
+    pinAnswer(store.get(key, ''), curPending());
+    jotted = mode;
+    drawComposer();
+    return;
+  }
+  // as typed input, at the end: the draft is saved, the box refits, and undo takes it back
+  ta.focus({ preventScroll: true });
+  if (!draft.trim()) ta.select(); else ta.setSelectionRange(ta.value.length, ta.value.length);
+  let done = false;
+  try { done = document.execCommand('insertText', false, add); } catch {}
+  if (!done) { ta.setRangeText(add, ta.selectionStart, ta.selectionEnd, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  ta.scrollTop = ta.scrollHeight;
+}
 let selBtn = null;
 document.addEventListener('mouseup', () => setTimeout(() => {
   const sel = window.getSelection();
@@ -969,9 +1014,17 @@ document.addEventListener('mouseup', () => setTimeout(() => {
   const msg = sel.anchorNode?.parentElement?.closest('.msg');
   if (!msg) return;
   const r = sel.getRangeAt(0).getBoundingClientRect();
-  selBtn = h('button', { class: 'btn btn-ask btn-small selask', onmousedown: ev => ev.preventDefault(),
-    onclick: () => { quote = { id: msg.dataset.id, text: txt }; selBtn.remove(); selBtn = null; sel.removeAllRanges(); prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'), 'Ask about this');
-  selBtn.style.left = Math.min(window.innerWidth - 150, r.left + r.width / 2 - 60) + 'px';
-  selBtn.style.top = Math.max(8, r.top - 36) + 'px';
+  const done = () => { selBtn.remove(); selBtn = null; sel.removeAllRanges(); };
+  const live = thread?.isConnected && thread.contains(msg);   // (a message in the session reader has no input next to it)
+  const what = mode === 'ask' ? 'question' : curPending() ? 'answer' : 'reply';
+  selBtn = h('div', { class: 'selacts' },
+    h('button', { class: 'btn btn-ask btn-small selask', onmousedown: ev => ev.preventDefault(),
+      onclick: () => { quote = { id: msg.dataset.id, text: txt }; done(); prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'), 'Ask about this'),
+    live && sending !== draftKey(mode) ? h('button', { class: 'btn btn-small seljot', onmousedown: ev => ev.preventDefault(),
+      title: `Put these words in your ${what} as a quoted line, to say something about them when you have read on. Nothing is sent, and you stay where you are reading.`,
+      onclick: () => { done(); jot(txt); } }, icon('compose'), `Quote in my ${what}`) : null);
   document.body.append(selBtn);
+  const w = selBtn.offsetWidth;
+  selBtn.style.left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  selBtn.style.top = Math.max(8, r.top - 36) + 'px';
 }, 10));
