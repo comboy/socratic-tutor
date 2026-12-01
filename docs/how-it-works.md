@@ -23,8 +23,9 @@ humans.
   "You": what the tutor has noticed about your understanding, sessions), **Stats**.
 - **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
   takes you to the other, where the reply is usually ready, so you don't wait while it writes
-  (`t` switches). The second thread can hold several review questions at once; a strip above the
-  box picks which one you answer, in any order.
+  (`t` switches). The tutor can prepare review questions for the second thread ahead: you get
+  them one at a time, the next right after your answer. While you are typing, nothing that
+  arrives moves the view, your text or the question it answers.
 - A message the tutor put right afterwards changes where it stands, marked **corrected**, with
   the earlier version one click away.
 - **I'm going away** (coffee-cup button): one click, nothing to choose. A planner agent looks at

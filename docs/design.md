@@ -26,6 +26,23 @@ a minimalist "modern web" page.
   conversation; anything else (grades, level changes, tags, redraws, images loading, above or
   below) leaves the text at the top edge where it is (`learn.js`, "keeping the reader's place").
   Bookkeeping updates the thread in place instead of redrawing it.
+- **While the learner is typing, nothing they didn't do moves anything.** Not the view, not the
+  thread, not the question the box answers, not the text. A half-written answer is the most
+  expensive thing on the screen: they are holding a thought, and a box that empties, or quietly
+  points at another question, costs the thought and then the trust (it happened: a question
+  arriving in the second thread retargeted the box and took the text out of it, 2026-12-01, and
+  the learner's tutor stopped using the feature). So: one draft per thread and mode, never per
+  question; the first character pins the answer to the question on screen then, and it stays
+  there while that question is open, whatever arrives (`learn.js`, `curPending`); a reply that
+  arrives while the box has the focus and text in it is offered by the "New message" pill
+  instead of scrolling to it; threads opening or closing redraw in place and keep the focus.
+  Only the learner's own acts (sending, a tab, a pick) move things. A new live update that
+  touches the input or the scroll position has to pass this test.
+- **One question at a time.** Review questions the tutor prepares ahead (`post --queue`) are
+  held by the app and revealed one by one, each right after the answer to the one before
+  (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give
+  a choice: shown all at once they read as a tangle ("don't show me all the questions"). Derived
+  from the journal, so a reload or another device shows the same conversation.
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box
   with an Answer / Ask switch (its colour says which; each mode keeps its own draft), the quick

@@ -237,9 +237,28 @@ When a thread's subject has drifted, `bin/learn track rename a|b "new title"` ke
 
 **The review queue.** The learner's reading of thread b (2026-11-25): it is mostly review of what
 they already met, through questions, and those "can even have multiple questions prepared ahead,
-always available". So b doesn't have to be one question at a time: `post --queue --expect "…"`
-puts a review question in b that stays open next to the others, and the learner answers whichever
-they like, in any order, each graded on its own (`docs/protocol.md`, "Posting"). What makes it
+always available". So you don't have to write b one question at a time: `post --queue --expect "…"`
+hands the app a review question for b, prepared ahead. The app holds the queue and shows the
+learner **one question at a time, in the order you posted them**: the next one appears right
+after their answer, the moment they send it, while you grade (`docs/protocol.md`, "Posting").
+They never see the queue, only a thread that always has its next question ready.
+
+It was not always so. Until 2026-12-01 all queued questions were open side by side, to be
+answered in any order, and each one arriving changed what the answer box pointed at: a
+half-typed answer vanished from the box and would have gone to another question. The learner:
+"too much distraction… don't show me all the questions, the thread gets tangled that way; two
+threads exist solely for the latency". The tutor of that time stopped using `--queue` over it.
+It is safe to use now, for two reasons that hold whatever you post and whenever: a queued
+question is not on the learner's screen until the thread has nothing else open (so posting one
+changes nothing they see, unless the thread was empty-handed), and while they are writing,
+nothing that arrives moves their view, their text or the question it answers (`docs/design.md`,
+"While the learner is typing").
+
+What follows from one at a time: the order is yours, so put first what should be asked first
+(they can't pick around a question they'd rather avoid any more: if one is skipped or answered
+badly, that is the signal). A queued question waits while b has an ordinary pending question, so
+a b that is all queue flows fastest; your feedback on an answer lands under the next question,
+which the learner is already reading, so keep it short and able to stand alone. What makes it
 work: keep two or three ready (from the due review notes and suspected holes in `resume`, oldest
 or shakiest first), each one self-contained and about one thing, so none depends on another's
 answer; grade an answer with a line or two (what was right, what was missing, a `msg:` link to
@@ -248,13 +267,15 @@ write the note (`review`, `misconception`) and, if it needs teaching, do that in
 b's ordinary pending question, not inside the queue. If the queue grows stale or the learner
 ignores it, stop feeding it and say what you saw in `bin/learn feedback`.
 
-An open question can starve next to a queue that is kept full: the answer box offers the
-question asked last, so b's own pending question (or the oldest queued one) is never the one
-offered while newer ones keep arriving. One stood for a day and a half and 13 answers. `resume`
-and `bin/learn pending` say for each open question how long ago it was asked and how many
-answers went past it, and mark it PASSED OVER from three on. Then it is yours to settle: is it
-too big, unclear, or just buried? Ask it again as the newest question (shorter if it was the
-size that put them off), or close it and say so; don't leave it standing.
+When questions were open side by side, one could starve next to a queue that was kept full:
+the answer box offered the question asked last, so an older one was never the one offered. One
+stood for a day and a half and 13 answers. One at a time removes most of that, but two can still
+be open together (you ask an ordinary question in b while a revealed review question is
+unanswered; the learner then chooses), so `resume` and `bin/learn pending` go on saying for each
+open question how long ago it was asked and how many answers went past it, and mark it PASSED
+OVER from three on. Then it is yours to settle: is it too big, unclear, or just buried? Ask it
+again as a new question (shorter if it was the size that put them off), or close it and say so;
+don't leave it standing.
 
 Where the review questions come from matters (seen over a dozen of them, late Nov 2026): every
 one was drawn from a `review` note, and those get written when something fails. So the thread
