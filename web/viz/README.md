@@ -64,8 +64,9 @@ used to paint its labels; "Ask about this" quotes the prose around a drawing wit
 Hover previews of a message (msg: links) show a drawing as a placeholder. `bin/learn post` parses every viz block (nothing runs) and refuses
 a message whose drawing would show an error box; `bin/learn check` lists old ones.
 `bin/learn viz-check <message id | file.md>` draws the blocks in headless Chrome in both themes,
-reports hidden, overlapping, cut-off, unreadable or tiny text and JS errors, and saves PNGs to look
-at (`app/vizcheck.js`; `docs/protocol.md`, "Checking a drawing"). What it catches most often in
+reports hidden, overlapping, cut-off, unreadable or tiny text and JS errors, looks
+once more in a narrow column, says how many labels and words the picture holds (and warns when it
+is busy), and saves PNGs to look at (`app/vizcheck.js`; `docs/protocol.md`, "Checking a drawing"). What it catches most often in
 `viz js`: a label appended before the shape that covers it (append labels last), text with a
 fixed `fill="black"` (use `var(--fg)` / `var(--muted)`), text placed past the viewBox (flagged at
 any edge, also when the svg happens to be drawn wider than its viewBox at the checked width and

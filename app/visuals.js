@@ -152,19 +152,20 @@ function snapshotLine(slug, meta) {
 }
 
 // ---------- check: render every step headless, measure, save PNGs to look at
-async function check(slug, name, { width, mid = false, extra = [], live = 0 } = {}) {
+async function check(slug, name, { width, narrow, mid = false, extra = [], live = 0 } = {}) {
   const v = get(slug, name);
   if (!v) throw new Error(`no visual ${name} in ${slug} (${S.shown(dir(slug))}/)`);
-  const VC = require('./vizcheck');
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
   // The folder is rewritten, but the --with variants of an earlier check stay while the file (and
   // the kit) is what it was then: a check without --with, or `check --all`, used to wipe the frames
   // a reviewer was looking at. Once the file has changed they are pictures of something else and go,
   // with everything else there (and the live run's frame), as do numbered frames this run doesn't draw.
+  const VC = require('./vizcheck');
+  const W = { width: width || 900, narrow: narrow ?? VC.NARROW };
   const keep = v.fresh ? f => /^with-.+\.png$/.test(f) : null;
   if (!v.fresh && !live) fs.rmSync(outDir + '-live', { recursive: true, force: true });
   // pass 1: draw it as embedded with no parameters, to learn its steps
-  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, width, keep });
+  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep });
   const scene = (first.scenes || []).find(s => s.name === name);
   const steps = (scene?.steps || []).map(s => ({ id: s.id, title: plain(s.title) }));
   const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
@@ -188,14 +189,14 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
     frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : ''), file });
   }
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, width, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
+  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
   // --live N: let it really run for N seconds with Play all pressed, to catch what a still can't: an
   // error in the middle of the motion, things drifting over each other. One more frame, dark theme.
   // Always the plain embed, whatever --with says: the motion is the whole of it, and ?play=1 plays
   // one step and stops (a variant like ask=1 as the first --with made this a 20 s look at a still).
   let liveRun = null;
   if (live) {
-    liveRun = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}-live`, outDir: outDir + '-live', width, live });
+    liveRun = await VC.check({ text: `![](visual:${name})\n`, topic: slug, label: `visual-${slug}-${name}-live`, outDir: outDir + '-live', width: W.width, live });
     // how long Play all takes: every step's motion, and the pause to read each caption but the last
     const ss = scene?.steps || [];
     liveRun.whole = ss.length && ss.every(s => s.dur > 0) ? ss.reduce((n, s, i) => n + s.dur + (ss.length > 2 && i < ss.length - 1 ? s.read || 0 : 0), 0) : null;
@@ -203,22 +204,25 @@ async function check(slug, name, { width, mid = false, extra = [], live = 0 } = 
   const src = S.readText(v.file, '');
   const problems = refused.length + (liveRun ? liveRun.errors.length + liveRun.drawings.reduce((n, d) => n + d.problems.length, 0) : 0) + r.drawings.reduce((n, d) => n + d.problems.length, 0) + r.errors.length;
   const idx = readIndex(slug);
-  idx[name] = { hash: hashOf(slug, src), at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems };
+  // busy: how many frames are over the checker's line for labels and words (a warning: `ready` doesn't ask about it)
+  const busy = r.drawings.filter(d => d.busy).length;
+  idx[name] = { hash: hashOf(slug, src), at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems, ...(busy ? { busy } : {}) };
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
   let kept = [];
-  try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && (f === x.file + '-light.png' || f === x.file + '-dark.png'))).sort().map(f => path.join(outDir, f)); } catch {}
-  return { v, r, frames, steps, problems, liveRun, live, refused, kept };
+  try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && ['-light.png', '-dark.png', '-narrow-light.png', '-narrow-dark.png'].some(e => f === x.file + e))).sort().map(f => path.join(outDir, f)); } catch {}
+  return { v, r, frames, steps, problems, busy, liveRun, live, refused, kept };
 }
-function checkReport({ v, r, frames, steps, problems, liveRun, live, refused = [], kept = [] }) {
-  const { LABEL } = require('./vizcheck');   // the checker's names for what it finds
-  const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}`];
+function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [] }) {
+  const { LABEL, only, densityLine } = require('./vizcheck');   // the checker's names for what it finds
+  const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}${busy ? `; ${busy} frame(s) busy (a warning, below)` : ''}`];
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   r.drawings.forEach(d => {
     out.push(`#${d.n} ${frames[d.n - 1]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
-    for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : ''}`);
+    for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${only(p)}`);
     if (d.problems.length > 6) out.push(`  ✗ … and ${d.problems.length - 6} more`);
     for (const n of d.notes) if (!/^interactive/.test(n)) out.push(`  · ${n}`);
     if (d.lit?.length) out.push(`  · lit up in this frame: ${d.lit.join(', ')}`);
+    if (d.busy) out.push(`  ⚠ ${d.busy}`); else if (densityLine(d)) out.push(`  · ${densityLine(d)}`);
     if (Object.keys(d.png).length) out.push(`  look: ${Object.values(d.png).map(S.shown).join('  ')}`);
   });
   for (const x of refused) out.push(`✗ ${x.label}: ${x.why}`);
@@ -330,11 +334,12 @@ function driveReport({ v, r, qs, done, actions, end, problems }) {
   if (done.length < actions.length) out.push(`not done: ${actions.slice(done.length).map(a => `${a.kind} "${a.arg}"`).join(', ')}`);
   for (const e of r.errors.filter(e => !done.some(d => d.errors.includes(e.text)))) out.push(`✗ JS error: ${String(e.text).split('\n')[0]}`);
   for (const p of end.problems.slice(0, 6)) out.push(`✗ at the end, ${LABEL[p.kind] || p.kind}: ${p.text}`);
+  if (end.busy) out.push(`⚠ at the end, ${end.busy}`);
   out.push('Look at the PNGs: did each press do what its button says, and is the drawing still true after it?');
   return out.join('\n');
 }
 
-const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--with "step=2&hl=x"]…';
+const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--narrow 640 | 0] [--with "step=2&hl=x"]…';
 const DRIVE_USAGE = 'drive <name> [--with "step=2"] [--width 900] [--click "button text"]… [--drag "slider label=0.75"]…';
 // bin/learn visuals [t] [list | find <words> | show <name> | want "…" | wanted | check <name>|--all | ready <name>]
 async function cli(f, topicOf, die) {
@@ -372,7 +377,7 @@ async function cli(f, topicOf, die) {
     if ([].concat(f.with || []).some(q => q == null)) die('--with needs its parameters after it: --with "step=2&hl=x"');
     let bad = 0;
     for (const name of names) {
-      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(LIVE_MAX, Number(f.live) || 0)) });
+      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), narrow: f.narrow == null ? undefined : Math.max(0, Number(f.narrow) || 0), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(LIVE_MAX, Number(f.live) || 0)) });
       console.log(checkReport(res) + (names.length > 1 ? '\n' : ''));
       if (res.problems) bad++;
     }

@@ -187,8 +187,16 @@ the dark theme, and reports what can be measured: JS errors and error boxes, tex
 shape, text over text, text cut off at the edge, text that can't be read against its background
 in one theme (a fixed black is gone in dark), tiny text, a drawing wider than the column, bars of a
 `viz bars` chart that don't start at one x (bars drawn by hand in `viz js` it can't tell: look). It
-saves a PNG per drawing and theme (in `data/state/viz-check/`, runtime only) and exits 1 when it
-found something. It takes about 4 seconds.
+draws the message once more in a narrow column (640 px: a small laptop with both side panels
+open) and reports what goes wrong only there. It saves a PNG per drawing and theme (in
+`data/state/viz-check/`, runtime only) and exits 1 when it found something. It takes about 5
+seconds.
+
+It also says how much there is to read in each picture ("in the picture: 14 labels, 38 words"),
+and from 40 labels or 200 words on it warns (⚠ busy). That is not an error and the exit code stays
+0, but take it seriously: this learner reads a busy picture slower than prose and has said so
+twice ("very hard to read, going back to it a few times"). One idea per drawing; for a prepared
+visual, pick the barest variant its parameters offer and say the rest in words.
 
 The machine can't see meaning: a helix wound the wrong way, a colour that means something else
 than the legend says, two things that should touch and don't all pass the checks. So look at the

@@ -2736,8 +2736,28 @@ async function main() {
     assert(p.status === 0 && id && p.stdout.includes(`bin/learn viz-check ${id}`), 'post reminds to check the drawing: ' + p.stdout + p.stderr);
     const ok = vc('cells', id);
     assert(ok.status === 0 && /nothing measurable is wrong/.test(ok.stdout) && /look at the PNGs/.test(ok.stdout), ok.stdout + ok.stderr);
+    assert(/\(and once at 640px\)/.test(ok.stdout) && /· in the picture: 1 label, 3 words/.test(ok.stdout), 'the numbers are always there: ' + ok.stdout);
     const none = spawnSync(process.execPath, [BIN, 'viz-check', '-'], { env: ENV, input: 'just prose', encoding: 'utf8' });
     assert(none.status === 0 && /no viz blocks/.test(none.stdout), none.stdout + none.stderr);
+    // how busy a picture is: its labels (each wording once) and their words, not its caption; over the line a warning, not a problem
+    const WORDS = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega'.split(' ');
+    const busyMd = n => ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 760 400').attr('width', '100%').style('max-width', '760px');`,
+      `const W = ${JSON.stringify(WORDS)};`,
+      `for (let i = 0; i < ${n}; i++) svg.append('text').attr('x', 20 + (i % 4) * 185).attr('y', 24 + Math.floor(i / 4) * 30).attr('fill', 'var(--fg)').attr('font-size', 13).text(W[i % 24] + ' ' + W[(i * 7 + 3) % 24] + ' no ' + i);`,
+      `for (let i = 0; i < 6; i++) svg.append('text').attr('x', 30 + i * 40).attr('y', 390).attr('fill', 'var(--fg)').attr('font-size', 13).text('K⁺');`,
+      `el.append(ctx.md('A caption of several words that is prose and is **not** counted as a label.', 'viz-caption'));`, '```', ''].join('\n');
+    const calm = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: busyMd(12), encoding: 'utf8' });
+    assert(calm.status === 0 && /· in the picture: 13 labels, 49 words/.test(calm.stdout) && !/⚠/.test(calm.stdout), 'twelve labels and one repeated six times: ' + calm.stdout + calm.stderr);
+    const crowd = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: busyMd(44), encoding: 'utf8' });
+    assert(crowd.status === 0 && /nothing measurable is wrong/.test(crowd.stdout) && /⚠ busy: 45 labels, 177 words in one picture \(the line is 40 labels or 200 words\)[^\n]*slower than prose[^\n]*not a refusal/.test(crowd.stdout), 'a busy picture is warned about, and passes: ' + crowd.stdout + crowd.stderr);
+    // what goes wrong only in the narrow column (side panels open) is found by the second look, and said to be from there
+    const squeeze = ['```viz js', `const row = ctx.h('div', { style: { position: 'relative', height: '30px', color: 'var(--fg)' } });`,
+      `row.innerHTML = '<span style="position:absolute;left:0;top:0">a label on the left side</span><span style="position:absolute;right:0;top:0;width:420px">and one that it meets when the column is narrow</span>';`, `el.append(row);`, '```', ''].join('\n');
+    const slim = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: squeeze, encoding: 'utf8' });
+    assert(slim.status === 1 && /overlapping text: "a label on the left side" and "and one that it meets[^\n]*\(only at 640px wide: the column with the side panels open\)/.test(slim.stdout) && /1-narrow-dark\.png/.test(slim.stdout), 'the narrow column is checked too: ' + slim.stdout + slim.stderr);
+    assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'stdin', 'message-narrow-dark.png')).size > 500, 'the narrow sheet is saved');
+    const wideOnly = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-', '--narrow', '0'], { env: ENV, input: squeeze, encoding: 'utf8' });
+    assert(wideOnly.status === 0 && !/640px/.test(wideOnly.stdout), '--narrow 0 switches the second look off: ' + wideOnly.stdout + wideOnly.stderr);
     assert(vc('cells', '2020-01-01.1').status === 1, 'an unknown message is an error');
     // text on a shape filled with a color-mix (Chrome computes it as color(srgb …), or oklab(…) for a mix in oklab) is
     // compared with that fill, not with what lies behind the shape: dark on a light mix reads, pale on it does not
@@ -2889,6 +2909,7 @@ async function main() {
     assert(again.status === 0 && /4 frame\(s\)/.test(again.stdout) && /still there from earlier checks of this same file[^\n]*with-step-3-hl-ball-dark\.png[^\n]*with-upto-2-light\.png/.test(again.stdout), 'the report names what was kept: ' + again.stdout + again.stderr);
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
     assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
+    assert(/#1 as embedded[^\n]*\n(  · lit[^\n]*\n)?  · in the picture: \d+ labels, \d+ words/.test(again.stdout) && /\(and once at 640px\)/.test(again.stdout), 'each frame says how much there is to read in it: ' + again.stdout);
     const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
     fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
     const changed = run('visuals', 'cells', 'check', 'ball-crosses');
