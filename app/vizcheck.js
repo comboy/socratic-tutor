@@ -506,8 +506,8 @@ function pruneOld(root, keep, n = 12) {
 function report(r, what) {
   if (r.none) return `${what}: no viz blocks to check.`;
   const lines = [], rel = p => S.shown(p);
-  const bad = r.drawings.filter(d => d.problems.length).length;
-  lines.push(`viz-check ${what}: ${r.drawings.length} drawing${r.drawings.length > 1 ? 's' : ''}, light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${bad || r.errors.length ? `${bad} with problems${r.errors.length ? `, ${r.errors.length} JS error(s)` : ''}` : 'nothing measurable is wrong'}`);
+  const bad = r.drawings.filter(d => d.problems.length).length, busyN = r.drawings.filter(d => d.busy).length;
+  lines.push(`viz-check ${what}: ${r.drawings.length} drawing${r.drawings.length > 1 ? 's' : ''}, light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${bad || r.errors.length ? `${bad} with problems${r.errors.length ? `, ${r.errors.length} JS error(s)` : ''}` : 'nothing measurable is wrong'}${busyN ? `; ${busyN} busy (a warning, below)` : ''}`);
   for (const e of r.errors) lines.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   for (const d of r.drawings) {
     lines.push(`#${d.n} viz ${d.type}${d.line ? ` (line ${d.line})` : ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
