@@ -1601,7 +1601,7 @@ async function main() {
       const b = idOf(learn('note', 'question', '--topic', 'demo', '--needs', '1.1,1.2,1.3', '--short', 'merges of the most frequent pairs, see [BPE](term:BPE)', '--answer', '2026-01-05.5', '--remark', 'the full story is chapter 1', 'How is the vocabulary chosen in the first place?'));
       const c = idOf(learn('note', 'question', '--topic', 'demo', '--ref', '2026-01-06.15', '--by', '2026-01-06.17', '--short', 'no: each head has its own pattern', 'Are more heads just faster?'));
       await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
-      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.tab.on')?.textContent === 'Questions'`, { timeout: 4000 });
+      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.views button.on')?.dataset.view === 'questions'`, { timeout: 4000 });
       const card = id => `document.querySelector('.q-card[data-id="${id}"]')`;
       const A = await page.eval(`(() => { const c = ${card(a)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, pips: c.querySelectorAll('.q-pips i').length, on: c.querySelectorAll('.q-pips i.on').length, blocks: [...c.querySelectorAll('.q-block')].map(x => x.querySelector('.lv').textContent + (x.classList.contains('met') ? '+' : '-')).join(' ') }; })()`);
       assert(/qs-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
@@ -1727,6 +1727,37 @@ async function main() {
     // the skill page links back to the page
     await page.nav(`${BASE}/#/demo/wiki/skill/4.1`, 900);
     await page.waitFor(`[...document.querySelectorAll('.sheet .chip-btn')].some(b => b.textContent.includes('layer by layer'))`, { timeout: 3000 });
+  });
+  await test('Questions in the top bar: a button like the other views, with the count of kept questions still open; 6 opens it; the old wiki link leads there; the bar fits a narrow window', async () => {
+    const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
+    const btn = `document.querySelector('.views button[data-view="questions"]')`;
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert(await page.eval(`!!${btn} && !${btn}.querySelector('.count')`), 'the button is there, with no count while nothing is kept');
+      learn('note', 'question', '--topic', 'demo', '--needs', '1.1', 'Why does only the gap between two logits matter?');
+      await page.waitFor(`${btn}.querySelector('.count')?.textContent === '1'`, { timeout: 5000 });
+      await page.eval(`${btn}.click()`);
+      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1 && !document.querySelector('.views button[data-view="wiki"]').classList.contains('on')`, { timeout: 4000 });
+      await page.eval(`document.querySelector('.views button[data-view="stats"]').click()`);
+      await page.waitFor(`location.hash === '#/demo/stats'`, { timeout: 3000 });
+      await page.eval(`document.activeElement?.blur()`);
+      await page.key('6');
+      await page.waitFor(`location.hash === '#/demo/questions' && document.querySelectorAll('.q-card').length === 1`, { timeout: 3000 });
+      // the wiki no longer has the tab; its old address, and so wiki:questions links, lead to the view
+      await page.nav(`${BASE}/#/demo/wiki/questions`, 700);
+      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1`, { timeout: 4000 });
+      await page.nav(`${BASE}/#/demo/wiki`, 700);
+      assert(await page.eval(`![...document.querySelectorAll('.tab')].some(t => t.textContent === 'Questions')`), 'the wiki still has a Questions tab');
+      // a narrow window: every control of the bar is inside it, nothing is clipped or wraps
+      for (const w of [1100, 900]) {
+        await page.size(w, 800); await sleep(300);
+        const bar = await page.eval(`(() => { const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views button')].some(b => b.offsetHeight > 30) }; })()`);
+        await page.shot('toolbar-' + w);
+        assert(!bar.over && !bar.out.length && bar.h <= 48 && !bar.wrap, `the bar at ${w}px: ` + JSON.stringify(bar));
+      }
+      await page.dark(false); await sleep(200); await page.shot('toolbar-900-light'); await page.dark(true);
+    } finally { await page.size(1400, 900); fs.writeFileSync(nf, notes0); }
+    await page.waitFor(`!${btn}.querySelector('.count')`, { timeout: 5000 });
   });
   await test('search finds terms and messages', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1000);

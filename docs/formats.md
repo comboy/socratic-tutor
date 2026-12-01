@@ -290,7 +290,7 @@ resolved), `question` (below). The UI shows them on the wiki's "You" page and on
 `bin/learn resume` lists the open ones.
 
 A `question` is one the learner asked that is bigger than the lesson at hand, kept until it is
-answered properly (the wiki's Questions page, `#/<topic>/wiki/questions`, link `wiki:questions`):
+answered properly (the Questions view in the top bar, `#/<topic>/questions`; the link `wiki:questions` from when it was a wiki tab still leads there):
 
 ```json
 { "id": "n7", "kind": "question", "skill": "6.2", "text": "the question, in the learner's words",

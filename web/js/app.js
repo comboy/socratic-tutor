@@ -14,6 +14,7 @@ import * as tree from './tree.js';
 import * as wiki from './wiki.js';
 import * as stats from './stats.js';
 import * as system from './system.js';
+import * as questions from './questions.js';
 
 export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
@@ -22,8 +23,8 @@ export const app = {
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
-const VIEWS = { learn, map: mapView, tree, wiki, stats, system, tell: system };
-const VIEW_KEYS = { '1': 'learn', '2': 'map', '3': 'tree', '4': 'wiki', '5': 'stats' };
+const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system };
+const VIEW_KEYS = { '1': 'learn', '2': 'map', '3': 'tree', '4': 'wiki', '5': 'stats', '6': 'questions' };
 
 // ---------------------------------------------------------------- data
 export async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error((await r.json()).error || r.status); return r.json(); }
@@ -61,6 +62,16 @@ async function loadTopic(slug, keepJournal = false) {
   app.d = derive(t);
   configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [] });
   document.title = `${t.meta.title} · learn`;
+  renderViewCounts();
+}
+// The Questions button says how many kept questions are still open (the same number the wiki's
+// main page shows): a plain grey count, not a badge, since nothing here asks for attention.
+function renderViewCounts() {
+  const b = $('.views button[data-view="questions"]');
+  if (!b) return;
+  const n = (app.topic?.notes?.items || []).filter(x => x.kind === 'question' && x.status !== 'done').length;
+  b.querySelector('.count')?.remove();
+  if (n) b.append(h('span', { class: 'count', title: `${n} kept question${n === 1 ? '' : 's'} still open`, text: String(n) }));
 }
 function ingest(entries) {
   const known = new Set(app.topic.journal.map(e => e.id));
@@ -136,6 +147,9 @@ async function route() {
   if (!slug || !app.topics.some(t => t.slug === slug)) slug = store.get('topic', null);
   if (!app.topics.some(t => t.slug === slug)) slug = [...app.topics].sort((a, b) => (b.last || '').localeCompare(a.last || ''))[0]?.slug;   // the latest activity
   if (!VIEWS[view]) view = 'learn';
+  // Questions was a tab of the wiki until it got its own place in the top bar: old links, bookmarks
+  // and the tutor's [..](wiki:questions) go on working
+  if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
   if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); }
   const prev = app.view;

@@ -103,6 +103,14 @@ a minimalist "modern web" page.
   glossary (never stale, nothing for a tutor to maintain; only the lead is written), grouped by
   chapter so it stays readable with dozens of pages and hundreds of terms, and unreached skills
   are fog: dimmer and dashed, the same look as `:::fog` and the tree's unknown nodes.
+- **What the learner returns to is in the top bar.** Questions was the sixth tab of the wiki, and
+  the learner asked for it "linked from the main top bar just like the wiki is" (2026-12-01):
+  their own questions are a place they go back to, and two clicks through another view hid it.
+  So it is a view of its own (`6`, after Stats so the keys they know keep their numbers), with a
+  plain grey count of the kept questions still open; the old `wiki/questions` address and
+  `wiki:questions` links lead there. Six views is about what the bar holds: below 1250px the
+  view buttons lose their icons (the words say more), and the test checks the bar at 1100 and
+  900px. A seventh view should replace something or live inside one.
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

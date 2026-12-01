@@ -291,7 +291,7 @@ you'd teach them:
     bin/learn note question --needs 1.2,6.1,6.2 --ref <msg where they asked> \
         --short "the short answer, one line" --answer <msg that gave it> "the question, as they'd recognise it"
 
-The Questions page of the wiki (`wiki:questions`) draws each one with its chain of blocks and
+The Questions view (in the top bar; link `wiki:questions`) draws each one with its chain of blocks and
 every block's level *as the tree has it now*, so "how far" is never typed and never stale; that
 is why there is no hand-kept questions page any more (one was kept by hand for a few days, and
 its "how far" column was out of date after every level change). The same page lists, below,

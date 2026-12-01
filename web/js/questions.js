@@ -1,4 +1,5 @@
-// Questions (#/<topic>/wiki/questions): what the learner asked, kept and paid off.
+// Questions (#/<topic>/questions, in the top bar; a tab of the wiki until 2026-12-01, and
+// #/<topic>/wiki/questions still leads here): what the learner asked, kept and paid off.
 //
 // Top: the questions the tutor noted because they are bigger than the lesson at hand (notes.json,
 // kind "question"). Each shows the chain of skills its answer builds on with every one's level as
@@ -113,3 +114,19 @@ function along(el) {
 }
 
 export function questionsPage(el) { kept(el); along(el); }
+
+// ---------- the view (app.js VIEWS)
+export function render(center) {
+  const body = h('div', { class: 'view-body' });
+  center.replaceChildren(h('div', { class: 'view questions' }, h('div', { class: 'view-bar' }, h('h1', { text: `Your questions · ${app.topic.meta.title}` })), body));
+  questionsPage(body);
+}
+// a level or a note changed: the cards follow, and the page stays where it is being read
+export function onTopic() {
+  const body = document.querySelector('.view.questions .view-body');
+  if (!body) return;
+  const top = body.scrollTop, typing = document.activeElement?.id === 'askedFilter';
+  body.replaceChildren(); questionsPage(body);
+  body.scrollTop = top;
+  if (typing) body.querySelector('#askedFilter')?.focus();
+}
