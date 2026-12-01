@@ -1152,3 +1152,47 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .visual-note details { margin-top: 2px; }
 .visual-note summary { cursor: pointer; color: var(--muted); font-size: 11.5px; width: fit-content; }
 .visual-note summary:hover { color: var(--fg); }
+
+/* ---------- Questions (wiki/questions, web/js/questions.js): the learner's questions, kept and paid off */
+.note-question .note-kind, .note-chip.note-question { color: var(--ask); }
+.q-sec .gl-letter { display: flex; align-items: baseline; gap: 6px; font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .04em; padding: 5px 14px; }
+.q-sec .gl-letter .count { color: var(--faint); }
+.q-sec-note { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+.q-card { display: flex; flex-direction: column; gap: 7px; padding: 12px 16px 13px; border-bottom: 1px solid var(--line-soft); border-left: 3px solid var(--ask); }
+.q-card.q-ready { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 6%, var(--card)); }
+.q-card.q-answered { border-left-color: var(--line); }
+.q-text { font-size: 15.5px; line-height: 1.45; color: var(--fg-strong); font-weight: 550; }
+.q-text p { margin: 0; display: inline; }
+.q-asked { margin-left: 8px; display: inline-flex; gap: 8px; font-weight: 400; white-space: nowrap; }
+.q-line { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 13px; }
+.q-lab { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); min-width: 62px; }
+.q-needs { flex-wrap: nowrap; align-items: flex-start; } .q-needs .q-lab { padding-top: 5px; }
+.q-chain { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; min-width: 0; flex: 1; }
+.q-arrow { color: var(--faint); font-size: 12px; }
+.q-block { height: 24px; max-width: 100%; padding: 0 8px 0 3px; gap: 6px; }
+.q-block .sid { font: 11px var(--mono); color: var(--faint); }
+.q-block-name { overflow: hidden; text-overflow: ellipsis; max-width: 240px; }
+.q-block:not(.met) { border-style: dashed; color: var(--muted); }
+.q-block.met .ico { width: 13px; height: 13px; color: var(--good); }
+.q-dist { padding-left: 70px; color: var(--muted); }
+.q-ready .q-dist { color: var(--good); font-weight: 600; }
+.q-pips { display: inline-flex; gap: 3px; }
+.q-pips i { width: 14px; height: 6px; border-radius: 3px; background: var(--line); }
+.q-pips i.on { background: var(--good); }
+.q-short-text { color: var(--fg); } .q-short-text p { margin: 0; display: inline; }
+.q-remark { padding-left: 70px; font-size: 12.5px; } .q-remark p { margin: 0; display: inline; }
+.q-full .ico { width: 15px; height: 15px; color: var(--good); } .q-full .q-lab { min-width: 0; }
+.q-done .q-card { padding-top: 9px; padding-bottom: 9px; } .q-done .q-text { font-size: 14px; font-weight: 500; }
+.aq-list { display: flex; flex-direction: column; }
+.aq-day > summary { cursor: pointer; display: flex; align-items: baseline; gap: 8px; padding: 5px 14px; background: var(--band); border-bottom: 1px solid var(--line-soft); font-size: 12.5px; list-style-position: inside; }
+.aq-day > summary::before { content: '▸'; color: var(--faint); font-size: 10px; } .aq-day[open] > summary::before { content: '▾'; }
+.aq-day > summary::-webkit-details-marker { display: none; }
+.aq-day > summary .count { color: var(--faint); font-size: 11.5px; }
+.aq-row { display: grid; grid-template-columns: 20px 1fr auto; gap: 10px; align-items: start; padding: 7px 14px; border-bottom: 1px solid var(--line-soft); }
+.aq-kind { padding-top: 2px; color: var(--answer); } .aq-ask .aq-kind { color: var(--ask); }
+.aq-kind .ico { width: 15px; height: 15px; }
+.aq-text { cursor: pointer; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.aq-text:hover .aq-q { color: var(--fg-strong); }
+.aq-q { font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.aq-meta { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
+@media (max-width: 760px) { .q-needs { flex-wrap: wrap; } .q-dist, .q-remark { padding-left: 0; } .q-block-name { max-width: 150px; } .aq-meta .chip { display: none; } }

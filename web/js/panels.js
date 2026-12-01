@@ -331,7 +331,7 @@ function depChip(d) {
 }
 
 // ---------------------------------------------------------------- tutor's notes (notes.json)
-export const NOTE_KIND = { review: ['Re-test', 'quiz'], hole: ['Possible gap', 'hole'], parked: ['Parked question', 'ask'], misconception: ['Misconception', 'lost'] };
+export const NOTE_KIND = { review: ['Re-test', 'quiz'], hole: ['Possible gap', 'hole'], parked: ['Parked', 'ask'], misconception: ['Misconception', 'lost'], question: ['Your question', 'ask'] };
 // a note is about a skill, or about a foundation (knowledge from outside the topic, e.g. chemistry)
 function noteSkillChip(id) {
   const fd = (app.topic.meta.foundations || []).find(f => f.id === id);
