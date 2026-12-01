@@ -52,9 +52,12 @@ Code and personal data are kept apart so the code can be shared:
 
 - `bin/learn`: the CLI (start, serve, demo, test, away, and the tutor's commands; `bin/learn help`).
 - `app/`: Node server, storage (`store.js`), launcher and handoff (`launcher.js`, `session.js`),
-  agent adapter (`agent.js`), background jobs (`jobs.js`), topic checker (`check.js`), drawing checker (`vizcheck.js`), image
-  downloads (`media.js`), setup checks (`doctor.js`), access from other machines
-  (`access.js`). No dependencies.
+  agent adapter (`agent.js`), background jobs (`jobs.js`), topic checker (`check.js`), drawing
+  checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
+  (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
+  the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), access from other
+  machines (`access.js`), personal traces before sharing (`share.js`), the commands' client to
+  the local server (`client.js`). No dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
   visuals prepared ahead per topic, `app/visuals.js`, `docs/visuals.md`).
