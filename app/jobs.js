@@ -273,6 +273,9 @@ async function runAll(names) {
     const early = exit === 0 && name !== PLANNER ? endedEarly(out) : null;
     const flag = early ? `> Note from the job runner: this run may have stopped before it was done (${early}). Its work may be unfinished or not merged; the next planner run is told.\n\n` : '';
     fs.writeFileSync(reportFile, /^# /.test(text) ? (flag ? text.replace(/^(# [^\n]*)\n*/, `$1\n\n${flag}`) : text) + '\n' : `# ${name}\n\n${flag}${text}\n`);
+    // The job has ended, so it can't commit its own report, and nothing else did: they piled up
+    // uncommitted in the data repo. Only this runner writes in reports/, so the folder is its to commit.
+    if (!process.env.LEARN_NO_GIT) { try { S.commitData(`${name}: report of the run`, [S.REPORTS]); } catch (e) { fs.appendFileSync(logFile, `\n(report not committed: ${e.message})\n`); } }
     const s2 = readState();
     if (name === PLANNER) {
       const plan = (exit === 0 && parsePlan(out)) || fallbackPlan();

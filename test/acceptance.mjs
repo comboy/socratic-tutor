@@ -398,6 +398,13 @@ async function main() {
       assert(!hist().at(-1).early && !/Note from the job runner/.test(report('task')), 'a whole report was flagged: ' + report('task'));
       const snap = run(['away', '--snapshot']).stdout;
       assert(!/- task, [^\n]*may have stopped/.test(snap) && /- wiki, [^\n]*may have stopped/.test(snap), snap);
+      // the runner commits the report it saved (the job has ended and can't): nothing is left uncommitted in reports/
+      const g = (...a) => execFileSync('git', a, { cwd: copy, encoding: 'utf8' });
+      g('init', '-q'); g('config', 'user.email', 't@example.com'); g('config', 'user.name', 'T'); g('add', '-A'); g('commit', '-qm', 'init');
+      const genv = { ...cenv }; delete genv.LEARN_NO_GIT;
+      const rg = spawnSync(process.execPath, [BIN, 'away', '--run', 'task'], { env: genv, encoding: 'utf8', timeout: 60000 });
+      assert(rg.status === 0 && !g('status', '--porcelain', '--', 'reports').trim() && new RegExp('^reports/' + hist().at(-1).report.replace('.', '\\.') + '$', 'm').test(g('show', '--name-only', '--format=%s', 'HEAD')) && /^task: report of the run$/m.test(g('log', '-1', '--format=%s')),
+        'the report is committed: ' + rg.stdout + rg.stderr + g('status', '--porcelain') + g('log', '-3', '--format=%s'));
       // short reports that are whole: the word "wait" alone (the command, things that wait for a decision), a "## " title
       const ee = t => execFileSync(process.execPath, ['-e', `process.stdout.write(String(require(${JSON.stringify(path.join(CODE, 'app/jobs.js'))}).endedEarly(process.argv[1])))`, t], { env: cenv, encoding: 'utf8' });
       for (const t of ['# Builder\n\nFixed the `wait` exit code (abc1234). Tests pass.', '# R\n\nTwo items wait for your decision: x, y.', '## Report\n\nThe work in progress was merged.', '# Janitor\n\nNothing to do.'])
