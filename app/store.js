@@ -293,6 +293,7 @@ function readPages(slug) {
 // line is dropped: the term is the title.
 const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
+const ASKED = require('../web/js/asked.js');
 const { metaIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly } = require('../web/js/journal.js');
 function termPagesDir(slug) { return path.join(topicDir(slug), 'terms'); }
 function readTermPages(slug) {
@@ -377,9 +378,19 @@ function addTermUnlocked(slug, { term, short, body, ...meta }) {
 // { next, items: [{ id, kind, skill, text, ref, created, due, status: open|done, outcome, closed }] }
 //   review         re-test this later (spaced review), optional due date
 //   hole           a suspected gap in understanding, worth probing some time; not urgent
-//   parked         a question the learner asked that was deferred
+//   parked         something the tutor put off (a tangent, a plan, a preference to come back to)
 //   misconception  a confusion that came up; closed when resolved
-const NOTE_KINDS = ['review', 'hole', 'parked', 'misconception'];
+//   question       a question of the learner's that is bigger than the lesson at hand, in their
+//                  words, kept until it is answered properly (the Questions page, web/js/asked.js):
+//                  needs   [skill or foundation ids, in order]: what the answer builds on
+//                  refs    [msg ids] when it was asked more than once ("ref" stays the first)
+//                  short   the short answer given meanwhile, one line; answers: [msg ids] of it
+//                  remark  one line of the tutor's about how it will be answered
+//                  by      the message that carried the full answer (set when it is closed)
+// "parked" used to hold both; old parked notes stay as they are (`note update <id> --kind question`
+// turns one into a kept question).
+const NOTE_KINDS = ['review', 'hole', 'parked', 'misconception', 'question'];
+const QUESTION_FIELDS = ['needs', 'refs', 'short', 'answers', 'remark', 'by'];
 function notesPath(slug) { return path.join(topicDir(slug), 'notes.json'); }
 function readNotes(slug) {
   const n = readJSON(notesPath(slug), null) || { next: 1, items: [] };
@@ -387,24 +398,47 @@ function readNotes(slug) {
   n.next = n.next || n.items.length + 1;
   return n;
 }
-function addNote(slug, { kind, text, skill = null, ref = null, due = null }) {
+// empty values are dropped, so a note carries only what was said about it
+function tidyNote(it) {
+  for (const k of QUESTION_FIELDS) { const v = it[k]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) delete it[k]; }
+  if (it.refs) { it.ref = it.refs[0]; if (it.refs.length < 2) delete it.refs; }
+  return it;
+}
+function addNote(slug, { kind, text, skill = null, ref = null, due = null, ...more }) {
   if (!NOTE_KINDS.includes(kind)) throw new Error(`note kind must be one of ${NOTE_KINDS.join('|')}`);
   if (!String(text || '').trim()) throw new Error('note text required');
   return withLock(notesPath(slug), () => {
   const n = readNotes(slug);
   const item = { id: 'n' + n.next++, kind, skill: skill ? String(skill) : null, text: String(text).trim(), ref, created: localDate(), status: 'open' };
   if (due) item.due = due;
+  for (const k of QUESTION_FIELDS) if (more[k] != null) item[k] = more[k];
+  tidyNote(item);
+  if (item.by) Object.assign(item, { status: 'done', closed: localDate() });   // asked and answered at once
   n.items.push(item);
   writeJSON(notesPath(slug), n);
   return item;
   });
 }
-function closeNote(slug, id, outcome = '') {
+function closeNote(slug, id, outcome = '', by = null) {
   return withLock(notesPath(slug), () => {
   const n = readNotes(slug);
   const it = n.items.find(x => x.id === id);
   if (!it) throw new Error(`no note ${id} in ${slug}`);
-  Object.assign(it, { status: 'done', closed: localDate() }, outcome ? { outcome } : {});
+  Object.assign(it, { status: 'done', closed: localDate() }, outcome ? { outcome } : {}, by ? { by } : {});
+  writeJSON(notesPath(slug), n);
+  return it;
+  });
+}
+// change a note in place: fn(note) edits it (under the lock, so two agents don't lose each other's change)
+function updateNote(slug, id, fn) {
+  return withLock(notesPath(slug), () => {
+  const n = readNotes(slug);
+  const it = n.items.find(x => x.id === id);
+  if (!it) throw new Error(`no note ${id} in ${slug}`);
+  fn(it);
+  if (!NOTE_KINDS.includes(it.kind)) throw new Error(`note kind must be one of ${NOTE_KINDS.join('|')}`);
+  if (!String(it.text || '').trim()) throw new Error('note text required');
+  tidyNote(it);
   writeJSON(notesPath(slug), n);
   return it;
   });
@@ -698,7 +732,7 @@ module.exports = {
   ensureDir, readText, readJSON, writeJSON, withLock, localDate, config, ensureHome, commitData, dataPath,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
-  NOTE_KINDS, readNotes, addNote, closeNote, parseDue, appendLog,
+  NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState,
   hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback,
 };

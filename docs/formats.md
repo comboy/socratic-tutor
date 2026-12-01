@@ -10,7 +10,7 @@ never contains any. Layout:
 |---|---|---|
 | `topics/<slug>/topic.json` | title, goal, target level, focus, nested skill tree with levels, `needs`, `foundations`, `legend` | `bin/learn level/focus/summary/tree/legend`; you for the rest |
 | `topics/<slug>/glossary.md` | every term introduced (format below) | `bin/learn term add`, or by hand |
-| `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, parked questions, misconceptions | `bin/learn note` only |
+| `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, things put off, misconceptions, and the learner's own questions | `bin/learn note` only |
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
 | `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas), a wiki tab | you |
@@ -284,9 +284,42 @@ of being reinvented in each diagram:
 ```
 
 Kinds: `review` (re-test later; optional `due`), `hole` (a suspected gap, worth probing when it's
-relevant; never interrupt the current thread for it), `parked` (a learner question deferred),
-`misconception` (a confusion seen; close it when resolved). The UI shows them on the wiki's "You"
-page and on skill pages; `bin/learn resume` lists the open ones.
+relevant; never interrupt the current thread for it), `parked` (something the tutor put off: a
+tangent, a plan, a preference to come back to), `misconception` (a confusion seen; close it when
+resolved), `question` (below). The UI shows them on the wiki's "You" page and on skill pages;
+`bin/learn resume` lists the open ones.
+
+A `question` is one the learner asked that is bigger than the lesson at hand, kept until it is
+answered properly (the wiki's Questions page, `#/<topic>/wiki/questions`, link `wiki:questions`):
+
+```json
+{ "id": "n7", "kind": "question", "skill": "6.2", "text": "the question, in the learner's words",
+  "ref": "2026-11-29.18", "refs": ["2026-11-29.18", "2026-11-29.27"],
+  "needs": ["1.2", "6.1", "chem"],
+  "short": "the short answer, one line", "answers": ["2026-11-29.20"],
+  "remark": "a line about how it will be answered",
+  "created": "2026-11-29", "status": "done", "closed": "2026-12-04", "by": "2026-12-04.31", "outcome": "taught with the axis lesson" }
+```
+
+| field | meaning | set with |
+|---|---|---|
+| `needs` | the skills (or foundations, stored without the `@`) the full answer builds on, in the order to learn them | `--needs 1.2,6.1,@chem` |
+| `ref`, `refs` | where it was asked; `refs` only when asked more than once (`ref` is the first) | `--ref a,b`; `note update --ref c` adds |
+| `short`, `answers` | the short answer given meanwhile (markdown, one line) and the message(s) that gave it | `--short "…" --answer msg` |
+| `remark` | what the chain can't say ("comes with each chapter") | `--remark "…"` |
+| `by` | the message that carried the full answer; setting it closes the note | `note done <id> --by msg`, or `--by` when adding |
+| `skill` | what it is about (the chapter), as for other notes | `--skill id` |
+
+How far away an answer is isn't stored: it is computed from `needs` and the tree's levels
+whenever it is shown (`web/js/asked.js`: a block is in place at level 2, `READY_LEVEL`; a branch
+counts with the average of its leaves). States: *ready* (every block in place, no full answer
+yet: `resume` and `level` tell the tutor), *waiting*, *short* (a short answer exists, blocks
+missing), *answered* (closed). Only kind `question` takes these fields; `note update <id> --kind
+question` turns an old `parked` note that was really the learner's question into one. The page's
+second list, "Asked along the way", is not stored anywhere: it is every `ask` entry and every
+sentence ending in "?" of an `answer` entry's `text` (so not `toTutor`, app talk or imported
+entries), with the tutor message whose `replyTo` names it, minus the messages a question note
+already points to.
 
 ### Pending question rubric
 
@@ -298,7 +331,7 @@ session can grade an answer to a question it didn't ask.
 
 `progress.md` holds only "## Resume here (read first)": where we are, the plan, the learner's
 state of mind, small debts ("msg X linked the wrong id"). It is the free-form part of the hand-over;
-structured things live elsewhere (pending question + rubric in the journal, reviews/holes/parked in
+structured things live elsewhere (pending question + rubric in the journal, reviews/holes/parked and the learner's questions in
 notes.json, focus and levels in topic.json). It goes stale quietly, because notes change every
 lesson and this file only when someone rewrites it: `check` warns, and `resume` flags under "Resume
 here", when it names a note id that's already closed (a mention that says so, "n9 closed", is fine).

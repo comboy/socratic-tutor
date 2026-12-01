@@ -20,6 +20,8 @@ humans.
 - Views (keys `1`–`5`): **Learn**, **Map** (how the subject works, coloured by your level),
   **Tree** (the skills as a tech tree: what builds on what, what you're ready for, and
   foundations from outside the topic), **Wiki** (a main page listing what you've covered, cheat sheet, pages, glossary, skills,
+  your questions: each with the skills its answer builds on and how many are in place, and every
+  question you asked along the way with its reply,
   "You": what the tutor has noticed about your understanding, sessions), **Stats**.
 - **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
   takes you to the other, where the reply is usually ready, so you don't wait while it writes

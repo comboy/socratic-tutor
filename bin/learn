@@ -134,7 +134,13 @@ bin/learn meta [t] <id>… [--off]         tag past entries as app talk (append-
 bin/learn level [t] <skill> <0-5> "reason"
 bin/learn focus [t] <skill>              set the current focus
 bin/learn note <review|hole|parked|misconception> [--skill id|@foundation] [--ref msg] [--due 3d] "text"
-bin/learn note done <id> ["outcome"]  ·  note list [--all]
+bin/learn note question [--needs 2.1,2.3,@chem] [--ref msg[,msg]] [--short "the answer in a line"] [--answer msg] [--remark "…"] [--skill id] [--by msg] "the question"
+                                         a question of the learner's, kept until answered properly; --needs: the skills the
+                                         answer builds on, in order (the Questions page shows how far away it is, from their
+                                         levels); --by: asked and answered in full at once
+bin/learn note update <id> [--needs ids|none] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] [--skill id] [--kind k] ["new text"]
+                                         change a note in place (--ref / --answer add: asked again, another answer)
+bin/learn note done <id> ["outcome"] [--by msg]  ·  note list [--all]  ·  note show <id>  ·  note questions [--all]
 bin/learn summary [t] <skill> "- bullet with (msg:…) links"   append to a skill's summary
 bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--body "…" | --body - < file]
 bin/learn term show [t] <name>  ·  terms [t]  ·  terms-missing [t] [--last n | --all]   bold phrases not in the glossary
@@ -370,7 +376,17 @@ commands.resume = () => {
   }
   sec('Notes: open misconceptions', byKind('misconception'));
   sec('Notes: suspected holes (probe when relevant, not urgent)', byKind('hole'));
-  sec('Notes: parked learner questions', byKind('parked'));
+  sec('Notes: parked (what you put off; the learner\'s own questions are below)', byKind('parked'));
+  // The learner's questions: one line each, nearest first, capped (resume must stay cheap to read);
+  // the ones whose blocks are all in place come first, in full: they are owed an answer now.
+  {
+    const qs = S.ASKED.questions(meta, notes).filter(q => q.state !== 'answered'), CAP = 8;
+    const ready = qs.filter(q => q.state === 'ready'), rest = qs.filter(q => q.state !== 'ready');
+    const line = q => `  ${q.note.id} [${q.total ? `${q.met}/${q.total}: ${blockList(meta, q)}` : 'needs not named'}] ${quote(q.note.text)}${q.hasShort ? ` (short answer given${q.note.answers ? ': msg:' + q.note.answers.at(-1) : ''})` : ''}${q.note.ref ? ` (msg:${q.note.ref})` : ''}`;
+    if (qs.length) sec(`The learner's questions: ${qs.length} open, ${ready.length} ready (they see them on the Questions page with how far away each answer is, computed from the levels; note one with \`bin/learn note question --needs <skills> --ref <msg> "…"\`, change it with \`note update\`; all of them: \`bin/learn note questions\`)`,
+      [ready.length ? `Building blocks in place (every needed skill at level ${S.ASKED.READY_LEVEL} or more):\n` + ready.slice(0, CAP).map(q => '  ' + readyLine(meta, q)).join('\n') + (ready.length > CAP ? `\n  … and ${ready.length - CAP} more ready` : '') : '',
+        rest.length ? 'Waiting for their blocks, nearest first (x/y = blocks in place):\n' + rest.slice(0, CAP).map(line).join('\n') + (rest.length > CAP ? `\n  … and ${rest.length - CAP} more` : '') : ''].filter(Boolean).join('\n'));
+  }
 
   const G = S.readGlossary(slug), gl = G.map(g => g.term);
   const lang = S.nativeLanguage(slug), nat = G.filter(g => g.native).length;
@@ -614,7 +630,7 @@ commands.wait = async () => {
 const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part of the answer] ${e.toTutor.replace(/\n/g, ' / ')}` : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
 const HANDOFF_STEPS = why => `── HANDOFF ── ${why} Then, instead of re-arming wait:
-  1. Update progress.md "Resume here": where we are, what you planned next, the learner's current state of mind. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked from notes.json.) Update skill summaries if you taught something new.
+  1. Update progress.md "Resume here": where we are, what you planned next, the learner's current state of mind. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.
   2. \`bin/learn commit "…"\` if there are changes.
   3. Run \`bin/learn handoff\`. A fresh tutor session takes over automatically; the learner sees "switching tutor".`;
 
@@ -805,10 +821,14 @@ commands.level = async () => {
   if (!skill || lvl == null) die('usage: level [topic] <skill> <0-5> "reason"');
   if (!(Number(lvl) >= 0 && Number(lvl) <= 5)) die('level must be 0-5');
   const meta = S.loadTopicMeta(topic);
+  // a question of the learner's whose last block this level puts in place: the moment to say so
+  const was = new Set(readyQuestions(topic).map(q => q.note.id));
+  const nowReady = () => { const m = S.loadTopicMeta(topic); for (const q of readyQuestions(topic)) if (!was.has(q.note.id)) console.log('question ready: ' + readyLine(m, q)); };
   const fd = (meta.foundations || []).find(x => x.id === skill.replace(/^@/, ''));
-  if (fd) { fd.level = Number(lvl); S.saveTopicMeta(topic, meta); console.log(`${topic} foundation ${fd.id}: level ${lvl}`); return; }
+  if (fd) { fd.level = Number(lvl); S.saveTopicMeta(topic, meta); console.log(`${topic} foundation ${fd.id}: level ${lvl}`); nowReady(); return; }
   const e = await viaServer('POST', '/api/level', { topic, skill, level: Number(lvl), reason: reason.join(' ') }, () => S.setLevel(topic, skill, lvl, reason.join(' ')));
   console.log(`${topic} ${skill}: ${e.from} → ${e.to}`);
+  nowReady();
 };
 
 commands.focus = () => {
@@ -822,28 +842,97 @@ commands.focus = () => {
   console.log(`${topic} focus: ${f._[0]}`);
 };
 
+// The learner's own questions (note kind "question"; web/js/asked.js has what "ready" means).
+const quote = (t, n = 110) => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
+const askedOn = n => (S.ASKED.noteRefs(n)[0] || '').split('.')[0] || n.created;
+const blockList = (meta, q) => q.blocks.map(b => `${b.foundation ? '@' : ''}${b.id}${b.missing ? ' (not in the tree)' : b.met ? ' ✓' : ` at ${Number(b.level.toFixed(1))}`}`).join(', ');
+// the questions whose blocks are all in place and that have no full answer yet
+const readyQuestions = topic => S.ASKED.questions(S.loadTopicMeta(topic), S.readNotes(topic)).filter(q => q.state === 'ready');
+const readyLine = (meta, q) => `${q.note.id} the learner asked on ${askedOn(q.note)}${q.note.ref ? ` (msg:${q.note.ref})` : ''}: "${quote(q.note.text, 160)}". It needs ${blockList(meta, q)}: ${q.total > 1 ? 'all' : 'that is'} in place now. Answer it properly when it fits, then \`bin/learn note done ${q.note.id} --by <msg id> "…"\`.`;
+
 commands.note = () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', ref: 'string', due: 'string', all: 'bool' });
+  const spec = { topic: 'string', skill: 'string', ref: 'list', due: 'string', all: 'bool', needs: 'string', short: 'string', answer: 'list', remark: 'string', by: 'string', kind: 'string', text: 'string' };
+  const f = flags(argv, spec);
   const sub = f._.shift();
   const topic = topicOf(f);
+  const meta = S.loadTopicMeta(topic);
+  const list = v => [].concat(v || []).flatMap(x => String(x).split(',')).map(x => x.trim()).filter(Boolean);
+  // a skill id, or a foundation id (@chem or chem): cross-topic holes usually live in foundations
+  const skillRef = raw => {
+    const fid = String(raw).replace(/^@/, '');
+    if ((meta.foundations || []).some(x => x.id === fid)) return fid;
+    if (!S.findSkill(meta, raw)) die(`no skill or foundation ${raw} in ${topic} (foundations: ${(meta.foundations || []).map(x => '@' + x.id).join(', ') || 'none'}; skills: bin/learn tree ${topic})`);
+    return String(raw);
+  };
+  const msgs = (v, what) => { const ids = list(v); for (const id of ids) if (!S.findEntry(id, topic)) die(`no message ${id}${what ? ` (${what})` : ''}`); return ids; };
+  const fids = new Set((meta.foundations || []).map(x => x.id));
+  const sk = id => (fids.has(id) ? '@' : '') + id;
+  const show = n => {
+    const q = n.kind === 'question' ? S.ASKED.questionState(meta, n) : null;
+    return [`${n.id} ${n.kind}${n.skill ? ` [${sk(n.skill)}]` : ''} ${n.status}${n.closed ? ' ' + n.closed : ''}${n.due ? ` due ${n.due}` : ''}: ${n.text}`,
+      S.ASKED.noteRefs(n).length && `  asked: ${S.ASKED.noteRefs(n).map(r => 'msg:' + r).join(', ')}`,
+      q?.total && `  needs: ${blockList(meta, q)}  (${S.ASKED.blocksInWords(q)})`,
+      (n.short || n.answers) && `  short answer: ${n.short || ''}${n.answers ? ` (${n.answers.map(r => 'msg:' + r).join(', ')})` : ''}`,
+      n.remark && `  remark: ${n.remark}`,
+      (n.by || n.outcome) && `  answered${n.by ? ` by msg:${n.by}` : ''}${n.outcome ? ': ' + n.outcome : ''}`].filter(Boolean).join('\n');
+  };
   if (sub === 'done' || sub === 'close') {
     const [id, ...outcome] = f._;
-    if (!id) die('usage: note done <id> ["outcome"]');
-    const it = S.closeNote(topic, id, outcome.join(' '));
+    if (!id) die('usage: note done <id> ["outcome"] [--by <msg that carried the full answer>]');
+    const [by] = msgs(f.by);
+    const it = S.closeNote(topic, id, outcome.join(' '), by || null);
     console.log(`closed ${it.id} (${it.kind}): ${it.text}`);
   } else if (sub === 'list' || !sub) {
     for (const n of S.readNotes(topic).items.filter(n => f.all || n.status === 'open'))
       console.log(`${n.id} ${n.kind}${n.skill ? ` [${n.skill}]` : ''}${n.status === 'done' ? ' (done' + (n.outcome ? ': ' + n.outcome : '') + ')' : ''}${n.due ? ` due ${n.due}` : ''}: ${n.text}`);
+  } else if (sub === 'questions') {
+    // the learner's questions as the Questions page has them: nearest first, with the blocks as they stand
+    const qs = S.ASKED.questions(meta, S.readNotes(topic)).filter(q => f.all || q.state !== 'answered');
+    for (const q of qs) console.log(`[${q.state}] ` + show(q.note));
+    if (!qs.length) console.log('(no open questions noted; add one with: bin/learn note question --needs <skills> --ref <msg> "…")');
+  } else if (sub === 'show') {
+    const n = S.readNotes(topic).items.find(x => x.id === f._[0]);
+    if (!n) die(`no note ${f._[0] || '(usage: note show <id>)'} in ${topic}`);
+    console.log(show(n));
+  } else if (sub === 'update' || sub === 'edit') {
+    // change a note without retyping it. --ref and --answer add (asked again, another answer;
+    // "=a,b" replaces the list); --needs replaces ("none" clears); --short, --remark, --text replace
+    // ("" clears a short answer or remark); --kind question turns an old parked note into a kept question.
+    const [id, ...text] = f._;
+    if (!id) die('usage: note update <id> [--needs ids|none] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] [--skill id] [--kind k] [--due 3d] ["new text"]');
+    const cur = S.readNotes(topic).items.find(x => x.id === id);
+    if (!cur) die(`no note ${id} in ${topic}`);
+    const kind = f.kind || cur.kind;
+    if (!S.NOTE_KINDS.includes(kind)) die(`note kind must be one of ${S.NOTE_KINDS.join('|')}`);
+    if (kind !== 'question' && ['needs', 'short', 'answer', 'remark', 'by'].some(k => f[k] != null)) die(`--needs, --short, --answer, --remark and --by are for a question; ${id} is a ${kind} note (--kind question makes it one)`);
+    const merge = (was, v, what) => { const repl = [].concat(v).some(x => String(x).startsWith('=')); const ids = msgs([].concat(v).map(x => String(x).replace(/^=/, '')), what); return repl ? ids : [...new Set([...was, ...ids])]; };
+    const ch = {};
+    if (f.needs != null) ch.needs = /^(none|-)?$/.test(f.needs.trim()) ? [] : list(f.needs).map(skillRef);
+    if (f.ref) ch.refs = merge(S.ASKED.noteRefs(cur), f.ref, 'where it was asked');
+    if (f.answer) ch.answers = merge(cur.answers || [], f.answer, 'the short answer');
+    if (f.skill != null) ch.skill = f.skill ? skillRef(f.skill) : null;
+    if (f.by) ch.by = msgs(f.by)[0];
+    if (f.due) ch.due = S.parseDue(f.due);
+    for (const k of ['short', 'remark', 'kind']) if (f[k] != null) ch[k] = f[k].trim();
+    const newText = (f.text ?? text.join(' ')).trim();
+    if (newText) ch.text = newText;
+    if (!Object.keys(ch).length) die('nothing to change (see: bin/learn help)');
+    const it = S.updateNote(topic, id, n => { Object.assign(n, ch); if (ch.refs && !ch.refs.length) n.ref = null; });
+    console.log('updated ' + show(it));
   } else {
-    // a skill id, or a foundation id (@chem or chem): cross-topic holes usually live in foundations
-    if (f.skill) {
-      const meta = S.loadTopicMeta(topic), fid = f.skill.replace(/^@/, '');
-      if ((meta.foundations || []).some(x => x.id === fid)) f.skill = fid;
-      else if (!S.findSkill(meta, f.skill)) die(`no skill or foundation ${f.skill} in ${topic} (foundations: ${(meta.foundations || []).map(x => '@' + x.id).join(', ') || 'none'})`);
-    }
-    if (f.ref && !S.findEntry(f.ref, topic)) die(`no message ${f.ref}`);
-    const it = S.addNote(topic, { kind: sub, text: f._.join(' '), skill: f.skill, ref: f.ref, due: S.parseDue(f.due) });
+    if (!S.NOTE_KINDS.includes(sub)) die(`note kind must be one of ${S.NOTE_KINDS.join('|')} (or: note done|update|show|list|questions)`);
+    if (sub !== 'question' && ['needs', 'short', 'answer', 'remark', 'by'].some(k => f[k] != null)) die('--needs, --short, --answer, --remark and --by are for `note question` (the learner\'s own question, kept until it is answered properly)');
+    if (f.skill) f.skill = skillRef(f.skill);
+    const refs = msgs(f.ref, 'where it was asked');
+    const it = S.addNote(topic, { kind: sub, text: f._.join(' '), skill: f.skill, ref: refs[0] || null, due: S.parseDue(f.due),
+      ...(sub === 'question' ? { refs, needs: list(f.needs).map(skillRef), short: (f.short || '').trim(), answers: msgs(f.answer, 'the short answer'), remark: (f.remark || '').trim(), by: msgs(f.by)[0] } : {}) });
     console.log(`added ${it.id} (${it.kind}${it.skill ? ', ' + it.skill : ''}${it.due ? ', due ' + it.due : ''})`);
+    if (it.kind === 'question') {
+      const q = S.ASKED.questionState(meta, it);
+      console.log(it.status === 'done' ? `  asked and answered (msg:${it.by}): on the Questions page under "Answered".`
+        : q.total ? `  ${S.ASKED.blocksInWords(q)}: ${blockList(meta, q)}${q.state === 'ready' ? '. It can be answered properly now.' : ''}`
+          : '  no --needs: the page can\'t say how far away the answer is. Name the skills it builds on when you know them: `bin/learn note update ' + it.id + ' --needs <ids>`');
+    }
   }
 };
 

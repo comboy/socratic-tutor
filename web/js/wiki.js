@@ -8,9 +8,10 @@ import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlos
 import { pageForTerm } from './terms.js';
 import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
+import { questionsPage } from './questions.js';
 
 export const routeAlways = true;
-const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
+const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['questions', 'Questions', 'ask'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
 const PARENT = { term: 'glossary', skill: 'skills', session: 'sessions', page: 'pages' };
 
 export function render(center, _app, args) {
@@ -56,6 +57,7 @@ const P = {
         h('span', { class: 'vlg-key', title: 'key: {{text|key}} in messages, ctx.color(key) in drawings', text: x.key })); }))));
   },
   you(el) { you(el); },
+  questions(el) { questionsPage(el); },   // web/js/questions.js: the learner's questions, kept and generated
   pages(el) {
     const pages = app.topic.pages && listedPages();   // (the lead, pages/index.md, is the main page's own text)
     const list = h('div', { class: 'page-list' });
@@ -314,14 +316,14 @@ function overview(el) {
 // ---------------------------------------------------------------- "You": the learner model
 async function you(el) {
   const L0 = h('div');
-  const notes = app.topic.notes?.items || [];
+  const notes = (app.topic.notes?.items || []).filter(n => n.kind !== 'question');   // the learner's questions have their own page (Questions)
   const open = notes.filter(n => n.status === 'open'), done = notes.filter(n => n.status !== 'open').reverse();
   const s0 = sheet(group(['What the tutor has noticed', h('span', { class: 'count', text: String(open.length) }), h('span', { class: 'spacer' }),
     h('span', { class: 'group-note', text: 'kept so nothing gets lost, without derailing the lesson' })]));
   for (const k of Object.keys(NOTE_KIND)) {
     const items = open.filter(n => n.kind === k);
     if (!items.length) continue;
-    s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: { review: 'To re-test (spaced review)', hole: 'Possible gaps (probed when relevant)', parked: 'Your questions, parked for later', misconception: 'Misconceptions being worked on' }[k] }),
+    s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: { review: 'To re-test (spaced review)', hole: 'Possible gaps (probed when relevant)', parked: 'Put off for later', misconception: 'Misconceptions being worked on' }[k] }),
       h('div', { class: 'notes-list' }, ...items.map(noteRow))));
   }
   if (!open.length) s0.append(h('div', { class: 'empty-row', text: 'No open notes for this topic.' }));
