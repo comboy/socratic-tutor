@@ -566,6 +566,19 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 :root { --bg: var(--card); }
 .viz { margin: .9em 0; font: 13px/1.4 var(--sans); padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--well); --bg: var(--well); }
 .viz .lk { cursor: default; }
+/* A label that names a glossary term (web/viz/terms.js) has that term's card on hover, as the word has in
+   prose. At rest it looks like any label: twenty labels with the dotted line of prose under them is a
+   drawing behind a fence. The cue comes when the pointer is on the drawing, which is when it can be used:
+   the labels that have a card get the dotted line then, the one under the pointer a solid one. */
+.viz .viz-term:not(.term-lk) { border-bottom: 1px dotted transparent; cursor: help; }
+.viz:hover .viz-term:not(.term-lk) { border-bottom-color: color-mix(in srgb, var(--accent) 70%, transparent); }
+.viz .viz-term:not(.term-lk):hover { background: var(--accent-soft); border-bottom: 1px solid var(--accent); }
+.viz .viz-term.term-lk { cursor: help; }
+.viz svg .term { cursor: help; }
+/* (SVG text takes a plain underline in its own paint, whatever style, colour or thickness is asked for) */
+.viz:hover svg .term, .viz svg .term.term-on { text-decoration: underline; }
+svg.viz-term-over { cursor: help; }                      /* over a label that lets the pointer through */
+.viz .viz-term.term-ctl { cursor: inherit; }             /* a label that is a control keeps the control's cursor */
 /* A label in a drawing is not prose: selecting it does nothing, and a drag across a picture painted its
    labels blue ("labels are selectable for some reason but that doesn't do anything"). So SVG text is never
    selected, anywhere in the app (drawings, figures, the map, the charts): a selection that starts in the

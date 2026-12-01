@@ -55,6 +55,7 @@ export function tools(ctx) {
       const lines = String(text).split('\n');
       if (lines.length === 1) t.text(text); else lines.forEach((l, i) => t.append('tspan').attr('x', x).attr('dy', i ? '1.2em' : 0).text(l));
       if (o.key) ctx.key(t.node(), o.key);
+      t.node().__plain = true;   // built from plain text: a glossary term inside it may be wrapped in a <tspan> (web/viz/terms.js)
       return t;
     },
     // A thing's name wearing its colour inside the drawing, as {{text|key}} does in prose: the label

@@ -2,6 +2,7 @@
 import { md, vizSpecs, esc, setMedia } from './md.js';
 import { registry, h } from '../viz/index.js';
 import { tools as drawTools } from '../viz/scene.js';
+import { labelTerms, isControl } from '../viz/terms.js';
 import { termMatcher } from './terms.js';
 import { markParts } from './parts.js';
 
@@ -45,6 +46,7 @@ export function mountAll(root) {
       comp(box, parsed, ctx, spec.src);
       for (const r of box.__legends || []) if (!r.parentNode) box.append(r);
       if (spec.type === 'js' || spec.type === 'visual') scopeIds(box);   // a visual draws later (it is fetched): the observer follows
+      labelTerms(box, labelEnv);   // glossary cards on the drawing's labels (web/viz/terms.js); it follows redraws too
     } catch (e) {
       box.classList.add('viz-error');
       box.append(h('div', { class: 'viz-err-msg', text: `viz ${spec.type}: ${e.message}` }), h('details', {}, h('summary', { text: 'source' }), h('pre', { text: spec.src })));
@@ -125,10 +127,21 @@ function makeCtx(box) {
 // Every occurrence of a glossary term (or alias, plural, other capitalisation: terms.js) gets a
 // hover card. The first one in a rendered block is underlined clearly, repeats more faintly
 // (.term-again), so a term-heavy message doesn't turn into a wall of underlines.
-function buildTermIndex(entries) { cfg.matcher = termMatcher(entries); cfg.looseMatcher = termMatcher(entries, { loose: true }); }
-// Never inside code, formulas, links/buttons, highlight spans, viz drawings (an HTML span inside
-// SVG <text> doesn't render, and chart labels aren't prose; captions and step text are rendered
-// with ctx.md and get their own links), page titles, callout labels and <summary> (clickable).
+function buildTermIndex(entries) { cfg.matcher = termMatcher(entries); cfg.looseMatcher = termMatcher(entries, { loose: true }); labelEnv.version++; found.clear(); }
+// What web/viz/terms.js needs to put the cards on a drawing's labels. Labels are the author's
+// text, so the tutor-text matcher (capitals as written). The answers are kept per string: an
+// animation that rewrites a label every frame asks about the same few words again and again.
+const found = new Map();
+const labelEnv = {
+  version: 0, ready: () => !!cfg.matcher,
+  find: s => { let r = found.get(s); if (!r) { if (found.size > 400) found.clear(); found.set(s, r = cfg.matcher.find(s)); } return r; },
+  legendTerm: k => { const t = (cfg.legend || []).find(x => x?.key === k)?.term; return (t && cfg.matcher.lookup(t)?.term) || null; },
+  open: (id, el) => { closeAll(); cfg.onRef('term', id, el); },
+};
+// Never inside code, formulas, links/buttons, highlight spans, page titles, callout labels and
+// <summary> (clickable). Not in viz drawings either, here: an HTML span inside SVG <text> doesn't
+// render and a drawing redraws, so its labels get their cards from web/viz/terms.js (below);
+// captions and step text are rendered with ctx.md and get their links like any prose.
 const SKIP = 'code, pre, a, button, .katex, .term, .tipref, .lk, h1, .viz, .mx, .tok, .callout-label, summary, .no-terms, input, textarea, svg';
 export function linkTerms(root) {
   if (!cfg.matcher) return;
@@ -171,6 +184,8 @@ export function linkTerms(root) {
     const id = hit ? hit.entry.term : (viaLegend && cfg.resolveTerm(viaLegend) ? viaLegend : null);
     if (id) { el.classList.add('term', 'term-lk'); el.dataset.term = id; }
   }
+  // drawings in it: again, for a term added since they drew
+  for (const box of root.querySelectorAll?.('.viz[data-viz]') || []) if (box.__vtEnv) labelTerms(box, labelEnv);
 }
 
 // ---------------------------------------------------------------- linked highlighting
@@ -294,6 +309,7 @@ document.addEventListener('click', e => {
   if (tip) { clearTimeout(showT); clearTimeout(hideT); if (cards[levelOf(tip)]?.for !== tip) showCardFor(tip, levelOf(tip)); return; }
   const t = e.target.closest?.('.term, [data-ref]');
   if (!t) return;
+  if (t.classList.contains('viz-term') && isControl(t)) return;   // a label that is a control in its drawing: the click is the drawing's
   e.preventDefault();
   closeAll();
   if (t.classList.contains('term')) cfg.onRef('term', t.dataset.term, t);
