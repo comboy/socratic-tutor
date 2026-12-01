@@ -3457,6 +3457,9 @@ async function main() {
     const theme = await page.eval(`(() => { const d = document.documentElement, was = d.dataset.theme; d.dataset.theme = was === 'light' ? 'dark' : 'light'; return was; })()`);
     await page.shot('viz-term-labels-other-theme');
     await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+    await page.hover('.hovercard .hc-body', 700);
+    assert(await page.eval(`document.querySelectorAll('.hovercard').length === 1`), 'the card stays while the pointer is on it');
+    await away();   // (the card lies over the next label)
     await page.hover(`${V} #zz-plain`, 800);
     assert(await page.eval(`document.querySelectorAll('.hovercard').length === 0`), 'no card over a label that is no term');
     // a name: its card and its linked highlight together, and both go when the pointer leaves

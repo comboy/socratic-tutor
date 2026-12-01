@@ -189,6 +189,9 @@ function setOver(l, e) {
     over.ownerSVGElement?.classList.remove('viz-term-over');
     // mouseleave doesn't bubble: the card listens on the label, the linked highlight on whatever carries the key
     for (const n of new Set([over, ...keyed(over)])) n.dispatchEvent(new MouseEvent('mouseleave', { bubbles: false }));
+    // straight from the label onto its card: the card heard the pointer come in before the label
+    // heard it leave (we only know from the move that follows), so the card is told again and stays
+    e?.target?.closest?.('.hovercard')?.dispatchEvent(new MouseEvent('mouseenter', { bubbles: false }));
   }
   over = l;
   if (!l) return;
@@ -199,8 +202,9 @@ function setOver(l, e) {
 if (typeof document !== 'undefined') {
   document.addEventListener('mousemove', e => {
     lastMove = e;
-    if (!over && !e.target.closest?.('.viz')) return;
-    if (!raf) raf = requestAnimationFrame(() => { raf = 0; setOver(over && !over.isConnected ? null : labelAt(lastMove), lastMove); });
+    if (over) return setOver(over.isConnected ? labelAt(e) : null, e);   // leaving is told at once: the card's timers count from it
+    if (!e.target.closest?.('.viz')) return;
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; setOver(labelAt(lastMove), lastMove); });
   }, { passive: true });
   // a label over a control keeps the control's cursor
   document.addEventListener('mouseover', e => { const t = e.target.closest?.('.viz-term'); if (t && e.isTrusted) t.classList.toggle('term-ctl', isControl(t)); });
