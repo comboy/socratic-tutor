@@ -226,7 +226,7 @@ function contents() {
   for (const t of G) { const id = (t.skills || [t.skill]).find(x => chapterOf.has(String(x))); if (id == null) otherTerms.push(t); else { if (!termsOf.has(String(id))) termsOf.set(String(id), []); termsOf.get(String(id)).push(t); } }
   const byName = (a, b) => a.term.localeCompare(b.term, undefined, { sensitivity: 'base' });
   const terms = list => h('div', { class: 'chips mp-terms' }, ...list.slice().sort(byName).map(termChip));
-  const reached = s => (s.level || 0) > 0 || !!s.summary;
+  const reached = s => levelOf(s.node || s) > 0 || !!s.summary;
   const fogChip = s => h('button', { class: 'chip chip-btn fogged', title: 'Not covered yet. ' + (s.unknown?.length ? 'Ahead: ' + s.unknown.map(x => plain(x, 80)).join(' · ') : ''), onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name);
   const q = questionsLink(), asks = app.topic.journal.filter(e => e.role === 'user' && e.kind === 'ask' && !e._meta).length;
   const link = (ic, label, n, ...to) => h('button', { class: 'btn btn-small', onclick: () => go('wiki', ...to) }, icon(ic), label, n ? h('span', { class: 'count', text: String(n) }) : null);
@@ -236,7 +236,7 @@ function contents() {
       q ? link('ask', 'Your questions', asks, ...q) : null,
       link('sheet', 'Cheat sheet', 0, 'cheatsheet'), link('sessions', 'Sessions', 0, 'sessions')));
   for (const top of m.skills || []) {
-    const lv = levelOf(top), kids = top.children?.length ? flatSkills(top.children).filter(s => !s.children?.length) : [];
+    const lv = levelOf(top), kids = flatSkills(top.children).filter(s => !s.children?.length || termsOf.has(s.id));   // (a group in between is listed only for terms of its own)
     const ownTerms = termsOf.get(String(top.id)) || [], pgs = pagesOf.get(String(top.id)) || [];
     // a subskill is listed when the learner reached it or knows a term of it; the rest of the chapter is its fog
     const shown = kids.filter(s => reached(s) || termsOf.has(s.id)), ahead = kids.filter(s => !shown.includes(s));
@@ -248,7 +248,7 @@ function contents() {
     for (const s of shown) {
       const ts = termsOf.get(s.id) || [];
       ch.append(h('div', { class: 'mp-sk' + (reached(s) ? '' : ' fog') },
-        h('button', { class: 'mp-sk-h', onclick: () => go('wiki', 'skill', s.id) }, lvChip(s.level || 0), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }),
+        h('button', { class: 'mp-sk-h', onclick: () => go('wiki', 'skill', s.id) }, lvChip(levelOf(s.node)), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }),
           String(m.focus) === s.id ? h('span', { class: 'focus-tag', text: 'now' }) : null),
         ts.length ? terms(ts) : null));
     }
