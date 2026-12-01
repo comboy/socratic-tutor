@@ -2917,6 +2917,11 @@ async function main() {
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
     assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
     assert(/#1 as embedded[^\n]*\n(  · lit[^\n]*\n)?  · in the picture: \d+ labels, \d+ words/.test(again.stdout) && /\(and once at 640px\)/.test(again.stdout), 'each frame says how much there is to read in it: ' + again.stdout);
+    // … and only while what draws the file is the same: at another width (or after a change to the app's drawing code, its styles, the legend) they go
+    const otherWidth = run('visuals', 'cells', 'check', 'ball-crosses', '--width', '860');
+    assert(otherWidth.status === 0 && !/still there from earlier/.test(otherWidth.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')), 'a variant drawn at another width is not kept as current: ' + otherWidth.stdout + otherWidth.stderr);
+    assert(!/changed since/.test(learn('visuals', 'cells', 'show', 'ball-crosses')), 'the check stays valid for the file');
+    run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2');
     const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
     fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
     const changed = run('visuals', 'cells', 'check', 'ball-crosses');
@@ -2941,6 +2946,12 @@ async function main() {
     assert(/✗ with label=f\(x\): a "\(" can't stand in an embed's parameters[^\n]*%28/.test(odd.stdout) && /with-label-last-dark\.png/.test(odd.stdout), 'the variant that cannot be embedded is an error of its own, with what to write: ' + odd.stdout);
     for (const f of ['with-label-two-words-dark.png', 'with-label-last-light.png']) assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-says-it', f)).size > 500, 'no PNG ' + f);
     fs.rmSync(saysFile);
+    // drive: the report points at a picture of the start only when one was saved (a visual that fails shows its error box)
+    const voidFile = path.join(HOME, 'topics/cells/visuals/draws-nothing.js');
+    fs.writeFileSync(voidFile, '/* visual\ntitle: Nothing\nskills: 1.2\nstatus: draft\n*/\nthrow new Error("no drawing today");\n');
+    const drv3 = run('visuals', 'cells', 'drive', 'draws-nothing');
+    fs.rmSync(voidFile);
+    assert(drv3.status === 1 && /no drawing today/.test(drv3.stdout) && /0-start\.png/.test(drv3.stdout) === fs.existsSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-draws-nothing-drive', '0-start.png')), 'drive names a start PNG only when there is one: ' + drv3.stdout + drv3.stderr);
     // a row of buttons given to sc.control wraps in a narrow column (one came out 1039px wide and pushed the whole visual past its message)
     const rowFile = path.join(HOME, 'topics/cells/visuals/button-row.js');
     fs.writeFileSync(rowFile, '/* visual\ntitle: Button row\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "pick one");\n'

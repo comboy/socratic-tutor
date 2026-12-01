@@ -49,6 +49,18 @@ function setHeader(src, key, value) {
 const readIndex = slug => { try { return S.readJSON(path.join(dir(slug), 'index.json'), {}) || {}; } catch { return {}; } };
 const kitSrc = slug => S.readText(path.join(dir(slug), '_kit.js'), '');
 // what a check is valid for: this file and this kit (a changed kit redraws every visual)
+// What a picture was drawn with besides its own file and kit: the app's drawing code and styles, the
+// topic's legend (its colours), the widths. Not part of `hash`, on purpose: every change to the app
+// would make every ready visual "changed since its check" and send the visuals job round all of them.
+// It only decides whether PNGs of an earlier check may stay in the folder as pictures of what is drawn now.
+function drawnWith(slug, file, { width, narrow }) {
+  const h = crypto.createHash('sha1').update(hashOf(slug, S.readText(file, ''))).update(`\0${width}\0${narrow}\0`);
+  const web = path.join(S.CODE, 'web'), files = ['app.css', 'tree.css', 'js/rich.js', 'js/md.js', 'js/markup.js', 'js/terms.js'];
+  try { files.push(...fs.readdirSync(path.join(web, 'viz')).filter(f => f.endsWith('.js')).sort().map(f => 'viz/' + f)); } catch {}
+  for (const f of files) h.update(f).update(S.readText(path.join(web, f), '')).update('\0');
+  try { h.update(JSON.stringify(S.loadTopicMeta(slug).legend || null)); } catch {}
+  return h.digest('hex').slice(0, 12);
+}
 const hashOf = (slug, src) => crypto.createHash('sha1').update(src).update('\0').update(kitSrc(slug)).digest('hex').slice(0, 12);
 
 function list(slug) {
@@ -160,9 +172,11 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   // the kit) is what it was then: a check without --with, or `check --all`, used to wipe the frames
   // a reviewer was looking at. Once the file has changed they are pictures of something else and go,
   // with everything else there (and the live run's frame), as do numbered frames this run doesn't draw.
+  // (and while what draws it is what it was: the app's drawing code and styles, the legend, the width;
+  // a variant's PNG could be older than the code that drew the frames next to it)
   const VC = require('./vizcheck');
-  const W = { width: width || 900, narrow: narrow ?? VC.NARROW };
-  const keep = v.fresh ? f => /^with-.+\.png$/.test(f) : null;
+  const W = { width: width || 900, narrow: narrow ?? VC.NARROW }, drawn = drawnWith(slug, v.file, W);
+  const keep = v.fresh && v.check.drawn === drawn ? f => /^with-.+\.png$/.test(f) : null;
   if (!v.fresh && !live) fs.rmSync(outDir + '-live', { recursive: true, force: true });
   // pass 1: draw it as embedded with no parameters, to learn its steps
   const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep });
@@ -206,7 +220,7 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   const idx = readIndex(slug);
   // busy: how many frames are over the checker's line for labels and words (a warning: `ready` doesn't ask about it)
   const busy = r.drawings.filter(d => d.busy).length;
-  idx[name] = { hash: hashOf(slug, src), at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems, ...(busy ? { busy } : {}) };
+  idx[name] = { hash: hashOf(slug, src), drawn, at: new Date().toISOString(), width: r.width, steps, frames: frames.length, problems, ...(busy ? { busy } : {}) };
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
   let kept = [];
   try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && ['-light.png', '-dark.png', '-narrow-light.png', '-narrow-dark.png'].some(e => f === x.file + e))).sort().map(f => path.join(outDir, f)); } catch {}
@@ -297,6 +311,7 @@ async function drive(slug, name, { width, q = '', actions = [] } = {}) {
   if (!v) throw new Error(`no visual ${name} in ${slug} (${S.shown(dir(slug))}/)`);
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}-drive`), sleep = ms => new Promise(r => setTimeout(r, ms));
   const qs = String(q || '').replace(/^\?/, '').replace(/ /g, '%20'), done = [];
+  let started = null;
   const shot = async (page, file) => {
     const b = await page.eval(`(() => { const b = document.querySelector('#body .viz')?.getBoundingClientRect(); return b ? [b.x + scrollX, b.y + scrollY, b.width, b.height] : null; })()`);
     if (b) fs.writeFileSync(file, await page.png({ x: Math.max(0, b[0] - 6), y: Math.max(0, b[1] - 6), width: b[2] + 12, height: Math.min(4000, b[3] + 12), scale: 2 }));
@@ -304,7 +319,7 @@ async function drive(slug, name, { width, q = '', actions = [] } = {}) {
   };
   const r = await require('./vizcheck').check({ text: `![](visual:${name}${qs ? '?' + qs : ''})\n`, topic: slug, label: `visual-${slug}-${name}-drive`, outDir, width, drive: async page => {
     await sleep(600);
-    await shot(page, path.join(outDir, '0-start.png'));
+    started = await shot(page, path.join(outDir, '0-start.png'));
     for (const [i, a] of actions.entries()) {
       const before = page.errors.length;
       const res = await page.eval(`(${driveFind.toString()})(${JSON.stringify(a)}, ${i})`);
@@ -320,12 +335,12 @@ async function drive(slug, name, { width, q = '', actions = [] } = {}) {
     }
   } });
   const end = r.drawings[0] || { problems: [], png: {} };
-  return { v, r, qs, done, actions, end, problems: done.filter(d => d.error).length + r.errors.length + end.problems.length };
+  return { v, r, qs, done, actions, end, started, problems: done.filter(d => d.error).length + r.errors.length + end.problems.length };
 }
-function driveReport({ v, r, qs, done, actions, end, problems }) {
+function driveReport({ v, r, qs, done, actions, end, started, problems }) {
   const { LABEL } = require('./vizcheck');
   const out = [`visuals drive ${v.name}${qs ? ' ?' + qs : ''}: live, dark, ${r.width}px wide, ${done.length} of ${actions.length} action(s) done: ${problems ? problems + ' problem(s)' : 'no errors, nothing measurable is wrong at the end'}`];
-  out.push(`start: ${S.shown(path.join(r.dir, '0-start.png'))}`);
+  out.push(started === null ? 'start: nothing was drawn (no picture of it)' : `start: ${S.shown(started ?? path.join(r.dir, '0-start.png'))}`);
   done.forEach((d, i) => {
     out.push(`#${i + 1} ${d.kind} "${d.arg}": ${d.error ? '✗ ' + d.error : d.what + (d.at ? `; now at ${d.at.replace(/\s+/g, ' ').trim()}` : '')}`);
     for (const e of d.errors) out.push(`  ✗ JS error after it: ${String(e).split('\n')[0]}`);

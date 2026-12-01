@@ -221,7 +221,10 @@ The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites 
 frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was
 when they were drawn, and the report lists them, so `check --all` doesn't take away the variants
 someone is looking at. Once the file has changed, the next check clears the folder: a PNG there is
-always a picture of the file as it is now.
+always a picture of the file as it is now. The same when what draws it has changed: the app's
+drawing code or styles (`web/viz/`, `app.css`, the renderer), the topic's legend, or the widths
+of the check (`drawn` in `index.json`). That does not make the visual's check stale, only its
+old PNGs: a change to the app would otherwise send every ready visual back to be checked.
 
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error

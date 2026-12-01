@@ -36,7 +36,10 @@ worth keeping, roughly in order of how soon they'd pay off.
   Open, and the app's to solve: a least scale below which the stage scrolls sideways instead of
   shrinking, or a button that gives the drawing the full window. Worth knowing the learner's
   real column width first (nothing records it).
-
+- **`sc.phrase` is one line in one weight** (`web/viz/scene.js`): a visual that wants a wrapped
+  paragraph with coloured names stacks phrases by hand, and none can have a bold word. Left as
+  it is: a paragraph inside a picture is usually the busy picture the check now warns about, and
+  the caption (markdown) is the place for sentences.
 
 ## Process
 
