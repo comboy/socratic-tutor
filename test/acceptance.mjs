@@ -1629,7 +1629,7 @@ async function main() {
       const days = await page.eval(`[...document.querySelectorAll('.aq-day')].map(d => d.open)`);
       assert(days.length >= 3 && days[0] && days[1] && !days.at(-1), 'days: ' + JSON.stringify(days));
       await page.click('#askedFilter'); await page.type('probability');
-      await page.waitFor(`document.querySelectorAll('.aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '2026-01-05.8' && document.querySelector('.aq-day').open`, { timeout: 3000 });
+      await page.waitFor(`document.querySelectorAll('.aq-day:not(.aq-inreply) .aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '2026-01-05.8' && document.querySelector('.aq-day').open`, { timeout: 3000 });
       await page.eval(`(() => { const q = document.querySelector('#askedFilter'); q.value = ''; q.dispatchEvent(new Event('input')); document.querySelector('.view-body').scrollTop = 0; })()`);
       await page.shot('questions-ready');
       await page.dark(false); await sleep(250);
@@ -1767,6 +1767,104 @@ async function main() {
     assert(n > 3, 'results ' + n);
     await page.key('Escape');
   });
+  await test('search finds something I asked, vaguely remembered: scopes with counts, my message matched together with its reply, other word forms and a typo below the words as typed, newest first; a result says who, when, which thread and how the reply begins; picking it shows the exchange in its thread; fast on a long journal; the Questions filter matches the same way', async () => {
+    // the matching itself (web/js/find.js)
+    const { finder, stem, excerpt } = await import('../web/js/find.js');
+    assert(['stops', 'stopped', 'stopping'].every(w => stem(w) === 'stop') && stem('normalization') === stem('normalized') && stem('applies') === stem('apply') && stem('gas') === 'gas', 'stems: ' + ['stopped', 'normalization', 'applies'].map(stem));
+    const texts = ['would sampling keep working once the temperature drops to zero?', 'at temperature zero the randomness stops: greedy decoding.', 'layers and gradients'];
+    const F = finder('whether sampling still works after temperature stopped', texts);
+    assert(F.rank(texts[0]) === 1 && F.rank(texts[0] + '\n' + texts[1]) === 2 && F.rank(texts[2]) === 0 && finder('sampling zero', texts).rank(texts[0]) === 3, 'tiers: ' + [F.rank(texts[0]), F.rank(texts[0] + '\n' + texts[1]), F.rank(texts[2])]);
+    assert(finder('temprature', texts).rank(texts[1]) === 2 && finder('temprature', texts).needles(texts[1]).includes('temperature') && finder('xylophone', texts).rank(texts[1]) === 0, 'a typo finds the word the journal has');
+    const ex = excerpt('At temperature zero the randomness stops: greedy decoding.', F.needles(texts[1]));
+    assert(ex.marks.map(([a, b]) => ex.text.slice(a, b)).join('|') === 'temperature|stops', 'marks: ' + JSON.stringify(ex));
+
+    // a long journal with two threads: the exchange is old, in thread b, under 3000 later messages
+    const T = path.join(HOME, 'topics/findme');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = []; let n = 0;
+    const add = (day, x) => { const i = ++n; J.push({ id: `${day}.${i}`, ts: `${day}T10:${String(Math.floor(i / 60) % 60).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}.000Z`, ...x }); return J.at(-1).id; };
+    add('2026-02-01', { role: 'system', kind: 'session', text: 'Session started' });
+    add('2026-02-01', { role: 'system', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' } });
+    const q0 = add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', text: 'Sampling picks the next token from the softmax output.\n\n:::question\nWhat does a low temperature do?\n:::', question: true });
+    const mine = add('2026-02-01', { role: 'user', kind: 'ask', track: 'b', text: 'Would sampling keep working once the temperature drops to zero?' });
+    add('2026-02-01', { role: 'tutor', kind: 'message', track: 'a', text: 'Meanwhile in the lesson thread: membranes are **lipid bilayers**.' });
+    const reply = add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', replyTo: mine, text: 'It does, in a way: at temperature zero the randomness stops and you get **greedy decoding**, always the top logit.' });
+    const exact = add('2026-02-01', { role: 'user', kind: 'answer', track: 'b', replyTo: q0, text: 'A low temperature sharpens the distribution, sampling gets predictable.' });
+    add('2026-02-01', { role: 'tutor', kind: 'message', track: 'b', replyTo: exact, text: 'Right. Next: organelles.' });
+    n = 0;
+    for (let i = 0; i < 1500; i++) {
+      const u = add('2026-02-02', { role: 'user', kind: 'answer', track: 'a', text: `Filler answer ${i}: the organelle number ${i} has a membrane and a job, I think it is transport. `.repeat(4) + (i % 300 ? '' : 'Is that the whole job?') });
+      add('2026-02-02', { role: 'tutor', kind: 'message', track: 'a', replyTo: u, text: `Filler reply ${i}: yes, vesicles carry cargo between compartments; kinesin walks along microtubules. `.repeat(8) });
+    }
+    for (const day of ['2026-02-01', '2026-02-02']) fs.writeFileSync(path.join(T, 'journal', day + '.jsonl'), J.filter(e => e.id.startsWith(day)).map(e => JSON.stringify(e)).join('\n') + '\n');
+    const typeIn = text => page.eval(`(() => { const i = document.querySelector('.search-input'); i.value = ${JSON.stringify(text)}; const t0 = performance.now(); i.dispatchEvent(new Event('input')); return performance.now() - t0; })()`);
+    const rows = () => page.eval(`[...document.querySelectorAll('.sr')].map(r => ({ id: r.dataset.id, type: r.dataset.type, text: r.innerText, marks: [...r.querySelectorAll('mark')].map(m => m.textContent), loose: !!r.querySelector('.sr-loose') }))`);
+    const scopes = () => page.eval(`Object.fromEntries([...document.querySelectorAll('.search-scope button')].map(b => [b.dataset.scope, (b.classList.contains('on') ? '*' : '') + (b.querySelector('.count')?.textContent ?? '')]))`);
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === 'findme'), 'the server lists the topic');
+      await page.nav(`${BASE}/?find#/findme/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('.thread .msg').length > 3`, { timeout: 8000 });
+      await page.key('/');
+      await page.waitFor(`document.activeElement?.classList.contains('search-input')`, { timeout: 3000 });
+      // the words as typed: one message has them all; the scopes say how many each holds
+      await typeIn('sampling temperature');
+      let r = await rows(), s = await scopes();
+      assert(s.all.startsWith('*') && s.msgs === '3' && s.mine === '2', 'scopes: ' + JSON.stringify(s));
+      assert(r.filter(x => x.type === 'msg').map(x => x.id).join() === [exact, mine, q0].join() && !r[0].loose, 'as typed, newest first: ' + JSON.stringify(r.map(x => x.id)));
+      // what is remembered: the subject, in today's words. Tab: "What I wrote", matched with the reply
+      await typeIn('whether sampling still works after temperature stopped');
+      await page.key('Tab'); await page.key('Tab');
+      await page.waitFor(`document.querySelector('.search-scope button.on')?.dataset.scope === 'mine' && document.querySelectorAll('.sr').length >= 1`, { timeout: 3000 });
+      r = await rows();
+      const top = r[0];
+      assert(top.id === mine && top.loose && /You asked · .*Feb 1.* · thread B/.test(top.text) && /Would sampling keep working once the temperature drops to zero\?/.test(top.text) && /↳ Tutor: .*the randomness stops/.test(top.text)
+        && ['sampling', 'working', 'temperature', 'stops'].every(w => top.marks.includes(w)), 'the exchange, recognisable: ' + JSON.stringify(top));
+      assert(r.every(x => x.type === 'msg'), 'only messages in this scope');
+      await page.shot('search-mine');
+      await page.dark(false); await sleep(200); await page.shot('search-mine-light'); await page.dark(true);
+      // a typo, and the speed over 3000 messages (every keystroke runs this)
+      const ms = [await typeIn('temprature zero'), await typeIn('organelle transport vesicles'), await typeIn('whether sampling still works after temperature stopped')];
+      assert(Math.max(...ms) < 400, 'a search took too long: ' + ms.map(Math.round) + ' ms');
+      await typeIn('temprature zero');
+      r = await rows();
+      assert(r[0]?.id === mine && r[0].marks.includes('temperature'), 'a typo: ' + JSON.stringify(r[0]));
+      // nothing typed: the latest of what I wrote, to browse
+      await typeIn('');
+      r = await rows();
+      assert(r.length === 60 && /Filler answer 1499/.test(r[0].text) && /The latest 60 of 1502/.test(await page.eval(`document.querySelector('.search-results').innerText`)), 'browse: ' + r.length + ' ' + r[0]?.text);
+      // picking it shows the exchange in the conversation: its thread, the question, the reply after it
+      await typeIn('sampling still works after temperature stopped');
+      await page.key('Enter');
+      await page.waitFor(`location.hash === '#/findme/learn/m/${mine}' && !document.querySelector('.search-overlay') && document.getElementById('m-${mine}')?.classList.contains('flash')`, { timeout: 5000 });
+      await sleep(900);
+      const seen = await page.eval(`(() => { const sc = document.querySelector('#threadScroll').getBoundingClientRect(), m = document.getElementById('m-${mine}'), re = document.getElementById('m-${reply}'), b = m.getBoundingClientRect();
+        return { inView: b.top >= sc.top - 1 && b.bottom <= sc.bottom + 1, replyNext: !!re && !!(m.compareDocumentPosition(re) & Node.DOCUMENT_POSITION_FOLLOWING), replyTop: re?.getBoundingClientRect().top < sc.bottom, track: JSON.parse(localStorage['learn:track:findme'] || 'null') }; })()`);
+      assert(seen.inView && seen.replyNext && seen.replyTop && seen.track === 'b', 'the exchange on screen: ' + JSON.stringify(seen));
+      await page.shot('search-revealed');
+      // Shift+Enter keeps the page and opens the message beside it
+      await page.nav(`${BASE}/?find#/findme/stats`, 1200);
+      await page.key('/'); await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
+      await typeIn('greedy decoding');
+      await page.eval(`document.querySelector('.search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }))`);
+      await page.waitFor(`location.hash === '#/findme/stats' && /greedy decoding/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
+      // the Questions page: its filter finds the question by the reply's words and other forms, and offers the wider search
+      await page.nav(`${BASE}/?find#/findme/questions`, 1200);
+      await page.click('#askedFilter'); await page.type('randomness stopped');
+      await page.waitFor(`document.querySelectorAll('.aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '${mine}' && /in the reply: .*randomness stops/.test(document.querySelector('.aq-found')?.textContent || '')`, { timeout: 3000 });
+      await page.shot('questions-filter-reply');
+      await page.eval(`(() => { const q = document.querySelector('#askedFilter'); q.value = 'sharpens distribution'; q.dispatchEvent(new Event('input')); })()`);
+      await page.waitFor(`!!document.querySelector('#askedElsewhere')`, { timeout: 3000 });
+      await page.eval(`document.querySelector('#askedElsewhere').click()`);
+      await page.waitFor(`document.querySelector('.search-scope button.on')?.dataset.scope === 'mine' && document.querySelector('.search-input').value === 'sharpens distribution' && document.querySelector('.sr')?.dataset.id === '${exact}'`, { timeout: 3000 });
+      await page.key('Escape');
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await page.eval(`localStorage.removeItem('learn:track:findme'); localStorage.removeItem('learn:topic')`).catch(() => {});
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === 'findme'), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
 
   console.log('\nGlossary & feedback');
   await test('term page: expansion with bold initials, parts listed and linked', async () => {
@@ -1872,7 +1970,7 @@ async function main() {
       await served(t => t.pages.some(p => p.name === 'questions'));
       await page.nav(`${BASE}/#/demo/wiki`, 900);
       await page.eval(`[...document.querySelectorAll('.mp-links .btn')].find(b => /Your questions/.test(b.textContent)).click()`);
-      await page.waitFor(`/^#\\/demo\\/wiki\\/(questions|page\\/questions)$/.test(location.hash)`, { timeout: 3000 });
+      await page.waitFor(`/^#\\/demo\\/(questions|wiki\\/page\\/questions)$/.test(location.hash)`, { timeout: 3000 });
     } finally {
       fs.writeFileSync(path.join(T, 'topic.json'), topicJson);
       for (const f of ['pages/zz-loose.md', 'pages/questions.md']) fs.rmSync(path.join(T, f), { force: true });

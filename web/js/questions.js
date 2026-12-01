@@ -12,6 +12,9 @@ import { icon } from './icons.js';
 import { app, go } from './app.js';
 import { group, openDock } from './panels.js';
 import { questions, askedAlong, blocksInWords, noteRefs, READY_LEVEL } from './asked.js';
+import { finder, excerpt } from './find.js';
+import { plain } from './md.js';
+import { openSearch } from './search.js';
 
 const sheet = (...kids) => h('div', { class: 'sheet' }, ...kids);
 const inline = (text, cls = '') => h('span', { class: cls, html: md(String(text), { inline: true }) });
@@ -73,7 +76,9 @@ function kept(el) {
 }
 
 // ---------- asked along the way: generated, so it has to stay usable at hundreds of rows:
-// a filter over everything, and days that fold (the latest two are open)
+// a filter over everything, and days that fold (the latest two are open). The filter matches the
+// way the search overlay does (find.js): a question together with its reply, other forms of a
+// word and typos too, because what is remembered of a question is its subject, not its wording.
 let filter = '';
 function along(el) {
   const rows = askedAlong(app.topic.journal, app.topic.notes).reverse();
@@ -81,17 +86,30 @@ function along(el) {
   const q = h('input', { class: 'input', type: 'search', id: 'askedFilter', placeholder: `Filter ${count} question${count === 1 ? '' : 's'}…`, value: filter });
   const list = h('div', { class: 'aq-list' });
   const folded = new Set(store.get('askedFolded:' + app.topic.slug, []));
-  const row = r => h('div', { class: 'aq-row aq-' + r.kind, 'data-id': r.id },
+  for (const r of rows) {
+    r.low = (r.asked.join('\n') + '\n' + r.skills.join(' ')).toLowerCase();
+    r.replyText = r.reply ? plain(app.d.byId.get(r.reply)?.text || '', 100000) : '';
+    r.both = r.low + '\n' + r.replyText.toLowerCase();
+  }
+  const texts = rows.map(r => r.both);
+  const row = (r, F) => h('div', { class: 'aq-row aq-' + r.kind, 'data-id': r.id },
     h('span', { class: 'aq-kind', title: r.kind === 'ask' ? 'Asked with Ask' : 'Asked inside an answer' }, icon(r.kind === 'ask' ? 'ask' : 'compose')),
-    h('div', { class: 'aq-text', title: 'Open your message', onclick: () => openDock('msg', r.id) }, ...r.asked.map(t => h('div', { class: 'aq-q', text: t.length > 420 ? t.slice(0, 419) + '…' : t }))),
+    h('div', { class: 'aq-text', title: 'Open your message', onclick: () => openDock('msg', r.id) }, ...r.asked.map(t => h('div', { class: 'aq-q', text: t.length > 420 ? t.slice(0, 419) + '…' : t })),
+      // found by words of the reply: show them, or the row looks like a wrong match
+      F && !F.rank(r.low) ? (() => { const x = excerpt(r.replyText, F.needles(r.replyText.toLowerCase()), 160), kids = []; let at = 0;
+        for (const [a, b] of x.marks) { kids.push(x.text.slice(at, a), h('mark', { text: x.text.slice(a, b) })); at = b; }
+        return h('div', { class: 'aq-found' }, `${fmtDate(r.day)} · in the reply: `, ...kids, x.text.slice(at)); })() : null),
     h('span', { class: 'aq-meta' },
       ...r.skills.slice(0, 2).map(s => h('span', { class: 'chip', text: s })),
       r.reply ? h('button', { class: 'btn btn-small aq-reply', title: 'Open the tutor’s reply', onclick: () => openDock('msg', r.reply) }, icon('link'), 'reply')
         : h('span', { class: 'muted small', text: 'no reply yet' })));
   const draw = () => {
-    const words = filter.toLowerCase().split(/\s+/).filter(Boolean);
-    const hit = r => words.every(w => r.asked.some(t => t.toLowerCase().includes(w)) || r.skills.includes(w));
-    const shown = words.length ? rows.filter(hit) : rows;
+    const F = filter.trim() ? finder(filter, texts) : null, words = F ? F.raw : [];
+    // the questions that match in their own words keep their days; the ones found only with the
+    // words of the reply come after them, under their own heading, so one common word doesn't
+    // bury the questions that have it under every reply that mentions it
+    const shown = F ? rows.filter(r => F.rank(r.low)) : rows;
+    const viaReply = F ? rows.filter(r => !F.rank(r.low) && F.rank(r.both)) : [];
     const days = new Map();
     for (const r of shown) (days.get(r.day) || days.set(r.day, []).get(r.day)).push(r);
     list.replaceChildren();
@@ -99,12 +117,17 @@ function along(el) {
       const openNow = words.length ? true : folded.has(d) ? false : folded.has('+' + d) || i < 2;
       const det = h('details', { class: 'aq-day', ...(openNow ? { open: '' } : {}) },
         h('summary', {}, h('b', { text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }), h('span', { class: 'count', text: String(rs.reduce((a, r) => a + r.asked.length, 0)) })),
-        ...rs.map(row));
+        ...rs.map(r => row(r, F)));
       // (remember what the learner folded or opened themselves; not while a filter opens everything)
       det.firstChild.addEventListener('click', () => setTimeout(() => { if (filter.trim()) return; folded.delete(d); folded.delete('+' + d); folded.add(det.open ? '+' + d : d); store.set('askedFolded:' + app.topic.slug, [...folded].slice(-60)); }));
       list.append(det);
     });
-    if (!shown.length) list.append(h('div', { class: 'empty-row', text: rows.length ? 'No question matches.' : 'Nothing asked yet. Every question you put to the tutor, with Ask or in the middle of an answer, is listed here with a link to its reply.' }));
+    if (viaReply.length) list.append(h('details', { class: 'aq-day aq-inreply', open: '' },
+      h('summary', {}, h('b', { text: 'Found with the words of the reply' }), h('span', { class: 'count', text: String(viaReply.length) })), ...viaReply.map(r => row(r, F))));
+    if (!shown.length && !viaReply.length) list.append(rows.length
+      // (this list is the sentences that end in "?": what was asked in other words is in the messages)
+      ? h('div', { class: 'empty-row' }, 'No question matches. ', h('button', { class: 'linkish', id: 'askedElsewhere', text: 'Search everything you wrote', onclick: () => openSearch({ scope: 'mine', query: filter }) }))
+      : h('div', { class: 'empty-row', text: 'Nothing asked yet. Every question you put to the tutor, with Ask or in the middle of an answer, is listed here with a link to its reply.' }));
   };
   q.addEventListener('input', () => { filter = q.value; draw(); });
   el.append(sheet(group([icon('compose'), 'Asked along the way', h('span', { class: 'count', text: String(count) }), h('span', { class: 'spacer' }),

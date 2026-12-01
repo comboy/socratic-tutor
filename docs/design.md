@@ -111,6 +111,18 @@ a minimalist "modern web" page.
   `wiki:questions` links lead there. Six views is about what the bar holds: below 1250px the
   view buttons lose their icons (the words say more), and the test checks the bar at 1100 and
   900px. A seventh view should replace something or live inside one.
+- **Finding what they said must not need the tutor.** The learner half-remembered asking
+  something two hours earlier in the other thread, could not find it, and asked the tutor to
+  (2026-12-01): a round trip, and tutor context, for something the app had. The search matched
+  every message already; it failed on everything around the match (`web/js/search.js` lists what,
+  `web/js/find.js` is the matching). What carries over to any "find" in the app: people remember
+  the subject, not the wording, so match the exchange (their message with its reply), accept
+  other forms of a word and typos, and rank those under the words as typed; a result has to be
+  recognisable without opening it (who, when, which thread, the found words marked, how the reply
+  begins); picking it shows it in its place, not alone; and a scope that holds results says how
+  many, or what is buried under another kind of result is not known to be there. Checked on a
+  journal of 3000 messages in the test (well under a keystroke); if it ever gets slow, the place
+  to look is `messages()` in search.js (lowercased once per journal state).
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

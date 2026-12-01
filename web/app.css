@@ -825,6 +825,19 @@ svg text { -webkit-user-select: none; user-select: none; }
 .sr-type.t-page { color: var(--r3); }
 .sr-type.t-term { color: var(--accent); } .sr-type.t-skill { color: var(--lv4); } .sr-type.t-node { color: var(--r1); } .sr-type.t-msg { color: var(--ask); }
 .sr-title { font-weight: 650; font-size: 13px; color: var(--fg-strong); } .sr-sub { font-size: 12px; color: var(--muted); }
+/* what to search: each scope says how many it holds, so messages under a pile of terms are still seen */
+.search-box { align-self: flex-start; }
+.search-scopes { display: flex; align-items: center; gap: 8px; padding: 6px 12px; border-bottom: 1px solid var(--line); background: var(--side); }
+.search-scope .count { color: var(--faint); font-size: 11px; font-weight: 600; }
+/* a message: who, when and which thread; its words with the found ones marked; how the reply begins */
+.sr-msg .sr-type { grid-row: span 3; }
+.sr-type.t-you { color: var(--answer); } .sr-type.t-ask { color: var(--ask); } .sr-type.t-tutor { color: var(--muted); }
+.sr-who { font-weight: 600; font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: baseline; }
+.sr-msg .sr-sub { grid-column: 2; font-size: 12.5px; color: var(--fg); overflow-wrap: anywhere; }
+.sr-msg .sr-reply { color: var(--muted); font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.sr-reply-l { color: var(--faint); }
+.sr-loose { font: 600 10px var(--mono); text-transform: uppercase; color: var(--faint); border: 1px dashed var(--line); border-radius: 4px; padding: 0 4px; }
+.sr mark, .aq-found mark { background: color-mix(in srgb, var(--warn, #d9a441) 32%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .search-hint { padding: 6px 12px; border-top: 1px solid var(--line); background: var(--band); font-size: 11.5px; color: var(--muted); }
 
 /* ============ view frame (map / wiki / stats) ============ */
@@ -1228,5 +1241,6 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .aq-text { cursor: pointer; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
 .aq-text:hover .aq-q { color: var(--fg-strong); }
 .aq-q { font-size: 13.5px; line-height: 1.45; overflow-wrap: anywhere; }
+.aq-found { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .aq-meta { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 @media (max-width: 760px) { .q-needs { flex-wrap: wrap; } .q-dist, .q-remark { padding-left: 0; } .q-block-name { max-width: 150px; } .aq-meta .chip { display: none; } }

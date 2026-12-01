@@ -16,7 +16,12 @@ humans.
 - Hover an underlined term for its definition; click it for the full entry and every message
   that explained it. Hover a coloured symbol in a formula, a matrix row or a highlighted phrase,
   and the matching parts light up. Select text in any message and press **Ask about this**.
-- **Pin** a message to keep it in the side panel while you answer. `/` or ⌘K searches everything.
+- **Pin** a message to keep it in the side panel while you answer.
+- **Search** (`/` or ⌘K) looks through terms, skills, the map, wiki pages and every message. Tab
+  narrows it to the messages, or to what you wrote: your message is matched together with the
+  tutor's reply, other forms of a word and typos count (below the words as typed), the newest
+  first. A result says who, when and which thread, and how the reply begins; Enter shows the
+  exchange in the conversation.
 - Views (keys `1`–`6`): **Learn**, **Map** (how the subject works, coloured by your level),
   **Tree** (the skills as a tech tree: what builds on what, what you're ready for, and
   foundations from outside the topic), **Wiki** (a main page listing what you've covered, cheat sheet, pages, glossary, skills,

@@ -87,6 +87,20 @@ export function questionsIn(text) {
   return out;
 }
 
+// The tutor's reply to each of the learner's messages: Map(message id -> the reply's entry). One
+// backward pass, so the search overlay (search.js) can afford it on a journal of thousands.
+export function replyIndex(J, meta = metaIds(J)) {
+  const named = new Map();
+  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && !e.queue && e.replyTo && (!named.has(e.replyTo) || meta.has(named.get(e.replyTo).id))) named.set(e.replyTo, e);   // (not a queued review question; a lesson reply over app talk)
+  const out = new Map(), next = { a: null, b: null };
+  for (let i = J.length - 1; i >= 0; i--) {
+    const e = J[i];
+    if (e.role === 'tutor' && e.kind === 'message' && !meta.has(e.id) && !e.queue) next[trackOf(e)] = e;
+    else if (e.role === 'user') { const r = named.get(e.id) || next[trackOf(e)]; if (r) out.set(e.id, r); }
+  }
+  return out;
+}
+
 // Every question the learner put to the tutor, oldest first:
 //   [{ id, day, ts, kind: 'ask' | 'answer', asked: [text…], reply: tutor message id | null, skills }]
 // - an Ask is taken whole; from an answer, the sentences ending in "?" (questionsIn);
@@ -98,10 +112,9 @@ export function questionsIn(text) {
 export function askedAlong(J, notes) {
   const meta = metaIds(J);
   const noted = new Set((notes?.items || []).filter(n => n.kind === 'question').flatMap(noteRefs));
-  const named = new Map();
-  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && !e.queue && e.replyTo && (!named.has(e.replyTo) || meta.has(named.get(e.replyTo).id))) named.set(e.replyTo, e);   // (not a queued review question; a lesson reply over app talk)
+  const replies = replyIndex(J, meta);
   const out = [];
-  J.forEach((e, i) => {
+  J.forEach(e => {
     if (e.role !== 'user' || e.imported || meta.has(e.id) || noted.has(e.id) || !['ask', 'answer', 'message'].includes(e.kind)) return;
     let asked;
     if (e.kind === 'ask') {
@@ -110,11 +123,7 @@ export function askedAlong(J, notes) {
       asked = own ? [own] : [];
     } else asked = questionsIn(e.text);
     if (!asked.length) return;
-    let reply = named.get(e.id) || null;
-    if (!reply) for (let k = i + 1; k < J.length; k++) {
-      const r = J[k];
-      if (r.role === 'tutor' && r.kind === 'message' && !meta.has(r.id) && !r.queue && trackOf(r) === trackOf(e)) { reply = r; break; }
-    }
+    const reply = replies.get(e.id) || null;
     if (reply && meta.has(reply.id)) return;   // answered as app talk: it was about the app
     out.push({ id: e.id, day: String(e.id).split('.')[0], ts: e.ts, kind: e.kind === 'ask' ? 'ask' : 'answer', asked, reply: reply?.id || null,
       skills: [...new Set([...(reply?._skills || reply?.skills || [])].map(String))] });
