@@ -156,7 +156,8 @@ bin/learn image [t] <Commons file/URL | file --author a --license l> · image se
                                          keep a real image in the topic (offline, credited): ![caption](media:<file>)
 bin/learn viz-check [t] <msg-id | file.md | ->   draw the viz blocks headless (light + dark, and once in a narrow column): JS errors, hidden,
                                          overlapping, cut-off or tiny text, a picture too busy to read, and PNGs to look at; run it right after posting a drawing
-bin/learn visuals [t] [find <words> | show <name>]   drawings and animations prepared ahead: ![caption](visual:<name>?step=2)
+bin/learn visuals [t] [find <words> | show <name>]   drawings and animations prepared ahead: ![caption](visual:<name>?step=2);
+                                         each with how much there is to read in every frame (labels/words, BUSY), from its last check
 bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for one (the visuals job builds it)
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
 bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…   open it live, press and drag in that order, a PNG after each
@@ -759,6 +760,8 @@ commands.post = async () => {
   if (text) entries.push({ role: 'tutor', kind: 'message', text, skills, question,
     replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
 
+  // (read before the message is in it: which visuals the learner has been shown is asked below)
+  const shownBefore = text && /visual/.test(text) ? S.readJournal(topic) : null;
   const saved = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
   for (const e of saved) console.log(`posted ${e.meta ? 'meta ' : ''}${e.kind} ${e.id}${e.track ? ` [thread ${e.track}]` : ''}${e.kind === 'grade' ? ` (${e.verdict} → ${e.target})` : ''}${e.question ? ` [question${e.expect ? ' + rubric' : ', no --expect rubric'}]` : ''}`);
   if (f.queue) {
@@ -775,6 +778,8 @@ commands.post = async () => {
     // the wiki grows during the lesson, not later: each term this message taught gets its page now
     const taught = require('../app/check').taughtTerms(topic, text);
     vizReminder(text, saved.find(e => e.kind === 'message')?.id);
+    // a prepared visual that is busy as embedded, or new to the learner under a question (app/visuals.js)
+    if (shownBefore) try { for (const l of require('../app/visuals').postNotes(topic, text, shownBefore, { question, id: saved.find(e => e.kind === 'message')?.id })) console.log(l); } catch {}
     if (taught.length) console.log(`term pages (after re-arming wait; docs/protocol.md "Term pages"): put what this message taught into the article of ${taught.map(t => `"${t.term}" (${t.page ? 'extend ' + rel(t.path) : 'new: ' + rel(t.path)})`).join(', ')}${miss.length ? ', and of the new terms above' : ''}. Skip a term only if this message added nothing about it.`);
   }
 };

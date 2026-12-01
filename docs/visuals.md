@@ -197,6 +197,18 @@ Two things it measures came from one visual that passed every check and still fa
   median frame 23 / 95, the plain ones under 27 / 115; it sits just under the lighter complaint
   and puts 5 of 18 visuals over it in some frame. It is one learner's evidence: move it when
   there is more (probably down).
+  The counts of the last check are kept in `index.json` (`density`, one entry per frame, by the
+  parameters that give it), because a tutor picks a visual mid-lesson and never reads a check
+  report: one embedded a busy visual twice in a message, the second time as a question's only
+  source, on its first showing, and the learner couldn't read it. So `bin/learn visuals`,
+  `visuals show`, `find` and `resume` print a line per visual ("to read: as embedded 12
+  labels/40 words · step 1 8/20 · step 2 45/210 BUSY · ?upto=2 …"), and `post` says so after a
+  message that embeds a busy frame, or that asks a question over a visual no earlier message
+  showed this learner (it reads the journal for that). A frame that was never drawn (a visual
+  never checked, or checked before the counts were kept; parameters no `--with` covered) reads
+  "not measured": drawing needs headless Chrome, which `resume` and `post` can't wait for, and a
+  guess from the source would be taken for a number. If you prepare a visual, check the
+  variants a tutor is likely to embed (`--with "upto=2"`), so they have a count.
 - **A second look in a narrow column** (`--narrow 640`, the default; `0` switches it off). The
   message column is as wide as the window leaves it: about 640 px on a small laptop with the topic
   tree and the dock open, and that visual had "some text overlaps slightly" there though it was

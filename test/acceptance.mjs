@@ -3484,6 +3484,50 @@ async function main() {
     assert(slow.status === 1 && /hit its load limit/.test(slow.stderr) && /while drawing #1 of 1: visual slow-start, as embedded with no parameters/.test(slow.stderr), 'a slow set-up is named: ' + slow.stdout + slow.stderr);
     assert(/cells: ok/.test(learn('check', 'cells')), 'check: ' + learn('check', 'cells'));
   });
+  await test('how much there is to read in a prepared visual, before it is embedded: visuals and resume print what the last check counted per frame ("not measured" where none did); post says when a question rests on a visual the learner has not been shown, and when a frame is busy', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-density-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341) };
+    const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 120000, input });
+    const post = md => { const r = run(['post', '--topic', 'cells', '--expect', 'the right room'], md); assert(r.status === 0 && /posted message/.test(r.stdout), 'post: ' + r.stdout + r.stderr); return r.stdout; };
+    const V = path.join(copy, 'topics/cells/visuals'), Q = '\n\n:::question\nWhere does the ball end up?\n:::\n';
+    try {
+      // a second ready visual that no check ever drew
+      fs.copyFileSync(path.join(V, 'ball-crosses.js'), path.join(V, 'ball-again.js'));
+      assert((run(['visuals', 'cells']).stdout.match(/to read: not measured \(`bin\/learn visuals check ball-(crosses|again)` counts the labels and words of each frame\)/g) || []).length === 2, 'never checked: ' + run(['visuals', 'cells']).stdout);
+      const chk = run(['visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2']);
+      assert(chk.status === 0, chk.stdout + chk.stderr);
+      const list = run(['visuals', 'cells']).stdout;
+      assert(/ball-crosses  \[1\.1\][^]*?\n      to read: as embedded \d+ labels\/\d+ words · step 1 \d+\/\d+ · step 2 \d+\/\d+ · step 3 \d+\/\d+ · \?upto=2 \d+\/\d+\n/.test(list) && !/BUSY/.test(list)
+        && /ball-again[^]*to read: not measured/.test(list), 'the counts of the check, per frame: ' + list);
+      // a check without --with keeps the variant an earlier check of the same file counted
+      run(['visuals', 'cells', 'check', 'ball-crosses', '--narrow', '0']);
+      assert(/\?upto=2 \d+\/\d+/.test(run(['visuals', 'cells', 'show', 'ball-crosses']).stdout), 'the variant\'s count stays: ' + run(['visuals', 'cells', 'show', 'ball-crosses']).stdout);
+      // shown without a question: nothing to say. Then a question over it: it has been shown, nothing either
+      let out = post('Watch the ball.\n\n![The ball](visual:ball-crosses?step=1)\n');
+      assert(!/^visual ball-crosses/m.test(out), 'no question, not busy: ' + out);
+      out = post('Once more.\n\n![The ball](visual:ball-crosses?step=2)' + Q);
+      assert(!/^visual ball-crosses/m.test(out), 'shown before: ' + out);
+      // a question over one never shown, embedded twice, one of them with parameters nothing drew
+      out = post('Look at this one.\n\n![a](visual:ball-again)\n\nAnd like this: `![x](visual:ball-crosses)` in code is no embed.\n\n![b](visual:ball-again?step=2&hl=ball)' + Q);
+      assert(/^visual ball-again \(as embedded: not measured · \?hl=ball&step=2: not measured; `bin\/learn visuals check ball-again --with "hl=ball&step=2"` counts it\): this learner has not been shown it before, and this message asks a question \(and embeds it 2 times\)\. A first showing is reading work of its own[^\n]*post --corrects \d{4}-\d\d-\d\d\.\d+ /m.test(out), 'first showing under a question: ' + out);
+      assert(!/^visual ball-again/m.test(post('Again.\n\n![a](visual:ball-again)' + Q)), 'said once: the second time it has been shown');
+      // a busy frame (the counts of a real one are small: the index is given a crowded step 3)
+      const idx = JSON.parse(fs.readFileSync(path.join(V, 'index.json'), 'utf8'));
+      idx['ball-crosses'].density.find(d => d.q === 'step=3').labels = 52;
+      fs.writeFileSync(path.join(V, 'index.json'), JSON.stringify(idx));
+      const busy = run(['visuals', 'cells', 'find', 'ball', 'wall']).stdout;
+      assert(/step 3 52\/\d+ BUSY · [^\n]*\(BUSY: from 40 labels or 200 words a picture is read slower than prose/.test(busy), 'busy in the list: ' + busy);
+      out = post('The end of it.\n\n![c](visual:ball-crosses?step=3)\n');
+      assert(/^visual ball-crosses \(\?step=3: 52 labels\/\d+ words BUSY\): it is busy as embedded here/m.test(out) && !/has not been shown/.test(out), 'a busy frame is said, question or not: ' + out);
+      assert(!/^visual ball-crosses/m.test(post('The start of it.\n\n![c](visual:ball-crosses?step=1)\n')), 'a calm frame of the same visual is not');
+      const res = run(['resume', 'cells']).stdout;
+      assert(/## Prepared visuals[^]*to read: |## Prepared visuals[^]*ball-crosses \[1\.1\] \(has busy frames\)/.test(res), 'resume says it too: ' + res.slice(res.indexOf('## Prepared visuals'), res.indexOf('## Prepared visuals') + 900));
+      // the file changed since the count: said, not hidden
+      fs.appendFileSync(path.join(V, 'ball-crosses.js'), '\n// changed\n');
+      assert(/to read: [^\n]*\(counted before the file or the kit changed\)/.test(run(['visuals', 'cells', 'show', 'ball-crosses']).stdout), 'stale counts are marked');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('light theme', async () => {
     await page.eval(`localStorage['learn:theme'] = '"light"'`);
     await page.nav(`${BASE}/?t=light#/demo/learn`, 1200);

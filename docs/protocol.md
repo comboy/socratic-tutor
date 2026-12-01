@@ -204,7 +204,13 @@ It also says how much there is to read in each picture ("in the picture: 14 labe
 and from 40 labels or 200 words on it warns (⚠ busy). That is not an error and the exit code stays
 0, but take it seriously: this learner reads a busy picture slower than prose and has said so
 twice ("very hard to read, going back to it a few times"). One idea per drawing; for a prepared
-visual, pick the barest variant its parameters offer and say the rest in words.
+visual, pick the barest variant its parameters offer and say the rest in words. For a prepared
+visual you can see this before you embed it: `bin/learn visuals` and `resume` print what its last
+check counted in each frame ("to read: as embedded 12 labels/40 words · step 2 45/210 BUSY"; "not
+measured" where a frame was never drawn). `post` then says when a message embeds a busy frame, or
+asks a question over a visual the learner has not been shown before: a first showing is reading
+work of its own (`docs/method.md`, "A picture's first showing is a lesson"), so that is the
+moment to ask whether the question can be answered without the picture.
 
 The machine can't see meaning: a helix wound the wrong way, a colour that means something else
 than the legend says, two things that should touch and don't all pass the checks. So look at the
