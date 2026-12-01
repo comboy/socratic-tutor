@@ -20,6 +20,10 @@ ones.
    `bin/learn test` passing. Keep diffs about one thing (a wholesale reformat hides the real
    change), keep public commands and file formats as they are (tutors and existing data depend on
    them), and leave `data/` to the other jobs: it's the learner's record, not code.
+   The full run took about 12 minutes on 2026-12-01 (146 tests; the prepared-visuals one alone
+   close to 3), longer than a shell tool's usual limit: a run cut off there reports a failure
+   that isn't one. What worked: `bin/learn test --only "<part of a test's name>"` for what a
+   commit touches, and one full run in the background with a long limit before pushing.
 4. Bigger refactors: describe them in the report (what, why, rough plan) instead of doing them.
 
 Report: commits made (one line each), then proposed refactors.
