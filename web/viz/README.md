@@ -59,6 +59,8 @@ are already in scope, so use them and don't declare them (`const d3 = ctx.d3` is
 return elements: append them. SVG ids are page-wide, so marker/gradient/clip ids in a `viz js`
 drawing are given the drawing's own suffix after it draws (references follow), and two messages
 with `<marker id="ah">` keep their own arrowheads; use `ctx.uid("ah")` to know the final id.
+Text in an SVG is never selectable (`app.css`): a label is not prose, and a drag across a picture
+used to paint its labels; "Ask about this" quotes the prose around a drawing without them.
 Hover previews of a message (msg: links) show a drawing as a placeholder. `bin/learn post` parses every viz block (nothing runs) and refuses
 a message whose drawing would show an error box; `bin/learn check` lists old ones.
 `bin/learn viz-check <message id | file.md>` draws the blocks in headless Chrome in both themes,

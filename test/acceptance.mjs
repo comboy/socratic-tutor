@@ -2815,6 +2815,25 @@ async function main() {
     assert(lg.join('|') === 'ball=ball|wall=the wall, with its gate', 'legend labels: ' + JSON.stringify(lg));
     let st = await state();
     assert(st.count === '2 / 3' && st.cx === 330 && st.title === 'Where does it end up?' && /gate lets it pass/.test(st.cap) && /made-up scene/.test(st.note) && st.kit && /Next/.test(st.btn), 'opens on step 2, as a still: ' + JSON.stringify(st));
+    // a label in a drawing is not prose: a drag across one selects nothing; a selection from the prose above the
+    // drawing to the caption under it takes the words and skips the labels, and "Ask about this" still comes
+    const boxOf = q => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}).closest('.msg').querySelector(${JSON.stringify(q)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })()`);
+    const picked = () => page.eval(`({ text: String(getSelection()), ask: !!document.querySelector('.selask'), paint: [...document.querySelectorAll('${sel} .sc-svg text')].filter(t => getSelection().containsNode(t, true) && getComputedStyle(t).userSelect !== 'none').length })`);
+    await page.eval(`document.querySelector('${sel} .sc-svg').scrollIntoView({ block: 'center' })`); await sleep(200);
+    const lb = await page.eval(`(() => { const t = [...document.querySelectorAll('${sel} .sc-svg text')].find(t => t.textContent === 'left room'), b = t.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom, getComputedStyle(t).userSelect]; })()`);
+    await page.drag(lb[0] - 4, (lb[1] + lb[3]) / 2, lb[2] + 4, (lb[1] + lb[3]) / 2);
+    let pk = await picked();
+    assert(lb[4] === 'none' && pk.text.trim() === '' && !pk.ask, 'a drag across a label selects nothing: ' + JSON.stringify([lb, pk]));
+    const pb = await boxOf('.msg-body > p'), cb = await boxOf('.sc-cap.on p');
+    await page.drag(pb[0] + 1, (pb[1] + pb[3]) / 2, cb[2] - 1, (cb[1] + cb[3]) / 2);
+    pk = await picked();
+    assert(/Watch the ball/.test(pk.text) && /gate lets it pass/.test(pk.text) && pk.paint === 0 && pk.ask, 'prose around a drawing still selects: ' + JSON.stringify(pk));
+    await page.shot('visual-selection');
+    // … and what "Ask about this" quotes is the words, not the labels it ran over or the words on the buttons
+    await page.click('.selask', 300);
+    const quoted = await page.eval(`document.querySelector('.quote-chip .quote-text')?.textContent || ''`);
+    assert(/Watch the ball\./.test(quoted) && /The gate lets it pass/.test(quoted) && !/left room|right room|watch it go|kit loaded|Back|Next|Play all/.test(quoted), 'the quote is the prose: ' + quoted);
+    await page.click('.quote-chip .icon-btn', 200);
     await page.click(`${sel} .sc-main`, 100);
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();
