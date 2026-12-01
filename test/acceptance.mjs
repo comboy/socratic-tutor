@@ -3990,6 +3990,7 @@ async function main() {
       `g.append('text').attr('id', 'zz-raw').attr('x', 360).attr('y', 200).attr('text-anchor', 'middle').attr('font-size', 13).attr('fill', 'var(--fg)').text('Nucleus, drawn by hand');`,
       `sc.draw(f => { live.text('the nucleus at ' + (f.at('two') >= 1 ? 'rest' : 'work')); });`, ''].join('\n'));
     // (what the tests before this one leave behind, made here too so that --only glossary runs it)
+    for (const a of [['DNA polymerase', '--short', 'The enzyme that copies DNA.', '--skill', '1.2', '--aliases', 'polymerase'], ['nucleus', '--short', 'The compartment holding the DNA.', '--skill', '1.2']]) try { learn('term', 'add', 'cells', ...a); } catch {}
     if (!/plasma membrane/.test(learn('legend', 'cells'))) { learn('legend', 'cells', 'set', 'membrane', '#d6b450', 'membrane', '--term', 'plasma membrane'); learn('legend', 'cells', 'set', 'dna', '#3d7fd0', 'DNA strand'); await sleep(500); }
     if (!fs.existsSync(path.join(HOME, 'topics/cells/media/busy.svg'))) {
       fs.writeFileSync(path.join(HOME, 'busy.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f4f1e8"/><circle cx="60" cy="90" r="30" fill="#c96"/></svg>');
@@ -4072,6 +4073,7 @@ async function main() {
     await away();
   });
   await test('light theme', async () => {
+    if (!String(await page.eval('location.href').catch(() => '')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 300);   // (run alone: no page of the app yet, so no localStorage)
     await page.eval(`localStorage['learn:theme'] = '"light"'`);
     await page.nav(`${BASE}/?t=light#/demo/learn`, 1200);
     assert(await page.eval(`document.documentElement.dataset.theme === 'light'`), 'theme');
