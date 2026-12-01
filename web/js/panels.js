@@ -449,7 +449,7 @@ export function hoverCard(t) {
       // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
       // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
       const e0 = t.dataset.id ? app.d.byId.get(t.dataset.id) : null, here = t.dataset.id ? null : blockRoot(t);
-      const full = e0 ? rich(e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
+      const full = e0 ? rich(/^table/.test(t.dataset.block) ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
       const b = findBlock(e0 ? full : here, t.dataset.block);
       if (b) {
         const el = e0 ? b.el : b.el.cloneNode(true);

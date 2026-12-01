@@ -313,8 +313,8 @@ document.addEventListener('keydown', e => {
   const typing = !!e.target.closest?.('input, textarea, select, [contenteditable]');
   const s = shortcutFor(e, typing);
   if (!s || !ACTIONS[s.id]) return;
-  if (s.id === 'search') e.preventDefault();   // (the browser's own quick find, the address bar)
   if (!app.topic && !NO_TOPIC.includes(s.id)) return;
+  if (s.id === 'search') e.preventDefault();   // (the browser's own quick find, the address bar)
   if (['answer', 'ask', 'keys'].includes(s.id)) e.preventDefault();   // (the letter must not land in the box that opens)
   if (s.id !== 'keys') system.closeShortcuts();   // the list was read; the key they picked from it acts
   ACTIONS[s.id]();

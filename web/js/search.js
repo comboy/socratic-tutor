@@ -67,7 +67,7 @@ function marked(cls, { text, marks }, lead = null) {
 }
 
 export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
-  if ($('.search-overlay')) return;
+  if ($('.search-overlay') || !app.topic) return;   // (the first screen has nothing to search)
   const input = h('input', { class: 'input search-input', placeholder: 'Search terms, skills, the map and every message…', type: 'search', value: query });
   const results = h('div', { class: 'search-results' });
   const seg = h('div', { class: 'seg seg-small search-scope', role: 'group' });

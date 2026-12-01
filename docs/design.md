@@ -119,7 +119,7 @@ a minimalist "modern web" page.
   glossary (never stale, nothing for a tutor to maintain; only the lead is written), grouped by
   chapter so it stays readable with dozens of pages and hundreds of terms, and unreached skills
   are fog: dimmer and dashed, the same look as `:::fog` and the tree's unknown nodes.
-- **Paper is a look at the wiki, not a second copy.** The learner has a colour printer and wants
+- **Paper is a look at the wiki, not a second copy.** The learner wants
   the few important reference pictures on paper, but "a single base of knowledge" rather than
   repetition. So nothing is kept for printing: the Cheat sheet (the page that embeds the key
   visuals and tables) and every wiki page have a Print button, a prepared visual has a small

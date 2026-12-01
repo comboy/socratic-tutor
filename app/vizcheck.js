@@ -241,12 +241,14 @@ function analyse() {
       const els = new Set(), said = new Set();
       let words = 0;
       for (const t of texts) {
-        const el = t.svg ? (t.el.closest('text') || t.el) : t.el;
+        // (an HTML label whose term got a glossary span, web/viz/terms.js, is still one label)
+        const split = t.html && (t.el.closest('.viz-term')?.parentElement || (t.el.querySelector(':scope > .viz-term') ? t.el : null));
+        const el = t.svg ? (t.el.closest('text') || t.el) : split || t.el;
         const prose = t.html && el.closest(PROSE);
-        if (t.katex || (prose && prose !== viz && viz.contains(prose)) || (t.svg && els.has(el))) continue;
+        if (t.katex || (prose && prose !== viz && viz.contains(prose)) || ((t.svg || split) && els.has(el))) continue;
         els.add(el);
         // (the same words on twenty ions are read once: a label is counted by what it says)
-        const ws = (t.svg ? el.textContent : t.s).trim().split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)), key = ws.join(' ').toLowerCase();
+        const ws = (t.svg || split ? el.textContent : t.s).trim().split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)), key = ws.join(' ').toLowerCase();
         if (!ws.length || said.has(key)) continue;
         said.add(key); words += ws.length;
       }

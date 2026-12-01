@@ -615,7 +615,8 @@ function scrollBottom(smooth) {
   if (sc) { if (smooth) steer(); sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); if (!smooth) takeAnchor(); }
   hideNewPill();
 }
-function onScroll() { const sc = $('#threadScroll'); takeAnchor(); if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill(); }
+function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor();   // (a scroll event still on its way when the view changed)
+  if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill(); }
 function scrollToStart(id, smooth) {
   const sc = $('#threadScroll'), n = thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
   if (!sc || !n) return scrollBottom(smooth);

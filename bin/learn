@@ -1176,7 +1176,7 @@ const askAge = q => Math.max(0, Math.round((Date.parse(S.localDate()) - Date.par
 const askWaited = q => { const d = askAge(q); return d ? `waiting ${d} day${d > 1 ? 's' : ''}` : 'new today'; };
 const askLine = q => `${q.n}. (${q.by}, ${q.date}, ${askWaited(q)}) ${q.text}`;
 const asksOld = qs => Math.max(0, ...qs.map(askAge));
-const ASK_HOW = 'post it as a message of its own with `post --meta`, right after your next lesson reply: it is app talk, so the lesson question you just asked stays open under it and nothing is graded or closed. Don\'t wait for a pause: with a lesson question always open there is none. Short, with the job\'s recommendation; then `bin/learn ask-learner --done <n> "what they said"` (or "asked, no answer yet")';
+const ASK_HOW = 'post it as a message of its own with `post --meta`, right after your next lesson reply: it is app talk, so the lesson question you just asked stays open under it and nothing is graded or closed. Don\'t wait for a pause: with a lesson question always open there is none. Short, with the job\'s recommendation; then `bin/learn ask-learner --done <n> "what they said"`, or, when you asked and they did not answer, --done <n> "asked in <message id>, no answer": asking once is enough, the job reads that and decides for itself';
 function askSection(sec, qs) {
   const d = asksOld(qs);
   sec(`Questions for the learner from the background jobs${d ? `: WAITING ${d} DAY${d > 1 ? 'S' : ''}, ask with your next reply` : ''} (they are not read in reports. For each, ${ASK_HOW})`,
