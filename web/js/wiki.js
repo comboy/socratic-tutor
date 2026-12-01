@@ -9,6 +9,7 @@ import { pageForTerm } from './terms.js';
 import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
 import { questionsPage } from './questions.js';
+import { printPage, printButton } from './print.js';
 
 export const routeAlways = true;
 const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['questions', 'Questions', 'ask'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
@@ -45,10 +46,13 @@ function skillChip(id) {
   return h('button', { class: 'chip chip-skill chip-btn l' + Math.round(sk ? levelOf(sk.node) : 0), text: id, title: sk?.name || 'unknown skill', onclick: e => { e.stopPropagation(); go('wiki', 'skill', id); } });
 }
 
+const printBtn = what => printButton('Print', `Print this ${what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now`, printPage, 'print-btn');
 const P = {
   home(el) { overview(el); },
   cheatsheet(el) {
-    el.append(sheet(h('div', { class: 'sheet-pad' }, rich(app.topic.cheatsheet || '*No cheat sheet yet.*', 'wiki-md hl-scope'))));
+    // the page worth having on paper: it prints as it is (web/print.css), so there is one copy of the knowledge
+    el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: 'The short reference for this topic: its key pictures, tables and formulas.' }), printBtn('cheat sheet')),
+      h('div', { class: 'sheet-pad' }, rich(app.topic.cheatsheet || '*No cheat sheet yet.*', 'wiki-md hl-scope'))));
     const L = legendEntries();
     if (L.length) el.append(sheet(group([icon('palette'), 'Colours in diagrams', h('span', { class: 'count', text: String(L.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'one colour per thing, the same in every diagram and highlight' })]),
       h('div', { class: 'vlg-list hl-scope' }, ...L.map(x => { const t = x.term ? termEntry(x.term) : null; return h('div', { class: 'vlg-row', 'data-k': x.key },
@@ -84,7 +88,7 @@ const P = {
     const pg = (app.topic.pages || []).find(p => p.name === name);
     const bar = h('div', { class: 'actions' },
       h('button', { class: 'btn btn-small', onclick: () => go('wiki', 'pages') }, icon('back'), 'All pages'),
-      pg ? h('div', { class: 'chips' }, ...pageSkills(pg.text).map(skillChip)) : null);
+      pg ? h('div', { class: 'chips' }, ...pageSkills(pg.text).map(skillChip)) : null, pg ? printBtn('page') : null);
     if (!pg) { el.append(sheet(bar, h('div', { class: 'empty-row', text: app.topic.pages ? `No page "${name}" in this topic.` : RESTART }))); return; }
     el.append(sheet(bar, h('div', { class: 'sheet-pad' }, rich(pg.text, 'wiki-md page-md hl-scope'))));
   },

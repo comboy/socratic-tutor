@@ -119,6 +119,19 @@ a minimalist "modern web" page.
   glossary (never stale, nothing for a tutor to maintain; only the lead is written), grouped by
   chapter so it stays readable with dozens of pages and hundreds of terms, and unreached skills
   are fog: dimmer and dashed, the same look as `:::fog` and the tree's unknown nodes.
+- **Paper is a look at the wiki, not a second copy.** The learner has a colour printer and wants
+  the few important reference pictures on paper, but "a single base of knowledge" rather than
+  repetition. So nothing is kept for printing: the Cheat sheet (the page that embeds the key
+  visuals and tables) and every wiki page have a Print button, a prepared visual has a small
+  "Print" of its own (that picture alone, on one sheet), and `web/print.css` makes any of it,
+  Ctrl+P included, a document: light colours on white whatever the theme (a dark page wastes
+  ink and reads badly), the content alone at the width of the sheet, no figure, table or callout
+  cut by a page break, headings kept with what follows, folded text printed open, links as
+  words, drawings at the step they show with title, legend, caption and note but without their
+  buttons. Colours are printed as they are (`print-color-adjust`): in the drawings colour is
+  the meaning. The light tokens are repeated in `print.css`; change them together with
+  `app.css`. Check a change with `page.print()` / `page.pdf()` in the tests (print media in
+  headless Chrome) and look at the PDF in `test/out/`.
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

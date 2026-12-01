@@ -13,7 +13,7 @@ never contains any. Layout:
 | `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, things put off, misconceptions, and the learner's own questions | `bin/learn note` only |
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
-| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas), a wiki tab | you |
+| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), a wiki tab; the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |

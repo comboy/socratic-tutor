@@ -1,0 +1,82 @@
+/* Printing (Ctrl+P, the Print button on the wiki's Cheat sheet and pages, "print this" on a
+   prepared visual: web/js/print.js). The learner keeps the few important pictures on paper, and
+   the paper is the wiki's own page, not a second copy of the knowledge: so this is only a look.
+   Light colours on white whatever the theme, the content alone at the full width of the sheet,
+   nothing cut in the middle that reads as one thing, and what was folded printed open. */
+@media print {
+  @page { margin: 14mm 13mm; }
+  /* the light theme's tokens (the :root block of app.css; keep the two in step), on white, for
+     every theme setting: the selector outweighs both dark ones */
+  :root:root:root {
+    color-scheme: light;
+    --chrome: #ffffff; --side: #ffffff; --main: #ffffff; --card: #ffffff; --band: #eeece8; --well: #f6f5f2;
+    --hover: transparent; --sel: #d6e3f5;
+    --line: #c9c5bd; --line-soft: #dedbd4;
+    --fg: #1d2025; --fg-strong: #000000; --muted: #555962; --faint: #7d818a;
+    --accent: #2f6fcf; --accent-soft: #dce8f8; --accent-line: #a9c3ea; --on-accent: #ffffff;
+    --answer: #2f6fcf; --answer-soft: #e1ebf9;
+    --ask: #7a55cf; --ask-soft: #ece5fa;
+    --btn: #ffffff; --btn-hover: #ffffff; --btn-line: #c9c5bd;
+    --lv0: #bdb9b1; --lv1: #cf5b46; --lv2: #d48a2a; --lv3: #b19c1c; --lv4: #4b9a45; --lv5: #1f8a80;
+    --good: #3f9a3f; --warn: #c98a1c; --bad: #cc4b3c; --skip: #8f939b;
+    --k0: #2f78d6; --k1: #e0703a; --k2: #22a37a; --k3: #d4508d; --k4: #6e55d6; --k5: #b8900f;
+    --s0: #2f78d6; --s1: #e0703a; --s2: #22a37a; --s3: #d4508d; --s4: #6e55d6; --s5: #b8900f;
+    --vmlp: #1a8fa6;
+    --r0: #3d7fd0; --r1: #c98a1c; --r2: #7a55cf; --r3: #1f8a80; --r4: #cf5b70; --r5: #6a6e77;
+    --lv-text: #ffffff;
+    --shadow: none; --shadow-pop: none;
+  }
+  /* colour carries the meaning in the pictures (one colour per thing): print it as it is, without
+     the reader having to find "background graphics" in the print dialog */
+  body, body * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body { background: #fff; }
+
+  /* ---- only the content: no toolbar, sidebars, input, tabs, floating things */
+  .toolbar, .left, .dock, .rz, #composer, .view-bar, .sheet > .actions, .newpill, .track-note, .selacts, .popover, .hovercard,
+  .tc-pop, .search-overlay, .lightbox, .earlier, .typing, .msg-tools, .visual-print, .viz-ph { display: none !important; }
+  .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0 !important; }
+
+  /* ---- a page of text (the wiki, the conversation) flows over as many sheets as it needs.
+     (the map and the tree are one screen each, and stay that: they are drawn to the window) */
+  html:has(#center .view-body > .sheet, #center .thread-scroll), html:has(#center .view-body > .sheet, #center .thread-scroll) body { height: auto; overflow: visible; }
+  html:has(#center .view-body > .sheet, #center .thread-scroll) :is(.layout, .center, .view, .learn) { display: block; height: auto; overflow: visible; }
+  .view-body:has(> .sheet), .thread-scroll { overflow: visible; }
+  .sheet { max-width: none; margin: 0 0 5mm; border: 0; border-radius: 0; box-shadow: none; overflow: visible; background: none; }
+  .sheet-pad { padding: 0; }
+  .thread { max-width: none; padding: 0; }
+  .sheet .gl-letter, .dock-head { position: static; }
+  .md { font-size: 11.5pt; }
+
+  /* ---- page breaks: nothing that reads as one thing is cut, a heading stays with what it heads */
+  .viz, figure, img, svg, table, pre, .callout, .katex-display, blockquote, .vlg-row, .gl-row, .page-row, .q-card, .msg-head, .sc-text, .visual-note, li { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3, h4, .group-h, .callout-label, .viz-title, .sc-bar, summary, .msg-head { break-after: avoid; page-break-after: avoid; }
+  p { orphans: 3; widows: 3; }
+  .md table { display: table; overflow: visible; margin-inline: auto; }
+  .md pre { overflow: visible; white-space: pre-wrap; }
+
+  /* ---- folded text is printed (print.js opens every <details> for the print and closes them after;
+     this covers the browsers that let CSS do it) */
+  details::details-content { content-visibility: visible; display: block; }
+  summary { list-style: none; font-weight: 650; } summary::-webkit-details-marker { display: none; }
+
+  /* ---- links are words on paper, not buttons */
+  .ref, .linkish, .term, .md a { background: none !important; border: 0; padding: 0; color: inherit; text-decoration: none; white-space: normal; }
+  .ref-msg { display: none; }   /* "where it was explained": a jump into the conversation, nothing on paper */
+
+  /* ---- drawings: as they stand (the step on screen), with title, legend, caption and the note
+     on what is simplified; without the buttons that step and play them */
+  .viz { background: none; border-color: var(--line); }
+  .sc-bar .btn, .sc-dots, .sc-later, .sc-controls, .steps-bar .btn, .viz .sliders, .viz button.btn { display: none !important; }
+  .sc-cap:not(.on) { display: none; }
+  .sc-text { background: none; }
+  .sc-svg, .viz > svg, .viz img, .md img { max-height: 225mm; }
+
+  /* ---- one picture alone ("print this" on a visual, print.js): a copy of it as it stands, on one
+     sheet; everything else is off the paper */
+  html.print-solo-on body > :not(.print-solo) { display: none !important; }
+  html.print-solo-on, html.print-solo-on body { height: auto !important; overflow: visible !important; }
+  .print-solo { display: block; }
+  .print-solo .viz { margin: 0; border: 0; padding: 0; break-inside: avoid; }
+  .print-solo .sc-svg, .print-solo .viz > svg { max-width: 100% !important; max-height: 190mm; }
+}
+@media screen { .print-solo { display: none; } }

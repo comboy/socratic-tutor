@@ -2280,6 +2280,103 @@ async function main() {
     await page.nav(`${BASE}/#/cells/wiki/term/cell%20membrane`, 900);
     assert(/membrane in diagrams|in diagrams/.test(await page.waitFor(`document.querySelector('.sheet .title-block .chip-legend')?.textContent`)), 'term page shows its colour');
   });
+  // The learner has a colour printer and wants the few important pictures on paper, from the one place the knowledge
+  // is kept: the wiki's Cheat sheet (and any page, and one prepared visual alone) prints as a document.
+  await test('printing: the cheat sheet prints light on white in both themes, the content alone at full width, folded text open, the visual at its step with legend and caption; Print buttons; one visual alone on one sheet', async () => {
+    const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, ['# Cell biology (demo): cheat sheet', '', 'The {{membrane|membrane}} keeps the inside in ([cell membrane](term:cell membrane)).', '',
+      '## The crossing', '', '![Watch the ball cross](visual:ball-crosses?step=2)', '',
+      '| thing | where | note |', '|---|---|---|', '| ball | left room | starts here |', '| ball | right room | ends here |', '',
+      ':::note', 'A callout stays in one piece on paper.', ':::', '',
+      ':::details Folded on screen', 'PRINTED-OPEN words that are folded away on screen.', ':::', '',
+      ...Array.from({ length: 30 }, (_, i) => [`## Section ${i + 1}`, '', `Paragraph ${i + 1} of the long part: enough text to need more than one sheet of paper when it is printed.`, '']).flat()].join('\n'));
+    const rgb = c => (String(c).match(/[\d.]+/g) || []).map(Number);
+    const lum = c => { const [r, g, b, a = 1] = rgb(c); return a === 0 ? 255 : (r * 299 + g * 587 + b * 114) / 1000; };
+    const look = () => page.eval(`(() => { const q = s => document.querySelector(s), cs = e => getComputedStyle(e), shown = s => { const e = q(s); return !!e && cs(e).display !== 'none' && e.getClientRects().length > 0; };
+      const sheet = q('.view-body .sheet'), md = q('.sheet .wiki-md'), viz = q('.sheet .viz-visual'), det = [...document.querySelectorAll('.sheet details')].find(d => /PRINTED-OPEN/.test(d.textContent));
+      const detBody = det && [...det.querySelectorAll('p')].find(p => /PRINTED-OPEN/.test(p.textContent)), ref = q('.sheet .ref-term') || q('.sheet .ref');
+      return { chrome: ['.toolbar', '#left', '#dock', '.view-bar', '.sheet > .actions', '.print-btn', '.visual-print', '.sc-main', '.sc-dots', '.sc-controls .slider'].filter(shown),
+        body: cs(document.body).backgroundColor, bodyOverflow: cs(document.body).overflowY, sheetBg: cs(sheet).backgroundColor, fg: cs(md).color, vizFg: cs(viz.querySelector('.sc-title')).color,
+        label: cs(viz.querySelector('.sc-svg text')).fill, sheetW: sheet.getBoundingClientRect().width, winW: innerWidth, docH: document.documentElement.scrollHeight, winH: innerHeight,
+        unfolded: !!detBody && detBody.checkVisibility(),
+        step: viz.querySelector('.sc-count')?.textContent, title: shown('.sheet .viz-visual .viz-title'), legend: shown('.sheet .viz-visual .viz-legend'), cap: viz.querySelector('.sc-cap.on')?.textContent || '', note: shown('.sheet .viz-visual .visual-note'),
+        caps: [...viz.querySelectorAll('.sc-cap')].filter(c => cs(c).display !== 'none').length,
+        refBg: ref ? cs(ref).backgroundColor : null, refPad: ref ? cs(ref).paddingLeft : null, table: cs(q('.sheet table')).breakInside, vizBreak: cs(viz).breakInside, callout: cs(q('.sheet .callout')).breakInside, h2: cs(q('.sheet h2')).breakAfter,
+        key: cs(q('.sheet .lk[data-k="membrane"]')).printColorAdjust }; })()`);
+    try {
+      await page.nav(`${BASE}/#/cells/wiki/cheatsheet`, 600);
+      for (const theme of ['dark', 'light']) {
+        await page.eval(`localStorage['learn:theme'] = '"${theme}"'`);
+        await page.nav(`${BASE}/#/cells/wiki/cheatsheet`, 900);
+        await page.waitFor(`document.querySelector('.sheet .viz-visual .sc-count')?.textContent === '2 / 3' && !window.__vizLoading`, { timeout: 6000 });
+        const scr = await look();
+        assert(scr.chrome.includes('.toolbar') && scr.chrome.includes('.print-btn') && scr.chrome.includes('.visual-print') && !scr.unfolded, 'on screen: toolbar, Print buttons, folded text folded: ' + JSON.stringify(scr));
+        if (theme === 'dark') { assert(lum(scr.body) < 90 && lum(scr.fg) > 150, 'the dark theme is dark on screen: ' + JSON.stringify(scr)); await page.shot('print-screen-dark'); }
+        // what the Print button does: the browser's print, which announces itself to the page
+        await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('beforeprint')); }`);
+        await page.click('.sheet > .actions .print-btn', 200);
+        assert(await page.eval(`window.__printed`) === 1, 'the Print button did not print');
+        await page.print(true, theme === 'dark');
+        await sleep(300);
+        const pr = await look();
+        assert(!pr.chrome.length, 'printed with the app around it: ' + pr.chrome.join(' '));
+        assert(lum(pr.body) > 250 && lum(pr.sheetBg) > 250 && lum(pr.fg) < 80 && lum(pr.vizFg) < 80 && lum(pr.label) < 110, `${theme} theme does not print dark on white: ` + JSON.stringify(pr));
+        assert(pr.sheetW > pr.winW - 4 && pr.bodyOverflow === 'visible' && pr.docH > pr.winH * 1.5, 'the page is not laid out as a document at full width: ' + JSON.stringify(pr));
+        assert(pr.unfolded, 'folded text is not printed');
+        assert(pr.step === '2 / 3' && pr.title && pr.legend && pr.note && /gate lets it pass/.test(pr.cap) && pr.caps === 1, 'the visual prints at its step, with title, legend, caption and note: ' + JSON.stringify(pr));
+        assert(lum(pr.refBg) > 250 && pr.refPad === '0px', 'a link still prints as a button: ' + JSON.stringify(pr));
+        assert(pr.table === 'avoid' && pr.vizBreak === 'avoid' && pr.callout === 'avoid' && pr.h2 === 'avoid' && pr.key === 'exact', 'page breaks and colours: ' + JSON.stringify(pr));
+        await page.size(900, 1500); await sleep(200);
+        await page.shot('print-cheatsheet-' + theme);
+        await page.size(1400, 900);
+        const pdf = await page.pdf();
+        fs.writeFileSync(path.join(OUT, `print-cheatsheet-${theme}.pdf`), pdf.buf);
+        assert(pdf.buf.subarray(0, 5).toString() === '%PDF-' && pdf.pages >= 2 && pdf.pages <= 6, `the cheat sheet as a PDF: ${pdf.pages} sheets, ${pdf.buf.length} bytes`);
+        // after the print everything is as it was: folded again
+        await page.print(false, true);
+        await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+        const back = await look();
+        assert(!back.unfolded && back.chrome.includes('.toolbar'), 'after printing: ' + JSON.stringify(back));
+      }
+      // one picture alone: a copy as it stands (step 3 after a click), on one sheet, nothing else
+      await page.click('.sheet .viz-visual .sc-main', 100);
+      await page.waitFor(`document.querySelector('.sheet .viz-visual .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('.sheet .viz-visual .sc-main').textContent)`, { timeout: 6000 });
+      await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; }`);
+      const top = await page.eval(`document.querySelector('.view-body').scrollTop`);
+      await page.click('.sheet .viz-visual .visual-print', 200);
+      await page.print(true, false);
+      await sleep(300);
+      const solo = await page.eval(`(() => { const s = document.querySelector('body > .print-solo'), v = s?.querySelector('.viz-visual'), cs = e => getComputedStyle(e); if (!v) return null;
+        return { printed: window.__printed, others: [...document.body.children].filter(e => e !== s && !['SCRIPT', 'STYLE'].includes(e.tagName) && cs(e).display !== 'none').map(e => e.tagName + '.' + e.className),
+          step: v.querySelector('.sc-count').textContent, cap: [...v.querySelectorAll('.sc-cap')].filter(c => cs(c).display !== 'none').map(c => c.textContent).join('|'), title: v.querySelector('.viz-title')?.textContent, legend: v.querySelectorAll('.viz-legend .vl-item').length,
+          note: v.querySelector('.visual-note')?.textContent || '', buttons: [...v.querySelectorAll('button')].filter(b => cs(b).display !== 'none' && b.getClientRects().length).length,
+          w: v.querySelector('.sc-svg').getBoundingClientRect().width, body: cs(document.body).backgroundColor }; })()`);
+      assert(solo && solo.printed === 1 && !solo.others.length, 'one visual alone: ' + JSON.stringify(solo));
+      assert(solo.step === '3 / 3' && /comes to rest/.test(solo.cap) && solo.title === 'Watch the ball cross' && solo.legend === 2 && /made-up scene/.test(solo.note) && !solo.buttons && solo.w > 300 && lum(solo.body) > 250, 'the copy is the picture as it stood, with title, legend, caption, note and no buttons: ' + JSON.stringify(solo));
+      await page.shot('print-visual-alone');
+      const one = await page.pdf();
+      fs.writeFileSync(path.join(OUT, 'print-visual-alone.pdf'), one.buf);
+      assert(one.pages === 1, `one visual prints on ${one.pages} sheets`);
+      await page.print(false, true);
+      await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      assert(await page.eval(`!document.querySelector('.print-solo') && !document.documentElement.classList.contains('print-solo-on')`) && await page.eval(`document.querySelector('.view-body').scrollTop`) === top, 'the copy stays after the print, or the page moved');
+      // a wiki page has the button too, and any wiki page prints as a document
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 700);
+      await page.click('.page-row', 500);
+      assert(await page.eval(`!!document.querySelector('.sheet > .actions .print-btn')`), 'no Print button on a wiki page');
+      await page.print(true, true);
+      await sleep(200);
+      const pg = await page.eval(`({ body: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.querySelector('.sheet .wiki-md')).color, bar: getComputedStyle(document.querySelector('.sheet > .actions')).display, toolbar: getComputedStyle(document.querySelector('.toolbar')).display, w: document.querySelector('.sheet').getBoundingClientRect().width, win: innerWidth })`);
+      assert(lum(pg.body) > 250 && lum(pg.fg) < 80 && pg.bar === 'none' && pg.toolbar === 'none' && pg.w > pg.win - 4, 'a wiki page in print: ' + JSON.stringify(pg));
+      await page.shot('print-wiki-page');
+    } finally {
+      fs.writeFileSync(file, was);
+      await page.size(1400, 900);
+      await page.print(false, true);
+      await page.eval(`localStorage.removeItem('learn:theme'); window.dispatchEvent(new Event('afterprint'))`).catch(() => {});
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('viz bars: one label column so every bar starts at the same x, a key colours its bar, unit and max give the scale; viz-check flags bars that start apart', async () => {
     const spec = '{ title: "Pressure", unit: "mmHg", max: 100, items: [{ label: "A", value: 90, key: "dna" }, { label: "a rather longer label", value: 95, key: "membrane" },'
       + ' { label: "a label so long that it cannot be shown whole in the column the labels share", value: 40 }, { label: "other", value: 50, key: "zz" }, { label: "below", value: -20 }] }';
