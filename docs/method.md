@@ -56,6 +56,11 @@ them against the learner in front of you.
 - **One question per question box.** A question with two parts got half answers: the first part
   answered and the second dropped. If two parts are really needed, number them (a)/(b); that got
   both answered (the UI marks the parts and shows which ones the answer names, `docs/formats.md`).
+  The parts have to stand apart, though: "does more or less X leave, and where does it
+  collect?" tells the reader that some leaves, and a learner whose first thought was the
+  opposite saw it and said so (2026-12-01). One who doesn't say so hands you a corrected answer
+  and a grade that measures the question. When the second part builds on the first, ask the
+  first alone and the second in the next message.
 - **Concrete beats abstract wording.** An abstract question ("where is X enforced?") got "I don't
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with
@@ -105,6 +110,19 @@ them against the learner in front of you.
   picture before a question depends on it; for a quantity, say what one would measure. When a
   question fails this way, no grade: fix the question, and use what their attempt showed (the
   learner's own framing of the "weight" question turned out to be the better way to teach it).
+- **A direction that keeps flipping wants a physical picture, not a better rule.** When the
+  answer is a sign at the end of a chain of opposites (less of this, so more of that, so which
+  way does it go?), a learner whose reasoning is otherwise ahead of the lesson got the chain
+  right and the last step wrong, several times and in two topics; one called it "dealing with N
+  minus signs". A rule in words ("it goes to the side with…") got a pass on the next question,
+  which stood right under the rule, and failed on the case after. What held, where anything
+  did: one physical fact the sign can be rebuilt from (which charge sits where; a hose with
+  holes sprays outward), or a table of states with a result column, so the direction is read
+  off a state and not carried through the chain. Two things to watch in your own bookkeeping:
+  a pass with the rule in view is assisted, so don't close the note on it; and when the same
+  conclusion fails twice for different reasons, the missing thing is probably the picture
+  under both, so one force (or one inversion) per question, and a cold check a day later with
+  nothing on the page to read the answer from.
 - **Half right: split it.** "Right: X. Wrong: Y." The learner needs to know exactly which part
   failed; blended feedback hides it.
 
@@ -164,6 +182,17 @@ them against the learner in front of you.
   finished since (a job builds them overnight, sometimes for the very question you have open)
   only show up when you run `bin/learn visuals` again, and in one long session three that
   fitted went unused while the same things were drawn by hand.
+- **A picture's first showing is a lesson; ask from it the next time.** Asking spatial reviews
+  from a map worked when the learner had been taught the map days before. The same move with a
+  drawing they had never seen (a dense one, two panels to compare, the question resting on it
+  alone) got no answer at all: "I don't even understand the question … playing find the
+  differences between the two pictures and I'm lost" (2026-12-01). The fallback table could be
+  read, and the answer from it was still wrong, so the picture had been hiding a gap as well
+  as failing to teach. A new visual costs reading effort of its own: show it first with one
+  thing to look at, in its barest variant, and name every label a question will lean on (a
+  term that first reaches the learner as a label on a drawing has not been introduced). Ask
+  from it once it is familiar. For a comparison, say or mark what changed rather than leaving
+  it to be found; finding it is not the skill under test.
 - **A drawing is checked by looking at it.** A wrong drawing teaches the wrong thing with more
   authority than a wrong sentence, and you can't see what you drew until it's rendered: one
   evening four went out wrong (labels hidden under shapes, a helix wound the wrong way, a colour
