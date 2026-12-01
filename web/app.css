@@ -539,6 +539,28 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 /* glossary terms: every occurrence has a hover card; the first one in a message is underlined
    clearly, repeats faintly so a term-heavy message stays calm. Tips ([x](tip:…)) look the same. */
 .term, .tipref { border-bottom: 1px dotted var(--accent); cursor: help; }
+.tipref { border-bottom-color: var(--muted); }   /* a note for this message, not a term to know: no accent */
+/* The real name and more behind a simplified phrase ([x](more:…)): optional depth, not vocabulary
+   to know, so no accent colour: a grey dashed line and a small raised dot. The learner asked for
+   it to differ from a glossary term both in the text and in the card. */
+.moreref { border-bottom: 1px dashed var(--faint); cursor: help; }
+.moreref::after { content: "+"; font-size: .62em; font-weight: 700; vertical-align: super; line-height: 0; color: var(--faint); margin-left: 1px; }
+.moreref:hover { background: var(--band); border-bottom: 1px solid var(--muted); }
+.moreref:hover::after { color: var(--fg); }
+.hc-more .hc-head { background: transparent; border-bottom: 1px dashed var(--line); flex-wrap: wrap; row-gap: 0; }
+.hc-more-said { color: var(--muted); font-style: italic; }
+.hc-more-is { color: var(--faint); font-size: 11.5px; }
+.hc-more .hc-body { color: var(--fg); font-size: 13.5px; }
+/* a msg: link to one table or figure: the card holds the whole block, with the row it names marked */
+.ref-msg.ref-block::before { content: "▦ "; }
+.hc-block { max-height: min(70vh, 560px); overflow: auto; }
+.hc-block table { margin: 4px 0; }
+.hc-row > td { background: var(--accent-soft); }
+tr.block-flash > td { animation: rowflash 3s ease-out; }
+@keyframes rowflash { 0%, 50% { background: var(--accent-soft); } 100% { background: transparent; } }
+.hc-row > td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.block-flash { animation: blockflash 2.4s ease-out; }
+@keyframes blockflash { 0%, 40% { outline: 2px solid var(--accent); outline-offset: 3px; } 100% { outline: 2px solid transparent; outline-offset: 3px; } }
 .term-again { border-bottom-color: color-mix(in srgb, var(--accent) 40%, transparent); }
 .term:hover, .tipref:hover { background: var(--accent-soft); border-bottom: 1px solid var(--accent); }
 .hc-kind { font-size: 11px; color: var(--faint); white-space: nowrap; }

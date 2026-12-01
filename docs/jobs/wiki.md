@@ -69,6 +69,13 @@ page probably needs a reader. Each line is a pointer, not a verdict; the lessons
   taught skills that no chapter page links, terms from the lessons without a page, and whether
   the main page has a lead.
 
+`bin/learn names <topic> [--skill id]` lists the real names and details tutors hung on simplified
+wording in the lessons (`[the sensors](more:baroreceptors | …)`, docs/formats.md, "More"). They
+are the learner's own request (the actual name reachable from the plain words, optional). In a
+page they work the same way, so a chapter can keep the lesson's plain wording and carry the
+name on it; a name the list shows three times or more, or one the learner has started using
+themselves, has probably become a glossary term.
+
 "Since the page was written" is the file's time, or its last commit when the file hasn't changed
 since. The tool doesn't read prose: two pages that say the same thing under different titles, a
 page that reads as a list of links, an explanation that a later lesson corrected (the skill's `misconceptions` in topic.json, the

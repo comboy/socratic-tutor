@@ -135,6 +135,20 @@ them against the learner in front of you.
   definition; `resume` says when that applies); `post` lists bold
   phrases not yet in the glossary. For a reminder that only matters in one message, use a tip:
   `[template strand](tip:the one being read)`.
+- **Where you simplify, hang the real name on the phrase.** Plain words and analogies are the
+  right way in ("the sensors", "the spot at the fork"), but a learner who wants the actual name
+  or the mechanism behind the simplification had to ask, and said so: "asking is slow and is
+  polluting the thread". So: `[the sensors](more:baroreceptors | stretch-sensing nerve endings
+  in the carotid sinus and aortic arch)`. It is optional depth: nothing later may depend on it
+  having been read, and no question tests it (if the name is needed later, teach it then, as a
+  term). It looks different from a glossary term so they can tell "vocabulary I'm expected to
+  know" from "more if I'm curious". Not a place for hedges or a second explanation; a name and
+  a line or three. A folded "proper names" box at the end of a message does the same job worse:
+  the name is far from the words it belongs to.
+- **Point at the table, not toward it.** "The third row of the table" made the learner hunt for
+  which table. Link it: `[the third row](msg:#table-row3)` for one in the same message,
+  `(msg:<id>#table2)` for an earlier one; the card on hover shows the table itself
+  (docs/formats.md, References).
 - **One visual language per topic.** The same thing gets the same colour in every drawing and
   highlight, so colour becomes something the learner reads without thinking: the topic's legend
   (`bin/learn legend`, printed by `resume`). Draw with `ctx.color(key)` and add `ctx.legend([…])`

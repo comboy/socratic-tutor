@@ -354,6 +354,12 @@ export function noteRow(n) {
       n.status === 'done' ? h('span', { class: 'muted small', text: n.closed ? fmtDate(n.closed) : 'done' }) : null));
 }
 
+// "real name | detail" of a more: note; without a bar the whole note is the detail
+export function splitMore(s) {
+  const t = String(s || ''), i = t.indexOf('|');
+  return i < 0 ? ['', t.trim()] : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
+}
+
 const DOCK = {
   report: (b, file) => {
     const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: 'Loading…' }));
@@ -376,7 +382,47 @@ const DOCK = {
 };
 
 // ---------------------------------------------------------------- hover cards
+// One block of a rendered message, by the name a link gives it (msg:ID#table2-row3): the second
+// table, its third body row marked. Kinds: table, fig (drawings and images, in reading order).
+// Why: "the third row of the table" sent the learner on a hunt for the table; the link's card
+// shows that table, and a click leads to it.
+const BLOCK = /^(table|fig)(\d*)(?:-row(\d+))?$/;
+export function findBlock(root, name) {
+  const m = String(name || '').match(BLOCK);
+  if (!m || !root) return null;
+  const all = m[1] === 'table' ? [...root.querySelectorAll('table')].filter(x => !x.closest('.viz'))
+    : [...root.querySelectorAll('.viz, .media-fig, img')].filter(x => !x.parentElement.closest('.viz, .media-fig'));
+  const el = all[(+m[2] || 1) - 1];
+  if (!el) return null;
+  const row = m[3] && m[1] === 'table' ? el.querySelectorAll('tbody tr')[+m[3] - 1] : null;
+  return { el, row, label: `${m[1] === 'table' ? 'table' : 'figure'}${all.length > 1 ? ' ' + (+m[2] || 1) : ''}${row ? `, row ${+m[3]}` : ''}` };
+}
+// what msg:#table looks in: the message the link stands in, else the whole text around it (a wiki page)
+export function blockRoot(t) {
+  let r = t.closest('.msg');
+  for (let m = t.closest('.md'); !r && m; m = m.parentElement.closest('.md')) if (!m.parentElement.closest('.md')) r = m;
+  return r;
+}
+// Lead the eye to a block and its row where it stands (the conversation, the side panel).
+export function showBlock(root, name) {
+  const b = findBlock(root, name);
+  if (!b) return false;
+  b.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  for (const x of [b.el, b.row]) if (x) { x.classList.remove('block-flash'); void x.getBoundingClientRect(); x.classList.add('block-flash'); }
+  return true;
+}
+
 export function hoverCard(t) {
+  // the real name and more behind a simplified phrase ([the sensors](more:baroreceptors | …)):
+  // optional depth, so it looks unlike a glossary term in the text and in its card
+  if (t.classList.contains('moreref')) {
+    const [name, detail] = splitMore(t.dataset.more);
+    return h('div', { class: 'hc-more' },
+      h('div', { class: 'hc-head' }, h('span', { class: 'hc-more-said', text: t.textContent }),
+        name ? h('span', { class: 'hc-more-is', text: 'is called' }) : null, name ? h('b', { class: 'hc-more-name', html: md(name, { inline: true }) }) : null,
+        h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: 'more · optional' })),
+      detail ? rich(detail, 'hc-body hl-scope') : null);
+  }
   // a tip written for this one message ([text](tip:…)): the same card as a glossary term
   if (t.classList.contains('tipref')) {
     return h('div', {},
@@ -399,7 +445,23 @@ export function hoverCard(t) {
   }
   if (t.dataset.ref === 'msg') {
     const e = app.d.byId.get(t.dataset.id);
-    if (!e) return h('div', { class: 'hc-body muted', text: 'Message not found' });
+    if (t.dataset.block) {
+      // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
+      // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
+      const e0 = t.dataset.id ? app.d.byId.get(t.dataset.id) : null, here = t.dataset.id ? null : blockRoot(t);
+      const full = e0 ? rich(e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
+      const b = findBlock(e0 ? full : here, t.dataset.block);
+      if (b) {
+        const el = e0 ? b.el : b.el.cloneNode(true);
+        (e0 ? b.row : b.row && el.querySelectorAll('tbody tr')[[...b.el.querySelectorAll('tbody tr')].indexOf(b.row)])?.classList.add('hc-row');
+        for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
+        full.replaceChildren(el);
+        return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? (e0.role === 'tutor' ? 'Tutor' : 'You') : 'Here' }),
+          e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
+          full, h('div', { class: 'hc-foot', text: e0 ? 'Click to open the message at this place' : 'Click to go to it' }));
+      }
+    }
+    if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !t.dataset.id ? 'Not found in this message' : 'Message not found' });
     return h('div', {}, h('div', { class: 'hc-head' }, h('b', { text: e.role === 'tutor' ? 'Tutor' : 'You' }), h('span', { class: 'muted small', text: shortId(e.id) })),
       rich(previewSource(e.text), 'hc-body hc-msg hl-scope', { terms: false }),
       h('div', { class: 'hc-foot', text: 'Click to open in the side panel' }));

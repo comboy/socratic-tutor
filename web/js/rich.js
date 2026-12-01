@@ -142,7 +142,7 @@ const labelEnv = {
 // <summary> (clickable). Not in viz drawings either, here: an HTML span inside SVG <text> doesn't
 // render and a drawing redraws, so its labels get their cards from web/viz/terms.js (below);
 // captions and step text are rendered with ctx.md and get their links like any prose.
-const SKIP = 'code, pre, a, button, .katex, .term, .tipref, .lk, h1, .viz, .mx, .tok, .callout-label, summary, .no-terms, input, textarea, svg';
+const SKIP = 'code, pre, a, button, .katex, .term, .tipref, .moreref, .lk, h1, .viz, .mx, .tok, .callout-label, summary, .no-terms, input, textarea, svg';
 export function linkTerms(root) {
   if (!cfg.matcher) return;
   // in the learner's own messages capitals don't count (terms.js, "loose")
@@ -271,7 +271,7 @@ function showCardFor(target, level) {
   document.body.append(c);
   cards.push({ el: c, for: target });
   const r = target.getBoundingClientRect();
-  const cw = Math.min(420, window.innerWidth - 24);
+  const cw = Math.min(+content.dataset?.w || 420, window.innerWidth - 24);   // (a card showing a table asks for more room)
   c.style.width = cw + 'px';
   let left = Math.min(Math.max(12, r.left), window.innerWidth - cw - 12);
   const parent = cards[level - 1]?.el.getBoundingClientRect();
@@ -294,7 +294,7 @@ function dropOrphans() { const i = cards.findIndex(c => !c.for.isConnected); if 
 addEventListener('hashchange', closeAll);
 document.addEventListener('mousemove', () => { if (cards.length) dropOrphans(); }, { passive: true });
 document.addEventListener('mouseover', e => {
-  const t = e.target.closest?.('.term, .tipref, .ref-msg, .ref-term, .ref-skill');
+  const t = e.target.closest?.('.term, .tipref, .moreref, .ref-msg, .ref-term, .ref-skill');
   if (!t) return;
   const level = levelOf(t);
   clearTimeout(hideT);
@@ -305,7 +305,7 @@ document.addEventListener('mouseover', e => {
 });
 document.addEventListener('click', e => {
   // a tip has nothing to open: a click just shows its card right away
-  const tip = e.target.closest?.('.tipref');
+  const tip = e.target.closest?.('.tipref, .moreref');
   if (tip) { clearTimeout(showT); clearTimeout(hideT); if (cards[levelOf(tip)]?.for !== tip) showCardFor(tip, levelOf(tip)); return; }
   const t = e.target.closest?.('.term, [data-ref]');
   if (!t) return;

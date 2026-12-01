@@ -144,6 +144,7 @@ bin/learn note done <id> ["outcome"] [--by msg]  ·  note list [--all]  ·  note
 bin/learn summary [t] <skill> "- bullet with (msg:…) links"   append to a skill's summary
 bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--body "…" | --body - < file]
 bin/learn term show [t] <name>  ·  terms [t]  ·  terms-missing [t] [--last n | --all]   bold phrases not in the glossary
+bin/learn names [t] [--skill id] [--last n] [--json]     the real names hung on simplified wording with [x](more:name | detail)
 bin/learn term pages [t]                 terms with their own page (terms/<name>.md), and the most-mentioned ones without
 bin/learn tree [t]                       print the skill tree as an outline · tree [t] --set < outline  (replace it)
 bin/learn legend [t] [set <key> <#color> "label" [--term name] | rm <key>]   colours for recurring things in diagrams
@@ -1060,6 +1061,33 @@ show it: ![caption](media:${r.name})`);
 
 // Bold phrases in recent tutor messages that name no glossary term or alias: terms the tutor
 // introduced but forgot to add (app/check.js missingTerms). Read-only.
+// The real names a tutor hung on simplified wording ([the sensors](more:baroreceptors | …)), newest
+// first: for the wiki job (a chapter's "proper names", a name used often enough to be a glossary
+// term) and for a tutor who wants to use the same plain words for the same thing again.
+commands.names = () => {
+  const f = flags(argv, { topic: 'string', skill: 'string', last: 'string', json: 'bool' });
+  const topic = topicOf(f, true);
+  const forms = new Set(); for (const g of S.readGlossary(topic)) for (const x of [g.term, ...g.aliases]) forms.add(x.toLowerCase());
+  const out = [];
+  for (const e of S.readJournal(topic)) {
+    if (e.role !== 'tutor' || !e.text || (f.skill && !(e.skills || [e.skill]).filter(Boolean).some(s => String(s) === f.skill || String(s).startsWith(f.skill + '.')))) continue;
+    const text = e.text.replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ');
+    for (const m of text.matchAll(/\[([^\]\n]+)\]\(more:((?:[^()\n]|\([^()\n]*\))+)\)/g)) {
+      const i = m[2].indexOf('|'), name = i < 0 ? '' : m[2].slice(0, i).trim(), detail = (i < 0 ? m[2] : m[2].slice(i + 1)).trim();
+      out.push({ id: e.id, skills: (e.skills || [e.skill]).filter(Boolean), said: m[1], name, detail, term: !!name && forms.has(name.replace(/[*_]/g, '').toLowerCase()) });
+    }
+  }
+  out.reverse();
+  const shown = f.last ? out.slice(0, Number(f.last) || 20) : out;
+  if (f.json) { console.log(JSON.stringify(shown, null, 1)); return; }
+  if (!out.length) { console.log(`${topic}: no [plain words](more:real name | detail) notes${f.skill ? ` in messages on ${f.skill}` : ''} yet (docs/formats.md, "More").`); return; }
+  console.log(`${topic}: ${out.length} real name${out.length === 1 ? '' : 's'} and detail${out.length === 1 ? '' : 's'} behind simplified wording${shown.length < out.length ? ` (the newest ${shown.length})` : ''}, newest first. "(term)": the name is in the glossary.`);
+  for (const n of shown) console.log(`  ${n.id}${n.skills.length ? ` [${n.skills.join(',')}]` : ''}  "${n.said}" = ${n.name ? n.name + (n.term ? ' (term)' : '') : '(no name given)'}${n.detail ? ': ' + n.detail : ''}`);
+  const count = new Map(); for (const n of out) if (n.name && !n.term) { const k = n.name.replace(/[*_]/g, '').toLowerCase(); count.set(k, (count.get(k) || 0) + 1); }
+  const often = [...count].filter(([, c]) => c >= 3).map(([k, c]) => `${k} (${c}×)`);
+  if (often.length) console.log(`Named three times or more and not in the glossary (if the learner now meets it by name, it may be a term): ${often.join(' · ')}`);
+};
+
 commands['terms-missing'] = () => {
   const f = flags(argv, { topic: 'string', last: 'string', all: 'bool' });
   const topic = topicOf(f, true);

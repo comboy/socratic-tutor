@@ -29,7 +29,7 @@
 const NS = 'http://www.w3.org/2000/svg';
 // HTML inside a drawing where a term is not linked: controls, code, what is linked already, and
 // text that is not a label (a token of sample text, a credit, a kind tag, an error)
-const HTML_SKIP = 'code, pre, a, button, input, textarea, select, option, output, summary, svg, script, style, .katex, .term, .tipref, .lk, .md, .tok, .no-terms, .viz-err-msg, .viz-error details, .media-credit, .visual-note-tag, .fig-n, .mx-cell, .bar-val, .sc-count, .sc-later';
+const HTML_SKIP = 'code, pre, a, button, input, textarea, select, option, output, summary, svg, script, style, .katex, .term, .tipref, .moreref, .lk, .md, .tok, .no-terms, .viz-err-msg, .viz-error details, .media-credit, .visual-note-tag, .fig-n, .mx-cell, .bar-val, .sc-count, .sc-later';
 
 // ---------------------------------------------------------------- marking
 function mark(el, id) { el.classList.add('term', 'viz-term'); el.setAttribute('data-term', id); return el; }

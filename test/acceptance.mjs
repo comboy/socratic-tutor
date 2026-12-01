@@ -2283,6 +2283,78 @@ async function main() {
     assert(/every bold phrase in the last tutor message is a glossary term or alias/.test(learn('terms-missing', 'cells')), 'after adding it');
     assert(!/glossary:/.test(post('cells', 'Now **helicases** are known.')), 'plural of a known term reported');
   });
+  await test('more: [plain words](more:real name | detail) looks unlike a glossary term in the text and in its card, works in a table, and bin/learn names lists it', async () => {
+    for (const [t, d] of [['helicase', 'Unzips DNA.'], ['nucleus', 'The compartment holding the DNA.']]) try { learn('term', 'add', 'cells', t, '--short', d, '--skill', '1.2'); } catch {}   // (there already in a full run)
+    post('cells', ['The [copying machine](more:DNA polymerase III | the enzyme that does most of the copying (in bacteria); it is a *complex* of ten parts) runs along. [The clamp](more:the β sliding clamp |) holds it, and it is [fast](more:about 1000 letters a second | measured in E. coli).', '',
+      '| part | job |', '|---|---|', '| [the opener](more:helicase | unzips the two strands) | opens |', '| the nucleus | holds |', '| a third | row |'].join('\n'));
+    const id = lastTutor('cells').id, sel = `[id="m-${id}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .moreref').length === 4`, { timeout: 4000 });
+    const r = await page.eval(`(() => { const b = document.querySelector('${sel}'), m = [...b.querySelectorAll('.moreref')], t = b.querySelector('.term'), cs = e => getComputedStyle(e);
+      return { text: m.map(x => x.textContent), more: m.map(x => x.dataset.more), inTable: !!m[3].closest('td'), cells: b.querySelectorAll('tbody tr')[0].children.length, termInside: !!b.querySelector('.moreref .term'),
+        line: cs(m[0]).borderBottomStyle + '/' + cs(t).borderBottomStyle, sameColor: cs(m[0]).borderBottomColor === cs(t).borderBottomColor, para: m[0].closest('p').innerText.slice(0, 40) }; })()`);
+    assert(r.text.join('|') === 'copying machine|The clamp|fast|the opener' && r.inTable && r.cells === 2 && !r.termInside, 'the phrases read as text, one in a table cell that stays two cells: ' + JSON.stringify(r));
+    assert(r.more[1] === 'the β sliding clamp |' && /^helicase \| unzips/.test(r.more[3]), 'notes: ' + JSON.stringify(r.more));
+    assert(r.line === 'dashed/dotted' && !r.sameColor, 'unlike a glossary term in the text: ' + JSON.stringify(r));
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { more: !!c.querySelector('.hc-more'), said: c.querySelector('.hc-more-said')?.textContent, is: c.querySelector('.hc-more-is')?.textContent || '',
+      name: c.querySelector('.hc-more-name')?.textContent || '', kind: c.querySelector('.hc-kind')?.textContent, body: c.querySelector('.hc-body')?.innerText || '', bold: c.querySelector('.hc-body em')?.textContent || '' }; })()`, { timeout: 2500 });
+    const over = async n => { await page.mouse('mouseMoved', 5, 5); await sleep(500); await page.eval(`document.querySelectorAll('${sel} .moreref')[${n}].id = 'zz-more${n}'`); await page.hover('#zz-more' + n, 700); return card(); };
+    let c = await over(0);
+    assert(c.more && c.said === 'copying machine' && c.is === 'is called' && c.name === 'DNA polymerase III' && c.kind === 'more · optional' && /does most of the copying \(in bacteria\)/.test(c.body) && c.bold === 'complex', 'name and detail: ' + JSON.stringify(c));
+    await page.shot('more-card');
+    c = await over(1);
+    assert(c.name === 'the β sliding clamp' && !c.body, 'a name alone: ' + JSON.stringify(c));
+    c = await over(3);
+    assert(c.name === 'helicase' && /unzips the two strands/.test(c.body), 'in a table: ' + JSON.stringify(c));
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    post('cells', 'A detail only: the fork moves [quickly](more:both strands are copied at once, one of them in pieces).');
+    await page.waitFor(`document.querySelector('[id="m-${lastTutor('cells').id}"] .moreref')`, { timeout: 4000 });
+    await page.eval(`document.querySelector('[id="m-${lastTutor('cells').id}"] .moreref').id = 'zz-detail'`);
+    await page.hover('#zz-detail', 700);
+    c = await card();
+    assert(!c.name && !c.is && /both strands are copied at once/.test(c.body), 'no bar: the whole note is detail: ' + JSON.stringify(c));
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    const out = learn('names', 'cells');
+    assert(/5 real names and details/.test(out) && new RegExp(`${id.replace('.', '\\.')}.*"the opener" = helicase \\(term\\): unzips the two strands`).test(out) && /"copying machine" = DNA polymerase III: the enzyme/.test(out) && /"quickly" = \(no name given\): both strands/.test(out), out);
+    assert(JSON.parse(learn('names', 'cells', '--json', '--last', '2')).length === 2, 'json, the newest two');
+  });
+  await test('a link to one table of a message: msg:ID#table-row2 shows that table whole in its card with the row marked, a click opens the message at it; msg:#table is the message\'s own; post refuses a table that is not there', async () => {
+    post('cells', ['Two tables.', '', '| part | job |', '|---|---|', '| ribosome | builds |', '| nucleus | holds |', '', 'Then:', '', '| gas | where |', '|---|---|', '| oxygen | in |', '| carbon dioxide | out |', '| nitrogen | both |', '',
+      'See [the last row of the second](msg:#table2-row3) and the picture:', '', '```viz bars', '{ items: [{ label: "in", value: 0.6 }, { label: "out", value: 0.4 }] }', '```'].join('\n'));
+    const src = lastTutor('cells').id;
+    const bad = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: `As in [that table](msg:${src}#table3) and [x](msg:${src}#chart).` });
+    assert(bad.status !== 0 && /has 2 tables, the link wants table 3/.test(bad.stdout + bad.stderr) && /"#chart" names no block/.test(bad.stdout + bad.stderr), 'refused: ' + bad.stdout + bad.stderr);
+    post('cells', `Later: [the carbon dioxide row](msg:${src}#table2-row2), [the first table](msg:${src}#table) and [the bars](msg:${src}#fig). Plain: [the message](msg:${src}).`);
+    const id = lastTutor('cells').id, sel = `[id="m-${id}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .ref-block').length === 3`, { timeout: 4000 });
+    const refs = await page.eval(`[...document.querySelectorAll('${sel} .ref-msg')].map((b, i) => (b.id = 'zz-blk' + i, b.dataset.id + '#' + (b.dataset.block || '')))`);
+    assert(refs.join() === `${src}#table2-row2,${src}#table,${src}#fig,${src}#`, 'the links: ' + refs);
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { kind: c.querySelector('.hc-kind')?.textContent || '', tables: c.querySelectorAll('table').length, rows: c.querySelectorAll('tbody tr').length,
+      first: c.querySelector('th')?.textContent, marked: c.querySelector('tr.hc-row')?.innerText.replace(/\\s+/g, ' ').trim(), viz: !!c.querySelector('.viz .bar-row'), text: c.querySelector('.hc-body').innerText.slice(0, 30), w: c.offsetWidth }; })()`, { timeout: 2500 });
+    const away = async () => { await page.mouse('mouseMoved', 5, 5); await sleep(500); };
+    await page.hover('#zz-blk0', 700);
+    let c = await card();
+    assert(c.kind === 'table 2, row 2' && c.tables === 1 && c.rows === 3 && c.first === 'gas' && c.marked === 'carbon dioxide out' && c.w > 420, 'the second table, whole, its row marked: ' + JSON.stringify(c));
+    await page.shot('block-card');
+    await away(); await page.hover('#zz-blk1', 700); c = await card();
+    assert(c.kind === 'table 1' && c.first === 'part' && !c.marked, 'the first table: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-blk2', 700); c = await card();
+    assert(c.kind === 'figure' && c.viz && !c.tables, 'the drawing: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-blk3', 700); c = await card();
+    assert(!c.kind && /^Two tables/.test(c.text), 'a plain msg: link previews the message as before: ' + JSON.stringify(c));
+    await away();
+    await page.click('#zz-blk0', 600);
+    const dock = await page.waitFor(`(() => { const t = document.querySelectorAll('#dock .msg table')[1]; return t && t.classList.contains('block-flash') && { row: t.querySelector('tr.block-flash')?.innerText.replace(/\\s+/g, ' ').trim() }; })()`, { timeout: 3000 });
+    assert(dock.row === 'carbon dioxide out', 'the side panel, at the table and its row: ' + JSON.stringify(dock));
+    // the message's own table: a copy of it in the card, and a click leads to it in place
+    await page.eval(`document.querySelector('[id="m-${src}"] .ref-block').id = 'zz-own'`);
+    await page.eval(`document.querySelector('#zz-own').scrollIntoView({ block: 'center' })`); await sleep(300);
+    await page.hover('#zz-own', 700); c = await card();
+    assert(c.kind === 'table 2, row 3' && c.marked === 'nitrogen both', 'its own table: ' + JSON.stringify(c));
+    await page.click('#zz-own', 500);
+    assert(await page.eval(`(() => { const t = document.querySelectorAll('[id="m-${src}"] table')[1]; return t.classList.contains('block-flash') && t.querySelector('tr.block-flash')?.textContent.includes('nitrogen') && !document.querySelector('.hovercard'); })()`), 'own table shown in place');
+  });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });

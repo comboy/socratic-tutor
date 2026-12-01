@@ -7,6 +7,8 @@
 //   ```viz <type>``` visualization blocks (mounted after insertion via mountViz)
 //   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed)
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
+//   [plain words](more:real name | optional detail) the actual name and more behind a simplified phrase
+//   [x](msg:ID#table2) one block of a message (table, fig; -row3 marks a row); msg:#table is this message's own
 //   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
 /* global marked, katex */
@@ -136,7 +138,13 @@ function makeRenderer() {
     return `<span class="media-fig"><img src="${loc.src}" alt="${text}" loading="lazy"><span class="media-cap">${cap ? `<span class="media-cap-text">${cap}</span>` : ''}${credit ? `<span class="media-credit">${credit}</span>` : ''}</span></span>`;
   };
   r.link = (href, title, text) => {
-    const m = String(href || '').match(/^(msg|term|skill|map|wiki|tip):(.+)$/);
+    const m = String(href || '').match(/^(msg|term|skill|map|wiki|tip|more):(.+)$/);
+    if (m && m[1] === 'more') return `<span class="moreref" data-more="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
+    if (m && m[1] === 'msg') {
+      // msg:ID#table2-row3 names one block of the message; msg:#table one of the message it stands in
+      const [id, block = ''] = decodeURIComponentSafe(m[2]).split('#');
+      return `<button type="button" class="ref ref-msg${block ? ' ref-block' : ''}" data-ref="msg" data-id="${esc(id.trim())}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</button>`;
+    }
     if (m && m[1] === 'tip') return `<span class="tipref" data-tip="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
     if (m) return `<button type="button" class="ref ref-${m[1]}" data-ref="${m[1]}" data-id="${esc(decodeURIComponentSafe(m[2]))}">${text}</button>`;
     return `<a href="${esc(href)}" target="_blank" rel="noopener"${title ? ` title="${esc(title)}"` : ''}>${text}</a>`;
@@ -152,7 +160,7 @@ export function md(src, { inline = false } = {}) {
   const slots = [];
   const slot = html => `\u0001${slots.push(html) - 1}\u0002`;
   // protect code, extract math + {{links}}
-  src = src.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}|\]\((msg|term|skill|map|wiki|tip):((?:[^()\n]|\([^()\n]*\))+)\)/g,
+  src = src.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}|\]\((msg|term|skill|map|wiki|tip|more):((?:[^()\n]|\([^()\n]*\))+)\)/g,
     (all, code, dm, dm2, im, im2, lkText, lkKey, refType, refId) => {
       if (code) return code;
       // internal links may contain spaces ("term:learning rate") and tips parentheses, which markdown link syntax doesn't allow

@@ -47,8 +47,15 @@ function linkChecker(slug) {
       let id = raw.trim(); try { id = decodeURIComponent(id); } catch {}
       let why = null;
       if (type === 'msg') {
-        const e = byId.get(id) || S.findEntry(id, slug);
-        if (!e) why = 'no such message';
+        // msg:ID#table2-row3 names a block of the message; msg:#table one of the text the link stands in
+        let block = null; [id, block] = id.split('#').map(s => s.trim());
+        const e = id ? byId.get(id) || S.findEntry(id, slug) : null, bm = block != null ? block.match(/^(table|fig)(\d*)(?:-row(\d+))?$/) : null;
+        const tables = t => (String(t || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ').match(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm) || []).filter(l => l.includes('|')).length;
+        if (block != null && !bm) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2)`;
+        else if (!id && block == null) why = 'no such message';
+        else if (id && !e) why = 'no such message';
+        else if (bm && bm[1] === 'table' && tables(id ? e.text : text) < (+bm[2] || 1)) why = `${id || 'this text'} has ${tables(id ? e.text : text) || 'no'} table${tables(id ? e.text : text) === 1 ? '' : 's'}, the link wants table ${+bm[2] || 1}`;
+        else if (!id) why = null;
         else if (!TEXT_KINDS.has(e.kind)) why = `${id} is a ${e.kind} entry, not a message${e.kind === 'grade' ? ` (it grades ${e.target})` : ''}`;
       } else if (type === 'term') { if (!forms.has(id.toLowerCase())) why = 'not in the glossary'; }
       else if (type === 'skill') { if (!skills.has(id)) why = 'no such skill'; }

@@ -3,7 +3,7 @@
 import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure } from './rich.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, hoverCard, group } from './panels.js';
+import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs } from './away.js';
@@ -342,11 +342,18 @@ async function boot() {
   $('#themeBtn').addEventListener('click', () => setTheme(THEMES[(THEMES.indexOf(getTheme()) + 1) % 3]));
   configure({
     hoverCard,
-    onRef: (type, id) => {
+    onRef: (type, id, el) => {
       if (type === 'map') { go('map', id); return; }
       if (type === 'wiki') { go('wiki', ...String(id).split('/')); return; }
       // a link to a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
       if (type === 'skill' && (app.topic?.meta.foundations || []).some(f => f.id === id)) { go('tree', id); return; }
+      // msg:#table (a block of the message the link stands in): go to it where it is; msg:ID#table: the message in the side panel, at the block
+      if (type === 'msg' && el?.dataset.block) {
+        if (!id) { showBlock(blockRoot(el), el.dataset.block); return; }
+        openDock(type, id);
+        requestAnimationFrame(() => showBlock(document.querySelector('#dock'), el.dataset.block));
+        return;
+      }
       openDock(type, id);
     },
   });

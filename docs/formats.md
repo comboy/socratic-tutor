@@ -81,6 +81,13 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
 - `[text](msg:2026-11-13.42)`: link to an earlier message (hover shows a preview, click
   jumps there). Use it generously to point at earlier explanations instead of repeating
   them. Imported pre-web sessions have ids too (`bin/learn grep` finds them).
+  **One table or figure of it**: `[the table of pressures](msg:2026-11-13.42#table)`,
+  `#table2` (the second table), `#table-row3` (its third row, marked), `#fig`, `#fig2` (drawings
+  and images, in reading order). Hovering shows that table or figure itself, whole; a click opens
+  the message at it. `[row 3 of the table above](msg:#table-row3)`, with no id, is a block of the
+  message (or wiki page) the link stands in: use it whenever you say "the table", "the second
+  row", "the figure": the learner said such a reference sent them "on a hunt" for which table
+  was meant. `post` checks that the message has that many tables.
 - `[text](term:softmax)`: glossary entry (spaces are fine: `[lr](term:learning rate)`).
   Glossary terms in your text are linked automatically (every occurrence, see glossary.md
   below), so you rarely need this.
@@ -94,8 +101,24 @@ The phrase reads as ordinary text; hovering it shows the note in the same card a
 term (labelled "in this message"). Use it for a context-specific reminder that isn't a glossary
 entry: what a symbol or a label means *here*, which of two things "it" is, a number's unit. The
 note is markdown (`**bold**`, `$x$`, glossary terms get their own nested cards), may contain
-spaces and one level of parentheses (`(tip:read 3′→5′ (backwards))`), but no line breaks, and
-in a table no `|`. A real term goes in the glossary instead: it then works in every message.
+spaces and one level of parentheses (`(tip:read 3′→5′ (backwards))`), but no line breaks. A real term goes in the glossary instead: it then works in every message.
+
+**More: the real name and more detail behind plain words**:
+`[the sensors](more:baroreceptors | stretch-sensing nerve endings in the wall of the carotid sinus and the aortic arch)`.
+Before the `|` the actual name of what you described in simple words, after it a line or
+three of optional depth; either part may be left out (`(more:baroreceptors |)` is the name alone; with no `|` the
+whole note is detail). The phrase gets a grey dashed underline and a small raised `+`, and its
+card says "the sensors is called **baroreceptors**" and "more · optional": it looks unlike a
+glossary term on purpose. A term is vocabulary the learner is expected to know; this is depth
+they may skip, and they asked to be able to tell the two apart at a glance, in the text and in
+the card. Same writing rules as a tip (markdown, one level of parentheses, no line breaks; a
+`|` is fine, in a table too). It works in wiki pages as well. `bin/learn names [t] [--skill id]`
+lists them all (what was said, the name, the detail, the message), for the wiki and for using
+the same plain words again. Which of the three to use:
+- a word they should know from now on: bold + glossary (`term add`); it works in every message;
+- a simplification or analogy whose real name they may be curious about, or a detail that is
+  true but not needed here: `more:`;
+- a reminder that only means something in this message (which strand "it" is, a unit): `tip:`.
 
 **Images**: `![Replication fork](media:dna-replication-en.png)` shows an image downloaded into
 the topic with `bin/learn image`, with the alt text as its caption and the author,
