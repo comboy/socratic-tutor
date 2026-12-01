@@ -248,12 +248,24 @@ links back to something they've forgotten, and an article that just says "explai
 and finish the page after. `resume` lists the focus terms that still have no page.
 
 **Chapter pages** (`pages/<name>.md`): term pages answer "what is X"; a learner looking something
-up after a few days often wants the story that ties ten terms together, and a chapter taught in
-one session has no such page until a background wiki job runs. When a chapter has taken shape
-(several lessons, a handful of new terms), start its page then, as running prose rather than chat
-excerpts, and extend it as the chapter goes; a background subagent with the message ids does this
-well while you keep teaching. Sentences needed to make the text hang together about things not
-yet covered go in `:::fog`.
+up after a few days often wants the story that ties ten terms together. These are yours to write
+too, for the same reason as term pages: you have the context (which explanation landed, the
+learner's words, the drawing). The learner asked for this (2026-11-30: "I think you have the
+best context to be adding them"); the background wiki job no longer writes first drafts, it
+edits what you wrote (splits, merges, dedupes, lifts fog: `docs/jobs/wiki.md`). When a chapter
+has taken shape (several lessons, a handful of new terms), start its page then, as running prose
+rather than chat excerpts, and extend it as the chapter goes; a background subagent with the
+message ids does this well while you keep teaching. Link the skills it covers (`skill:`): that
+is what puts it under its chapter on the wiki's main page. Sentences needed to make the text
+hang together about things not yet covered go in `:::fog`; when you later teach one of them,
+move it out of the fog. `resume` lists the taught skills that no chapter page links.
+
+**The main page** (Wiki → Main page) is generated: the skill tree with the levels, the chapter
+pages, the terms, and what isn't reached yet as fog, so there is nothing to maintain. Its one
+written part is the lead, `pages/index.md` (optional; `docs/formats.md`): a few sentences on
+what this topic is and how its chapters hang together, in terms of what the learner has covered.
+Worth writing once there are two or three chapters, and worth a second look when the topic
+turns a corner; `resume` says whether there is one.
 
 **The learner model** (`notes.json`): keep a running picture of what the learner understands.
 When you notice a gap that's worth fixing but would derail the current thread, record it as a

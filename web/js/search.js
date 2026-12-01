@@ -11,7 +11,7 @@ export function openSearch() {
   if ($('.search-overlay')) return;
   const input = h('input', { class: 'input search-input', placeholder: 'Search terms, skills, the map and every message…', type: 'search' });
   const results = h('div', { class: 'search-results' });
-  let items = [], sel = 0;
+  let items = [], sel = 0, total = 0;
   const ov = h('div', { class: 'search-overlay', onclick: e => { if (e.target === ov) ov.remove(); } },
     h('div', { class: 'search-box' }, h('div', { class: 'search-top' }, icon('search'), input), results,
       h('div', { class: 'search-hint', text: '↑↓ move · Enter opens in the side panel · Esc closes' })));
@@ -19,7 +19,7 @@ export function openSearch() {
   input.focus();
   const run = () => {
     const words = input.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
-    items = [];
+    items = []; total = 0;
     if (words.length) {
       const has = s => words.every(w => String(s).toLowerCase().includes(w));
       for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(pageForTerm(t, app.topic.termPages)?.text || '')) items.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) ? 3 : 1 });
@@ -28,7 +28,7 @@ export function openSearch() {
       for (const n of app.topic.map?.nodes || []) if (has(n.label) || has(n.desc || '')) items.push({ type: 'node', id: n.id, title: n.label, sub: n.sub || '', score: 2 });
       for (const e of app.topic.journal) if (e.text && !e._held && (e.kind === 'message' || e.role === 'user') && has(e.text)) items.push({ type: 'msg', id: e.id, title: `${e.role === 'tutor' ? 'Tutor' : 'You'}${e._meta ? ' · about the app' : ''} · ${shortId(e.id)}`, sub: snippet(e.text, words[0], 140), score: e.role === 'tutor' ? 0.5 : 0.3, ts: e.ts });
       items.sort((a, b) => b.score - a.score || (b.ts || '').localeCompare(a.ts || ''));
-      items = items.slice(0, 60);
+      total = items.length; items = items.slice(0, 60);
     }
     sel = 0; draw();
   };
@@ -36,6 +36,7 @@ export function openSearch() {
   const draw = () => {
     results.replaceChildren(...items.map((it, i) => h('button', { class: 'sr' + (i === sel ? ' on' : ''), onclick: () => pick(it) },
       h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }))));
+    if (total > items.length) results.append(h('div', { class: 'empty-row', text: `The best ${items.length} of ${total} matches. Add a word to narrow it down.` }));
     results.children[sel]?.scrollIntoView({ block: 'nearest' });
   };
   const pick = it => { ov.remove(); if (it.type === 'page') go('wiki', 'page', it.id); else openDock(it.type, it.id); };

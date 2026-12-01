@@ -1,4 +1,4 @@
-// Wiki: cheat sheet, glossary, skill pages, session reader, tutor notes — as tabs.
+// Wiki: the main page, cheat sheet, pages, glossary, skill pages, session reader, tutor notes — as tabs.
 import { h, flatSkills, levelOf, lvChip, meter, fmtLevel, fmtDate, skillById, overall, LEVEL_NAMES, lvClass, relDays } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { plain, md } from './md.js';
@@ -10,7 +10,7 @@ import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
 
 export const routeAlways = true;
-const TABS = [['home', 'Overview', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
+const TABS = [['home', 'Main page', 'wiki'], ['cheatsheet', 'Cheat sheet', 'sheet'], ['pages', 'Pages', 'page'], ['glossary', 'Glossary', 'book'], ['skills', 'Skills', 'skills'], ['you', 'You', 'hole'], ['sessions', 'Sessions', 'sessions'], ['notes', 'Tutor notes', 'notes']];
 const PARENT = { term: 'glossary', skill: 'skills', session: 'sessions', page: 'pages' };
 
 export function render(center, _app, args) {
@@ -25,7 +25,7 @@ export function render(center, _app, args) {
 }
 export function onTopic() { render(document.getElementById('center'), app, app.args); }
 export function onLearner() { if (['you', 'home'].includes(app.args[0] || 'home')) onTopic(); }
-const sheet = (...kids) => h('div', { class: 'sheet' }, ...kids);
+const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
 const RESTART = 'Restart the server (bin/learn) to load this topic’s pages.';
 // skills a page links to (skill:ID), in order of first mention
 export function pageSkills(text) { return [...new Set([...String(text).matchAll(/\]\(skill:([^)\s]+)\)/g)].map(m => m[1]))]; }
@@ -57,7 +57,7 @@ const P = {
   },
   you(el) { you(el); },
   pages(el) {
-    const pages = app.topic.pages;
+    const pages = app.topic.pages && listedPages();   // (the lead, pages/index.md, is the main page's own text)
     const list = h('div', { class: 'page-list' });
     for (const pg of pages || []) {
       list.append(h('button', { class: 'page-row', onclick: () => go('wiki', 'page', pg.name) },
@@ -142,13 +142,14 @@ const P = {
       const user = es.filter(e => e.role === 'user');
       const grades = es.filter(e => e.kind === 'grade');
       const lv = es.filter(e => e.kind === 'level');
-      const heads = [...new Set(tutor.flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 6);
+      const heads = [...new Set(tutor.flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))];
       const skills = [...new Set(es.flatMap(e => e._skills || []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
       list.append(h('button', { class: 'sess', onclick: () => go('wiki', 'session', d) },
         h('div', { class: 'sess-date' }, h('b', { text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }), es.some(e => e.imported) ? h('span', { class: 'imported-tag', text: 'terminal' }) : null),
-        h('div', { class: 'sess-heads', text: heads.length ? heads.join(' · ') : plain(tutor[0]?.text || '', 160) }),
+        h('div', { class: 'sess-heads', text: heads.length ? heads.slice(0, 6).join(' · ') + more(heads.length - 6, ' · ') : plain(tutor[0]?.text || '', 160) }),
         h('div', { class: 'sess-stats', text: `${tutor.length} tutor messages · ${user.length} yours${grades.length ? ` · ${grades.filter(g => g.verdict === 'correct').length}/${grades.length} checks correct` : ''}${lv.length ? ` · ${lv.length} level change${lv.length > 1 ? 's' : ''}` : ''}` }),
-        skills.length ? h('div', { class: 'chips' }, ...skills.slice(0, 14).map(s => { const sk = skillById(app.topic.meta, s); return h('span', { class: 'chip chip-skill l' + Math.round(sk ? levelOf(sk.node) : 0), text: s, title: sk?.name || '' }); })) : null));
+        skills.length ? h('div', { class: 'chips' }, ...skills.slice(0, 14).map(s => { const sk = skillById(app.topic.meta, s); return h('span', { class: 'chip chip-skill l' + Math.round(sk ? levelOf(sk.node) : 0), text: s, title: sk?.name || '' }); }),
+          skills.length > 14 ? h('span', { class: 'muted small', text: more(skills.length - 14) }) : null) : null));
     }
     el.append(sheet(group(['Sessions', h('span', { class: 'count', text: String(days.size) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'open one to re-read it in full' })]), list));
   },
@@ -189,6 +190,77 @@ function skillLine(s, extra) {
   const lv = levelOf(s.node || s);
   return h('button', { class: 'ov-row', onclick: () => openDock('skill', s.id) }, lvChip(lv), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }), extra || null);
 }
+// a list that shows only its first few says so, and its last row leads to all of them
+const more = (n, sep = '') => n > 0 ? `${sep}+${n} more` : '';
+const allRow = (label, tab, ic) => h('button', { class: 'ov-row ov-all', onclick: () => go('wiki', tab) }, icon(ic), h('span', { class: 'ov-name', text: label }), h('span', { class: 'muted', text: '›' }));
+
+// ---- The main page: the topic's front page, as an encyclopedia has one.
+// Generated from what the app knows (the skill tree and its levels, the pages and the skills they
+// link, the glossary and the skill each term belongs to), so it is never out of date and costs
+// the tutor nothing. The one written part is the lead (pages/index.md, optional): the prose that
+// says what the topic is about. Everything listed is something the learner covered; the parts of
+// the tree not reached yet are there too, as fog: dimmer, dashed, optional to open.
+export const LEAD = 'index';
+const leadPage = () => (app.topic.pages || []).find(p => p.name === LEAD) || null;
+// the pages a list shows: all but the lead, which is the main page's own text
+const listedPages = () => (app.topic.pages || []).filter(p => p.name !== LEAD);
+// the chapter (top-level skill) a page belongs under: the one most of its skill links point into
+// (the first mentioned wins a tie); null when it links no skill
+function pageChapter(pg, chapterOf) {
+  const n = new Map();
+  for (const id of pageSkills(pg.text)) { const c = chapterOf.get(id); if (c) n.set(c, (n.get(c) || 0) + 1); }
+  return [...n].sort((a, b) => b[1] - a[1])[0]?.[0] || null;
+}
+// Where the learner's questions are: the Questions view once the app has one, else a page a tutor
+// wrote under that name.
+const questionsLink = () => P.questions ? ['questions'] : listedPages().some(p => p.name === 'questions') ? ['page', 'questions'] : null;
+const termChip = t => h('button', { class: 'chip chip-btn', text: t.term, title: plain(t.short, 160), onclick: () => go('wiki', 'term', t.term) });
+const pageRow = pg => h('button', { class: 'ov-row mp-page', title: pageSummary(pg.text), onclick: () => go('wiki', 'page', pg.name) }, icon('page'), h('span', { class: 'ov-name', text: pg.title }));
+function contents() {
+  const m = app.topic.meta, G = app.topic.glossary, pages = listedPages();
+  const chapterOf = new Map();   // skill id -> its top-level skill's id
+  for (const top of m.skills || []) for (const s of flatSkills([top])) chapterOf.set(s.id, String(top.id));
+  const pagesOf = new Map(), otherPages = [];
+  for (const pg of pages) { const c = pageChapter(pg, chapterOf); if (!c) otherPages.push(pg); else { if (!pagesOf.has(c)) pagesOf.set(c, []); pagesOf.get(c).push(pg); } }
+  const termsOf = new Map(), otherTerms = [];
+  for (const t of G) { const id = (t.skills || [t.skill]).find(x => chapterOf.has(String(x))); if (id == null) otherTerms.push(t); else { if (!termsOf.has(String(id))) termsOf.set(String(id), []); termsOf.get(String(id)).push(t); } }
+  const byName = (a, b) => a.term.localeCompare(b.term, undefined, { sensitivity: 'base' });
+  const terms = list => h('div', { class: 'chips mp-terms' }, ...list.slice().sort(byName).map(termChip));
+  const reached = s => levelOf(s.node || s) > 0 || !!s.summary;
+  const fogChip = s => h('button', { class: 'chip chip-btn fogged', title: 'Not covered yet. ' + (s.unknown?.length ? 'Ahead: ' + s.unknown.map(x => plain(x, 80)).join(' · ') : ''), onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name);
+  const q = questionsLink(), asks = app.topic.journal.filter(e => e.role === 'user' && e.kind === 'ask' && !e._meta).length;
+  const link = (ic, label, n, ...to) => h('button', { class: 'btn btn-small', onclick: () => go('wiki', ...to) }, icon(ic), label, n ? h('span', { class: 'count', text: String(n) }) : null);
+  const box = sheet({ class: 'mp-contents' }, group([icon('wiki'), 'What you’ve covered', h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'by chapter of the skill tree · dashed: not covered yet' })]),
+    h('div', { class: 'mp-links' },
+      link('page', 'Pages', pages.length, 'pages'), link('book', 'Glossary', G.length, 'glossary'),
+      q ? link('ask', 'Your questions', asks, ...q) : null,
+      link('sheet', 'Cheat sheet', 0, 'cheatsheet'), link('sessions', 'Sessions', 0, 'sessions')));
+  for (const top of m.skills || []) {
+    const lv = levelOf(top), kids = flatSkills(top.children).filter(s => !s.children?.length || termsOf.has(s.id));   // (a group in between is listed only for terms of its own)
+    const ownTerms = termsOf.get(String(top.id)) || [], pgs = pagesOf.get(String(top.id)) || [];
+    // a subskill is listed when the learner reached it or knows a term of it; the rest of the chapter is its fog
+    const shown = kids.filter(s => reached(s) || termsOf.has(s.id)), ahead = kids.filter(s => !shown.includes(s));
+    const empty = !shown.length && !pgs.length && !ownTerms.length && !reached(top);
+    const ch = h('div', { class: 'mp-ch' + (empty ? ' fog' : ''), 'data-skill': top.id },
+      h('button', { class: 'mp-ch-h', title: empty ? 'Not covered yet' : '', onclick: () => go('wiki', 'skill', top.id) }, lvChip(lv), h('span', { class: 'sid', text: top.id }), h('b', { text: top.name }), meter(lv, m.target)));
+    for (const pg of pgs) ch.append(pageRow(pg));
+    if (ownTerms.length) ch.append(terms(ownTerms));
+    for (const s of shown) {
+      const ts = termsOf.get(s.id) || [];
+      ch.append(h('div', { class: 'mp-sk' + (reached(s) ? '' : ' fog') },
+        h('button', { class: 'mp-sk-h', onclick: () => go('wiki', 'skill', s.id) }, lvChip(levelOf(s.node)), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }),
+          String(m.focus) === s.id ? h('span', { class: 'focus-tag', text: 'now' }) : null),
+        ts.length ? terms(ts) : null));
+    }
+    if (ahead.length) ch.append(h('div', { class: 'mp-fog' }, h('span', { class: 'mp-fog-label', text: 'Not covered yet' }), ...ahead.map(fogChip)));
+    box.append(ch);
+  }
+  if (otherPages.length || otherTerms.length) box.append(h('div', { class: 'mp-ch mp-other' },
+    h('div', { class: 'mp-ch-h' }, h('b', { text: 'Not under a chapter' }), h('span', { class: 'group-note', text: 'pages that link no skill, terms with no skill' })),
+    ...otherPages.map(pageRow), otherTerms.length ? terms(otherTerms) : null));
+  if (!(m.skills || []).length && !pages.length && !G.length) box.append(h('div', { class: 'empty-row', text: 'Nothing here yet: this page fills in as you learn.' }));
+  return box;
+}
 function overview(el) {
   const m = app.topic.meta, ov = overall(m), J = app.topic.journal.filter(e => !e._meta);
   const focus = m.focus ? skillById(m, m.focus) : null;
@@ -196,15 +268,18 @@ function overview(el) {
   const today = new Date().toISOString().slice(0, 10);
   const due = notes.filter(n => n.kind === 'review' && (!n.due || n.due <= today));
   const grid = h('div', { class: 'ov-grid' });
-  el.append(sheet(grid));
-  // progress + goal
-  grid.append(h('div', { class: 'group ov-wide' }, h('div', { class: 'group-h' }, icon('progress'), m.title),
+  // the topic and where the learner stands in it; under it the lead, when a tutor wrote one
+  const lead = leadPage();
+  el.append(sheet({ class: 'mp-top' }, h('div', { class: 'group' }, h('div', { class: 'group-h' }, icon('progress'), m.title),
     h('div', { class: 'group-b ov-head' },
       h('div', { class: 'ov-big ' + lvClass(ov) }, h('b', { text: fmtLevel(Math.round(ov * 10) / 10) }), h('small', { text: ' / 5' }), h('div', { class: 'muted small', text: LEVEL_NAMES[Math.round(ov)] })),
       h('div', { class: 'ov-goal' },
         meter(ov, m.target, 'big'),
         m.goal ? h('p', {}, h('span', { class: 'muted', text: 'Your goal: ' }), m.goal) : null,
-        h('p', { class: 'muted small', text: `${leaves().length} skills · ${leaves().filter(s => (s.level || 0) >= (m.target || 4)).length} at target · ${app.topic.glossary.length} terms · ${new Set(J.map(e => e.ts.slice(0, 10))).size} days of sessions` })))));
+        h('p', { class: 'muted small', text: `${leaves().length} skills · ${leaves().filter(s => (s.level || 0) >= (m.target || 4)).length} at target · ${app.topic.glossary.length} terms · ${new Set(J.map(e => e.ts.slice(0, 10))).size} days of sessions` })))),
+    lead ? h('div', { class: 'sheet-pad mp-lead' }, rich(lead.text.replace(/^\s*#\s+[^\n]*\n/, ''), 'wiki-md page-md hl-scope')) : null));
+  el.append(contents());
+  el.append(sheet(grid));
   // focus + next
   const nx = nextUp();
   grid.append(group([icon('learn'), 'Now and next'], h('div', { class: 'ov-list' },
@@ -219,23 +294,19 @@ function overview(el) {
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: `${c} ${NOTE_KIND[k][0].toLowerCase()}${c > 1 ? 's' : ''}` }))) : h('div', { class: 'empty-row', text: 'No open notes.' }),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('wiki', 'you') }, icon('hole'), 'Open “You”')))));
   // recent sessions
-  const days = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse().slice(0, 4);
+  const allDays = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse(), days = allDays.slice(0, 4);
   grid.append(group([icon('sessions'), 'Recent sessions'], h('div', { class: 'ov-list' }, ...days.map(d => {
     const es = J.filter(e => e.ts.slice(0, 10) === d);
     const heads = [...new Set(es.filter(e => e.role === 'tutor' && e.kind === 'message').flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 3);
     const sk = [...new Set(es.flatMap(e => e._skills || []))].slice(0, 6);
     return h('button', { class: 'ov-row', onclick: () => go('wiki', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
       h('span', { class: 'ov-name', text: heads.join(' · ') || sk.join(', ') || `${es.length} entries` }));
-  }), !days.length ? h('div', { class: 'empty-row', text: 'No sessions yet.' }) : null)));
-  // pages + newest terms
-  const pages = app.topic.pages || [];
-  const tps = termPages().filter(x => x.t).slice(0, Math.max(3, 8 - Math.min(pages.length, 6)));
-  grid.append(group([icon('page'), 'Pages'], h('div', { class: 'ov-list' }, ...pages.slice(0, 6).map(pg => h('button', { class: 'ov-row', onclick: () => go('wiki', 'page', pg.name) }, icon('page'), h('span', { class: 'ov-name', text: pg.title }))),
-    ...tps.map(({ t }) => h('button', { class: 'ov-row', title: 'Term page', onclick: () => go('wiki', 'term', t.term) }, icon('book'), h('span', { class: 'ov-name', text: t.term }), h('span', { class: 'muted small', text: 'term' }))),
-    !pages.length && !tps.length ? h('div', { class: 'empty-row', text: 'No pages yet. The wiki job (I’m away) writes them from what you covered.' }) : null)));
+  }), !days.length ? h('div', { class: 'empty-row', text: 'No sessions yet.' }) : null,
+    allDays.length > days.length ? allRow(`All ${allDays.length} days of sessions`, 'sessions', 'sessions') : null)));
   const newest = sortedGlossary('new').slice(0, 10);
   grid.append(group([icon('book'), 'Newest terms'], h('div', { class: 'group-b chips' }, ...newest.map(({ t }) => h('button', { class: 'chip chip-btn', text: t.term, onclick: () => go('wiki', 'term', t.term) })),
-    !newest.length ? h('span', { class: 'muted', text: 'None yet.' }) : null)));
+    !newest.length ? h('span', { class: 'muted', text: 'None yet.' }) : null),
+    app.topic.glossary.length > newest.length ? h('div', { class: 'ov-list' }, allRow(`All ${app.topic.glossary.length} terms`, 'glossary', 'book')) : null));
   if (m.foundations?.length) grid.append(group([icon('tree'), 'Foundations this topic builds on'], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
     h('button', { class: 'ov-row', title: f.why || '', onclick: () => go('tree', f.id) }, lvChip(f.level ?? 0), h('span', { class: 'ov-name', text: f.name }), (f.level ?? 0) < 2 ? h('span', { class: 'chip chip-weak', text: 'shaky' }) : null)))));
 }

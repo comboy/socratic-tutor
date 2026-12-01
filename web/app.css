@@ -829,7 +829,8 @@ svg text { -webkit-user-select: none; user-select: none; }
 .view-bar h1 { margin: 0; font-size: 15px; font-weight: 700; color: var(--fg-strong); }
 .view-bar.tabbed { padding-bottom: 0; align-items: flex-end; min-height: 44px; }
 .view-body { flex: 1; overflow: auto; }
-.tabs { display: flex; gap: 2px; margin-bottom: -1px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* tabs that don't fit go on a second row: a strip that scrolled sideways with its scrollbar hidden cut the last tabs off with no sign of them */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin-bottom: -1px; min-width: 0; }
 .tab { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; white-space: nowrap; flex-shrink: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 .tab:hover { color: var(--fg); background: var(--hover); }
 .tab.on { background: var(--main); border-color: var(--line); color: var(--fg-strong); font-weight: 650; }
@@ -1067,6 +1068,29 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .ov-row:hover { background: var(--hover); }
 .ov-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-date { white-space: nowrap; min-width: 92px; }
+.ov-all { color: var(--muted); font-size: 12.5px; } .ov-all:last-child { border-bottom: 0; }
+/* the wiki's main page: the lead, then what was covered by chapter of the skill tree; what wasn't is fog (dimmer, dashed) */
+.sheet.mp-top, .sheet.mp-contents { margin-bottom: 14px; } .sheet.mp-contents, .sheet.mp-contents + .sheet { margin-top: 0; }
+.mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
+.mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+.mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }
+.mp-ch { border-bottom: 1px solid var(--line); padding-bottom: 4px; } .mp-ch:last-child { border-bottom: 0; }
+.mp-ch-h { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 12px; margin-bottom: 4px; border: 0; border-bottom: 1px solid var(--line-soft); background: var(--band); color: var(--fg-strong); font: inherit; text-align: left; }
+button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hover); }
+.mp-ch-h b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mp-ch-h .sid, .mp-sk-h .sid, .chip.fogged .sid { font: 11px var(--mono); color: var(--faint); } .chip.fogged .sid { margin-right: 5px; }
+/* hundreds of term pages: one line each (the page itself is a click away), so the list stays a list */
+.term-pages .page-row { grid-template-columns: minmax(0, 1fr); padding: 7px 16px; gap: 2px; }
+.term-pages .page-sum { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--muted); }
+.mp-ch .mp-page { width: 100%; border-bottom: 0; padding: 4px 12px; } .mp-page .ov-name { font-weight: 600; } .mp-page .ico { color: var(--r3); }
+.mp-sk-h { display: flex; align-items: center; gap: 8px; width: 100%; padding: 5px 12px 3px; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
+.mp-sk-h:hover { background: var(--hover); }
+.mp-terms { padding: 2px 12px 7px 40px; } .mp-ch > .mp-terms { padding-left: 12px; }
+.mp-sk.fog .ov-name, .mp-ch.fog .mp-ch-h b { color: var(--muted); font-weight: 500; }
+.mp-ch.fog .mp-ch-h { background: repeating-linear-gradient(45deg, var(--well) 0 6px, color-mix(in srgb, var(--line-soft) 55%, var(--well)) 6px 7px); }
+.mp-fog { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; margin: 6px 12px 8px; padding: 6px 9px; border: 1px dashed var(--faint); border-radius: 6px; }
+.mp-fog-label { font-size: 12px; font-style: italic; color: var(--faint); margin-right: 3px; }
+.chip.fogged { border-style: dashed; border-color: var(--faint); background: transparent; color: var(--muted); max-width: 100%; overflow: hidden; text-overflow: ellipsis; display: inline-block; line-height: 18px; }
 .chip-weak { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); color: var(--warn); }
 .chip-found { border-style: dashed; }
 

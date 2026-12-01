@@ -96,6 +96,17 @@ a minimalist "modern web" page.
   answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
   is shown as an amber monospace slip under the answer, and the placeholder is the one place
   that says so.
+- **The wiki's front page is generated, and shows the edge of what's known.** The learner asked
+  for a main page per topic "like a wikipedia, linking to other things, but again only containing
+  what I've already learned", with what isn't known yet "only optional and with different markup"
+  (2026-11-30). So Wiki → Main page is built from the skill tree, the pages' skill links and the
+  glossary (never stale, nothing for a tutor to maintain; only the lead is written), grouped by
+  chapter so it stays readable with dozens of pages and hundreds of terms, and unreached skills
+  are fog: dimmer and dashed, the same look as `:::fog` and the tree's unknown nodes.
+- **No list is cut without saying so.** A list that shows its first few ends in a row that says
+  how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
+  scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six
+  with no way to the rest.
 - **No dependencies, no build step,** so anyone can clone it and run it. Plain ES modules; d3,
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.

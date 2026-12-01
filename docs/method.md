@@ -126,7 +126,10 @@ them against the learner in front of you.
   article: a clean, self-contained explanation at their level, with the pictures they learned it
   from, small links back to the lessons, and a faded `:::fog` list of what's still ahead. Update
   it right after every reply that teaches something about the term (`docs/protocol.md`), so the
-  wiki is current when a later lesson links back to it.
+  wiki is current when a later lesson links back to it. The same goes for the chapter's page
+  (`pages/<name>.md`, the story that ties the terms together) and the few sentences that open
+  the wiki's main page (`pages/index.md`): you write them, while the context is yours; the
+  background wiki job edits afterwards (splits, merges, lifts fog), it doesn't draft.
 - **Asides go in an aside.** A fun fact, a bit of history, where a name comes from: these make
   a subject stick and the learner likes them, but inside the explanation they dilute it and the
   learner can't tell what they're expected to keep. Put them in `:::aside` (`docs/formats.md`):

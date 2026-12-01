@@ -107,6 +107,12 @@ function snapshot() {
       const G = S.readGlossary(slug), TP = S.readTermPages(slug), todo = focusTermsWithoutPage(slug);
       out.push(`- term pages: ${G.filter(g => S.pageForTerm(g, TP)).length} of ${G.length} terms${todo.length ? `; focus terms without one: ${todo.slice(0, 12).join(', ')}${todo.length > 12 ? ` (+${todo.length - 12})` : ''}` : ''}`);
       out.push(`- wiki pages: ${S.readPages(slug).length}`);
+      // what a wiki run would find to review (app/wikireview.js; `bin/learn wiki <topic>` has the pages)
+      const wr = require('./wikireview').reviewTopic(slug), n = {};
+      for (const d of wr.docs) for (const x of d.findings) n[x.type] = (n[x.type] || 0) + 1;
+      const parts = [[n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicate pages'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'],
+        [wr.uncovered.length, 'taught skills no chapter page links'], [wr.lead ? 0 : wr.pages.length >= 2 ? 1 : 0, 'main page without a lead']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
+      if (parts.length) out.push(`- wiki to review: ${parts.join(', ')}`);
     } catch {}
     try { const n = S.readNotes(slug).items.filter(x => x.status === 'open'); out.push(`- open notes: ${n.length} (${S.NOTE_KINDS.map(k => `${n.filter(x => x.kind === k).length} ${k}`).join(', ')})`); } catch {}
     try { const vl = require('./visuals').snapshotLine(slug, meta); if (vl) out.push(vl); } catch {}

@@ -537,7 +537,7 @@ async function main() {
 
   await test('wiki pages: served with the topic, links to them checked', async () => {
     const t = await api('/api/topic/demo');
-    assert(t.pages.map(p => p.name + ':' + p.title).join() === 'notes-on-softmax:Softmax notes,residual-stream:How x is built, layer by layer', JSON.stringify(t.pages.map(p => p.name)));
+    assert(t.pages.map(p => p.name + ':' + p.title).join() === 'index:How LLMs work,notes-on-softmax:Softmax notes,residual-stream:How x is built, layer by layer', JSON.stringify(t.pages.map(p => p.name)));
     const bad = path.join(HOME, 'topics/demo/pages/zz-bad.md');
     fs.writeFileSync(bad, '# Bad\n\n[gone](wiki:page/nope) [ok](wiki:page/residual-stream) [list](wiki:pages) [a foundation](skill:linalg)\n');
     const out = learn('check', 'demo');
@@ -1484,7 +1484,7 @@ async function main() {
   console.log('\nViews');
   for (const [name, hash, check] of [
     ['map', 'demo/map', `document.querySelectorAll('.map-node, .node').length > 5`],
-    ['wiki overview', 'demo/wiki', `document.querySelectorAll('.ov-grid > .group').length >= 5 && document.querySelector('.ov-big')`],
+    ['wiki main page', 'demo/wiki', `document.querySelectorAll('.mp-contents .mp-ch').length === 4 && document.querySelectorAll('.ov-grid > .group').length >= 4 && document.querySelector('.ov-big')`],
     ['wiki cheat sheet', 'demo/wiki/cheatsheet', `document.querySelector('.sheet .wiki-md')`],
     ['wiki you (learner model)', 'demo/wiki/you', `document.querySelectorAll('.note-row').length >= 3 && /Synthetic fixture profile|fictional learner/.test(document.querySelector('.view-body').innerText)`],
     ['skill tree', 'demo/tree', `document.querySelectorAll('.tree-node').length >= 12 && document.querySelectorAll('svg path').length > 5`],
@@ -1622,6 +1622,130 @@ async function main() {
     const heads = await page.eval(`[...document.querySelectorAll('.hovercard .hc-head b')].map(b => b.textContent)`);
     assert(heads.join() === 'BPE,token', 'nested card: ' + heads);
     await page.mouse('mouseMoved', 5, 5); await sleep(600);
+  });
+  // A topic that has grown: every list reaches all of its items. (Reported: the wiki's page list
+  // stopped after a few, with no way to the rest.)
+  const manyPages = async fn => {
+    const T = path.join(HOME, 'topics/demo'), made = [];
+    const put = (f, text) => { fs.writeFileSync(path.join(T, f), text); made.push(path.join(T, f)); };
+    for (let i = 1; i <= 14; i++) put(`pages/zz-extra-${i}.md`, `# Extra page ${i}\n\nA made-up page, number ${i}, about [softmax](skill:${i % 2 ? '3.2' : '4.1'}).\n`);
+    for (const t of ['token', 'vocabulary', 'tokenizer', 'special-tokens', 'logits', 'softmax', 'sampling', 'gradient']) put(`terms/${t}.md`, `What the learner knows about ${t}, in a sentence.\n`);
+    // the server notices changed files a moment later: wait until it serves them, and afterwards until they're gone
+    const served = async n => (await api('/api/topic/demo')).termPages.length === n;
+    try { await until(() => served(9), 'the new pages are served'); await fn(); }
+    finally { for (const f of made) fs.rmSync(f); await until(() => served(1), 'the extra pages are gone'); await page.size(1400, 900); }
+  };
+  await test('nothing is cut without a way to the rest: every page on the wiki\'s front page, all term pages one click away, every tab in reach on a laptop screen', async () => {
+    await manyPages(async () => {
+      await page.size(1280, 720);
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      const r = await page.waitFor(`(() => { const v = document.querySelector('.view'); if (!v || !document.querySelector('.mp-contents')) return null; const box = v.getBoundingClientRect();
+        return { pages: [...v.querySelectorAll('.view-body button')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
+          tabs: [...v.querySelectorAll('.tab')].map(t => { const b = t.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1 && b.height > 10; }),
+          all: [...v.querySelectorAll('.ov-all')].map(b => b.textContent) }; })()`, { timeout: 4000 });
+      assert(r.pages === 14, 'every page is listed: ' + r.pages);
+      assert(r.tabs.length >= 8 && r.tabs.every(Boolean), 'a tab is outside the view: ' + r.tabs);
+      await page.shot('wiki-home-many-pages');
+      await page.eval(`[...document.querySelectorAll('.mp-links .btn')].find(b => /^Pages/.test(b.textContent)).click()`);
+      const n = await page.waitFor(`location.hash.endsWith('/wiki/pages') && document.querySelectorAll('.term-pages .page-row').length`, { timeout: 3000 });
+      assert(n === 9 && await page.eval(`document.querySelectorAll('.page-list:not(.term-pages) .page-row').length`) === 16, 'the Pages tab lists all: ' + n);
+      // the last row can be scrolled to
+      const last = await page.eval(`(() => { const rows = document.querySelectorAll('.term-pages .page-row'), l = rows[rows.length - 1]; l.scrollIntoView(); const b = l.getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return b.bottom <= v.bottom + 1 && b.top >= v.top - 1; })()`);
+      assert(last, 'the last term page can\'t be scrolled into view');
+    });
+  });
+  await test('wiki main page: the lead on top; every skill, page and term once, under its chapter of the tree; what was not reached is fog; the questions link', async () => {
+    const T = path.join(HOME, 'topics/demo'), topicJson = fs.readFileSync(path.join(T, 'topic.json'), 'utf8');
+    const served = fn => until(async () => fn(await api('/api/topic/demo')), 'the server serves the change');
+    try {
+      // a chapter nobody has started, and a page that links no skill
+      const meta = JSON.parse(topicJson);
+      meta.skills.push({ id: '9', name: 'Fine-tuning', children: [{ id: '9.1', name: 'Adapters', level: 0, unknown: ['Low-rank updates'] }, { id: '9.2', name: 'Instruction tuning', level: 0 }] });
+      fs.writeFileSync(path.join(T, 'topic.json'), JSON.stringify(meta, null, 2));
+      fs.writeFileSync(path.join(T, 'pages/zz-loose.md'), '# A loose page\n\nIt links no skill.\n');
+      await served(t => t.meta.skills.length === 5 && t.pages.length === 4);
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      const r = await page.waitFor(`(() => { const c = document.querySelector('.mp-contents'); if (!c) return null;
+        const txt = (sel, root = c) => [...root.querySelectorAll(sel)].map(x => x.textContent);
+        const ch = id => c.querySelector('.mp-ch[data-skill="' + id + '"]');
+        return { tab: document.querySelector('.tab.on').textContent, lead: document.querySelector('.mp-top .mp-lead')?.innerText || '', leadH1: document.querySelectorAll('.mp-lead h1').length,
+          leadFog: !!document.querySelector('.mp-lead .callout-fog'), chapters: [...c.querySelectorAll('.mp-ch[data-skill]')].map(x => x.dataset.skill),
+          skills: txt('.mp-sk-h .sid'), fogRows: txt('.mp-sk.fog .mp-sk-h .sid'), fogChips: txt('.chip.fogged .sid'), fogCh: [...c.querySelectorAll('.mp-ch.fog')].map(x => x.dataset.skill),
+          dashed: getComputedStyle(c.querySelector('.chip.fogged')).borderTopStyle, terms: txt('.mp-terms .chip'), pages: txt('.mp-page'),
+          att: txt('.mp-page', ch('4')), attTerms: txt('.mp-terms .chip', ch('4')), other: txt('.mp-page', c.querySelector('.mp-other')), now: c.querySelector('.focus-tag')?.parentElement.querySelector('.sid').textContent,
+          links: txt('.mp-links .btn'), boxes: document.querySelectorAll('.ov-grid > .group').length }; })()`, { timeout: 4000 });
+      assert(r.tab === 'Main page' && /^A language model reads text as tokens/.test(r.lead) && r.leadH1 === 0 && r.leadFog, 'the lead: ' + JSON.stringify([r.tab, r.lead.slice(0, 60), r.leadH1, r.leadFog]));
+      assert(r.chapters.join() === '1,3,4,6,9', 'chapters: ' + r.chapters);
+      const G = (await api('/api/topic/demo')).glossary.map(g => g.term);
+      assert(r.terms.length === G.length && new Set(r.terms).size === G.length && G.every(t => r.terms.includes(t)), `every term once: ${r.terms.length} of ${G.length}`);
+      assert([...r.skills, ...r.fogChips].sort().join() === '1.1,1.2,1.3,3.1,3.2,3.3,4.1,4.2,4.3,4.4,6.1,6.2,6.3,9.1,9.2', 'every skill once: ' + r.skills + ' | ' + r.fogChips);
+      // not reached: a row in fog when the learner knows a term of it, else one dashed chip in the chapter's "not covered yet"
+      assert(r.fogRows.join() === '1.3,3.3,4.3,6.3' && r.fogChips.join() === '9.1,9.2' && r.fogCh.join() === '9' && r.dashed === 'dashed', 'fog: ' + JSON.stringify([r.fogRows, r.fogChips, r.fogCh, r.dashed]));
+      assert(r.pages.length === 3 && r.att.join('|') === 'Softmax notes|How x is built, layer by layer' && r.other.join() === 'A loose page', 'pages under their chapters, the lead not among them: ' + JSON.stringify([r.pages, r.att, r.other]));
+      assert(r.attTerms.includes('QKV') && !r.attTerms.includes('token') && r.now === '4.2', 'terms under their skill, the focus marked: ' + r.attTerms + ' ' + r.now);
+      await page.shot('wiki-main-page');
+      await page.eval(`document.querySelector('.mp-ch[data-skill="9"]').scrollIntoView({ block: 'end' })`);
+      await page.shot('wiki-main-page-fog');
+      await page.dark(true); await sleep(200); await page.shot('wiki-main-page-fog-dark'); await page.dark(false);
+      // the entries lead somewhere: a term to its page, a fogged skill to its skill page
+      await page.eval(`[...document.querySelectorAll('.mp-terms .chip')].find(c => c.textContent === 'QKV').click()`);
+      await page.waitFor(`location.hash === '#/demo/wiki/term/QKV'`, { timeout: 3000 });
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      await page.eval(`document.querySelector('.chip.fogged').click()`);
+      await page.waitFor(`location.hash === '#/demo/wiki/skill/9.1' && /Low-rank updates/.test(document.querySelector('.view-body').innerText)`, { timeout: 3000 });
+      // the lead is the main page's text, not one more page in the list
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 900);
+      assert((await page.waitFor(`[...document.querySelectorAll('.page-list:not(.term-pages) .page-title b')].map(b => b.textContent)`)).join('|') === 'Softmax notes|How x is built, layer by layer|A loose page', 'the Pages tab');
+      // the learner's questions: the Questions view when the app has one, else a page of that name
+      fs.writeFileSync(path.join(T, 'pages/questions.md'), '# Your questions\n\nWhat you asked, and the answers.\n');
+      await served(t => t.pages.some(p => p.name === 'questions'));
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      await page.eval(`[...document.querySelectorAll('.mp-links .btn')].find(b => /Your questions/.test(b.textContent)).click()`);
+      await page.waitFor(`/^#\\/demo\\/wiki\\/(questions|page\\/questions)$/.test(location.hash)`, { timeout: 3000 });
+    } finally {
+      fs.writeFileSync(path.join(T, 'topic.json'), topicJson);
+      for (const f of ['pages/zz-loose.md', 'pages/questions.md']) fs.rmSync(path.join(T, f), { force: true });
+      await served(t => t.meta.skills.length === 4 && t.pages.length === 3);
+    }
+  });
+  await test('bin/learn wiki: the pages for their reviewer (skills and levels, fog that may have lifted, untaught skills outside fog, broken links, likely duplicates, size); resume and the planner say what is owed', async () => {
+    const T = path.join(HOME, 'topics/demo'), made = [];
+    const put = (f, text, old = true) => { const p = path.join(T, f); fs.writeFileSync(p, text); if (old) fs.utimesSync(p, new Date('2026-01-05T12:00:00Z'), new Date('2026-01-05T12:00:00Z')); made.push(p); };
+    try {
+      // written on the first day; attention (4.1) and the KV cache were taught on later days
+      put('terms/softmax.md', 'Softmax turns [logits](term:logits) into probabilities ([lesson](msg:2026-01-05.7)).\n\nIt comes back in [decoding](skill:3.3) and in [nothing](term:no-such-term), '
+        + 'and there is more to say about it here so that this page is long enough not to count as a stub: ' + 'the scores are exponentiated and divided by their sum. '.repeat(5) + '\n\n'
+        + ':::fog\n- How attention uses it over the scores ([skill 4.1](skill:4.1)).\n- What the KV cache saves (skill 4.4).\n- Example: `[x](skill:4.2)` in code is no link.\n:::\n');
+      put('terms/sampling.md', 'Short.\n');
+      put('pages/zz-softmax-more.md', '# Softmax notes, more\n\nSee [multi-head attention](skill:4.2).\n', false);
+      const out = learn('wiki', 'demo');
+      assert(/^demo: 3 chapter page\(s\), 3 term page\(s\), \d+ words/.test(out) && /Main page lead: pages\/index\.md, \d+ words/.test(out), out.slice(0, 300));
+      assert(/^  residual-stream +\d+ w  \d{4}-\d\d-\d\d  4\.1:2 4\.4:0$/m.test(out), 'chapter pages with skills and levels:\n' + out);
+      assert(/Skills at level 2\+ that no chapter page links \(\d+\): .*3\.2 Softmax & temperature \(level 4, \d+ lessons\)/.test(out) && !/links \(\d+\):[^\n]*4\.1 Q\/K\/V/.test(out), 'uncovered skills:\n' + out);
+      const sec = (out.match(/^  terms\/softmax\.md \("softmax"\)[^\n]*\n((?:    · [^\n]*\n?)+)/m) || [])[1] || '';
+      assert(/fog names skill 4\.1 \(line 6\), and \d+ lessons on it came since this page was written \(2026-01-06\.\d+ … /.test(sec), 'fog, a skill link:\n' + sec);
+      assert(/fog names skill 4\.4 \(line 7\), and \d+ lessons? on it came since/.test(sec) && !/skill 4\.2/.test(sec), 'fog, a skill named in words; code is no link:\n' + sec);
+      assert(/fog, line 7, names "KV cache", first taught after this page was written \(2026-01-0[68]\.\d+\)/.test(sec), 'fog, a term taught since:\n' + sec);
+      assert(/links skill 3\.3 \(Decoding strategies: level 0, no lesson tagged\) outside fog, line 3/.test(sec) && !/links skill 4\.1 \(/.test(sec), 'ahead of the lessons:\n' + sec);
+      assert(/broken link term:no-such-term \(not in the glossary\)/.test(sec) && /its term came up in \d+ lessons since it was written/.test(sec), 'broken link, stale:\n' + sec);
+      assert(/terms\/sampling\.md[^\n]*\n(    · [^\n]*\n)*    · a stub: 1 words/.test(out), 'stub:\n' + out);
+      assert(/pages\/notes-on-softmax\.md[^\n]*\n(    · [^\n]*\n)*    · its title is close to pages\/zz-softmax-more\.md/.test(out), 'close titles:\n' + out);
+      assert(!/terms\/temperature\.md/.test(out.split('To look at')[1]), 'a page with nothing to say about is not listed:\n' + out);
+      const only = learn('wiki', 'demo', '--only', 'link');
+      assert(/To look at: 1 of 7 pages \(1 broken links\)/.test(only) && !/fog names/.test(only), only);
+      const j = JSON.parse(learn('wiki', 'demo', '--json'))[0];
+      assert(j.lead && j.pages.find(p => p.file === 'terms/softmax.md').findings.some(f => f.type === 'fog') && j.pages.find(p => p.file === 'pages/residual-stream.md').skills[0].level === 2, 'json');
+      // the tutor's start: chapter pages are theirs, and what is owed is said; the planner sees what a wiki run would review
+      const res = learn('resume', 'demo');
+      assert(/## Wiki pages \(wiki:page\/<name>; you write and extend them/.test(res) && /Skills at level 2\+ that no chapter page links: [^\n]*3\.2 Softmax & temperature/.test(res) && /Main page lead: pages\/index\.md \(written/.test(res) && !/^index: /m.test(res), res.slice(res.indexOf('## Wiki pages'), res.indexOf('## Wiki pages') + 600));
+      assert(/- wiki to review: \d+ fog lines that may have lifted, 1 links to untaught skills outside fog, 1 broken links, 1 possible duplicate pages/.test(learn('away', '--snapshot')), learn('away', '--snapshot').match(/- wiki[^\n]*/g).join('\n'));
+      fs.renameSync(path.join(T, 'pages/index.md'), path.join(T, 'pages/index.md.off'));
+      assert(/Main page lead: none \(pages\/index\.md/.test(learn('wiki', 'demo')) && /Main page lead: none yet\. pages\/index\.md is the opening prose/.test(learn('resume', 'demo')), 'no lead');
+    } finally {
+      if (fs.existsSync(path.join(T, 'pages/index.md.off'))) fs.renameSync(path.join(T, 'pages/index.md.off'), path.join(T, 'pages/index.md'));
+      for (const f of made) fs.rmSync(f, { force: true });
+      await until(async () => { const t = await api('/api/topic/demo'); return t.termPages.length === 1 && t.pages.length === 3; }, 'the test pages are gone');
+    }
   });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/temperature`, 900);
@@ -2480,7 +2604,7 @@ async function main() {
     assert(reps.some(f => f.endsWith('-plan.md')) && /# Fake wiki report/.test(fs.readFileSync(path.join(HOME, 'reports', reps.find(f => f.endsWith('-wiki.md'))), 'utf8')), reps.join());
     const planPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-plan.txt'), 'utf8'), wikiPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-wiki.txt'), 'utf8');
     assert(/## Snapshot[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo[\s\S]*## Jobs you can schedule[\s\S]*- task: /.test(planPrompt), planPrompt.slice(-1500));
-    assert(/## Why this run[\s\S]*Why: fake: terms without pages\nBrief: FAKE-BRIEF/.test(wikiPrompt) && /^# Wiki writer/m.test(wikiPrompt), wikiPrompt.slice(0, 2500));
+    assert(/## Why this run[\s\S]*Why: fake: terms without pages\nBrief: FAKE-BRIEF/.test(wikiPrompt) && /^# Wiki editor/m.test(wikiPrompt), wikiPrompt.slice(0, 2500));
     await page.waitFor(`document.querySelector('#awayBtn .badge-n') || document.querySelector('.away-rep.new')`, { timeout: 6000 });
     await page.eval(`document.querySelector('.away-rep.new')?.click() || (document.querySelector('#awayBtn').click(), 0)`);
     await page.waitFor(`document.querySelector('.away-rep.new')?.click() ?? true`, { timeout: 2000 }).catch(() => {});
