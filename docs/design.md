@@ -49,11 +49,11 @@ a minimalist "modern web" page.
   buttons sit in its footer (icons only when narrow), and Esc or the chevron hides it to two
   buttons in the corner; `a` / `q` or those buttons bring it back.
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
-  System (the toolbar's gear, `web/js/system.js`), in four tabs. "Change the app" saves a
+  System (the toolbar's gear, `web/js/system.js`), in five tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
-  taste (term suggestions, theme). "Status" shows what the machinery does: the tutor session and
+  taste (term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
   its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.
@@ -123,6 +123,14 @@ a minimalist "modern web" page.
   many, or what is buried under another kind of result is not known to be there. Checked on a
   journal of 3000 messages in the test (well under a keystroke); if it ever gets slow, the place
   to look is `messages()` in search.js (lowercased once per journal state).
+- **Every shortcut is on one list, and the list is what binds them.** Shortcuts were added one at
+  a time for weeks, each mentioned once in a tooltip, until the learner said they were "worth
+  documenting somewhere" (2026-12-01). `web/js/keys.js` is the list; `?` shows it anywhere and
+  the gear's Shortcuts tab has the same one, for whoever doesn't know the key. A list written
+  beside the code goes stale, so the global keys are bound from it (`app.js` `ACTIONS`, one
+  action per entry), and the test greps every `e.key === '…'` in `web/` and fails on a handler
+  no entry names. When that test fails after a change of yours: add the line to keys.js, in
+  the words the learner would look for, not the code's.
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

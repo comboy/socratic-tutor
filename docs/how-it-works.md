@@ -29,6 +29,7 @@ humans.
   **Questions** (yours: each kept question with the skills its answer builds on and how many
   are in place, and every question you asked along the way with its reply; the button carries
   the number still open).
+- **Keyboard:** `?` lists every shortcut (also under the gear, Shortcuts).
 - **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
   takes you to the other, where the reply is usually ready, so you don't wait while it writes
   (`t` switches). The tutor can prepare review questions for the second thread ahead: you get

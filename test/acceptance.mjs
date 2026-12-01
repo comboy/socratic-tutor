@@ -2528,7 +2528,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1000);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 4`, { timeout: 3000 });
+    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 5`, { timeout: 3000 });
     await page.click('#tellTab-app');
     await page.waitFor(`document.activeElement?.id === 'feedbackBox' && /Save for the builder/.test(document.querySelector('#feedbackSave').textContent)`, { timeout: 3000 });
     await page.type('UI feedback from the box');
@@ -2606,6 +2606,67 @@ async function main() {
     await page.nav(`${BASE}/#/demo/system/settings`, 900);
     await page.eval(`document.querySelector('#setTheme button[data-v="auto"]').click()`);
     await page.waitFor(`!document.documentElement.dataset.theme && localStorage['learn:theme'] === '"auto"'`, { timeout: 2000 });
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
+  await test('keyboard shortcuts: one list (web/js/keys.js) that the global keys are bound from; "?" shows it anywhere and System → Shortcuts has the same; every keydown handler in the code is on it; the listed keys do what they say', async () => {
+    const { SHORTCUTS, globalShortcuts } = await import('../web/js/keys.js');
+    // every key a handler compares (e.key === '…', ev.key === '…') is named by an entry, and every entry names one that exists
+    const web = path.join(CODE, 'web'), inCode = new Set();
+    for (const dir of ['js', 'viz']) for (const f of fs.readdirSync(path.join(web, dir)).filter(f => f.endsWith('.js') && f !== 'keys.js'))
+      for (const m of fs.readFileSync(path.join(web, dir, f), 'utf8').matchAll(/\b(?:e|ev|event)\.key === '([^']*)'/g)) inCode.add(`${dir}/${f} ${JSON.stringify(m[1])}`);
+    const listed = new Set(SHORTCUTS.flatMap(g => g.items).flatMap(x => x.at || []).map(([f, k]) => `${f} ${JSON.stringify(k)}`));
+    const undocumented = [...inCode].filter(x => !listed.has(x)), gone = [...listed].filter(x => !inCode.has(x));
+    assert(!undocumented.length, 'a keydown handler compares a key that web/js/keys.js does not list (add a line there, in the words the learner would look for; `at` names the file and the key): ' + undocumented.join(', '));
+    assert(!gone.length, 'web/js/keys.js lists a key whose handler is gone (remove the line or fix its `at`): ' + gone.join(', '));
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    // the global ones: an action for each id, and no action without an entry
+    const ids = globalShortcuts().map(s => s.id).sort().join();
+    assert(await page.eval(`import('/js/app.js').then(m => Object.keys(m.ACTIONS).sort().join())`) === ids, 'app.js ACTIONS and the global entries of keys.js differ: ' + ids);
+    // "?" anywhere: the whole list; again or Esc closes it
+    const press = (key, o = {}) => page.eval(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true, cancelable: true, ...${JSON.stringify(o)} }))`);
+    await page.eval(`document.activeElement?.blur()`);
+    await press('?');
+    const ov = await page.waitFor(`(() => { const o = document.querySelector('.keys-overlay'); return o && { rows: o.querySelectorAll('.keys-row').length, groups: [...o.querySelectorAll('.keys-h b')].map(b => b.textContent), text: o.innerText, fits: o.querySelector('.keys-box').getBoundingClientRect().bottom <= innerHeight }; })()`, { timeout: 3000 });
+    assert(ov.rows === SHORTCUTS.reduce((a, g) => a + g.items.length, 0) && ov.groups.join() === SHORTCUTS.map(g => g.group).join() && /Ctrl\+K|⌘K/.test(ov.text) && !/Mod/.test(ov.text) && ov.fits, 'the overlay: ' + JSON.stringify(ov));
+    await page.shot('shortcuts');
+    await page.dark(false); await sleep(200); await page.shot('shortcuts-light'); await page.dark(true);
+    await page.size(1100, 800); await sleep(200);
+    assert(await page.eval(`(() => { const b = document.querySelector('.keys-box'), l = b.querySelector('.keys-list'); return b.getBoundingClientRect().right <= innerWidth && l.scrollWidth <= l.clientWidth + 1; })()`), 'the list in a narrow window');
+    await page.shot('shortcuts-narrow');
+    await page.size(1400, 900);
+    await press('Escape');
+    await page.waitFor(`!document.querySelector('.keys-overlay')`, { timeout: 2000 });
+    await press('?'); await page.waitFor(`!!document.querySelector('.keys-overlay')`, { timeout: 2000 });
+    // each view key leads where its line says; a key picked from the list closes the list
+    for (const s of globalShortcuts().filter(s => s.id.startsWith('view:'))) {
+      await press(s.on[0].key);
+      await page.waitFor(`location.hash.startsWith('#/demo/${s.id.slice(5)}') && !document.querySelector('.keys-overlay')`, { timeout: 3000 });
+    }
+    // the panels, the answer box, the search: as listed
+    const cls = c => page.eval(`document.body.classList.contains('${c}')`);
+    const left0 = await cls('left-closed'), dock0 = await cls('dock-open');
+    await press('['); assert(await cls('left-closed') === !left0, '[ toggles the skills sidebar');
+    await press('['); await press(']'); assert(await cls('dock-open') === !dock0, '] toggles the reference panel');
+    await press('g'); assert(await cls('dock-open') === dock0, 'g does too');
+    await press('q');
+    await page.waitFor(`location.hash.startsWith('#/demo/learn') && document.activeElement?.tagName === 'TEXTAREA' && !!document.querySelector('#composer .mode-ask.on')`, { timeout: 3000 });
+    // while typing, the plain keys are text; ⌘/Ctrl+K still searches
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '2', bubbles: true }))`);
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: '?', bubbles: true }))`);
+    assert(await page.eval(`location.hash.startsWith('#/demo/learn') && !document.querySelector('.keys-overlay')`), 'a key typed in the box is not a shortcut');
+    await page.eval(`document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true, bubbles: true }))`);
+    await page.waitFor(`!!document.querySelector('.search-overlay')`, { timeout: 2000 });
+    await page.key('Escape');
+    await page.eval(`document.activeElement?.blur()`);
+    await press('a');
+    await page.waitFor(`!!document.querySelector('#composer .mode-answer.on')`, { timeout: 3000 });
+    await page.eval(`document.activeElement?.blur()`);
+    // findable without knowing the key: the gear, Shortcuts
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    const tab = await page.waitFor(`(() => { const t = document.querySelector('#tellTab-keys'); return t?.classList.contains('on') && { rows: document.querySelectorAll('.view.system .keys-row').length, tip: document.querySelector('#systemBtn').title }; })()`, { timeout: 3000 });
+    assert(tab.rows === ov.rows && /keyboard shortcuts \(\?\)/.test(tab.tip), 'System → Shortcuts shows the same list: ' + JSON.stringify(tab));
+    await page.shot('system-shortcuts');
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });

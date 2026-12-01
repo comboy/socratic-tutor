@@ -840,6 +840,19 @@ svg text { -webkit-user-select: none; user-select: none; }
 .sr mark, .aq-found mark { background: color-mix(in srgb, var(--warn, #d9a441) 32%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; }
 .search-hint { padding: 6px 12px; border-top: 1px solid var(--line); background: var(--band); font-size: 11.5px; color: var(--muted); }
 
+/* ============ keyboard shortcuts (the ? overlay; the same list on System → Shortcuts) ============ */
+.keys-overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, .35); z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding-top: 7vh; }
+.keys-box { width: min(980px, 94vw); max-height: 84vh; display: flex; flex-direction: column; background: var(--card); border: 1px solid var(--btn-line); border-radius: 10px; box-shadow: var(--shadow-pop); overflow: hidden; }
+.keys-top { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--chrome); color: var(--fg-strong); }
+.keys-box .keys-list { overflow: auto; }
+.keys-list { columns: 2 380px; column-gap: 0; padding: 4px 0 8px; }
+.keys-group { break-inside: avoid; padding: 6px 14px 4px; }
+.keys-h { display: flex; align-items: baseline; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line-soft); font-size: 11.5px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); }
+.keys-h b { color: var(--fg); } .keys-note { text-transform: none; letter-spacing: 0; font-size: 12px; color: var(--muted); }
+.keys-row { display: grid; grid-template-columns: 108px 1fr; gap: 10px; align-items: baseline; padding: 4px 0; font-size: 13px; line-height: 1.4; }
+.keys-k { display: flex; flex-wrap: wrap; gap: 4px; } .keys-k kbd { font-size: 11.5px; padding: 3px 5px; color: var(--fg); }
+.keys-more { color: var(--muted); font-size: 12px; }
+
 /* ============ view frame (map / wiki / stats) ============ */
 .view { height: 100%; display: flex; flex-direction: column; }
 .view-bar { display: flex; align-items: center; gap: 12px; min-height: 44px; padding: 6px 16px; background: var(--side); border-bottom: 1px solid var(--line); flex-wrap: wrap; flex: none; }
