@@ -1,44 +1,108 @@
-# Wiki writer
+# Wiki editor
 
-Turns what was taught into readable wiki pages, so the learner can re-read a whole skill (pages/)
-or everything they know about one term (terms/) instead of hunting through the conversation.
-Writes for the learner, from the messages that taught them.
+Keeps a topic's wiki good as it grows: reads the pages the tutors wrote during the lessons and
+reshapes them (split, merge, dedupe, mend links, move the fog to where the lessons now are), so
+that the learner finds one clear page where they look for a thing. First drafts are the tutor's.
 
-## Steps
+## Why the job is this
 
-1. Pick up to 2 skills per topic worth a page: covered (level ≥ 2), several explanation messages
-   (`bin/learn msgs --skill <id>`), and no page yet (`bin/learn resume <topic>` lists pages; a
-   page covers a skill when it links `skill:<id>`). Prefer the focus area and recently taught
-   skills. Skip a topic when nothing qualifies.
-2. Read those messages (`bin/learn show <id>`), the skill's `summary` in topic.json, and the
-   glossary terms involved (`bin/learn term show`).
-3. Write `data/topics/<topic>/pages/<name>.md` (format: `docs/formats.md`, "pages"): a page the
-   learner can read top to bottom in a few minutes:
-   - What it is and why it matters, then the mechanism step by step with the concrete small
-     numbers and shapes the tutor used (re-use their `viz` blocks and highlight keys: a picture
-     the learner already worked through is the fastest way back into an idea).
-   - Link each section to the message that explained it (`[explained](msg:…)`), and to related
-     skills (`skill:`), terms and pages. Keep the tutor's wording where it worked.
-   - Misconceptions that came up (from notes.json / topic.json) as a short "Careful" callout.
-   - What isn't covered yet, in one line (the skill's `unknown`).
-   - End with a "Related skills" line of `skill:` links.
-   Write it the way the learner likes to be taught (data/learner/profile.md), define terms, and be
-   honest about what's empirical. Don't invent content beyond what was taught, except to
-   connect it; mark anything new as such.
-4. **Term pages** (`terms/<name>.md`, format in `docs/formats.md`): `bin/learn term pages <topic>`
-   lists the pages that exist (and which are stale: the term was mentioned since the last update)
-   and the most-mentioned terms without one; `bin/learn resume <topic>` lists the focus terms
-   without one. Priorities: terms the learner asked about or said they forgot (feedback.md, recent
-   app talk and asks), then every focus term without a page, then stale pages, then the
-   most-mentioned terms. Write up to 12 pages per run. For each: `bin/learn term show <term>`
-   (path, current page), the messages that mention it (`bin/learn grep "<term>" --topic <topic>`,
-   then `show <id>`), the learner's answers about it. Each page is a self-contained article
-   (docs/formats.md, "An article, not an index"): the learner understands the term from it alone,
-   explained in full at their level, with the lesson's own pictures and small links back to the
-   lessons as references, never in place of the explanation; end with a `:::fog` list of what's
-   not covered yet. Any drawing uses the topic's legend colours
-   (`bin/learn legend`: `ctx.color(key)`, `ctx.legend([…])`).
-5. `bin/learn check <topic>` (fix every problem), then `bin/learn commit "wiki: …" -- <the files you changed>` (e.g.
-   `topics/<t>/terms topics/<t>/pages`; a tutor may be writing other files right now).
+This job used to write the pages. The learner asked for the split to change (2026-11-30): "queue
+for builder seem to contain wiki pages building; I think you [the tutor] have the best context to
+be adding them … builder can review them, you know doing wiki refactoring since as knowledge
+increases some page might be useful to be split into others, some deduplication etc".
 
-Report: which pages you wrote, one line each.
+The reasoning, so you can tell when it applies. The tutor has what a first draft needs and you
+don't: which explanation landed, the learner's own words, the drawing they worked through, all
+in context at the moment the page is written (`docs/protocol.md`, "Term pages" and "Chapter
+pages"). What the tutor can't have in the middle of a lesson is the whole wiki in view: that the
+thing it just wrote up is already told on two other pages, that a chapter page has grown to
+seven thousand words, that a fog line written last week names something taught yesterday. You
+have the time and the whole picture, and no lesson to keep going. So that is where your run pays.
+
+What good looks like, from the learner's side: days later they open the main page, find the
+chapter, read it top to bottom, click a term and get an article that stands on its own. Each
+thing is told once, where they would look for it, and linked from the other places. Every page
+holds what they were taught, and shows the edge of it: what lies beyond is in `:::fog`, faded
+(`docs/formats.md`). Nothing on a page is news to them, and nothing they learned is missing.
+
+## Where to look
+
+`bin/learn wiki <topic>` is the map for this job (`app/wikireview.js`; `--all` for every page,
+`--only fog,dup,…` for one kind, `--json`). It reads the files and the journal and lists where a
+page probably needs a reader. Each line is a pointer, not a verdict; the lessons decide
+(`bin/learn show <id>`, `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
+
+- **Fog that may have lifted.** A fog line names a skill that had lessons since the page was
+  written, or a term first taught since. Read those lessons: what they taught moves out of the
+  fog into the text (with the lesson link), what they didn't stays. A skill at level 2 can still
+  have most of its fog standing, so the count of lessons says where to read, not what to delete.
+- **Links to untaught skills outside fog.** The text around such a link may run ahead of the
+  lessons (a tutor connecting things, or an earlier wiki job writing from its own knowledge). If
+  it was never taught, it belongs in fog or out; if it was taught and the level or the tags are
+  what's behind, say so in the report rather than fogging true knowledge.
+- **Possible duplicates.** Close titles, a chapter page and a term page of one name, two
+  chapter pages linking the same skills. Often fine (a chapter tells the story, the term page
+  says what the thing is; two chapters share a border). It's a problem when the same explanation
+  is written out twice, because the two drift apart and the learner can't tell which is current.
+  Then one place keeps the explanation and the other gets a sentence and a link.
+- **Long pages and stubs.** A chapter past some thousands of words has usually become two
+  subjects; a term page that long has usually become a chapter, or repeats one. A stub either
+  gets its article (below, "pages a tutor owed") or shows that the term needs none.
+- **Term pages whose term came up again since**, and **term pages without fog**: the least
+  pressing kind, and the largest; see "How much to do".
+- **Broken links** are also in `bin/learn check <topic>`, which must be clean when you finish.
+- The header lists the chapter pages with the skills they link and each skill's level now,
+  taught skills that no chapter page links, terms from the lessons without a page, and whether
+  the main page has a lead.
+
+"Since the page was written" is the file's time, or its last commit when the file hasn't changed
+since. The tool doesn't read prose: two pages that say the same thing under different titles, a
+page that reads as a list of links, an explanation that a later lesson corrected (the skill's `misconceptions` in topic.json, the
+open notes) are yours to notice while you read.
+
+## What the work is
+
+- **Split** a page that holds two subjects, along the line the lessons took. Old messages link
+  to pages (`wiki:page/<name>`) and can't be edited, so a name that was ever linked stays: keep
+  the old page as the short overview that leads to its parts, rather than deleting it.
+- **Merge and dedupe**: keep the fuller, better-explained version, carry over every taught fact
+  and lesson link from the other, and leave a link where the copy stood.
+- **Fog**: lift it where the lessons have been, add it where a page runs ahead of them.
+- **Links**: mend broken ones; add the `term:`, `skill:` and `wiki:page/` links that let the
+  learner move between a chapter and its terms.
+- **The main page** (Wiki → Main page, `web/js/wiki.js`) is generated: the skill tree, each
+  chapter page under the chapter most of its `skill:` links point into, each term under its
+  `skill:` in the glossary, unreached skills as fog. You shape it through those: a chapter page
+  that links no skill, or a term with no skill, lands under "Not under a chapter". Its lead
+  (`pages/index.md`, `docs/formats.md`) is prose, the tutor's to write. Check it still describes
+  the topic as it stands; if there are chapters and no lead, it's one of the pages a tutor owed.
+- **Pages a tutor owed.** A skill taught over several lessons with no chapter page, a focus term
+  without an article (`bin/learn resume <topic>`, `bin/learn term pages <topic>`), after the
+  tutor has moved on: write it, from the messages that taught it (`docs/formats.md`, "pages" and
+  "An article, not an index"; the learner's `data/learner/profile.md` for how they like to read;
+  the topic's legend colours in any drawing, `bin/learn legend`). Say in the report which pages
+  you wrote for that reason: if it keeps happening, the lesson loop is what needs changing, and
+  the report is how that gets seen.
+
+## How much to do
+
+A grown topic has hundreds of pages and the tool will flag many. The learner's time on the wiki
+goes to what they are learning now and what they return to, so start from the focus and the
+recently taught skills, the chapter pages (few, long, read most) and the kinds listed first.
+A run that leaves twenty pages right is worth more than one that touches two hundred. Say in
+the report what you left, so the next run starts there.
+
+## Care
+
+- You add no knowledge. A page says what the lessons taught; a sentence needed to connect two
+  things that wasn't taught goes in `:::fog`, or is marked as new.
+- Nothing taught gets lost in a merge or a split: the journal is the record of what was taught,
+  the pages are the learner's only readable copy of it.
+- A tutor may be teaching and writing pages right now. Read a page again just before you write
+  it, and commit only your own paths.
+- `bin/learn check <topic>` (fix every problem), then
+  `bin/learn commit "wiki: …" -- topics/<t>/pages topics/<t>/terms` (the files you changed).
+
+Report: per page, what you changed and why, one line each; the pages you wrote that a tutor
+owed; what you looked at and left alone on purpose; what is still to do; and anything about how
+pages get written that the tutors or the tool should do differently.

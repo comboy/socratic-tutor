@@ -19,7 +19,7 @@ humans.
 - **Pin** a message to keep it in the side panel while you answer. `/` or ⌘K searches everything.
 - Views (keys `1`–`5`): **Learn**, **Map** (how the subject works, coloured by your level),
   **Tree** (the skills as a tech tree: what builds on what, what you're ready for, and
-  foundations from outside the topic), **Wiki** (overview, cheat sheet, pages, glossary, skills,
+  foundations from outside the topic), **Wiki** (a main page listing what you've covered, cheat sheet, pages, glossary, skills,
   "You": what the tutor has noticed about your understanding, sessions), **Stats**.
 - **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
   takes you to the other, where the reply is usually ready, so you don't wait while it writes
@@ -30,7 +30,8 @@ humans.
 - **I'm going away** (coffee-cup button): one click, nothing to choose. A planner agent looks at
   what's waiting and decides which background jobs are worth running, and why: the builder
   (implements your feedback, with tests), the reviewer (reads recent sessions with fresh eyes:
-  gaps, links between topics, process ideas), the wiki writer, the janitor (code tidying), or an
+  gaps, links between topics, process ideas), the wiki editor (the tutor writes the pages as it
+  teaches; the editor splits, merges and tidies them as they grow), the janitor (code tidying), or an
   open task. The popover shows the plan as it runs; the reports appear there too.
 - **When something needs you:** an agent that runs into what only you can fix (a login that
   expired, a permission, a tool to install) leaves a line, and the gear button shows a number;

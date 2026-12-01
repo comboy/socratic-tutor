@@ -2604,7 +2604,7 @@ async function main() {
     assert(reps.some(f => f.endsWith('-plan.md')) && /# Fake wiki report/.test(fs.readFileSync(path.join(HOME, 'reports', reps.find(f => f.endsWith('-wiki.md'))), 'utf8')), reps.join());
     const planPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-plan.txt'), 'utf8'), wikiPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-wiki.txt'), 'utf8');
     assert(/## Snapshot[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo[\s\S]*## Jobs you can schedule[\s\S]*- task: /.test(planPrompt), planPrompt.slice(-1500));
-    assert(/## Why this run[\s\S]*Why: fake: terms without pages\nBrief: FAKE-BRIEF/.test(wikiPrompt) && /^# Wiki writer/m.test(wikiPrompt), wikiPrompt.slice(0, 2500));
+    assert(/## Why this run[\s\S]*Why: fake: terms without pages\nBrief: FAKE-BRIEF/.test(wikiPrompt) && /^# Wiki editor/m.test(wikiPrompt), wikiPrompt.slice(0, 2500));
     await page.waitFor(`document.querySelector('#awayBtn .badge-n') || document.querySelector('.away-rep.new')`, { timeout: 6000 });
     await page.eval(`document.querySelector('.away-rep.new')?.click() || (document.querySelector('#awayBtn').click(), 0)`);
     await page.waitFor(`document.querySelector('.away-rep.new')?.click() ?? true`, { timeout: 2000 }).catch(() => {});

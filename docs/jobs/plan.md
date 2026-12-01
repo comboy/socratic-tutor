@@ -25,9 +25,17 @@ These are what earlier runs found useful, not a recipe; weigh them against what 
 - **A review** pays off after real learning happened since the last one: it catches holes the
   tutor missed and keeps the learner model honest, which shapes every next lesson. A handful of
   messages since the last review isn't worth a run; a session's worth is.
-- **Term and wiki pages** matter when the learner keeps losing terms (profile.md may say how much
-  they rely on them) and the focus area has terms without pages. The tutor writes pages during the lesson, so a
-  wiki run is for the backlog.
+- **The wiki** is written by the tutors during the lesson (term pages, chapter pages, the main
+  page's lead), because they have the context; the wiki job is its editor: it splits pages that
+  outgrew their shape, merges duplicates, mends links, and moves the fog to where the lessons now
+  are (the learner asked for this split, 2026-11-30; `docs/jobs/wiki.md` has the reasons). So a
+  run pays after the wiki has grown or the lessons have moved past what pages say: the snapshot's
+  "wiki to review" line counts what `bin/learn wiki <topic>` flags (fog lines that name something
+  taught since, likely duplicates, long pages, broken links), and it matters more when the
+  learner leans on the wiki (profile.md may say so). It may still write a page a tutor plainly
+  owed (a taught skill with no chapter page, a focus term without an article); if the snapshot
+  shows many of those, say so in the brief, and consider that the tutors' loop is what needs a
+  look (a line for the reviewer or the builder).
 - **Visuals** (`docs/visuals.md`) are worth a run when tutors asked for some (the snapshot's
   "wanted by tutors"), or the lesson is heading into skills that have none (the snapshot lists the
   focus, next and review skills without one) and the learner learns from pictures (profile.md).

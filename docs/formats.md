@@ -15,8 +15,8 @@ never contains any. Layout:
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
 | `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas), a wiki tab | you |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
-| `topics/<slug>/pages/<name>.md` | standalone wiki pages (worked examples, interactive walkthroughs) | you, or the wiki job |
-| `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job catches up |
+| `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
+| `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
 | `needs-you.md` | what only the learner can fix (a login, a permission), one `- [ ]` line per item; the UI shows the open ones under the gear | `bin/learn needs-you`; the learner closes items in the UI |
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
@@ -396,6 +396,21 @@ under Wiki → Pages and linkable as `[text](wiki:page/<name>)`.
   skills' wiki pages. So link the related skills, e.g. a "Related skills" line at the end.
 - The browser updates when the file changes. `bin/learn check` validates its links and warns
   about `wiki:page/<name>` links to pages that don't exist.
+- Old messages that link a page can't be edited, so a page name that was ever linked stays:
+  when a page is split, the old name becomes the overview that leads to its parts.
+
+**The main page and its lead (`pages/index.md`).** The wiki's first tab is the topic's front
+page, and it is generated, so it is never out of date: under "What you've covered", one block
+per top-level skill with its chapter pages (a page goes under the chapter most of its `skill:`
+links point into), each skill the learner reached with its level, and that skill's terms
+(`skill:` in the glossary; the first one, when a term has several). Skills not reached yet are
+shown as fog (dimmer, dashed, still clickable); a page that links no skill and a term without a
+skill land under "Not under a chapter". `pages/index.md`, when it exists, is shown on top as the
+lead: a few sentences of prose on what the topic is and how its chapters hang together, written
+from what the learner has covered, with `:::fog` for what's ahead. Its `# ` title line is
+dropped (the topic's title is the title), and it isn't listed among the pages.
+`bin/learn wiki [topic]` lists the pages as an editor needs them (skills and levels, fog that
+may have lifted, likely duplicates, sizes: `docs/jobs/wiki.md`).
 
 ### terms/<name>.md (optional): a page per glossary term
 
