@@ -1623,6 +1623,37 @@ async function main() {
     assert(heads.join() === 'BPE,token', 'nested card: ' + heads);
     await page.mouse('mouseMoved', 5, 5); await sleep(600);
   });
+  // A topic that has grown: every list reaches all of its items. (Reported: the wiki's page list
+  // stopped after a few, with no way to the rest.)
+  const manyPages = async fn => {
+    const T = path.join(HOME, 'topics/demo'), made = [];
+    const put = (f, text) => { fs.writeFileSync(path.join(T, f), text); made.push(path.join(T, f)); };
+    for (let i = 1; i <= 14; i++) put(`pages/zz-extra-${i}.md`, `# Extra page ${i}\n\nA made-up page, number ${i}, about [softmax](skill:${i % 2 ? '3.2' : '4.1'}).\n`);
+    for (const t of ['token', 'vocabulary', 'tokenizer', 'special-tokens', 'logits', 'softmax', 'sampling', 'gradient']) put(`terms/${t}.md`, `What the learner knows about ${t}, in a sentence.\n`);
+    // the server notices changed files a moment later: wait until it serves them, and afterwards until they're gone
+    const served = async n => (await api('/api/topic/demo')).termPages.length === n;
+    try { await until(() => served(9), 'the new pages are served'); await fn(); }
+    finally { for (const f of made) fs.rmSync(f); await until(() => served(1), 'the extra pages are gone'); await page.size(1400, 900); }
+  };
+  await test('nothing is cut without a way to the rest: every page on the wiki\'s front page, all term pages one click away, every tab in reach on a laptop screen', async () => {
+    await manyPages(async () => {
+      await page.size(1280, 720);
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      const r = await page.waitFor(`(() => { const v = document.querySelector('.view'); if (!v || !document.querySelector('.ov-all')) return null; const box = v.getBoundingClientRect();
+        return { pages: [...v.querySelectorAll('.view-body button')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
+          tabs: [...v.querySelectorAll('.tab')].map(t => { const b = t.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1 && b.height > 10; }),
+          all: [...v.querySelectorAll('.ov-all')].map(b => b.textContent) }; })()`, { timeout: 4000 });
+      assert(r.pages === 14, 'every page is listed: ' + r.pages);
+      assert(r.tabs.length >= 8 && r.tabs.every(Boolean), 'a tab is outside the view: ' + r.tabs);
+      await page.shot('wiki-home-many-pages');
+      await page.eval(`[...document.querySelectorAll('.ov-all')].find(b => /term pages/.test(b.textContent)).click()`);
+      const n = await page.waitFor(`location.hash.endsWith('/wiki/pages') && document.querySelectorAll('.term-pages .page-row').length`, { timeout: 3000 });
+      assert(n === 9 && await page.eval(`document.querySelectorAll('.page-list:not(.term-pages) .page-row').length`) === 16, 'the Pages tab lists all: ' + n);
+      // the last row can be scrolled to
+      const last = await page.eval(`(() => { const rows = document.querySelectorAll('.term-pages .page-row'), l = rows[rows.length - 1]; l.scrollIntoView(); const b = l.getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return b.bottom <= v.bottom + 1 && b.top >= v.top - 1; })()`);
+      assert(last, 'the last term page can\'t be scrolled into view');
+    });
+  });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/temperature`, 900);
     const r = await page.waitFor(`(() => { const p = document.querySelector('.sheet .term-page .term-md'); if (!p || !p.querySelector('.viz svg')) return null;

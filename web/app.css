@@ -823,7 +823,8 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 .view-bar h1 { margin: 0; font-size: 15px; font-weight: 700; color: var(--fg-strong); }
 .view-bar.tabbed { padding-bottom: 0; align-items: flex-end; min-height: 44px; }
 .view-body { flex: 1; overflow: auto; }
-.tabs { display: flex; gap: 2px; margin-bottom: -1px; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+/* tabs that don't fit go on a second row: a strip that scrolled sideways with its scrollbar hidden cut the last tabs off with no sign of them */
+.tabs { display: flex; flex-wrap: wrap; gap: 0 2px; margin-bottom: -1px; min-width: 0; }
 .tab { display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 11px; white-space: nowrap; flex-shrink: 0; border: 1px solid transparent; border-bottom: 0; border-radius: 7px 7px 0 0; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
 .tab:hover { color: var(--fg); background: var(--hover); }
 .tab.on { background: var(--main); border-color: var(--line); color: var(--fg-strong); font-weight: 650; }
@@ -1061,6 +1062,7 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .ov-row:hover { background: var(--hover); }
 .ov-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ov-date { white-space: nowrap; min-width: 92px; }
+.ov-all { color: var(--muted); font-size: 12.5px; } .ov-all:last-child { border-bottom: 0; }
 .chip-weak { border-color: color-mix(in srgb, var(--warn) 60%, var(--line)); color: var(--warn); }
 .chip-found { border-style: dashed; }
 

@@ -239,8 +239,9 @@ export function termPanel(body, name, { full = false } = {}) {
     L.pages.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Pages' }), ...L.pages.map(pg => h('button', { class: 'chip chip-btn', onclick: () => go('wiki', 'page', pg.name) }, icon('page'), pg.title))) : null,
     nodes.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'On the map' }), ...nodes.map(n => h('button', { class: 'chip chip-btn', title: n.sub || '', onclick: () => go('map', n.id) }, icon('map'), n.label))) : null)));
   if (L.pics.length) body.append(group(['Pictures from your lessons', h('span', { class: 'count', text: String(L.pics.length) })], h('div', { class: 'term-pics' },
-    ...L.pics.slice(0, full ? 24 : 6).map(p => h('div', { class: 'term-pic' }, rich(`![${p.alt}](${p.src})`, 'term-pic-img'),
-      h('button', { class: 'linkish small', text: 'from ' + shortId(p.msg), title: 'Open the message it was in', onclick: () => openDock('msg', p.msg) }))))));
+    ...L.pics.slice(0, full ? 999 : 6).map(p => h('div', { class: 'term-pic' }, rich(`![${p.alt}](${p.src})`, 'term-pic-img'),
+      h('button', { class: 'linkish small', text: 'from ' + shortId(p.msg), title: 'Open the message it was in', onclick: () => openDock('msg', p.msg) })))),
+    !full && L.pics.length > 6 ? h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', text: `All ${L.pics.length} in the wiki`, onclick: () => go('wiki', 'term', t.term) })) : null));
   const occ = occurrences(t);
   const refs = t.refs.map(id => app.d.byId.get(id)).filter(Boolean);
   const list = [...refs.map(e => ({ e, best: true })), ...occ.filter(o => !t.refs.includes(o.e.id)).map(o => ({ e: o.e }))];
@@ -307,6 +308,7 @@ export function skillPanel(body, id, { full = false } = {}) {
     h('span', { class: 'small', text: e.reason || e.note || '' }))))));
   const msgs = J.filter(e => e.role === 'tutor' && e.kind === 'message' && !e._meta && e._skills.some(x => ids.has(x)));
   body.append(group(['Explanations', h('span', { class: 'count', text: String(msgs.length) })], h('div', { class: 'occ' }, ...msgs.slice(0, full ? 999 : 15).map(e => msgLine(e, null)),
+    !full && msgs.length > 15 ? h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', text: `All ${msgs.length} in the wiki`, onclick: () => go('wiki', 'skill', id) })) : null,
     !msgs.length ? h('div', { class: 'empty-row', text: 'No messages tagged with this skill yet.' }) : null)));
   const pages = (app.topic.pages || []).filter(pg => [...pg.text.matchAll(/\]\(skill:([^)\s]+)\)/g)].some(x => ids.has(x[1])));
   if (pages.length) body.append(group(['Wiki pages', h('span', { class: 'count', text: String(pages.length) })], h('div', { class: 'group-b chips' }, ...pages.map(pg => h('button', { class: 'chip chip-btn', text: pg.title, onclick: () => go('wiki', 'page', pg.name) })))));

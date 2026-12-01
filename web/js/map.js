@@ -162,5 +162,6 @@ export function nodePanel(body, id, app) {
   mentioned.sort((a, b) => a.ts.localeCompare(b.ts));
   body.append(group(['Explained in', h('span', { class: 'count', text: String(tagged.length) })], h('div', { class: 'occ' }, ...tagged.map(e => msgLine(e, n.terms?.[0])),
     !tagged.length ? h('div', { class: 'empty-row', text: 'No messages tagged with this skill yet.' }) : null)));
-  if (mentioned.length) body.append(group(['Also mentioned in', h('span', { class: 'count', text: String(mentioned.length) })], h('div', { class: 'occ' }, ...mentioned.slice(0, 30).map(e => msgLine(e, n.terms?.[0])))));
+  if (mentioned.length) body.append(group(['Also mentioned in', h('span', { class: 'count', text: String(mentioned.length) })], h('div', { class: 'occ' }, ...mentioned.slice(0, 30).map(e => msgLine(e, n.terms?.[0])),
+    mentioned.length > 30 ? h('div', { class: 'empty-row', text: `The first 30 of ${mentioned.length}. Each term above lists every message that mentions it.` }) : null)));
 }
