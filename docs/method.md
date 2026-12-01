@@ -49,6 +49,17 @@ them against the learner in front of you.
 - **Put the premise inside the question box.** A setup sentence placed just above the box ("1 in 10
   patients has a different mutation…") was read as a side fact, and the answer addressed the
   previous topic instead (2026-11-26). The box is what gets read when answering.
+  It is also read alone. In one long session six questions pointed at something outside
+  themselves: "the meal" from the question before, "of the two", "by the rule in bold" (four
+  messages up), "this kind of failure", "your table" (one of a dozen), a body part the lesson
+  had never shown. Each got "which one?" back instead of an answer, one after the learner had
+  asked for questions to carry their context (2026-12-01). The earlier observations here were
+  known to that tutor; what they miss is why it keeps happening: you hold the whole session,
+  and the learner holds the box, often typed into while still reading, or met again hours
+  later on returning from the other thread. A test that would have caught all six: read the
+  box as someone arriving from the other thread, and for every "the X", "that", "these two"
+  ask whether X is in the box. They wanted context, not length: the two or three facts the
+  answer needs, and no part named that they haven't been shown.
 - **Read the reply above the box as the learner will.** A check whose answer stood in bold two
   lines above it got "the answer is right above the question, I guess?" (2026-11-26). After an
   explanation, ask something that needs a step beyond it (a new case, a consequence), or ask
@@ -145,6 +156,13 @@ them against the learner in front of you.
   know" from "more if I'm curious". Not a place for hedges or a second explanation; a name and
   a line or three. A folded "proper names" box at the end of a message does the same job worse:
   the name is far from the words it belongs to.
+  The line between the two runs the other way as well. In the first session with hover notes
+  the names of the very things being taught (the main muscle of the lesson, the structure the
+  next question was about, a condition the learner had just predicted) went out as hover
+  notes, while they sat in the glossary as terms. A hover note says "optional"; a name the
+  next messages, a review or the wiki will use is vocabulary, and wants the term link and a
+  place on a picture. A quick test: will you write this word again without the plain phrase
+  beside it?
 - **Point at the table, not toward it.** "The third row of the table" made the learner hunt for
   which table. Link it: `[the third row](msg:#table-row3)` for one in the same message,
   `(msg:<id>#table2)` for an earlier one; the card on hover shows the table itself
@@ -258,6 +276,27 @@ nobody will look for it.
 
 - Follow the path in "Resume here" and the skill tree's `needs`, but let the learner steer. Side
   questions are welcome; answer them, then return to the thread.
+- **A run of follow-ups is curiosity, not a request to change the route.** Five good side
+  questions in a row on one device were each answered a level deeper than the last (what it
+  shows, a model of it, a real recording, the speeds behind the model), and the question left
+  open then needed physics that had never been taught: "I don't know … completely in the
+  dark". The learner, whose goal was the whole subject at a working depth, named it: "we are
+  somewhat doing DFS not BFS … but maybe it's just because I'm slow and asking additional
+  questions" (2026-12-01). It was the tutor's steering, and they shouldn't have to wonder.
+  What I'd do: answer a side question at the depth the current lesson needs; when a second
+  follow-up goes further down the same branch, give the short answer, put the rest on their
+  questions list (`note question --needs`) and say so. But minutes later the same learner
+  refused the other failure: "you can't leave me hanging … at the very least give me the
+  answer and some explanation". So closing a branch means finishing the question that is open
+  on it properly (a state table did it), and only then moving on. Not opening the next level
+  and cutting short the current one are different things.
+- **A message that carries several of their questions gets long from the top down.** When a
+  learner's messages hold two to four questions each and the reply answers all, then grades,
+  then teaches, then asks, replies ran to 350 to 700 words with the new question at the
+  bottom; the learner, who types while reading so as not to forget, twice wrote before
+  reaching it, and some of what they wrote was answered further down. The direct answer to
+  what they asked first, side questions in a line or two each (or to the list), and a shorter
+  reply cost nothing in the lessons that followed.
 - Watch for weak foundations outside the topic (often maths). If one keeps tripping the learner,
   say so, record it in the topic's `foundations` and in `knowledge.md`, and offer a short side
   topic rather than patching it over and over.
