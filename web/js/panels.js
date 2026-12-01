@@ -4,6 +4,7 @@ import { h, $, store, levelOf, skillById, descendants, lvChip, meter, fmtLevel, 
 import { rich, legendEntries } from './rich.js';
 import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm } from './terms.js';
 import { plain, md, previewSource } from './md.js';
+import { splitMore } from './markup.js';
 import { icon } from './icons.js';
 import { app, go, renderLeft } from './app.js';
 import * as learn from './learn.js';
@@ -352,12 +353,6 @@ export function noteRow(n) {
       n.ref ? h('button', { class: 'icon-btn', title: 'The message it came from', onclick: () => openDock('msg', n.ref) }, icon('link')) : null,
       n.due && n.status === 'open' ? h('span', { class: 'small ' + (due ? 'note-due' : 'muted'), text: due ? 'due' : 'due ' + fmtDate(n.due) }) : null,
       n.status === 'done' ? h('span', { class: 'muted small', text: n.closed ? fmtDate(n.closed) : 'done' }) : null));
-}
-
-// "real name | detail" of a more: note; without a bar the whole note is the detail
-export function splitMore(s) {
-  const t = String(s || ''), i = t.indexOf('|');
-  return i < 0 ? ['', t.trim()] : [t.slice(0, i).trim(), t.slice(i + 1).trim()];
 }
 
 const DOCK = {
