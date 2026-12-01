@@ -2750,6 +2750,13 @@ async function main() {
     assert(calm.status === 0 && /· in the picture: 13 labels, 49 words/.test(calm.stdout) && !/⚠/.test(calm.stdout), 'twelve labels and one repeated six times: ' + calm.stdout + calm.stderr);
     const crowd = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: busyMd(44), encoding: 'utf8' });
     assert(crowd.status === 0 && /nothing measurable is wrong/.test(crowd.stdout) && /⚠ busy: 45 labels, 177 words in one picture \(the line is 40 labels or 200 words\)[^\n]*slower than prose[^\n]*not a refusal/.test(crowd.stdout), 'a busy picture is warned about, and passes: ' + crowd.stdout + crowd.stderr);
+    // one id on two elements of a drawing (ctx.uid gives the same id for the same name): the second gradient would wear the first's colours
+    const twin = ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 300 80').attr('width', '100%').style('max-width', '300px');`,
+      `for (const [i, c] of ['crimson', 'teal'].entries()) { const g = svg.append('defs').append('linearGradient').attr('id', ctx.uid('grad')); g.append('stop').attr('offset', 0).attr('stop-color', c); g.append('stop').attr('offset', 1).attr('stop-color', 'gold');`,
+      `  svg.append('rect').attr('x', 10 + i * 140).attr('y', 10).attr('width', 120).attr('height', 50).attr('fill', 'url(#' + ctx.uid('grad') + ')'); }`,
+      `svg.append('defs').append('clipPath').attr('id', ctx.uid('one')).append('rect').attr('width', 300).attr('height', 80);`, '```', ''].join('\n');
+    const dup = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: twin, encoding: 'utf8' });
+    assert(dup.status === 1 && /#1 viz js \(line 1\): 1 problem/.test(dup.stdout) && /one id twice: id "grad-v\d+" is on 2 elements \(<linearGradient>\)[^\n]*ctx\.uid\(name\) gives the same id/.test(dup.stdout), 'a duplicate id is caught: ' + dup.stdout + dup.stderr);
     // what goes wrong only in the narrow column (side panels open) is found by the second look, and said to be from there
     const squeeze = ['```viz js', `const row = ctx.h('div', { style: { position: 'relative', height: '30px', color: 'var(--fg)' } });`,
       `row.innerHTML = '<span style="position:absolute;left:0;top:0">a label on the left side</span><span style="position:absolute;right:0;top:0;width:420px">and one that it meets when the column is narrow</span>';`, `el.append(row);`, '```', ''].join('\n');

@@ -116,6 +116,15 @@ function analyse() {
       if (gap > 1.5) bad('baseline', `the bars of one chart start at different x (up to ${Math.round(gap)}px apart), so their lengths can't be compared: give the labels one column`);
       else if (tracks.some(x => x.f && x.f.width > 0 && Math.abs(x.f.left - x.t.left) > 1.5)) bad('baseline', 'a bar does not start at the zero end of its track: lengths can\'t be compared');
     }
+    // One id on two elements of a drawing: url(#id) finds the first, so the second gradient, clip path
+    // or marker silently wears the first one's (ctx.uid('x') gives the same id on every call, on purpose:
+    // it is called once to define and again to refer; a second gradient made with the same name broke
+    // without an error, and took two agents a debugging round to find).
+    {
+      const byId = new Map();
+      for (const e of viz.querySelectorAll('[id]')) if (e.id) byId.set(e.id, [...(byId.get(e.id) || []), e.tagName]);
+      for (const [id, tags] of byId) if (tags.length > 1) bad('dupid', `id "${short(id)}" is on ${tags.length} elements (${[...new Set(tags)].map(x => '<' + x + '>').join(', ')}): url(#…) and href find only the first, so the other${tags.length > 2 ? 's are' : ' is'} never used. ctx.uid(name) gives the same id every time it is called with one name: give each its own (ctx.uid('grad' + i))`);
+    }
     // every piece of text a reader sees: SVG <text>, and text nodes of the HTML parts
     const texts = [];
     // (a label of several lines is measured line by line: the box around all of it has empty corners)
@@ -249,7 +258,7 @@ function analyse() {
   return out;
 }
 
-const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned' };
+const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned', dupid: 'one id twice' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
 // parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope.

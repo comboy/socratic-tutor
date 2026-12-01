@@ -186,7 +186,8 @@ queue while the learner is away. Your own `viz js` drawings follow the topic's c
 the dark theme, and reports what can be measured: JS errors and error boxes, text hidden under a
 shape, text over text, text cut off at the edge, text that can't be read against its background
 in one theme (a fixed black is gone in dark), tiny text, a drawing wider than the column, bars of a
-`viz bars` chart that don't start at one x (bars drawn by hand in `viz js` it can't tell: look). It
+`viz bars` chart that don't start at one x (bars drawn by hand in `viz js` it can't tell: look),
+one id on two elements (a second gradient made with the same `ctx.uid` name wears the first's). It
 draws the message once more in a narrow column (640 px: a small laptop with both side panels
 open) and reports what goes wrong only there. It saves a PNG per drawing and theme (in
 `data/state/viz-check/`, runtime only) and exits 1 when it found something. It takes about 5

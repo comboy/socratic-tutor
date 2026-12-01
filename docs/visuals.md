@@ -156,6 +156,11 @@ What makes one good (from the first batch):
   default embed is the bare picture, and the rest comes on request: a parameter, a second panel,
   a step, or the tutor's prose. Two states to compare: mark what changed, don't leave it to be
   found. The check counts the labels and words of every frame (below).
+- **Ids in a drawing: one name, one thing.** `ctx.uid('grad')` returns the same id every time it
+  is called with that name, on purpose (once to define, again to refer: `url(#${ctx.uid('grad')})`).
+  Two gradients or clip paths made in a loop with one name end up with one id, and the second
+  silently wears the first's: give each its own (`ctx.uid('grad' + i)`). The check reports an id
+  that is on two elements.
 - **Every state must be readable as a still.** Labels sit next to what they name at every step,
   and nothing overlaps at any step, not only the last.
 - **Accurate, and honest about the rest.** Real numbers where there are any (sizes, counts,
@@ -173,9 +178,10 @@ What makes one good (from the first batch):
 
 `check` draws the visual headless as the app does, in both themes: as embedded with no
 parameters, then at the end of every step (`--mid`: half-way through each too), measures what
-`viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, errors), saves a PNG per frame and theme (each frame highlights on its
-own, as a message would: the report says which keys a frame lights up), and records the result in
-`index.json` for the file as it is now.
+`viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, one id on two
+elements, errors), saves a PNG per frame and theme (each frame highlights on its own, as a message
+would: the report says which keys a frame lights up), and records the result in `index.json` for
+the file as it is now.
 
 Two things it measures came from one visual that passed every check and still failed the learner
 (`app/vizcheck.js` has the numbers and where they are from):

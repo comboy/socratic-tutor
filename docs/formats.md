@@ -161,7 +161,8 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 ```viz js          // anything else: a function body with el, ctx and d3 already in scope
 // (don't declare them: `const d3 = …` is a SyntaxError). ctx.slider(label,min,max,value,step,onChange)
 // returns an element: append it (a 7th argument { format: v => v + " °C" } says how the value reads). ctx.key(element, key), ctx.md(markdownString) -> HTMLElement, ctx.color(key),
-// ctx.uid("ah") -> an id unique to this drawing (marker/gradient ids are scoped automatically)
+// ctx.uid("ah") -> an id unique to this drawing (marker/gradient ids are scoped automatically); the same id
+// for the same name, so a second gradient needs its own name: ctx.uid("grad2")
 // A thing that has a legend colour wears it wherever it is named, inside the drawing too:
 // ctx.tools.name(svgGroup, x, y, "lactose") draws its name underlined in its colour (SVG);
 // ctx.name("lactose") gives the same as an HTML element (a control's label, a header); slider labels,
