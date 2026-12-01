@@ -2223,7 +2223,7 @@ async function main() {
   const post = (topic, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', topic], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
   const lastTutor = topic => fs.readdirSync(path.join(HOME, 'topics', topic, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics', topic, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => e.role === 'tutor').at(-1);
   let termsMsg = null, postOut = '';
-  await test('glossary links: every occurrence (bold, lists, tables, callouts, headings), plurals and case; never in code, links or viz', async () => {
+  await test('glossary links: every occurrence (bold, lists, tables, callouts, headings, a drawing\'s labels), plurals and case; never in code or links', async () => {
     learn('term', 'add', 'cells', 'DNA polymerase', '--short', 'The enzyme that copies DNA.', '--skill', '1.2', '--aliases', 'polymerase');
     learn('term', 'add', 'cells', 'nucleus', '--short', 'The compartment holding the DNA.', '--skill', '1.2');
     postOut = post('cells', [
@@ -2240,18 +2240,19 @@ async function main() {
     const sel = `[id="m-${termsMsg}"] .msg-body`;
     await page.waitFor(`document.querySelector('${sel} .term')`, { timeout: 4000 });
     const r = await page.eval(`(() => { const b = document.querySelector('${sel}'), q = s => [...b.querySelectorAll(s)];
-      const pol = q('.term[data-term="DNA polymerase"]');
+      const pol = q('.term[data-term="DNA polymerase"]:not(.viz-term)');
       return { pol: pol.map(t => t.textContent), again: pol.map(t => t.classList.contains('term-again')),
         where: pol.map(t => t.parentElement.closest('h2, strong, li, td, .callout, p')?.tagName.toLowerCase() + (t.closest('.callout') ? '+callout' : '')),
-        nucleus: q('.term[data-term="nucleus"]').map(t => t.textContent), organelle: q('.term[data-term="organelle"]').map(t => t.textContent),
+        nucleus: q('.term[data-term="nucleus"]:not(.viz-term)').map(t => t.textContent), organelle: q('.term[data-term="organelle"]').map(t => t.textContent),
         membrane: q('strong .term[data-term="cell membrane"]').length,
-        bad: q('code .term, a .term, .lk .term, .viz .term, .katex .term').length,
+        bad: q('code .term, a .term, .lk .term, .katex .term').length, viz: q('.viz .bar-label .viz-term').map(t => t.dataset.term).join(),
         colors: [getComputedStyle(pol[0]).borderBottomColor, getComputedStyle(pol[1]).borderBottomColor] }; })()`);
     assert(r.pol.join('|') === "polymerase|Polymerase|DNA Polymerase|polymerases|polymerase|polymerase|Polymerase|polymerase", 'every occurrence (the last is a coloured highlight, itself the term): ' + JSON.stringify(r));
     assert(r.again.join() === 'false,true,true,true,true,true,true,false', 'first clear, repeats faint (a coloured highlight keeps its own underline): ' + r.again);
     assert(r.where.join() === 'h2,strong,p,p,p,td,p+callout,p', 'places: ' + r.where);
     assert(r.nucleus.join() === 'nucleus,nuclei' && r.organelle.join() === 'organelles' && r.membrane === 1, 'plurals and bold: ' + JSON.stringify(r));
-    assert(r.bad === 0, 'linked inside code, links, highlights, viz or maths');
+    assert(r.bad === 0, 'linked inside code, links, highlights or maths');
+    assert(r.viz === 'DNA polymerase,nucleus', 'a drawing\'s labels are terms too (their own look, web/viz/terms.js): ' + r.viz);
     assert(r.colors[0] !== r.colors[1], 'repeat looks the same as the first: ' + r.colors);
     await page.shot('terms-every-occurrence');
     await page.eval(`document.querySelectorAll('${sel} .term-again')[2].id = 'zz-again'`);
@@ -3901,6 +3902,102 @@ async function main() {
       fs.appendFileSync(path.join(V, 'ball-crosses.js'), '\n// changed\n');
       assert(/to read: [^\n]*\(counted before the file or the kit changed\)/.test(run(['visuals', 'cells', 'show', 'ball-crosses']).stdout), 'stale counts are marked');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+  await test('glossary cards on a drawing\'s labels: tool labels (the term\'s words in a tspan), hand-drawn text, names by their legend key, bars, legend, figure; highlight keys and controls keep working; labels keep their terms through redraws', async () => {
+    fs.writeFileSync(path.join(HOME, 'topics/cells/visuals/term-labels.js'), ['/* visual', 'title: Term labels', 'skills: 1.2', 'status: draft', '*/',
+      `const sc = ctx.scene({ w: 600, h: 220, steps: [{ id: 'one', title: 'First', text: 'It works.', dur: 0.3 }, { id: 'two', title: 'Second', text: 'It rests.', dur: 0.3 }] });`,
+      `const g = sc.svg.append('g');`,
+      `const blob = g.append('circle').attr('id', 'zz-blob').attr('cx', 110).attr('cy', 110).attr('r', 46).attr('fill', ctx.color('dna')).style('cursor', 'pointer');`,
+      `ctx.key(blob.node(), 'dna');`,
+      `let n = 0; blob.on('click', () => blob.attr('data-clicks', ++n));`,
+      `sc.inlabel(g, 110, 114, 'nucleus').attr('id', 'zz-in');`,
+      `sc.label(g, 360, 40, 'DNA polymerase binds here').attr('id', 'zz-part');`,
+      `sc.label(g, 360, 80, 'a plain label').attr('id', 'zz-plain');`,
+      `sc.name(g, 360, 120, 'membrane', 'the outer wall').attr('id', 'zz-name');`,
+      `const live = sc.label(g, 360, 160, '').attr('id', 'zz-live');`,
+      `g.append('text').attr('id', 'zz-raw').attr('x', 360).attr('y', 200).attr('text-anchor', 'middle').attr('font-size', 13).attr('fill', 'var(--fg)').text('Nucleus, drawn by hand');`,
+      `sc.draw(f => { live.text('the nucleus at ' + (f.at('two') >= 1 ? 'rest' : 'work')); });`, ''].join('\n'));
+    // (what the tests before this one leave behind, made here too so that --only glossary runs it)
+    if (!/plasma membrane/.test(learn('legend', 'cells'))) { learn('legend', 'cells', 'set', 'membrane', '#d6b450', 'membrane', '--term', 'plasma membrane'); learn('legend', 'cells', 'set', 'dna', '#3d7fd0', 'DNA strand'); await sleep(500); }
+    if (!fs.existsSync(path.join(HOME, 'topics/cells/media/busy.svg'))) {
+      fs.writeFileSync(path.join(HOME, 'busy.svg'), '<svg xmlns="http://www.w3.org/2000/svg" width="400" height="300" viewBox="0 0 400 300"><rect width="400" height="300" fill="#f4f1e8"/><circle cx="60" cy="90" r="30" fill="#c96"/></svg>');
+      learn('image', 'cells', path.join(HOME, 'busy.svg'), '--author', 'Test Author', '--license', 'CC0');
+    }
+    post('cells', ['Labels with cards.', '', '![The labels](visual:term-labels)', '',
+      '```viz bars', '{ items: [{ label: "nucleus", value: 0.6, key: "dna" }, { label: "cytosol", value: 0.4 }] }', '```', '',
+      '```viz js', 'el.append(ctx.legend(["dna", { key: "membrane", label: "the wall" }]));', '```', '',
+      '```viz figure', '{ src: "busy.svg", focus: [ { x: .02, y: .1, w: .2, h: .36, label: "the nucleus, magnified" } ], arrows: [ { from: [.9, .5], to: [.6, .5], label: "nucleus" } ] }', '```'].join('\n'));
+    const id = lastTutor('cells').id, sel = `[id="m-${id}"]`, V = `${sel} .viz-visual`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('${sel}'), q = s => m?.querySelector(s); if (!q('#zz-part .term') || !q('.fig-arrow-label.term')) return null;
+      const part = q('#zz-part'), t = part.querySelector('.term'); window.__zzLive = q('#zz-live .term');
+      return { part: t.tagName + ':' + t.textContent + ':' + t.dataset.term, whole: part.textContent, partSelf: part.classList.contains('term'),
+        plain: q('#zz-plain').classList.contains('term') || !!q('#zz-plain .term'),
+        inl: q('#zz-in').dataset.term + ':' + q('#zz-in').children.length, name: q('#zz-name text').dataset.term,
+        raw: q('#zz-raw').dataset.term + ':' + q('#zz-raw').children.length, live: q('#zz-live').textContent + ':' + q('#zz-live .term')?.textContent,
+        bars: [...m.querySelectorAll('.bar-label')].map(l => l.textContent + '=' + (l.querySelector('.viz-term')?.dataset.term || '')).join(),
+        legend: [...m.querySelectorAll('.viz-js .vl-item')].map(x => x.textContent + '=' + (x.querySelector('.term')?.dataset.term || '') + '=' + (x.getAttribute('title') || '')).join(),
+        fig: q('.fig-label .term')?.dataset.term + ':' + q('.fig-arrow-label').dataset.term, caption: !!q('.viz-visual .sc-cap .term'),
+        rest: getComputedStyle(q('.bar-label .viz-term')).borderBottomColor }; })()`, { timeout: 6000 });
+    assert(r.part === 'tspan:DNA polymerase:DNA polymerase' && r.whole === 'DNA polymerase binds here' && !r.partSelf, 'a tool label: the term\'s words in a tspan, the text as it was: ' + JSON.stringify(r));
+    assert(!r.plain && r.inl === 'nucleus:0', 'a label that is no term gets nothing; one that is a term is marked itself: ' + JSON.stringify(r));
+    assert(/membrane/.test(r.name) && r.raw === 'nucleus:0' && r.live === 'the nucleus at work:nucleus', 'a name by its legend key; hand-drawn text marked whole, not restructured; a label written by the draw function: ' + JSON.stringify(r));
+    assert(r.bars === 'nucleus=nucleus,cytosol=' && /^DNA strand==,the wall=cell membrane=$/.test(r.legend) && r.fig === 'nucleus:nucleus', 'bars, legend (the card instead of the tooltip), figure list and arrow: ' + JSON.stringify(r));
+    assert(/, 0\)$/.test(r.rest), 'no underline at rest: ' + r.rest);
+    const card = () => page.waitFor(`document.querySelector('.hovercard.on .hc-head b')?.textContent`, { timeout: 2500 });
+    const away = async () => { await page.mouse('mouseMoved', 5, 5); await sleep(600); };
+    // a tool label lets the pointer through (pointer-events: none): the card comes all the same, on the term's words
+    await page.hover(`${V} #zz-part .term`, 700);
+    assert(await card() === 'DNA polymerase', 'card over the tspan');
+    assert(await page.eval(`(() => { const c = document.querySelector('.hovercard').getBoundingClientRect(), t = document.querySelector('${V} #zz-part .term').getBoundingClientRect(); return Math.abs(c.left - t.left) < 30 && (Math.abs(c.top - t.bottom) < 12 || Math.abs(c.bottom - t.top) < 12); })()`), 'the card sits at the term');
+    await page.shot('viz-term-labels');
+    const theme = await page.eval(`(() => { const d = document.documentElement, was = d.dataset.theme; d.dataset.theme = was === 'light' ? 'dark' : 'light'; return was; })()`);
+    await page.shot('viz-term-labels-other-theme');
+    await page.eval(`document.documentElement.dataset.theme = ${JSON.stringify(theme)}`);
+    await page.hover('.hovercard .hc-body', 700);
+    assert(await page.eval(`document.querySelectorAll('.hovercard').length === 1`), 'the card stays while the pointer is on it');
+    await away();   // (the card lies over the next label)
+    await page.hover(`${V} #zz-plain`, 800);
+    assert(await page.eval(`document.querySelectorAll('.hovercard').length === 0`), 'no card over a label that is no term');
+    // a name: its card and its linked highlight together, and both go when the pointer leaves
+    await page.hover(`${V} #zz-name text`, 700);
+    assert(/membrane/.test(await card()) && await page.eval(`document.querySelector('${V} #zz-name').classList.contains('hl') && document.querySelector('${sel} .vl-item[data-k="membrane"]').classList.contains('hl')`), 'a name: card and highlight');
+    await away();
+    assert(await page.eval(`document.querySelectorAll('.hovercard').length === 0 && !document.querySelector('${sel} .hl')`), 'both gone after leaving');
+    // hand-drawn text takes the pointer itself
+    await page.hover(`${V} #zz-raw`, 700);
+    assert(await card() === 'nucleus', 'card over hand-drawn text');
+    await away();
+    // a click on a label opens the term, as in prose
+    await page.click(`${V} #zz-part .term`, 500);
+    assert(await page.waitFor(`document.querySelector('#dock .title-block h2')?.textContent`, { timeout: 3000 }) === 'DNA polymerase', 'click opens the term in the side panel');
+    // a label on a control: the card on hover, the click is the control's
+    await page.hover(`${V} #zz-in`, 700);
+    assert(await card() === 'nucleus', 'card over a label that lies on a control');
+    await page.click(`${V} #zz-in`, 500);
+    assert(await page.eval(`document.querySelector('${V} #zz-blob').getAttribute('data-clicks') === '1' && document.querySelector('#dock .title-block h2')?.textContent === 'DNA polymerase'`), 'the control got the click and the panel stayed');
+    await away();
+    // a step: the label the draw function rewrites every frame keeps its term, on the same element
+    await page.click(`${V} .sc-main`, 100); await page.waitFor(`/Next/.test(document.querySelector('${V} .sc-main').textContent)`);
+    await page.click(`${V} .sc-main`, 100); await page.waitFor(`/Replay/.test(document.querySelector('${V} .sc-main').textContent)`);
+    const live = await page.waitFor(`(() => { const l = document.querySelector('${V} #zz-live'), t = l.querySelector('.term'); return l.textContent === 'the nucleus at rest' && t && { same: t === window.__zzLive, text: t.textContent, n: l.querySelectorAll('.term').length, part: document.querySelector('${V} #zz-part .term')?.textContent }; })()`, { timeout: 3000 });
+    assert(live.same && live.text === 'nucleus' && live.n === 1 && live.part === 'DNA polymerase', 'after two steps: ' + JSON.stringify(live));
+    await page.hover(`${V} #zz-live .term`, 700);
+    assert(await card() === 'nucleus', 'card over the rewritten label');
+    await away();
+    // a bar's label: card, the row's highlight, and a click pins the key and opens the term
+    await page.hover(`${sel} .bar-label .viz-term`, 700);
+    assert(await card() === 'nucleus' && await page.eval(`document.querySelector('${sel} .bar-row[data-k="dna"]').classList.contains('hl')`), 'bar label: card and highlight');
+    await page.shot('viz-term-labels-bars');
+    const pinned = () => page.eval(`document.querySelector('${sel} .bar-row[data-k="dna"]').classList.contains('pin')`), was = await pinned();   // (the click on the blob above pinned its key)
+    await page.click(`${sel} .bar-label .viz-term`, 500);
+    const bar = await page.eval(`document.querySelector('${sel} .bar-row[data-k="dna"]').className + ' / ' + document.querySelector('#dock .title-block h2')?.textContent`);
+    assert(await pinned() === !was && / \/ nucleus$/.test(bar), 'bar label click: the pin toggles and the term opens: ' + was + ' -> ' + bar);
+    await page.click(`${sel} .bar-label .viz-term`, 300);
+    // the figure's arrow label: the card; the click stays the figure's (full size)
+    await page.hover(`${sel} .fig-arrow-label`, 700);
+    assert(await card() === 'nucleus', 'card over a figure\'s arrow label');
+    await away();
   });
   await test('light theme', async () => {
     await page.eval(`localStorage['learn:theme'] = '"light"'`);

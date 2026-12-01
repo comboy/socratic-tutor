@@ -67,6 +67,41 @@ name share an id and the second silently wears the first's (it cost two agents a
 Give each its own name; `viz-check` reports an id that is on two elements of a drawing.
 Text in an SVG is never selectable (`app.css`): a label is not prose, and a drag across a picture
 used to paint its labels; "Ask about this" quotes the prose around a drawing without them.
+
+**Labels that name a glossary term get its hover card** (`terms.js` here; the learner asked for
+"mouseover glossaries on visualizations too"). Nothing to write for it: after a drawing draws, and
+after every redraw, its labels are matched against the glossary the way the tutor's prose is
+(capitals as the glossary has them) and marked `class="term" data-term="…"`, the hook the cards and
+the side panel listen for. What is worth knowing when you draw:
+
+- Labels made with `ctx.tools.label / name / inlabel / phrase` get the card on the words that are
+  the term ("DNA polymerase binds here": the first two words, in a `<tspan>`). SVG text you draw
+  with raw d3 is never restructured (a `selectAll('tspan').data(…).join(…)` of yours would take
+  our tspan for one of its lines), so the whole label carries the card of the term it names; when
+  it names several, the one that covers most of it. Use the tools for labels when you can.
+- HTML labels (a bar's label, a flow node, a matrix header, a figure's list, `viz-title`, a
+  slider's label, your own `ctx.h` elements) get the words wrapped in a span, as in prose.
+  Captions and step text are prose already. Not linked: buttons, code, formulas, `viz tokens`
+  chips, numbers. `class="no-terms"` on an element keeps the matcher out of it.
+- A name (`ctx.tools.name`, `ctx.name`, a `{{text|key}}` part of a phrase, a legend entry) whose
+  words are no term but whose legend key has a `term` gets that term's card.
+- Looks: at rest a term label looks like any label (twenty dotted underlines would fence the
+  drawing in). While the pointer is on the drawing, the labels that have a card are underlined;
+  that is the cue.
+- The pointer: the tools draw labels with `pointer-events: none`, and that holds: the card comes
+  from the pointer's position, and what lies under a label is hovered, clicked and dragged as
+  before. A click on a term label opens the term in the side panel, as in prose (and pins the
+  key under it, as any click on a keyed thing does), unless the label is, or lies on, a control:
+  then the click is the control's alone and the card on hover is the glossary's part. "Control"
+  is read from what can be seen (`isControl`): a button or input, a listener added with d3's
+  `.on('click' | 'mousedown' | 'pointerdown' …)` or `d3.drag`, an `onclick`, or a `cursor:
+  pointer / grab / move` style. A shape you make clickable with `addEventListener` should carry
+  `cursor: pointer` (it should anyway: "things that act look clickable"), or the click will step
+  your drawing and open the glossary too.
+- Cost: an observer per drawing looks at the text that changed, nothing else (attribute changes,
+  which is what most animation frames are, don't reach it). A label rewritten every frame with
+  the same words costs a string comparison, and keeps the same `<tspan>` node, so a card open
+  over it stays.
 Hover previews of a message (msg: links) show a drawing as a placeholder. `bin/learn post` parses every viz block (nothing runs) and refuses
 a message whose drawing would show an error box; `bin/learn check` lists old ones.
 `bin/learn viz-check <message id | file.md>` draws the blocks in headless Chrome in both themes,

@@ -128,7 +128,7 @@ function analyse() {
     // every piece of text a reader sees: SVG <text>, and text nodes of the HTML parts
     const texts = [];
     // (a label of several lines is measured line by line: the box around all of it has empty corners)
-    const svgTexts = [...viz.querySelectorAll('svg text')].flatMap(t => { const ts = [...t.children].filter(c => c.tagName.toLowerCase() === 'tspan'); return ts.length > 1 ? ts : [t]; });
+    const svgTexts = [...viz.querySelectorAll('svg text')].flatMap(t => { const ts = [...t.children].filter(c => c.tagName.toLowerCase() === 'tspan' && !c.hasAttribute('data-vt'));   /* data-vt: a glossary term inside a line, not a line */ return ts.length > 1 ? ts : [t]; });
     for (const t of svgTexts) {
       const s = t.textContent.trim(); if (!s) continue;
       if (!t.checkVisibility({ checkOpacity: true, checkVisibilityCSS: true }) || opacityOf(t) < 0.05) continue;
