@@ -269,6 +269,50 @@ async function main() {
     assert(/^2\. /.test(learn('ask-learner')) && /ticked: A second one/.test(learn('ask-learner', '--done', '2', 'asked')), 'numbers shifted: ' + learn('ask-learner'));
     assert(!/Questions for the learner/.test(learn('resume', 'demo')), 'nothing open: no section');
   });
+  await test('a job\'s question that has waited: its age wherever it is listed; from a day on resume puts it first and every wait repeats it, as a --meta message of its own after the reply (the lesson question stays open)', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asks-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 339), LEARN_SESSION: 'asks-session' };
+    const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
+    const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+      JSON.stringify({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
+    const day = n => { const d = new Date(Date.now() - n * 86400e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+    try {
+      fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+      fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'asks-session', topic: 'demo', kind: 'fresh', startedAt: new Date().toISOString(), launcherPid: 0 }));
+      // asked today: listed where it always was, among the notes, with "new today"; wait says nothing yet
+      run(['ask-learner', 'Shorter recaps or longer ones? I recommend shorter.']);
+      assert(/^1\. \(\w+, \d{4}-\d\d-\d\d, new today\) Shorter recaps/.test(run(['ask-learner']).stdout), run(['ask-learner']).stdout);
+      let r = run(['resume', 'demo']).stdout;
+      const at = t => r.indexOf(t);
+      assert(/## Questions for the learner from the background jobs \(they are not read in reports[^\n]*message of its own with `post --meta`, right after your next lesson reply[^\n]*stays open[^\n]*\n  1\. \(\w+, [^\n]*new today\) Shorter recaps/.test(r) && at('## Questions for the learner') > at('## Pending question'), 'a new one, among the notes: ' + r.slice(at('## Questions for the learner'), at('## Questions for the learner') + 700));
+      enqueue('asks-1', 'a first message');
+      let w = run(['wait']);
+      assert(w.status === 0 && /a first message/.test(w.stdout) && !/FROM THE BACKGROUND JOBS/.test(w.stdout), 'wait, a question of today: ' + w.stdout + w.stderr);
+      // four days on: first in resume, before the profile, and with every message the tutor is given
+      const file = path.join(copy, 'questions.md');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^- \[ \] \d{4}-\d\d-\d\d/m, '- [ ] ' + day(4)));
+      run(['ask-learner', 'A second one, of today?']);
+      assert(/^1\. \(\w+, \d{4}-\d\d-\d\d, waiting 4 days\) Shorter recaps[^\n]*\n2\. \([^\n]*new today\) A second/.test(run(['ask-learner']).stdout), run(['ask-learner']).stdout);
+      r = run(['resume', 'demo']).stdout;
+      assert(/## Questions for the learner from the background jobs: WAITING 4 DAYS, ask with your next reply \([^\n]*\n  1\. \(\w+, [^\n]*waiting 4 days\) Shorter recaps[^\n]*\n  2\. /.test(r) && at('## Questions for the learner') > 0 && at('## Questions for the learner') < at('## Learner profile')
+        && r.split('## Questions for the learner').length === 2, 'an old one comes first, once: ' + r.slice(0, 900));
+      enqueue('asks-2', 'a second message');
+      w = run(['wait']);
+      assert(/a second message/.test(w.stdout) && /── A QUESTION FOR THE LEARNER FROM THE BACKGROUND JOBS, WAITING 4 DAYS ── Reply to the above first[^\n]*`post --meta`[^\n]*\n  1\. \([^\n]*waiting 4 days\) Shorter recaps/.test(w.stdout) && !/A second one, of today/.test(w.stdout)
+        && w.stdout.indexOf('a second message') < w.stdout.indexOf('FROM THE BACKGROUND JOBS'), 'wait repeats the old one, after the message: ' + w.stdout + w.stderr);
+      // asked the way it says: the lesson question is still the pending one
+      const before = run(['pending', 'demo']).stdout.split('\n')[0];
+      const asked = run(['post', '--topic', 'demo', '--meta'], 'A question from the app: shorter recaps or longer ones (I would make them shorter).\n');
+      assert(asked.status === 0 && /posted meta message/.test(asked.stdout) && run(['pending', 'demo']).stdout.split('\n')[0] === before && /^\d{4}-/.test(before), 'the lesson question stays open: ' + asked.stdout + asked.stderr + before);
+      run(['ask-learner', '--done', '1', 'asked, no answer yet']);
+      enqueue('asks-3', 'a third message');
+      w = run(['wait']);
+      assert(/a third message/.test(w.stdout) && !/FROM THE BACKGROUND JOBS/.test(w.stdout), 'ticked: said no more: ' + w.stdout);
+      r = run(['resume', 'demo']).stdout;
+      assert(/## Questions for the learner from the background jobs \(/.test(r) && at('## Questions for the learner') > at('## Pending question'), 'only the new one is left, back among the notes');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('needs-you: an agent records what only the learner can fix, once; --done closes it as resolved; the planner sees it; a failed job is recorded by the runner and closed by its next good run', async () => {
     const as = (job, ...a) => execFileSync(process.execPath, [BIN, 'needs-you', ...a], { env: { ...ENV, LEARN_JOB: job }, encoding: 'utf8' });
     assert(/nothing open/.test(learn('needs-you')), 'empty at first');

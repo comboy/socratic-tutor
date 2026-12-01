@@ -346,11 +346,18 @@ sees these.
 
 **Questions from the background jobs.** A job can't ask the learner anything, and the learner
 doesn't read reports for questions (they asked for this, 2026-11-26). `resume` lists what the jobs
-want to know ("Questions for the learner"): ask each in the conversation with `post --meta`, short,
-with the job's recommendation, at a pause rather than on top of an open lesson question; then
-`bin/learn ask-learner --done <n> "what they said"`, and `bin/learn feedback "…"` if the answer is
-work for the builder. Their rule for changes: the app may always be improved, but a change that
-breaks a habit is proposed first, not sprung on them.
+want to know ("Questions for the learner"), each with how long it has waited. Ask each as a message
+of its own with `post --meta`, right after your next lesson reply: short, with the job's
+recommendation. A `--meta` message is app talk, so the lesson question you just asked stays open
+under it and nothing is graded; the learner answers through the feedback box. Then
+`bin/learn ask-learner --done <n> "what they said"` ("asked, no answer yet" also ticks it: asking
+is your part), and `bin/learn feedback "…"` if the answer is work for the builder. This used to say
+"at a pause, not on top of an open lesson question", and one question was then printed by every
+resume for four days: a learner who wants a lesson question open at all times never has a pause,
+so the moment has to be one that always comes. A reason to hold one back for a reply or two is
+still yours to see (they are in the middle of a hard answer); once it has waited a day, `resume`
+puts it first and every `wait` repeats it until it is asked. Their rule for changes: the app may
+always be improved, but a change that breaks a habit is proposed first, not sprung on them.
 
 **Something only the learner can fix** (a download that is refused, a login, a permission you
 weren't given): `bin/learn needs-you "what's wrong, what it holds up, what to do"`. It appears
