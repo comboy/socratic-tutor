@@ -300,13 +300,12 @@ const NARROW = 640;
 // the list is long … hard to tell what's belonging to where" (and of two such stacked to compare: "trying
 // to play find the differences and I'm lost"). Reading a busy picture costs more than reading the same
 // thing as prose. Counted: the labels in the picture itself (SVG text, and the text of HTML marks; not the
-// caption, the legend or the controls), each distinct wording once (the same "K⁺" on twenty ions is read
+// caption, the legend or the controls), each distinct wording once (the same symbol on twenty marks is read
 // once), and their words. The numbers are always reported, so two variants can be compared; above the
 // line there is a warning, never a refusal: the author may have a reason (a table drawn as a picture).
 // Where the line is: on the prepared visuals of two real topics (18 visuals, 87 frames, 2026-12-01) the
 // two embeds the learner complained of had 41 labels / 216 words and 49 / 313. All frames: 4 to 56
-// labels, 13 to 313 words, median about 23 / 95; the plain ones (a membrane, a ball of DNA, a cell
-// dividing step by step) 8 to 27 labels and 20 to 115 words. The line is just under the lighter of the
+// labels, 13 to 313 words, median about 23 / 95; the plain ones 8 to 27 labels and 20 to 115 words. The line is just under the lighter of the
 // two complaints, on either count: it puts 5 of the 18 visuals over it in some frame (a table drawn in
 // the picture, a still with side notes), and none of the plain ones. One learner, one complaint with
 // numbers: more evidence should move it, and probably down.

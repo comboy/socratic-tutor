@@ -944,7 +944,8 @@ export function prefillAsk(text) {
 // over as text, with the words on the buttons under it; those are taken out here, so the question
 // quotes the prose and not "◀ Back Next ▶". Only when there is such a thing in the selection:
 // everything else is quoted as the browser gives it.
-const NOT_WORDS = 'svg, button, input, select, textarea';
+// (a link to a term, a message, a skill is drawn as button.ref: those are words of the text and stay)
+const NOT_WORDS = 'svg, button:not(.ref), input, select, textarea';
 function selectedWords(sel) {
   const txt = String(sel);
   try {

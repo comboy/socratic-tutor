@@ -230,7 +230,7 @@ function contents() {
   const terms = list => h('div', { class: 'chips mp-terms' }, ...list.slice().sort(byName).map(termChip));
   const reached = s => levelOf(s.node || s) > 0 || !!s.summary;
   const fogChip = s => h('button', { class: 'chip chip-btn fogged', title: 'Not covered yet. ' + (s.unknown?.length ? 'Ahead: ' + s.unknown.map(x => plain(x, 80)).join(' · ') : ''), onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name);
-  const q = questionsLink(), asks = app.topic.journal.filter(e => e.role === 'user' && e.kind === 'ask' && !e._meta).length;
+  const q = questionsLink(), asks = (app.topic.notes?.items || []).filter(n => n.kind === 'question' && n.status !== 'done').length;   // the kept ones still open
   const link = (ic, label, n, ...to) => h('button', { class: 'btn btn-small', onclick: () => go('wiki', ...to) }, icon(ic), label, n ? h('span', { class: 'count', text: String(n) }) : null);
   const box = sheet({ class: 'mp-contents' }, group([icon('wiki'), 'What you’ve covered', h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'by chapter of the skill tree · dashed: not covered yet' })]),
     h('div', { class: 'mp-links' },

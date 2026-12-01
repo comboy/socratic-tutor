@@ -1604,15 +1604,15 @@ async function main() {
       await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.tab.on')?.textContent === 'Questions'`, { timeout: 4000 });
       const card = id => `document.querySelector('.q-card[data-id="${id}"]')`;
       const A = await page.eval(`(() => { const c = ${card(a)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, pips: c.querySelectorAll('.q-pips i').length, on: c.querySelectorAll('.q-pips i.on').length, blocks: [...c.querySelectorAll('.q-block')].map(x => x.querySelector('.lv').textContent + (x.classList.contains('met') ? '+' : '-')).join(' ') }; })()`);
-      assert(/q-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
+      assert(/qs-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
       const B = await page.eval(`(() => { const c = ${card(b)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, term: !!c.querySelector('.q-short [data-ref="term"], .q-short .ref-term, .q-short .term') }; })()`);
-      assert(/q-short/.test(B.cls) && /^Answered in short/.test(B.sec) && /1 of 3 building blocks in place/.test(B.text) && /In short\s*merges of the most frequent pairs/i.test(B.text) && /the full story is chapter 1/.test(B.text), JSON.stringify(B));
+      assert(/qs-short/.test(B.cls) && /^Answered in short/.test(B.sec) && /1 of 3 building blocks in place/.test(B.text) && /In short\s*merges of the most frequent pairs/i.test(B.text) && /the full story is chapter 1/.test(B.text), JSON.stringify(B));
       const C = await page.eval(`(() => { const c = ${card(c)}; return { cls: c.className, done: !!c.closest('.q-done'), text: c.textContent }; })()`);
-      assert(/q-answered/.test(C.cls) && C.done && /no: each head has its own pattern/.test(C.text) && /the answer/.test(C.text), JSON.stringify(C));
+      assert(/qs-answered/.test(C.cls) && C.done && /no: each head has its own pattern/.test(C.text) && /the answer/.test(C.text), JSON.stringify(C));
       await page.shot('questions');
       // the distance is computed: the level changes, the page follows (no hand-kept "how far")
       learn('level', 'demo', '@linalg', '3');
-      await page.waitFor(`${card(a)}?.classList.contains('q-ready') && /both building blocks in place/.test(${card(a)}.innerText) && /^Ready to be answered/.test(${card(a)}.closest('.q-sec').querySelector('.gl-letter').textContent) && ${card(a)}.querySelectorAll('.q-pips i.on').length === 2`, { timeout: 5000 });
+      await page.waitFor(`${card(a)}?.classList.contains('qs-ready') && /both building blocks in place/.test(${card(a)}.innerText) && /^Ready to be answered/.test(${card(a)}.closest('.q-sec').querySelector('.gl-letter').textContent) && ${card(a)}.querySelectorAll('.q-pips i.on').length === 2`, { timeout: 5000 });
       // where it was asked opens that message beside the page
       await page.eval(`${card(a)}.querySelector('.q-asked .q-link').click()`);
       await page.waitFor(`/Adding 5 makes every number bigger/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
@@ -2900,6 +2900,24 @@ async function main() {
       + " process.stdout.write(JSON.stringify({ open: s.open.map(e => names.get(e.id)), held: s.held.length, hidden: s.hidden.size, after: [...s.after].map(x => x.map(i => names.get(i)).join('<')), closed: closed.open.length + closed.held.length }));";
     const replay = JSON.parse(execFileSync(process.execPath, ['-e', qsCode], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(replay.open.join() === 'q2' && replay.held === 0 && replay.hidden === 0 && replay.after.join() === 'q2<a1' && replay.closed === 0, 'replay: one shown at a time; one answered while held is shown where it was posted; the next stands after the answer that released it; folding drops the queue: ' + JSON.stringify(replay));
+    // found in review: a shown question the learner keeps answering past must not block the queue for good; the replay and
+    // pendingQuestion must not disagree so that questions stay held with nothing on screen; a question is "passed over" from
+    // where it was shown, not where it was posted; a queued question is not a reply to the learner's message
+    const qs2 = "const S = require('./app/store'); let n = 0; const id = () => 'y.' + String(++n).padStart(3, '0'); const T = { id: id(), kind: 'tracks', open: true };"
+      + " const q = (queue, track = 'b', x = {}) => ({ id: id(), ts: '2026-01-01T00:00:' + String(n).padStart(2, '0'), role: 'tutor', kind: 'message', question: true, ...(queue ? { queue } : {}), track, ...x });"
+      + " const a = (r, track = 'b', x = {}) => ({ id: id(), ts: '2026-01-01T00:00:' + String(n).padStart(2, '0'), role: 'user', kind: 'answer', ...(r ? { replyTo: r } : {}), track, ...x });"
+      + " const out = {};"
+      + " { const old = q(true), J = [T, old]; for (let i = 0; i < 3; i++) { const p = q(false); J.push(p, a(p.id)); } const nq = q(true); J.push(nq); const s = S.queueState(J); out.aside = [s.open.length === 1 && s.open[0].id === nq.id, s.held.length, s.hidden.size]; }"
+      + " { const pa = q(false, 'a'), pb = q(false), a1 = a(null), a2 = a(null), g = { id: id(), kind: 'grade', target: a1.id, questionId: pa.id }, h1 = q(true); const J = [T, pa, pb, a1, a2, g, h1]; const s = S.queueState(J);"
+      + "   out.diverge = [S.pendingQuestion(J, 'b') === null, s.open.length, s.held.length]; }"
+      + " { const qs = [1, 2, 3, 4, 5].map(() => q(true)), J = [T, ...qs]; for (const x of qs.slice(0, 4)) J.push(a(x.id)); out.passed = S.passedOver(J, qs[4]); }"
+      + " { const pb = q(false), u = { ...a(null), kind: 'ask' }, top = q(true, 'b', { replyTo: u.id }); const J = [T, pb, u, top]; out.waiting = S.awaitingReply(J, 'b')?.id === u.id; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r2 = JSON.parse(execFileSync(process.execPath, ['-e', qs2], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r2.aside.join() === 'true,0,0', 'a shown review question passed over three times is set aside and the next one is shown: ' + JSON.stringify(r2));
+    assert(r2.diverge.join() === 'true,1,0', 'nothing stays held when the thread has no open question: ' + JSON.stringify(r2));
+    assert(r2.passed === 0, 'a question just revealed has not been passed over: ' + JSON.stringify(r2));
+    assert(r2.waiting === true, 'a queued question is not the reply the learner is waiting for: ' + JSON.stringify(r2));
     assert(/only one thread is open/.test(run(Q('Early'), '--queue', '--expect', 'x').stderr), 'the queue needs the second thread');
     learn('track', 'cells', 'open', 'Lesson thread', 'Review thread');
     try {
@@ -3244,6 +3262,14 @@ async function main() {
     const quoted = await page.eval(`document.querySelector('.quote-chip .quote-text')?.textContent || ''`);
     assert(/Watch the ball\./.test(quoted) && /The gate lets it pass/.test(quoted) && !/left room|right room|watch it go|kit loaded|Back|Next|Play all/.test(quoted), 'the quote is the prose: ' + quoted);
     await page.click('.quote-chip .icon-btn', 200);
+    // (found in review) a link to a term or a message is drawn as a button, and is a word of the text: it stays in the quote; a control does not
+    await page.eval(`(() => { const p = document.createElement('p'); p.id = 'refquote'; p.innerHTML = 'Alpha carries <button type="button" class="ref ref-term" data-ref="term" data-id="x">the linked word</button> onward <button type="button" class="btn">PRESSME</button> to the end.'; document.querySelector('${sel}').closest('.msg-body').append(p); const r = document.createRange(); r.selectNodeContents(p); const g = getSelection(); g.removeAllRanges(); g.addRange(r); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); })()`);
+    await page.waitFor(`!!document.querySelector('.selask')`);
+    await page.click('.selask', 300);
+    const quoted2 = await page.eval(`document.querySelector('.quote-chip .quote-text')?.textContent || ''`);
+    assert(/Alpha carries the linked word onward/.test(quoted2) && /to the end/.test(quoted2) && !/PRESSME/.test(quoted2), 'a linked word stays in the quote: ' + quoted2);
+    await page.click('.quote-chip .icon-btn', 200);
+    await page.eval(`document.getElementById('refquote')?.remove()`);
     await page.click(`${sel} .sc-main`, 100);
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();

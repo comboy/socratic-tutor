@@ -1189,8 +1189,8 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .q-sec .gl-letter .count { color: var(--faint); }
 .q-sec-note { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
 .q-card { display: flex; flex-direction: column; gap: 7px; padding: 12px 16px 13px; border-bottom: 1px solid var(--line-soft); border-left: 3px solid var(--ask); }
-.q-card.q-ready { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 6%, var(--card)); }
-.q-card.q-answered { border-left-color: var(--line); }
+.q-card.qs-ready { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 6%, var(--card)); }
+.q-card.qs-answered { border-left-color: var(--line); }
 .q-text { font-size: 15.5px; line-height: 1.45; color: var(--fg-strong); font-weight: 550; }
 .q-text p { margin: 0; display: inline; }
 .q-asked { margin-left: 8px; display: inline-flex; gap: 8px; font-weight: 400; white-space: nowrap; }
@@ -1205,7 +1205,7 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .q-block:not(.met) { border-style: dashed; color: var(--muted); }
 .q-block.met .ico { width: 13px; height: 13px; color: var(--good); }
 .q-dist { padding-left: 70px; color: var(--muted); }
-.q-ready .q-dist { color: var(--good); font-weight: 600; }
+.qs-ready .q-dist { color: var(--good); font-weight: 600; }
 .q-pips { display: inline-flex; gap: 3px; }
 .q-pips i { width: 14px; height: 6px; border-radius: 3px; background: var(--line); }
 .q-pips i.on { background: var(--good); }

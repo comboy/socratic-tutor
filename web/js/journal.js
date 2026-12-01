@@ -80,7 +80,7 @@ export function awaitingReply(J, track = null) {
     if (e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind) && (!track || trackOf(e) === track)) { u = e; break; }
   }
   if (!u) return null;
-  const answered = J.some(e => e.role === 'tutor' && e.kind === 'message' && e.ts >= u.ts && e.id !== u.id
+  const answered = J.some(e => e.role === 'tutor' && e.kind === 'message' && !e.queue && e.ts >= u.ts && e.id !== u.id   // (a review question put in the queue is not a reply)
     && (e.replyTo === u.id || (!e.meta && (!track || trackOf(e) === track))));
   return answered ? null : u;
 }
@@ -146,9 +146,12 @@ export function applyCorrections(J) {
 // still be open together (the thread's own question next to a revealed review question), so
 // `resume`, `pending` and the strip above the answer box go on saying so.
 export function passedOver(J, q) {
+  // (a review question held by the app is counted from the entry that released it: it wasn't on
+  // screen before, so nothing went past it)
+  const from = (q.queue && queueState(J).after.get(q.id)) || q.id;
   const t = trackOf(q); let n = 0, on = false;
   for (const e of J) {
-    if (e.id === q.id) { on = true; continue; }
+    if (e.id === from) { on = true; continue; }
     if (on && e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo && e.replyTo !== q.id && trackOf(e) === t) n++;
   }
   return n;
@@ -181,13 +184,13 @@ export function queueState(J, meta = metaIds(J)) {
   const out = { open: [], held: [], hidden: new Set(), after: new Map() };
   if (!J.some(e => e.queue)) return out;
   const { hidden, after } = out;
-  const st = { a: { pending: null, lastQ: null, shown: null, held: [] }, b: { pending: null, lastQ: null, shown: null, held: [] } };
+  const st = { a: { pending: null, lastQ: null, shown: null, held: [], past: 0 }, b: { pending: null, lastQ: null, shown: null, held: [], past: 0 } };
   const qById = new Map(), closedBy = new Map();   // questions seen so far; answer id -> the ordinary question it closed
   let tracksOpen = false;
   const release = (t, by) => {
     const s = st[t];
     if (s.pending || s.shown || !s.held.length) return;
-    const q = s.shown = s.held.shift();
+    const q = s.shown = s.held.shift(); s.past = 0;
     hidden.delete(q.id);
     if (by.id !== q.id) after.set(q.id, by.id);
   };
@@ -223,10 +226,25 @@ export function queueState(J, meta = metaIds(J)) {
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
       if (q?.queue && !e.imported && (e.kind === 'answer' || (e.kind === 'action' && /^skip\b/i.test(e.text || '')))) closeQueued(q, e);
-      if (e.kind === 'answer' && s.pending && (!e.replyTo || e.replyTo === s.pending.id)) { closedBy.set(e.id, s.pending); s.pending = null; release(t, e); }
+      // A shown review question the learner keeps answering past (PASSED_OVER answers to other
+      // questions of its thread) is set aside: it stays in the conversation where it stands, but
+      // no longer counts as open, so it can't hold back every question queued after it. (It did:
+      // one left open under the old side-by-side queue blocked the thread's queue for good, and
+      // the tutor has no way to close a question the learner never answered.)
+      if (s.shown && s.shown !== q && e.kind === 'answer' && !e.imported && e.replyTo && ++s.past >= PASSED_OVER) s.shown = null;
+      if (e.kind === 'answer' && s.pending && (!e.replyTo || e.replyTo === s.pending.id)) { closedBy.set(e.id, s.pending); s.pending = null; }
+      release(t, e);
     }
   }
-  if (tracksOpen) for (const s of Object.values(st)) { if (s.shown) out.open.push(s.shown); out.held.push(...s.held); }
+  if (tracksOpen) for (const t of ['a', 'b']) {
+    const s = st[t];
+    // pendingQuestion has the last word on whether the thread's own question is open (it reads
+    // grades with --grade-of backwards in time, this replay forwards: after two answers and a
+    // grade that names the other thread's question they can differ). Never leave questions held
+    // with nothing on screen.
+    if (s.pending && !s.shown && s.held.length && !pendingQuestion(J, t, meta)) { s.pending = null; release(t, s.held[0]); }
+    if (s.shown) out.open.push(s.shown); out.held.push(...s.held);
+  }
   return out;
 }
 // the queued questions the learner can see and hasn't answered yet

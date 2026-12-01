@@ -80,7 +80,7 @@ export function questionsIn(text) {
       if (!p.q) { last = -1; return; }
       const t = bare(p.t);
       if (!/[\p{L}\p{N}]/u.test(t)) return;
-      if (t.length < 25 && last >= 0) out[last] += ' ' + t;          // "…tighten the arterioles? or loosen?"
+      if (t.length < 25 && last >= 0) out[last] += ' ' + t;          // "…does it go up? or down?"
       else last = out.push(t.length < 25 && i > 0 ? bare(parts[i - 1].t) + ' ' + t : t) - 1;
     });
   }
@@ -99,7 +99,7 @@ export function askedAlong(J, notes) {
   const meta = metaIds(J);
   const noted = new Set((notes?.items || []).filter(n => n.kind === 'question').flatMap(noteRefs));
   const named = new Map();
-  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && e.replyTo && !named.has(e.replyTo)) named.set(e.replyTo, e);
+  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && !e.queue && e.replyTo && (!named.has(e.replyTo) || meta.has(named.get(e.replyTo).id))) named.set(e.replyTo, e);   // (not a queued review question; a lesson reply over app talk)
   const out = [];
   J.forEach((e, i) => {
     if (e.role !== 'user' || e.imported || meta.has(e.id) || noted.has(e.id) || !['ask', 'answer', 'message'].includes(e.kind)) return;

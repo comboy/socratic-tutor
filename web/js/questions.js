@@ -39,7 +39,7 @@ function card(q) {
   const asked = h('span', { class: 'q-asked' }, ...refs.map((r, i) => msgBtn(r, i ? 'again ' + fmtDate(dayOf(r)) : 'asked ' + fmtDate(dayOf(r)), 'Where you asked it')),
     !refs.length && n.created ? h('span', { class: 'muted small', text: 'noted ' + fmtDate(n.created) }) : null);
   const answered = q.state === 'answered';
-  return h('div', { class: `q-card q-${q.state}`, 'data-id': n.id },
+  return h('div', { class: `q-card qs-${q.state}`, 'data-id': n.id },
     h('div', { class: 'q-text' }, inline(n.text), asked),
     answered ? h('div', { class: 'q-line q-full' }, icon('check'), h('span', { class: 'q-lab', text: 'Answered' }),
       n.short ? inline(n.short, 'q-short-text') : n.outcome ? inline(n.outcome, 'q-short-text') : null,
