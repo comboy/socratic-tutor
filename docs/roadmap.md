@@ -128,7 +128,16 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   `(t) => { … }` and getting the harness (`test`, `learn`, `api`, `page`, `HOME`, `ENV`) from the
   runner. Order matters today (later tests read what earlier ones posted), so the first step is
   only the split, same order; making sections independent (`--only` by file) can follow.
-- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29).** The tutor's loop (`resume`, `wait`, `post`
+  2026-12-01: 4137 lines, 146 tests, about 12 minutes for a full run, of which the
+  prepared-visuals test is close to 3 and the viz-check one close to 1. Three things seen that
+  day make the split worth more than it was: a full run no longer fits a shell tool's 10-minute
+  limit; two tests failed when run alone because an earlier test had made their glossary terms
+  (fixed for those two, others may be the same); and with the machine busy (load ~25) one full
+  run in five lost a headless Chrome in the middle of the prepared-visuals test, which passed
+  when run again. A runner that can run the sections in parallel, each on its own copy of the
+  fixture, would cure the first; a retry of a drawing when Chrome itself exits (not when the
+  drawing is wrong) would cure the third where it happens, in `app/vizcheck.js`.
+- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a
   mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the
   loop to `app/tutor-cli.js` (and leaving `bin/learn` as flags, help and dispatch) would make the
