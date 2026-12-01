@@ -15,6 +15,7 @@ import { register, h } from './core.js';
 import { makeScene } from './scene.js';
 import { topicSlug } from '../js/md.js';
 import { visualHeader as header } from '../js/markup.js';
+import { printFigure } from '../js/print.js';
 
 const cache = new Map();   // url -> Promise<string | null>
 function load(url) {
@@ -62,6 +63,8 @@ register('visual', (box, spec, ctx) => {
         if (rest) body.append(h('details', {}, h('summary', { text: 'What else is simplified' }), ctx.md(rest)));
         box.append(h('div', { class: 'visual-note' }, h('span', { class: 'visual-note-tag', text: head.kind || 'Schematic' }), body));
       }
+      // one picture on paper: this one alone, as it stands (web/js/print.js)
+      (box.querySelector(':scope > .visual-note') || box).append(h('button', { type: 'button', class: 'visual-print', title: 'Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption', 'aria-label': 'Print this picture', onclick: e => { e.stopPropagation(); printFigure(box); } }, 'Print'));
       box.dataset.visual = name;
       ctx.mountAll(box);
     } catch (e) { fail(box, `${name}: ${e.message}`); if (window.__vizStill) console.error(`visual ${name}: ${e.stack || e}`); }

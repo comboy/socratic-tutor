@@ -876,6 +876,93 @@ async function main() {
     await page.eval(`document.querySelector('#answerBox').value = ''; localStorage['learn:draft:answer:demo'] = '""'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
+  // The learner types their reply while reading the tutor's, or forgets what they wanted to say by its end.
+  await test('jotting while reading: "Quote in my answer" on a selection puts the words in the draft (nothing sent, mode, view and place kept; hidden input stays hidden); a long draft leaves the conversation its share', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    await page.eval(`for (const m of ['answer', 'ask']) localStorage['learn:draft:' + m + ':demo'] = '""'; localStorage['learn:composerMode'] = '"answer"'; localStorage['learn:composerHidden'] = 'false'; localStorage['learn:composerH'] = '0'`);
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    // somewhere in the middle of the conversation, reading: a stretch of plain prose near the top of the view
+    const plainP = `p => !p.querySelector('.katex, svg, button:not(.ref)') && p.innerText.trim().length > 20 && p.innerText.trim().length < 180`;
+    await page.eval(`(() => { const sc = document.querySelector('#threadScroll'), ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(${plainP});
+      const p = ps[Math.floor(ps.length / 2)]; if (p) sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - 80; })()`); await sleep(300);
+    const n0 = journal().length;
+    // the i-th plain paragraph on screen: select it as a drag would, and say what was selected
+    const select = i => page.eval(`(() => { const sc = document.querySelector('#threadScroll').getBoundingClientRect();
+      const ps = [...document.querySelectorAll('.thread .msg .msg-body > p')].filter(p => { const b = p.getBoundingClientRect(); return b.top > sc.top + 50 && b.bottom < sc.bottom && (${plainP})(p); });
+      const p = ps[${i}] || ps[0]; if (!p) return null;
+      const r = document.createRange(); r.selectNodeContents(p); const g = getSelection(); g.removeAllRanges(); g.addRange(r);
+      document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); return p.innerText.replace(/\\s+/g, ' ').trim(); })()`);
+    const st = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), ta = document.querySelector('#composer textarea'); return { top: Math.round(sc.scrollTop), share: sc.clientHeight / document.querySelector('.learn').clientHeight,
+      val: ta?.value ?? null, id: ta?.id || null, focus: document.activeElement?.id || '', collapsed: document.querySelector('#composer').classList.contains('collapsed'), chip: !!document.querySelector('.quote-chip'),
+      ans: JSON.parse(localStorage['learn:draft:answer:demo'] || '""'), ask: JSON.parse(localStorage['learn:draft:ask:demo'] || '""'), sel: String(getSelection()), acts: [...document.querySelectorAll('.selacts .btn')].map(b => b.textContent) }; })()`);
+    const s0 = await st();
+    const what = await page.eval(`document.querySelector('#composer .box-q') ? 'answer' : 'reply'`);
+    const a = await select(0);
+    assert(a, 'no plain paragraph on screen to select');
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    let s = await st();
+    assert(s.acts.join('|') === `Ask about this|Quote in my ${what}`, 'two actions on a selection, the second named for the box as it stands: ' + JSON.stringify(s.acts));
+    const fit = await page.eval(`(() => { const b = document.querySelector('.selacts').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth && b.height < 40; })()`);
+    assert(fit, 'the two actions fit on one row inside the window');
+    await page.shot('jot-actions');
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.val === `“${a}”\n` && s.ans === s.val && s.id === 'answerBox' && s.focus === 'answerBox' && !s.chip && !s.sel && !s.acts.length, 'the words are in the answer draft as a quoted line, the caret under it: ' + JSON.stringify(s));
+    assert(s.top === s0.top, `the conversation moved: ${s0.top} → ${s.top}`);
+    assert(await page.eval(`(() => { const t = document.querySelector('#answerBox'); return t.selectionStart === t.value.length; })()`), 'caret not at the end');
+    assert(!/^>/m.test(s.val) && await page.eval(`document.querySelector('#composer .tt-chip').hidden`), 'the quote reads as a note to the tutor');
+    // the remark, typed; then a second quote from further on: its own paragraph
+    await page.type('why is that?');
+    const b = await select(1);
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.val === `“${a}”\nwhy is that?\n\n“${b}”\n` && s.ans === s.val && s.top === s0.top && s.focus === 'answerBox', 'a second quote collects under the first: ' + JSON.stringify(s));
+    await page.shot('jot-collected');
+    // one undo takes the last quote back (it went in as typed input)
+    await page.eval(`document.execCommand('undo')`); await sleep(150);
+    s = await st();
+    assert(s.val === `“${a}”\nwhy is that?` && s.ans === s.val, 'undo takes the quote back: ' + JSON.stringify(s.val));
+    // the input hidden for reading stays hidden: the quote waits in the draft, and the corner says so
+    await page.key('Escape');
+    await page.waitFor(`document.querySelector('.composer.collapsed')`, { timeout: 2000 });
+    const top1 = (await st()).top;
+    const c = await select(1);
+    await page.waitFor(`!!document.querySelector('.selacts .seljot')`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.collapsed && s.val === null && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n` && s.top === top1, 'hidden input: quoted into the draft, still hidden, nothing moved: ' + JSON.stringify(s));
+    assert(await page.eval(`!!document.querySelector('.corner-answer .corner-draft')`), 'the corner button does not say a draft is kept');
+    await page.shot('jot-hidden');
+    assert(journal().length === n0, 'quoting sent something');
+    // in Ask mode it goes to the question being written (and is not the "Ask about this" quote)
+    await page.key('q');
+    await page.waitFor(`document.activeElement?.id === 'askBox'`, { timeout: 2000 });
+    await page.type('first: ');
+    const d = await select(0);
+    await page.waitFor(`document.querySelector('.selacts .seljot')?.textContent === 'Quote in my question'`, { timeout: 2000 });
+    await page.click('.seljot', 300);
+    s = await st();
+    assert(s.id === 'askBox' && s.val === `first: \n\n“${d}”\n` && s.ask === s.val && !s.chip && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n`, 'Ask mode: into the question, the answer draft untouched: ' + JSON.stringify(s));
+    // a reload keeps both
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    s = await st();
+    assert(s.ask === `first: \n\n“${d}”\n` && s.ans === `“${a}”\nwhy is that?\n\n“${c}”\n`, 'drafts after a reload: ' + JSON.stringify(s));
+    // a long selection is cut, with an ellipsis
+    const cut = await page.eval(`import('/js/learn.js').then(m => m.jotLine('word '.repeat(80) + '\\n  end'))`);
+    assert(cut.length === 203 && cut.startsWith('“word word') && cut.endsWith('…”\n') && !/\n./.test(cut), 'long quote: ' + JSON.stringify(cut));
+    // many notes: the box stops growing where the conversation would lose its share of the height, and scrolls
+    await page.key('a');
+    await page.waitFor(`document.activeElement?.id === 'answerBox'`, { timeout: 2000 });
+    await page.type('\n' + Array.from({ length: 16 }, (_, i) => 'note ' + i).join('\n'));
+    await sleep(300);
+    s = await st();
+    const ta = await page.eval(`(() => { const t = document.querySelector('#answerBox'); return { h: t.offsetHeight, sh: t.scrollHeight }; })()`);
+    assert(s.share >= 0.29 && ta.sh > ta.h + 40 && ta.h >= 64, `a long draft took the conversation's room: share ${s.share.toFixed(2)}, box ${JSON.stringify(ta)}`);
+    await page.shot('jot-long-draft');
+    await page.eval(`for (const m of ['answer', 'ask']) localStorage['learn:draft:' + m + ':demo'] = '""'; localStorage['learn:composerMode'] = '"answer"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
   await test('"Tell the tutor now" in the feedback box: journaled as meta, delivered as META, added to feedback.md; the --meta reply is dimmed; kept out of msgs, grep, resume', async () => {
     const pendBefore = learn('pending', 'demo').split('\n')[0];
     assert(await page.eval(`!document.querySelector('#metaBtn')`), 'the input box should no longer have its own "About the app" button');
@@ -2273,6 +2360,103 @@ async function main() {
     await page.shot('legend-cheatsheet');
     await page.nav(`${BASE}/#/cells/wiki/term/cell%20membrane`, 900);
     assert(/membrane in diagrams|in diagrams/.test(await page.waitFor(`document.querySelector('.sheet .title-block .chip-legend')?.textContent`)), 'term page shows its colour');
+  });
+  // The learner has a colour printer and wants the few important pictures on paper, from the one place the knowledge
+  // is kept: the wiki's Cheat sheet (and any page, and one prepared visual alone) prints as a document.
+  await test('printing: the cheat sheet prints light on white in both themes, the content alone at full width, folded text open, the visual at its step with legend and caption; Print buttons; one visual alone on one sheet', async () => {
+    const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8');
+    fs.writeFileSync(file, ['# Cell biology (demo): cheat sheet', '', 'The {{membrane|membrane}} keeps the inside in ([cell membrane](term:cell membrane)).', '',
+      '## The crossing', '', '![Watch the ball cross](visual:ball-crosses?step=2)', '',
+      '| thing | where | note |', '|---|---|---|', '| ball | left room | starts here |', '| ball | right room | ends here |', '',
+      ':::note', 'A callout stays in one piece on paper.', ':::', '',
+      ':::details Folded on screen', 'PRINTED-OPEN words that are folded away on screen.', ':::', '',
+      ...Array.from({ length: 30 }, (_, i) => [`## Section ${i + 1}`, '', `Paragraph ${i + 1} of the long part: enough text to need more than one sheet of paper when it is printed.`, '']).flat()].join('\n'));
+    const rgb = c => (String(c).match(/[\d.]+/g) || []).map(Number);
+    const lum = c => { const [r, g, b, a = 1] = rgb(c); return a === 0 ? 255 : (r * 299 + g * 587 + b * 114) / 1000; };
+    const look = () => page.eval(`(() => { const q = s => document.querySelector(s), cs = e => getComputedStyle(e), shown = s => { const e = q(s); return !!e && cs(e).display !== 'none' && e.getClientRects().length > 0; };
+      const sheet = q('.view-body .sheet'), md = q('.sheet .wiki-md'), viz = q('.sheet .viz-visual'), det = [...document.querySelectorAll('.sheet details')].find(d => /PRINTED-OPEN/.test(d.textContent));
+      const detBody = det && [...det.querySelectorAll('p')].find(p => /PRINTED-OPEN/.test(p.textContent)), ref = q('.sheet .ref-term') || q('.sheet .ref');
+      return { chrome: ['.toolbar', '#left', '#dock', '.view-bar', '.sheet > .actions', '.print-btn', '.visual-print', '.sc-main', '.sc-dots', '.sc-controls .slider'].filter(shown),
+        body: cs(document.body).backgroundColor, bodyOverflow: cs(document.body).overflowY, sheetBg: cs(sheet).backgroundColor, fg: cs(md).color, vizFg: cs(viz.querySelector('.sc-title')).color,
+        label: cs(viz.querySelector('.sc-svg text')).fill, sheetW: sheet.getBoundingClientRect().width, winW: innerWidth, docH: document.documentElement.scrollHeight, winH: innerHeight,
+        unfolded: !!detBody && detBody.checkVisibility(),
+        step: viz.querySelector('.sc-count')?.textContent, title: shown('.sheet .viz-visual .viz-title'), legend: shown('.sheet .viz-visual .viz-legend'), cap: viz.querySelector('.sc-cap.on')?.textContent || '', note: shown('.sheet .viz-visual .visual-note'),
+        caps: [...viz.querySelectorAll('.sc-cap')].filter(c => cs(c).display !== 'none').length,
+        refBg: ref ? cs(ref).backgroundColor : null, refPad: ref ? cs(ref).paddingLeft : null, table: cs(q('.sheet table')).breakInside, vizBreak: cs(viz).breakInside, callout: cs(q('.sheet .callout')).breakInside, h2: cs(q('.sheet h2')).breakAfter,
+        key: cs(q('.sheet .lk[data-k="membrane"]')).printColorAdjust }; })()`);
+    try {
+      await page.nav(`${BASE}/#/cells/wiki/cheatsheet`, 600);
+      for (const theme of ['dark', 'light']) {
+        await page.eval(`localStorage['learn:theme'] = '"${theme}"'`);
+        await page.nav(`${BASE}/#/cells/wiki/cheatsheet`, 900);
+        await page.waitFor(`document.querySelector('.sheet .viz-visual .sc-count')?.textContent === '2 / 3' && !window.__vizLoading`, { timeout: 6000 });
+        const scr = await look();
+        assert(scr.chrome.includes('.toolbar') && scr.chrome.includes('.print-btn') && scr.chrome.includes('.visual-print') && !scr.unfolded, 'on screen: toolbar, Print buttons, folded text folded: ' + JSON.stringify(scr));
+        if (theme === 'dark') { assert(lum(scr.body) < 90 && lum(scr.fg) > 150, 'the dark theme is dark on screen: ' + JSON.stringify(scr)); await page.shot('print-screen-dark'); }
+        // what the Print button does: the browser's print, which announces itself to the page
+        await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('beforeprint')); }`);
+        await page.click('.sheet > .actions .print-btn', 200);
+        assert(await page.eval(`window.__printed`) === 1, 'the Print button did not print');
+        await page.print(true, theme === 'dark');
+        await sleep(300);
+        const pr = await look();
+        assert(!pr.chrome.length, 'printed with the app around it: ' + pr.chrome.join(' '));
+        assert(lum(pr.body) > 250 && lum(pr.sheetBg) > 250 && lum(pr.fg) < 80 && lum(pr.vizFg) < 80 && lum(pr.label) < 110, `${theme} theme does not print dark on white: ` + JSON.stringify(pr));
+        assert(pr.sheetW > pr.winW - 4 && pr.bodyOverflow === 'visible' && pr.docH > pr.winH * 1.5, 'the page is not laid out as a document at full width: ' + JSON.stringify(pr));
+        assert(pr.unfolded, 'folded text is not printed');
+        assert(pr.step === '2 / 3' && pr.title && pr.legend && pr.note && /gate lets it pass/.test(pr.cap) && pr.caps === 1, 'the visual prints at its step, with title, legend, caption and note: ' + JSON.stringify(pr));
+        assert(lum(pr.refBg) > 250 && pr.refPad === '0px', 'a link still prints as a button: ' + JSON.stringify(pr));
+        assert(pr.table === 'avoid' && pr.vizBreak === 'avoid' && pr.callout === 'avoid' && pr.h2 === 'avoid' && pr.key === 'exact', 'page breaks and colours: ' + JSON.stringify(pr));
+        await page.size(900, 1500); await sleep(200);
+        await page.shot('print-cheatsheet-' + theme);
+        await page.size(1400, 900);
+        const pdf = await page.pdf();
+        fs.writeFileSync(path.join(OUT, `print-cheatsheet-${theme}.pdf`), pdf.buf);
+        assert(pdf.buf.subarray(0, 5).toString() === '%PDF-' && pdf.pages >= 2 && pdf.pages <= 6, `the cheat sheet as a PDF: ${pdf.pages} sheets, ${pdf.buf.length} bytes`);
+        // after the print everything is as it was: folded again
+        await page.print(false, true);
+        await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+        const back = await look();
+        assert(!back.unfolded && back.chrome.includes('.toolbar'), 'after printing: ' + JSON.stringify(back));
+      }
+      // one picture alone: a copy as it stands (step 3 after a click), on one sheet, nothing else
+      await page.click('.sheet .viz-visual .sc-main', 100);
+      await page.waitFor(`document.querySelector('.sheet .viz-visual .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('.sheet .viz-visual .sc-main').textContent)`, { timeout: 6000 });
+      await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; }`);
+      const top = await page.eval(`document.querySelector('.view-body').scrollTop`);
+      await page.click('.sheet .viz-visual .visual-print', 200);
+      await page.print(true, false);
+      await sleep(300);
+      const solo = await page.eval(`(() => { const s = document.querySelector('body > .print-solo'), v = s?.querySelector('.viz-visual'), cs = e => getComputedStyle(e); if (!v) return null;
+        return { printed: window.__printed, others: [...document.body.children].filter(e => e !== s && !['SCRIPT', 'STYLE'].includes(e.tagName) && cs(e).display !== 'none').map(e => e.tagName + '.' + e.className),
+          step: v.querySelector('.sc-count').textContent, cap: [...v.querySelectorAll('.sc-cap')].filter(c => cs(c).display !== 'none').map(c => c.textContent).join('|'), title: v.querySelector('.viz-title')?.textContent, legend: v.querySelectorAll('.viz-legend .vl-item').length,
+          note: v.querySelector('.visual-note')?.textContent || '', buttons: [...v.querySelectorAll('button')].filter(b => cs(b).display !== 'none' && b.getClientRects().length).length,
+          w: v.querySelector('.sc-svg').getBoundingClientRect().width, body: cs(document.body).backgroundColor }; })()`);
+      assert(solo && solo.printed === 1 && !solo.others.length, 'one visual alone: ' + JSON.stringify(solo));
+      assert(solo.step === '3 / 3' && /comes to rest/.test(solo.cap) && solo.title === 'Watch the ball cross' && solo.legend === 2 && /made-up scene/.test(solo.note) && !solo.buttons && solo.w > 300 && lum(solo.body) > 250, 'the copy is the picture as it stood, with title, legend, caption, note and no buttons: ' + JSON.stringify(solo));
+      await page.shot('print-visual-alone');
+      const one = await page.pdf();
+      fs.writeFileSync(path.join(OUT, 'print-visual-alone.pdf'), one.buf);
+      assert(one.pages === 1, `one visual prints on ${one.pages} sheets`);
+      await page.print(false, true);
+      await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      assert(await page.eval(`!document.querySelector('.print-solo') && !document.documentElement.classList.contains('print-solo-on')`) && await page.eval(`document.querySelector('.view-body').scrollTop`) === top, 'the copy stays after the print, or the page moved');
+      // a wiki page has the button too, and any wiki page prints as a document
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 700);
+      await page.click('.page-row', 500);
+      assert(await page.eval(`!!document.querySelector('.sheet > .actions .print-btn')`), 'no Print button on a wiki page');
+      await page.print(true, true);
+      await sleep(200);
+      const pg = await page.eval(`({ body: getComputedStyle(document.body).backgroundColor, fg: getComputedStyle(document.querySelector('.sheet .wiki-md')).color, bar: getComputedStyle(document.querySelector('.sheet > .actions')).display, toolbar: getComputedStyle(document.querySelector('.toolbar')).display, w: document.querySelector('.sheet').getBoundingClientRect().width, win: innerWidth })`);
+      assert(lum(pg.body) > 250 && lum(pg.fg) < 80 && pg.bar === 'none' && pg.toolbar === 'none' && pg.w > pg.win - 4, 'a wiki page in print: ' + JSON.stringify(pg));
+      await page.shot('print-wiki-page');
+    } finally {
+      fs.writeFileSync(file, was);
+      await page.size(1400, 900);
+      await page.print(false, true);
+      await page.eval(`localStorage.removeItem('learn:theme'); window.dispatchEvent(new Event('afterprint'))`).catch(() => {});
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
   });
   await test('viz bars: one label column so every bar starts at the same x, a key colours its bar, unit and max give the scale; viz-check flags bars that start apart', async () => {
     const spec = '{ title: "Pressure", unit: "mmHg", max: 100, items: [{ label: "A", value: 90, key: "dna" }, { label: "a rather longer label", value: 95, key: "membrane" },'

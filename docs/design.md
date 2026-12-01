@@ -47,7 +47,23 @@ a minimalist "modern web" page.
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box
   with an Answer / Ask switch (its colour says which; each mode keeps its own draft), the quick
   buttons sit in its footer (icons only when narrow), and Esc or the chevron hides it to two
-  buttons in the corner; `a` / `q` or those buttons bring it back.
+  buttons in the corner; `a` / `q` or those buttons bring it back. The box grows with its text
+  only while the conversation keeps 30% of the height, then it scrolls (dragging its top edge is
+  the learner's way to a taller one): a ten-line draft used to leave the reply being read a strip
+  of 90px on a laptop.
+- **A thought had while reading is one click to keep.** The learner types their reply while they
+  read the tutor's, "because otherwise I forget what I wanted to ask/clarify before I get to the
+  end of it", and then the rest of the reply often answers it (2026-12-01; they called it "not a
+  big problem", so the answer is small, not a margin-notes system). Typing while reading already
+  worked: the view doesn't move, the draft survives a reload, a view change, a reply arriving
+  and the box being hidden. What cost was saying which part the remark was about, and the box
+  eating the conversation as notes collected. So a selection in the conversation has a second
+  action next to "Ask about this": "Quote in my answer" (or reply / question, whatever the box
+  is now) puts the words at the end of the draft as a line in quotation marks, the caret under
+  it for the remark. Nothing is sent, the mode and the place stay, and a hidden input stays
+  hidden (the corner button shows "draft"). The notes are plain paragraphs in the box, so one
+  the reply went on to answer is deleted like any text. Quotation marks, not `>`: that already
+  means "said to the tutor" (below).
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
   System (the toolbar's gear, `web/js/system.js`), in four tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
@@ -103,6 +119,19 @@ a minimalist "modern web" page.
   glossary (never stale, nothing for a tutor to maintain; only the lead is written), grouped by
   chapter so it stays readable with dozens of pages and hundreds of terms, and unreached skills
   are fog: dimmer and dashed, the same look as `:::fog` and the tree's unknown nodes.
+- **Paper is a look at the wiki, not a second copy.** The learner has a colour printer and wants
+  the few important reference pictures on paper, but "a single base of knowledge" rather than
+  repetition. So nothing is kept for printing: the Cheat sheet (the page that embeds the key
+  visuals and tables) and every wiki page have a Print button, a prepared visual has a small
+  "Print" of its own (that picture alone, on one sheet), and `web/print.css` makes any of it,
+  Ctrl+P included, a document: light colours on white whatever the theme (a dark page wastes
+  ink and reads badly), the content alone at the width of the sheet, no figure, table or callout
+  cut by a page break, headings kept with what follows, folded text printed open, links as
+  words, drawings at the step they show with title, legend, caption and note but without their
+  buttons. Colours are printed as they are (`print-color-adjust`): in the drawings colour is
+  the meaning. The light tokens are repeated in `print.css`; change them together with
+  `app.css`. Check a change with `page.print()` / `page.pdf()` in the tests (print media in
+  headless Chrome) and look at the PDF in `test/out/`.
 - **No list is cut without saying so.** A list that shows its first few ends in a row that says
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six

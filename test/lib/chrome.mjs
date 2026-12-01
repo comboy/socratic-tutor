@@ -96,6 +96,13 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     errors,
     async size(w, h) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); },
     async dark(on) { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] }); },
+    // the page as the printer gets it (on: print media), and back; the colour scheme goes with it, since one call sets both
+    async print(on, dark = true) { await send('Emulation.setEmulatedMedia', { media: on ? 'print' : '', features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); },
+    // what the print dialog would produce: the PDF, and how many sheets it has
+    async pdf() {
+      const buf = Buffer.from((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true })).data, 'base64');
+      return { buf, pages: (buf.toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length };
+    },
     async nav(url, settle = 1200) {
       const cur = await page.eval('location.href').catch(() => '');
       if (cur === url) await send('Page.reload', { ignoreCache: true });   // same URL + hash would not reload

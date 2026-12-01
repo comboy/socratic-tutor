@@ -349,7 +349,8 @@ button.badge { cursor: pointer; }
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 @keyframes bounce { 0%, 60%, 100% { opacity: .25; transform: translateY(0); } 30% { opacity: 1; transform: translateY(-3px); } }
 .newpill { position: absolute; left: 50%; transform: translateX(-50%); bottom: calc(var(--composer-h, 240px) + 14px); box-shadow: var(--shadow-pop); z-index: 5; }
-.selask { position: fixed; z-index: 40; box-shadow: var(--shadow-pop); }
+.selacts { position: fixed; z-index: 40; display: flex; gap: 4px; } .selacts .btn { box-shadow: var(--shadow-pop); white-space: nowrap; }
+.seljot { background: var(--card); } .seljot .ico { width: 13px; height: 13px; }
 
 /* ============ composer ============ */
 .composer { container-type: inline-size; position: relative; flex: none; border-top: 1px solid var(--line); background: var(--side); padding: 12px 28px 10px; }
@@ -421,6 +422,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .corner-ask { color: var(--ask); border-color: color-mix(in srgb, var(--ask) 45%, var(--line)); }
 .corner-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--answer); animation: pulse 1.6s infinite ease-in-out; }
 .corner-draft { font-size: 10.5px; font-weight: 600; color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+.corner-draft.jotted { animation: jotted 1.4s ease-out; }
+@keyframes jotted { 0%, 40% { color: var(--on-accent); background: var(--accent); border-color: var(--accent); } }
 /* two threads (experiment) */
 .tracks-bar { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; }
 .tracks-bar[hidden] { display: none; }
@@ -877,6 +880,8 @@ svg text { -webkit-user-select: none; user-select: none; }
 .page-sum { font-size: 13px; color: var(--fg); padding-left: 24px; }
 .page-row .chips { padding-left: 24px; align-items: center; }
 .sheet > .actions .chips { margin-left: auto; }
+.actions .print-btn { margin-left: auto; } .actions .chips + .print-btn { margin-left: 0; }
+.actions-note { align-self: center; }
 .page-md .viz-residual { margin: 1em -10px; }
 .gl-row { display: grid; grid-template-columns: 220px minmax(0, 1fr) auto; gap: 14px; align-items: baseline; padding: 8px 16px; border-bottom: 1px solid var(--line-soft); }
 .gl-row:hover { background: var(--hover); }
@@ -1177,6 +1182,10 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .sc-controls .sc-off, .sc-controls .sc-off * { cursor: not-allowed; }
 .visual-note { display: flex; align-items: baseline; gap: 8px; margin-top: 8px; font-size: 12px; line-height: 1.45; color: var(--muted); }
 .visual-note p { margin: 0; }
+/* "print this picture": quiet, at the end of the note under the drawing (a line of its own when there is no note), until the picture is pointed at */
+.visual-note > .visual-print { flex: none; align-self: flex-start; margin: 0 0 0 auto; }
+.visual-print { display: block; margin: 6px 0 -4px auto; padding: 0 6px; height: 19px; border: 1px solid var(--line); border-radius: 4px; background: transparent; color: var(--faint); font: 600 10.5px var(--sans); cursor: pointer; opacity: .6; }
+.viz-visual:hover .visual-print, .visual-print:focus-visible { opacity: 1; color: var(--fg); border-color: var(--btn-line); background: var(--btn); }
 .visual-note-tag { flex: none; font-size: 10.5px; letter-spacing: .04em; text-transform: uppercase; padding: 1px 6px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); }
 .visual-note-body { min-width: 0; }
 .visual-note details { margin-top: 2px; }
