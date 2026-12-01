@@ -1128,7 +1128,6 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 /* ---------------------------------------------------------------- wiki overview */
 .ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 12px; padding: 12px; align-items: start; }
 .ov-grid > .group { margin: 0; border: 1px solid var(--line); border-radius: 7px; overflow: hidden; background: var(--card); }
-.ov-wide { grid-column: 1 / -1; }
 .ov-head { display: flex; gap: 18px; align-items: center; }
 .ov-big b { font-size: 34px; font-weight: 700; color: var(--lvc, var(--fg)); }
 .ov-big.l0 b { color: var(--lv0); } .ov-big.l1 b { color: var(--lv1); } .ov-big.l2 b { color: var(--lv2); } .ov-big.l3 b { color: var(--lv3); } .ov-big.l4 b { color: var(--lv4); } .ov-big.l5 b { color: var(--lv5); }
