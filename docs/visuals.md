@@ -55,7 +55,9 @@ A good request says what it should show and what the learner got wrong without i
 
 The learner sees the same controls on every scene: Back, Play/Next (one step, then it stops so the
 caption can be read), Play all, a dot per step; ← → and space when it has focus. Under each visual
-is its `simplified:` line, tagged "Schematic": a cartoon says that it is one.
+is its `simplified:` line, tagged "Schematic": a cartoon says that it is one. A visual that is not
+a cartoon says what it is with a `kind:` line in its header (`kind: Recording + model`), which
+replaces the tag: "Schematic" in front of measured data contradicts the picture.
 
 ## Making one
 
