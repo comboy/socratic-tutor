@@ -444,10 +444,11 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   the open question stays open, nothing to grade) and counts as app talk, below (`noteOnly`).
   Entries from before this (2026-11-30) keep such lines in `text`; they are not rewritten.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
-  for a review question prepared ahead: open alongside others in its thread until answered,
-  skipped or graded, `openQueue` in `web/js/journal.js`)
+  for a review question prepared ahead: held by the app and shown to the learner one at a time,
+  after the entry that closed the one before; `queueState` in `web/js/journal.js` replays which
+  are shown, held or closed, and where each stands in the conversation)
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
-  closes that question in `pendingQuestion` / `openQueue`; `verdict`, `skill`, `note`),
+  closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`),
   `level` (`skill`, `from`, `to`, `reason`),
   `session` (a divider; `handoff`)
 - `correction` (`target`, `newText`, `note`, `question`, optional `expect`): the tutor put a

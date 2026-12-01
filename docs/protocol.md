@@ -85,7 +85,8 @@ tutor's text the learner selected, it stays in the message, and what follows it 
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.
-Thread b can also hold a **review queue**: several questions open at once (`post --queue`, below).
+Thread b can also hold a **review queue**: questions you prepare ahead, which the app shows the
+learner one at a time (`post --queue`, below).
 
 ## Posting
 
@@ -112,14 +113,19 @@ Thread b can also hold a **review queue**: several questions open at once (`post
   reply link, the grade and the pending question are that thread's (a grade for a message from
   the other thread: `--grade-of`, above).
 - `--queue --expect "…"`: a review question prepared ahead, for the second thread (`--track b`
-  is implied; two threads must be open). Several stay open at once, next to the thread's pending
-  question; the learner picks which to answer, in any order (a strip above the answer box, or
-  "Answer this" on the message), so there is always something to answer while you write. One
-  question per message, self-contained (it will be read out of context), with its rubric. The
-  answer arrives as `ANSWER … replying-to=<the question>`, and `wait` prints the question, its
-  rubric and the grade command under it: grade each on its own with `--grade … --grade-of
-  <answer id> --track b` and a line or two of feedback, then top the queue up. `resume` and
-  `pending` list what is open. "skip" on one closes it; `post --corrects` fixes one in place.
+  is implied; two threads must be open). The app holds it: the learner sees one queued question
+  at a time, in the order posted, and only when the thread has no other open question; the next
+  appears right after their answer, as they send it, so there is always something to answer
+  while you write. Posting one never disturbs them: it is not on their screen until its turn,
+  and nothing that arrives changes the text or the target of an answer being written
+  (`docs/method.md`, "The review queue", has the history). One question per message,
+  self-contained (it will be read out of context), with its rubric. `post` says whether it is
+  held or shown at once. The answer arrives as `ANSWER … replying-to=<the question>`, and `wait`
+  prints the question, its rubric, the grade command and whether the learner already has the
+  next one: grade each on its own with `--grade … --grade-of <answer id> --track b` and a line
+  or two of feedback, then top the queue up. `resume` and `pending` say which one is on the
+  learner's screen and which are held. "skip" on one closes it; `post --corrects` fixes one in
+  place; `track close` drops what is still held (it prints their ids).
 - `--meta`: a reply about the app (to a META message), not the lesson: shown dimmed and foldable,
   kept out of the wiki, session pages, stats, `msgs` and `resume`. No `--grade`/`--skill`/`--expect`
   and no `:::question` (it would become the pending question); ask in prose instead.

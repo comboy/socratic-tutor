@@ -2622,78 +2622,197 @@ async function main() {
     await page.eval(`document.querySelector('.mode-answer').click()`);
     await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
   });
-  await test('review queue: post --queue keeps several questions open in thread b, answered in any order from the strip above the box, each graded on its own; the pending question is untouched', async () => {
+  await test('review queue: post --queue questions are held by the app and shown one at a time, the next right after the answer that released it (live and after a reload); nothing that arrives while the learner writes changes the text, the target, the thread or the scroll position', async () => {
     const say = entry => JSON.parse(execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); console.log(JSON.stringify(S.appendJournal('cells', [JSON.parse(process.argv[1])])[0]))`, JSON.stringify({ role: 'user', ...entry })], { env: ENV, encoding: 'utf8' }));
     const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', ...a], { env: ENV, input, encoding: 'utf8' });
     const jl = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
     const Q = name => `${name} intro.\n\n:::question\n${name} QUESTION?\n:::`;
+    const lastQ = () => jl().filter(e => e.question).at(-1);
+    // the replay itself (journal.js queueState), on a journal from before questions were held: answered out of order
+    const qsCode = "const S = require('./app/store'); let n = 0; const id = () => 'x.' + (++n); const q = queue => ({ id: id(), role: 'tutor', kind: 'message', question: true, queue, track: 'b' });"
+      + " const a = r => ({ id: id(), role: 'user', kind: 'answer', replyTo: r, track: 'b' }); const q1 = q(true), q2 = q(true), q3 = q(true), a3 = a(q3.id), a1 = a(q1.id);"
+      + " const J = [{ id: id(), kind: 'tracks', open: true }, q1, q2, q3, a3, a1]; const s = S.queueState(J); const names = new Map([[q1.id, 'q1'], [q2.id, 'q2'], [q3.id, 'q3'], [a1.id, 'a1'], [a3.id, 'a3']]);"
+      + " const closed = S.queueState([...J, { id: id(), kind: 'tracks', open: false }]);"
+      + " process.stdout.write(JSON.stringify({ open: s.open.map(e => names.get(e.id)), held: s.held.length, hidden: s.hidden.size, after: [...s.after].map(x => x.map(i => names.get(i)).join('<')), closed: closed.open.length + closed.held.length }));";
+    const replay = JSON.parse(execFileSync(process.execPath, ['-e', qsCode], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(replay.open.join() === 'q2' && replay.held === 0 && replay.hidden === 0 && replay.after.join() === 'q2<a1' && replay.closed === 0, 'replay: one shown at a time; one answered while held is shown where it was posted; the next stands after the answer that released it; folding drops the queue: ' + JSON.stringify(replay));
     assert(/only one thread is open/.test(run(Q('Early'), '--queue', '--expect', 'x').stderr), 'the queue needs the second thread');
     learn('track', 'cells', 'open', 'Lesson thread', 'Review thread');
     try {
       assert(run(Q('Lesson-a'), '--track', 'a', '--expect', 'ra').status === 0 && run(Q('Lesson-b'), '--track', 'b', '--expect', 'rb').status === 0, 'the threads\' own questions');
       const pa = jl().filter(e => e.question).at(-2), pb = jl().filter(e => e.question).at(-1);
       assert(/needs a :::question/.test(run('No question here.', '--queue', '--expect', 'x').stderr) && /--expect/.test(run(Q('NoRubric'), '--queue').stderr), 'a queued question needs a question block and a rubric');
-      const r1 = run(Q('Queued-one'), '--queue', '--expect', 'rubric one'), r2 = run(Q('Queued-two'), '--queue', '--expect', 'rubric two', '--skill', '1.1');
-      assert(r1.status === 0 && r2.status === 0 && /review queue, thread b: 2 open/.test(r2.stdout), r1.stderr + r2.stderr + r2.stdout);
+      const r1 = run(Q('Queued-one'), '--queue', '--expect', 'rubric one', '--skill', '1.1'), r2 = run(Q('Queued-two'), '--queue', '--expect', 'rubric two');
+      assert(r1.status === 0 && r2.status === 0 && /review queue, thread b: 2 waiting; this one is held/.test(r2.stdout), r1.stderr + r2.stderr + r2.stdout);
       const [q1, q2] = jl().filter(e => e.queue);
       assert(q1.track === 'b' && q2.queue === true, 'queued in thread b: ' + JSON.stringify(q1));
       const pend = learn('pending', 'cells');
-      assert(pend.includes(pa.id) && pend.includes(pb.id) && (pend.match(/review queue, thread b/g) || []).length === 2 && pend.includes('rubric two'), 'pending lists each thread\'s question and the queue: ' + pend);
-      assert(/Review queue: 2 open/.test(learn('resume', 'cells')), 'resume shows the queue');
-      // the UI: thread b's tab counts them, the strip above the box picks which one the box answers
+      assert(pend.includes(pa.id) && pend.includes(pb.id) && (pend.match(/review queue, thread b: held/g) || []).length === 2 && pend.includes('rubric two'), 'pending lists each thread\'s question and what the queue holds: ' + pend);
+      assert(/Review queue: 0 on the learner's screen, 2 held/.test(learn('resume', 'cells')), 'resume says what is shown and what is held');
+
+      // ---- the UI, in thread b, staying there after sending
       await page.nav(`${BASE}/#/cells/learn`, 800);
-      await page.eval(`localStorage['learn:track:cells'] = '"b"'`);
-      await page.nav(`${BASE}/#/cells/learn`, 1200);
-      const ui = () => page.eval(`(() => ({ picks: [...document.querySelectorAll('.q-strip .q-pick')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')), box: document.querySelector('#composer .box-q')?.innerText || '',
-        tab: document.querySelector('.track-tab.on .track-st')?.innerText || '', pend: document.querySelector('.msg.pending-q')?.dataset.id || null,
-        answerThis: [...document.querySelectorAll('.answer-this')].filter(b => !b.hidden).map(b => b.dataset.q), tags: [...document.querySelectorAll('.queue-tag')].map(b => b.textContent) }))()`);
+      await page.eval(`localStorage['learn:track:cells'] = '"b"'; localStorage['learn:trackStay:cells'] = 'true'; for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick):/.test(k) && k.includes('cells')) localStorage.removeItem(k);`);
+      // no tutor listens on this topic: what the page sends is recorded and written to the journal, not put in the tutor's inbox
+      const open = async () => {
+        await page.nav(`${BASE}/#/cells/learn`, 1200);
+        await page.eval(`(() => { window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => {
+          if (!String(u).endsWith('/api/send')) return of(u, o);
+          const b = JSON.parse(o.body); window.__sent.push(b); const { topic, cid, ...e } = b;
+          const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
+          return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
+      };
+      await open();
+      const ui = () => page.eval(`(() => { const box = document.querySelector('#answerBox'); return { picks: [...document.querySelectorAll('.q-strip .q-pick')].map(b => b.textContent + (b.classList.contains('on') ? '*' : '')),
+        box: document.querySelector('#composer .box-q')?.innerText || '', tab: document.querySelector('.track-tab.on .track-st')?.innerText || '', on: document.querySelector('.track-tab.on .track-letter')?.textContent || '',
+        pend: document.querySelector('.msg.pending-q')?.dataset.id || null, answerThis: [...document.querySelectorAll('.answer-this')].filter(b => !b.hidden).map(b => b.dataset.q),
+        tags: [...document.querySelectorAll('.thread .queue-tag')].map(b => b.textContent), ids: [...document.querySelectorAll('.thread .msg')].map(m => m.dataset.id), thread: document.querySelector('#thread').innerText,
+        text: box?.value ?? null, focus: !!box && document.activeElement === box, top: Math.round(document.querySelector('#threadScroll').scrollTop), pill: !!document.querySelector('.newpill'), idle: !!document.querySelector('.thread-idle') }; })()`);
+      const arrived = id => page.waitFor(`import('/js/app.js').then(m => m.app.topic.journal.some(e => e.id === '${id}'))`);
+      const sent = () => page.eval(`window.__sent`);
       let u = await ui();
-      // nothing picked yet: the box answers the question asked last, the one at the end of the conversation
-      assert(u.picks.join() === 'Lesson,Review 1,Review 2*' && u.box.includes('Queued-two QUESTION') && /3 questions/.test(u.tab) && u.pend === q2.id, 'three open questions, the last one asked is in the box: ' + JSON.stringify(u));
-      assert(u.answerThis.join() === [pb.id, q1.id].join() && u.tags.join() === 'Review question,Review question', 'queued messages are marked, and every open question but the one in the box offers "Answer this": ' + JSON.stringify(u));
-      await page.click(`.q-pick[data-q="${pb.id}"]`);
+      assert(!u.picks.length && u.box.includes('Lesson-b QUESTION') && /your turn/.test(u.tab) && u.pend === pb.id && !u.tags.length && !u.thread.includes('Queued-') && !u.answerThis.length, 'one question on screen, the queued ones are held: ' + JSON.stringify({ ...u, thread: '' }));
+      assert(await page.eval(`import('/js/app.js').then(m => m.app.topic.journal.filter(e => e._held).length)`) === 2, 'held questions are marked for the other views');
+
+      // ---- the reproduction: the learner is writing in b, the tutor posts another queued question
+      await page.click('#answerBox'); await page.type('half an answer to lesson b'); await sleep(200);
+      const before = await ui();
+      assert(run(Q('Queued-three'), '--queue', '--expect', 'rubric three').status === 0, 'third queued question');
+      const q3 = jl().filter(e => e.queue).at(-1);
+      await arrived(q3.id); await sleep(300);
       u = await ui();
-      assert(u.picks.join() === 'Lesson*,Review 1,Review 2' && u.box.includes('Lesson-b QUESTION') && u.pend === pb.id && u.answerThis.join() === [q1.id, q2.id].join(), 'picked the lesson question: ' + JSON.stringify(u));
-      await page.click(`.q-pick[data-q="${q2.id}"]`);
+      assert(u.text === 'half an answer to lesson b' && u.focus && u.box.includes('Lesson-b QUESTION') && u.on === 'B' && u.top === before.top && !u.picks.length && !u.thread.includes('Queued-') && !u.pill && u.ids.join() === before.ids.join(),
+        'a queued question arriving while the learner writes changes nothing on screen: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.length, top0: before.top }));
+      await page.key('Enter', { meta: true });
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q1.id}'`, { timeout: 4000 });
+      const ansB = jl().filter(e => e.role === 'user').at(-1);
+      assert((await sent())[0].replyTo === pb.id && ansB.text === 'half an answer to lesson b' && ansB.replyTo === pb.id && ansB.track === 'b', 'the answer went to the question it was written for: ' + JSON.stringify(await sent()));
+      // answered: the first queued question is there at once, right after the answer; the others stay held
       u = await ui();
-      assert(u.picks.join() === 'Lesson,Review 1,Review 2*' && u.box.includes('Queued-two QUESTION') && u.pend === q2.id, 'picked the second queued question: ' + JSON.stringify(u));
-      // a draft belongs to its question
-      await page.click('#answerBox'); await page.type('half an answer to two'); await sleep(200);
-      await page.click(`.q-pick[data-q="${q1.id}"]`);
-      assert(await page.eval(`document.querySelector('#answerBox').value === '' && /✎/.test(document.querySelector('.q-pick[data-q="${q2.id}"]').textContent)`), 'the draft stays with its question');
-      await page.shot('review-queue');
-      // the answer to q2 (out of order): closes q2 only; the tutor is told which question and its rubric
-      const ans = say({ kind: 'answer', text: 'my answer to queued two', track: 'b', replyTo: q2.id });
+      assert(u.ids.slice(-2).join() === [ansB.id, q1.id].join() && u.tags.join() === 'Review question' && u.box.includes('Queued-one QUESTION') && !u.picks.length && u.text === '' && u.on === 'B'
+        && /your turn/.test(u.tab) && !u.idle && !u.thread.includes('Queued-two') && !u.thread.includes('Queued-three'), 'the next question follows the answer, one only, and the thread is the learner\'s turn: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
+      const p1 = learn('pending', 'cells'), res1 = learn('resume', 'cells');
+      assert(p1.includes('review queue, thread b: shown to the learner now') && (p1.match(/review queue, thread b: held/g) || []).length === 2, 'pending says which one the learner sees: ' + p1);
+      assert(/Review queue: 1 on the learner's screen, 2 held/.test(res1) && res1.includes(`${q1.id} SHOWN NOW`) && res1.includes(`${q2.id} held`), 'resume says which one the learner sees');
+
+      // ---- writing the answer to queued one; a grade with feedback arrives, then an ordinary question
+      await page.click('#answerBox'); await page.type('draft for queued one'); await sleep(200);
+      const top1 = (await ui()).top;
+      const g = run('Good, and here is why.', '--track', 'b', '--grade', 'correct', '--grade-of', ansB.id);
+      assert(g.status === 0 && jl().find(e => e.kind === 'grade' && e.target === ansB.id)?.questionId === pb.id, g.stderr + g.stdout);
+      await page.waitFor(`document.querySelector('.thread .verdict-correct') && document.querySelector('#thread').innerText.includes('Good, and here is why.')`);
+      u = await ui();
+      assert(u.text === 'draft for queued one' && u.focus && u.box.includes('Queued-one QUESTION') && u.pend === q1.id && u.top === top1 && u.pill && u.on === 'B', 'a grade and its feedback arriving keep the draft, the target and the place; the reply is offered by the pill: ' + JSON.stringify({ ...u, thread: '', ids: 0, top1 }));
+      assert(run(Q('Lesson-b2'), '--track', 'b', '--expect', 'rb2').status === 0, 'an ordinary question next to the revealed one');
+      const pb2 = lastQ();
       await page.waitFor(`document.querySelectorAll('.q-strip .q-pick').length === 2`);
       u = await ui();
-      assert(u.picks.join() === 'Lesson,Review 1*' && u.tags.join() === 'Review question,Review' && /1 question/.test(u.tab), 'q2 is closed, q1 and the lesson question stay: ' + JSON.stringify(u));
+      // two are open now: the box stays with the one being answered, the other can be picked (and nothing is lost)
+      assert(u.text === 'draft for queued one' && u.focus && u.box.includes('Queued-one QUESTION') && u.pend === q1.id && u.top === top1 && u.picks.join() === 'Lesson,Review*' && u.answerThis.join() === pb2.id,
+        'a new question while writing does not take the answer: ' + JSON.stringify({ ...u, thread: '', ids: 0, top1 }));
+      await page.shot('review-queue');
+      await page.click(`.q-pick[data-q="${pb2.id}"]`);
+      u = await ui();
+      assert(u.picks.join() === 'Lesson*,Review' && u.box.includes('Lesson-b2 QUESTION') && u.text === 'draft for queued one' && u.answerThis.join() === q1.id, 'the learner\'s own pick moves the target, the text stays: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
+      await page.click(`.q-pick[data-q="${q1.id}"]`);
+      await page.click('#answerBox'); await page.key('Enter', { meta: true });
+      await page.waitFor(`!document.querySelector('.q-strip') && document.querySelector('.msg.pending-q')?.dataset.id === '${pb2.id}'`, { timeout: 4000 });
+      const ans1 = jl().filter(e => e.role === 'user').at(-1);
+      assert((await sent())[1].replyTo === q1.id && ans1.replyTo === q1.id && ans1.text === 'draft for queued one', 'the answer to the queued question names it: ' + JSON.stringify(await sent()));
+      // the thread's own question is open: the next queued one waits for it
+      u = await ui();
+      assert(u.tags.join() === 'Review' && u.box.includes('Lesson-b2 QUESTION') && !u.thread.includes('Queued-two'), 'the queue waits while the thread has an open question: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
       const p2 = learn('pending', 'cells');
-      assert(p2.includes(pb.id) && p2.includes(q1.id) && !p2.includes(q2.id) && p2.includes(pa.id), 'pending after one queue answer: ' + p2);
+      assert(p2.includes(pb2.id) && !p2.includes(q1.id) && p2.includes(q2.id) && p2.includes(pa.id) && !p2.includes('shown to the learner now'), 'pending after one queue answer: ' + p2);
       // a question that answers go past says so: how long it has stood, how many answers went elsewhere in its thread
-      assert(p2.split('\n').some(l => l.startsWith(pb.id) && /\(asked .*; 1 answer since went to other questions in its thread\)$/.test(l)), 'pending says what was passed over: ' + p2);
+      assert(p2.split('\n').some(l => l.startsWith(pb2.id) && /\(asked .*; 1 answer since went to other questions in its thread\)$/.test(l)), 'pending says what was passed over: ' + p2);
       assert(!p2.split('\n').some(l => l.startsWith(pa.id) && /answer since/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is not counted: ' + p2);
       assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions in its thread\)/.test(learn('resume', 'cells')), 'resume says it too');
       const poCode = "const S = require('./app/store'); const q = { id: 'q', role: 'tutor', track: 'b' }; let k = 0; const a = (r, t, kind = 'answer') => ({ id: 'a' + (k++), role: 'user', kind, replyTo: r, track: t });"
         + " process.stdout.write(S.passedOver([a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b')], q) + ' ' + S.PASSED_OVER);";
       const po = execFileSync(process.execPath, ['-e', poCode], { env: ENV, cwd: CODE, encoding: 'utf8' });
       assert(po === '3 3', 'passedOver counts answers to other questions of the same thread after it: ' + po);
-      // `wait` (in a copy of the data, so the running tutor doesn't take the message)
-      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
-      fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-      const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 333) };
-      execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(ans)], { env: cenv });
-      const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 15000 });
-      fs.rmSync(copy, { recursive: true, force: true });
-      assert(w.stdout.includes(`replying-to=${q2.id}`) && w.stdout.includes(`answers review-queue question ${q2.id} [skill 1.1]`) && w.stdout.includes('rubric: rubric two') && w.stdout.includes(`--grade-of ${ans.id}`) && /1 more open in the queue: top it up/.test(w.stdout), 'wait explains a queue answer: ' + w.stdout + w.stderr);
+      // `wait` (in a copy of the data, so the running tutor doesn't take the message): which question, its rubric, what is left
+      const waitOn = msg => {
+        const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
+        fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 333) };
+        execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...msg, topic: 'cells' })], { env: cenv });
+        const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 15000 });
+        fs.rmSync(copy, { recursive: true, force: true });
+        return w.stdout + w.stderr;
+      };
+      let w = waitOn(ans1);
+      assert(w.includes(`replying-to=${q1.id}`) && w.includes(`answers review-queue question ${q1.id} [skill 1.1]`) && w.includes('rubric: rubric one') && w.includes(`--grade-of ${ans1.id}`) && /2 held; none is on the learner's screen/.test(w), 'wait explains a queue answer: ' + w);
       // graded on its own; the thread's pending question is still the lesson one
-      const g = run('Good.', '--track', 'b', '--grade', 'correct', '--grade-of', ans.id);
-      assert(g.status === 0 && jl().find(e => e.kind === 'grade' && e.target === ans.id)?.questionId === q2.id, g.stderr + g.stdout);
-      assert(learn('pending', 'cells').includes(pb.id), 'the lesson question of thread b is still open');
-      // skip closes a queued question too; then the strip is gone
-      say({ kind: 'action', text: 'skip', track: 'b', replyTo: q1.id });
-      await page.waitFor(`!document.querySelector('.q-strip')`);
+      const g1 = run('Good.', '--track', 'b', '--grade', 'correct', '--grade-of', ans1.id);
+      assert(g1.status === 0 && jl().find(e => e.kind === 'grade' && e.target === ans1.id)?.questionId === q1.id, g1.stderr + g1.stdout);
+      assert(learn('pending', 'cells').includes(pb2.id), 'the lesson question of thread b is still open');
+
+      // ---- the thread's question answered: the second queued one appears after that answer, with no reload
+      const ansB2 = say({ kind: 'answer', text: 'my answer to lesson b2', track: 'b', replyTo: pb2.id });
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q2.id}'`, { timeout: 4000 });
+      u = await ui();
+      assert(u.ids.slice(-2).join() === [ansB2.id, q2.id].join() && u.tags.join() === 'Review,Review question' && u.box.includes('Queued-two QUESTION') && !u.thread.includes('Queued-three'), 'released by the answer, shown after it: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
+      // a reload (or another device) shows the same conversation in the same order
+      const order = u.ids.slice(-12).join();
+      await open();
+      u = await ui();
+      assert(u.ids.slice(-12).join() === order && u.pend === q2.id && u.box.includes('Queued-two QUESTION') && !u.thread.includes('Queued-three') && /your turn/.test(u.tab), 'after a reload: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-4) }));
+      // the held one is in no other view either
+      await page.nav(`${BASE}/#/cells/wiki/session/${q3.ts.slice(0, 10)}`, 900);
+      assert(await page.eval(`document.querySelector('#center').innerText.includes('Queued-two') && !document.querySelector('#center').innerText.includes('Queued-three')`), 'the session page shows what was asked, not what is held');
+
+      // ---- not staying: after sending in b the learner is taken to a (its question waits); b has the next one ready meanwhile
+      await page.eval(`localStorage.removeItem('learn:trackStay:cells')`);
+      await open();
+      await page.click('#answerBox'); await page.type('answer to queued two');
+      await page.key('Enter', { meta: true });
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector('.track-tab.st-ready:not(.on) .track-letter')?.textContent === 'B'`, { timeout: 4000 });
+      const ans2 = jl().filter(e => e.role === 'user').at(-1);
+      assert((await sent())[0].replyTo === q2.id && ans2.replyTo === q2.id, 'answer two: ' + JSON.stringify(await sent()));
+      w = waitOn(ans2);
+      assert(/The learner already has the next one on screen \(0 more held\)\. Top it up/.test(w), 'wait says the next one is on screen and the queue runs low: ' + w);
+      await page.click('.track-tab:not(.on)');
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q3.id}'`, { timeout: 4000 });
+      u = await ui();
+      assert(u.on === 'B' && /your turn/.test(u.tab) && !u.idle && u.ids.slice(-2).join() === [ans2.id, q3.id].join() && u.box.includes('Queued-three QUESTION'), 'thread b had the third question ready: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
+      // skip closes a queued question too
+      say({ kind: 'action', text: 'skip', track: 'b', replyTo: q3.id });
+      await page.waitFor(`!document.querySelector('.msg.pending-q') && !document.querySelector('.queue-tag.open')`);
       assert(!/review queue/.test(learn('pending', 'cells')), 'the queue is empty');
-    } finally { learn('track', 'cells', 'close'); await page.eval(`localStorage.removeItem('learn:track:cells')`); }
+
+      // ---- nothing open in b, the learner writes a remark; a queued question arrives and is shown (nothing else is open), but does not take the remark
+      await page.click('#answerBox'); await page.type('a remark, not an answer'); await sleep(200);
+      const top2 = (await ui()).top;
+      const r4 = run(Q('Queued-four'), '--queue', '--expect', 'rubric four');
+      assert(r4.status === 0 && /this one is on the learner's screen now/.test(r4.stdout), r4.stderr + r4.stdout);
+      const q4 = jl().filter(e => e.queue).at(-1);
+      await page.waitFor(`document.querySelector('#thread').innerText.includes('Queued-four QUESTION')`);
+      u = await ui();
+      assert(u.text === 'a remark, not an answer' && u.focus && !u.box && u.pend === null && u.top === top2 && u.pill && u.answerThis.join() === q4.id && u.on === 'B', 'a question shown while the learner writes a plain reply is not made its target: ' + JSON.stringify({ ...u, thread: '', ids: 0, top2 }));
+      await page.key('Enter', { meta: true });
+      // (taken to thread a, whose question waits; back in b the box, empty again, answers the open question)
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 4000 });
+      await page.click('.track-tab:not(.on)');
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q4.id}'`, { timeout: 4000 });
+      assert(!('replyTo' in (await sent())[1]) && learn('pending', 'cells').includes(q4.id), 'the remark closed nothing: ' + JSON.stringify(await sent()));
+      assert((await ui()).box.includes('Queued-four QUESTION'), 'with the box empty again it answers the open question');
+      say({ kind: 'action', text: 'skip', track: 'b', replyTo: q4.id });
+      await page.waitFor(`!document.querySelector('.msg.pending-q')`);
+
+      // ---- the tutor folds the threads into one while the learner writes in b: the text comes along, the box keeps the focus
+      await page.click('#answerBox'); await page.type('written in b, kept across the fold'); await sleep(200);
+      learn('track', 'cells', 'close');
+      await page.waitFor(`document.querySelector('#tracksBar').hidden`);
+      u = await ui();
+      assert(u.text === 'written in b, kept across the fold' && u.focus && u.thread.includes('Lesson-a QUESTION') && u.thread.includes('Queued-four QUESTION'), 'folding the threads keeps what was being written: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
+      await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+    } finally {
+      try { learn('track', 'cells', 'close'); } catch {}
+      await page.eval(`for (const k of Object.keys(localStorage)) if (/^learn:(track|trackStay|draft|qpick)/.test(k) && k.includes('cells')) localStorage.removeItem(k);`);
+    }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
   await test('viz-check: draws a message\'s viz blocks headless in both themes, reports hidden, overlapping, cut-off, unreadable and tiny text, saves PNGs; post reminds', async () => {

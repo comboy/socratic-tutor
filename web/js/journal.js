@@ -100,7 +100,7 @@ export function pendingQuestion(J, track = null, meta = metaIds(J)) {
     if (meta.has(e.id)) continue;
     if (e.role === 'user' && answered.has(e.id)) { if (pending && answered.get(e.id) === pending.id) pending = null; continue; }
     if (track && trackOf(e) !== track) continue;
-    if (e.role === 'tutor' && e.kind === 'message' && e.question && !e.queue) pending = e;   // a queued review question is open on its own (openQueue)
+    if (e.role === 'tutor' && e.kind === 'message' && e.question && !e.queue) pending = e;   // a queued review question is open on its own (queueState)
     else if (e.role === 'user' && e.kind === 'answer' && pending && (!e.replyTo || e.replyTo === pending.id)) pending = null;
   }
   return pending;
@@ -140,10 +140,11 @@ export function applyCorrections(J) {
 }
 
 // How many of the learner's answers went to other questions of its thread since this one was
-// asked. With several questions open side by side the box offers the one asked last, and a tutor
-// that keeps the queue topped up keeps an older question from ever being that one: it stood for a
-// day and a half and 13 answers, and nothing showed it to the tutor or the learner. So `resume`,
-// `pending` and the strip above the answer box say so.
+// asked. When review questions were open side by side, the box offered the one asked last, and a
+// tutor that kept the queue topped up kept an older question from ever being that one: it stood
+// for a day and a half and 13 answers, and nothing showed it to the tutor or the learner. Two can
+// still be open together (the thread's own question next to a revealed review question), so
+// `resume`, `pending` and the strip above the answer box go on saying so.
 export function passedOver(J, q) {
   const t = trackOf(q); let n = 0, on = false;
   for (const e of J) {
@@ -155,19 +156,78 @@ export function passedOver(J, q) {
 export const PASSED_OVER = 3;   // from here on it is said aloud
 
 // Review queue (`bin/learn post --queue`, two threads only): besides its one pending question a
-// thread can hold several review questions prepared ahead, each a message with "queue": true. They
-// are open side by side and answered in any order, so the learner always has something to do while
-// the tutor writes (the learner's idea, 2026-11-25: the second thread is mostly review, and its
-// questions can be ready before they're needed). One is closed by the learner's answer to it
-// (replyTo), by "skip" on it, or by a grade that names it; each answer is graded on its own
-// (`post --grade … --grade-of <answer>`). A queued question never is, and never closes, the
-// thread's pending question. Folding the threads back into one drops the queue.
-export function openQueue(J, meta = metaIds(J), tracks = tracksState(J)) {
-  if (!tracks.open) return [];
-  const closed = new Set();
+// thread can hold review questions prepared ahead, each a message with "queue": true, so the next
+// one is there the moment the learner has answered, with no wait for the tutor (the learner's
+// idea, 2026-11-25: the second thread is mostly review, and its questions can be ready before
+// they're needed).
+// The learner sees ONE of them at a time. They used to be open side by side, answered in any
+// order: every arrival then changed what the answer box pointed at, under a half-typed answer,
+// and the thread read as a tangle of questions (the learner, 2026-12-01: "don't show me all the
+// questions… two threads exist solely for the latency"). So a queued question is held by the app
+// and *revealed* only when its thread has no open question on screen (no pending question, no
+// revealed queued one still open): at its own post if nothing was open then, otherwise at the
+// entry that closed the previous one (the learner's answer or skip, or a grade naming it), oldest
+// first. All of it is replayed from the journal, so it is the same after a reload and on every
+// device, and a question's place never changes once it is revealed.
+// A queued question is closed by the learner's answer to it (replyTo), by "skip" on it, or by a
+// grade that names it; each answer is graded on its own (`post --grade … --grade-of <answer>`). It
+// never is, and never closes, the thread's pending question. Folding the threads back into one
+// drops the queue: what was held then was never asked, and stays out of the conversation.
+// -> { open: revealed and not closed yet (at most one per thread), held: waiting their turn,
+//      oldest first, hidden: Set of ids the learner has never been shown (held or dropped),
+//      after: Map question id -> id of the entry that released it (it is shown right after that
+//      entry, not where it was posted; absent when it was revealed where it was posted) }
+export function queueState(J, meta = metaIds(J)) {
+  const out = { open: [], held: [], hidden: new Set(), after: new Map() };
+  if (!J.some(e => e.queue)) return out;
+  const { hidden, after } = out;
+  const st = { a: { pending: null, lastQ: null, shown: null, held: [] }, b: { pending: null, lastQ: null, shown: null, held: [] } };
+  const qById = new Map(), closedBy = new Map();   // questions seen so far; answer id -> the ordinary question it closed
+  let tracksOpen = false;
+  const release = (t, by) => {
+    const s = st[t];
+    if (s.pending || s.shown || !s.held.length) return;
+    const q = s.shown = s.held.shift();
+    hidden.delete(q.id);
+    if (by.id !== q.id) after.set(q.id, by.id);
+  };
+  const closeQueued = (q, by) => {
+    const t = trackOf(q), s = st[t], i = s.held.indexOf(q);
+    // (closed while still held, a grade naming it or a journal from before questions were held:
+    // it has an answer in the conversation, so it is shown, where it was posted)
+    hidden.delete(q.id);
+    if (s.shown === q) s.shown = null; else if (i >= 0) s.held.splice(i, 1); else return;
+    release(t, by);
+  };
   for (const e of J) {
-    if (e.role === 'user' && e.replyTo && !e.imported && (e.kind === 'answer' || (e.kind === 'action' && /^skip\b/i.test(e.text || '')))) closed.add(e.replyTo);
-    else if (e.kind === 'grade' && e.questionId) closed.add(e.questionId);
+    if (e.kind === 'tracks') {
+      const was = tracksOpen; tracksOpen = !!e.open;
+      if (was !== tracksOpen) for (const s of Object.values(st)) { s.held = []; s.shown = null; }
+      continue;
+    }
+    if (meta.has(e.id)) continue;
+    if (e.kind === 'grade' && e.questionId) {
+      const q = qById.get(e.questionId);
+      if (q?.queue) closeQueued(q, e);
+      else if (q) for (const t of ['a', 'b']) if (st[t].pending === q) { st[t].pending = null; release(t, e); }
+      // the grade says the answer was for another question than the one it closed: that one is open again (pendingQuestion)
+      const x = closedBy.get(e.target);
+      if (x && x.id !== e.questionId && st[trackOf(x)].lastQ === x) st[trackOf(x)].pending = x;
+      continue;
+    }
+    const t = trackOf(e), s = st[t];
+    if (e.role === 'tutor' && e.kind === 'message' && e.question) {
+      qById.set(e.id, e);
+      if (!e.queue) { s.pending = s.lastQ = e; }
+      else if (tracksOpen) { hidden.add(e.id); s.held.push(e); release(t, e); }
+    } else if (e.role === 'user') {
+      const q = e.replyTo && qById.get(e.replyTo);
+      if (q?.queue && !e.imported && (e.kind === 'answer' || (e.kind === 'action' && /^skip\b/i.test(e.text || '')))) closeQueued(q, e);
+      if (e.kind === 'answer' && s.pending && (!e.replyTo || e.replyTo === s.pending.id)) { closedBy.set(e.id, s.pending); s.pending = null; release(t, e); }
+    }
   }
-  return J.filter(e => e.queue && e.role === 'tutor' && e.kind === 'message' && e.question && !meta.has(e.id) && e.ts >= tracks.since && !closed.has(e.id));
+  if (tracksOpen) for (const s of Object.values(st)) { if (s.shown) out.open.push(s.shown); out.held.push(...s.held); }
+  return out;
 }
+// the queued questions the learner can see and hasn't answered yet
+export const openQueue = (J, meta = metaIds(J)) => queueState(J, meta).open;
