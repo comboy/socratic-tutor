@@ -161,8 +161,9 @@ bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
 bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…   open it live, press and drag in that order, a PNG after each
 bin/learn check [t]                      validate topic files (JSON, skill ids, links, map) after editing
-bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
-                                         and sizes, fog that may have lifted, untaught skills outside fog, broken links, likely duplicates
+bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
+                                         and sizes, fog that may have lifted (review questions don't count), untaught skills outside fog, broken
+                                         links, likely duplicates, chapter pages behind the lessons
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
                                          tutor don't commit each other's files

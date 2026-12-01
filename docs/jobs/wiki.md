@@ -36,6 +36,14 @@ page probably needs a reader. Each line is a pointer, not a verdict; the lessons
   written, or a term first taught since. Read those lessons: what they taught moves out of the
   fog into the text (with the lesson link), what they didn't stays. A skill at level 2 can still
   have most of its fog standing, so the count of lessons says where to read, not what to delete.
+  What counts as a lesson here is narrower than "tagged with the skill", because counting every
+  tagged message flagged fog by the hundred, most of it false (a wiki job saw one review question
+  flag six term pages): a message that only asks a review question doesn't count (`post --queue`,
+  or a `:::question` with under 25 words around it), and neither does a lesson that shares no
+  word with the fog line. The line says what it left out ("not counted: …") and which words it
+  matched on. Both filters are guesses that lean toward silence: a lesson that lifts the fog in
+  other words than the fog line's is missed, so when you are on a page anyway, read its fog
+  against `bin/learn msgs --skill <id>` rather than trusting an empty list.
 - **Links to untaught skills outside fog.** The text around such a link may run ahead of the
   lessons (a tutor connecting things, or an earlier wiki job writing from its own knowledge). If
   it was never taught, it belongs in fog or out; if it was taught and the level or the tags are
@@ -44,7 +52,13 @@ page probably needs a reader. Each line is a pointer, not a verdict; the lessons
   chapter pages linking the same skills. Often fine (a chapter tells the story, the term page
   says what the thing is; two chapters share a border). It's a problem when the same explanation
   is written out twice, because the two drift apart and the learner can't tell which is current.
-  Then one place keeps the explanation and the other gets a sentence and a link.
+  Then one place keeps the explanation and the other gets a sentence and a link. A paragraph or
+  table of 40 words or more that stands word for word on three pages or more is listed on each
+  of them with the others (a pasted table is the usual case); a block reworded a little on each
+  page is not found.
+- **Chapter pages behind the lessons.** Three or more lessons (review questions aside) on the
+  skills a chapter page links, since it was written. Tutors write term pages as they teach and
+  rarely come back to a chapter, so this is where a chapter stops short of what was taught.
 - **Long pages and stubs.** A chapter past some thousands of words has usually become two
   subjects; a term page that long has usually become a chapter, or repeats one. A stub either
   gets its article (below, "pages a tutor owed") or shows that the term needs none.

@@ -1931,6 +1931,41 @@ async function main() {
       await until(async () => { const t = await api('/api/topic/demo'); return t.termPages.length === 1 && t.pages.length === 3; }, 'the test pages are gone');
     }
   });
+  await test('bin/learn wiki, what counts as taught: a review question (queued, or a question and a greeting) and a lesson sharing no word with the fog line lift no fog; a word in most lessons is no match; a paragraph pasted on three pages; a chapter page the lessons moved past', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wikifog-'));
+    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 340) };
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8', timeout: 30000 }).stdout;
+    const T = path.join(copy, 'topics/demo'), day0 = new Date('2026-01-05T12:00:00Z');
+    const put = (f, text) => { fs.writeFileSync(path.join(T, f), text); fs.utimesSync(path.join(T, f), day0, day0); };
+    try {
+      const same = 'This paragraph was pasted as it is: ' + 'the scores are exponentiated and divided by their sum, so they add up to one. '.repeat(4).trim();
+      put('terms/softmax.md', 'Softmax turns [logits](term:logits) into probabilities.\n\n' + same + '\n\n'
+        + ':::fog\n- How attention uses it over the scores ([skill 4.1](skill:4.1)).\n- What the KV cache saves (skill 4.4).\n- Why gradients matter here (skill 6.1).\n:::\n');
+      put('terms/sampling.md', 'Sampling picks the next token.\n\n' + same + '\n\n:::fog\n- More later.\n:::\n');
+      put('pages/zz-chapter.md', '# A chapter written on the first day\n\nAbout [attention](skill:4.1) and [the loss](skill:6.1).\n\n' + same + '\n');
+      // a later day: on 4.4 a queued review question, a question with a greeting, and a lesson about something
+      // else; on 6.1 thirty lessons that all say "gradients" (the subject's own word there) and never "matter"
+      const filler = 'and here it goes on for long enough to be a lesson that taught something, with its own detail about memory, layers and heads, told in a few plain sentences';
+      const E = (n, o) => JSON.stringify({ id: `2026-01-09.${n}`, ts: `2026-01-09T10:${String(n).padStart(2, '0')}:00.000Z`, role: 'tutor', kind: 'message', question: false, topic: 'demo', ...o });
+      fs.writeFileSync(path.join(T, 'journal/2026-01-09.jsonl'), [
+        E(1, { skills: ['4.4'], question: true, queue: true, track: 'b', expect: 'the keys and values', text: `A review of the KV cache, ${filler}.\n\n:::question\nWhat does the KV cache save?\n:::` }),
+        E(2, { skills: ['4.4'], question: true, text: 'Welcome back. First a quick one from last time.\n\n:::question\nWhat does the KV cache save, and what does it cost?\n:::' }),
+        E(3, { skills: ['4.4'], text: `Long contexts are hungry, ${filler}.` }),
+        ...Array.from({ length: 30 }, (_, i) => E(4 + i, { skills: ['6.1'], text: `Gradients again, step ${i}, ${filler}.` })),
+      ].join('\n') + '\n');
+      const out = run('wiki', 'demo', '--all');
+      const sec = (out.match(/^  terms\/softmax\.md \("softmax"\)[^\n]*\n((?:    · [^\n]*\n?)+)/m) || [])[1] || '';
+      assert(/fog names skill 4\.4 \(line 7\), and 1 lesson on it came since this page was written \(2026-01-08\.13; in common with the line: [^;)]*cache[^;)]*; not counted: 2 that only asked a review question, 1 that shares no word with the fog line\)/.test(sec), 'review questions and a lesson on something else are not counted:\n' + sec);
+      assert(/fog names skill 4\.1 \(line 6\), and \d lessons on it came since this page was written \(2026-01-06\.5 … [^;]*; in common with the line: [^;)]*attention[^;)]*; not counted: 1 that only asked a review question/.test(sec), 'the fixture\'s own review question on 4.1:\n' + sec);
+      assert(!/fog names skill 6\.1/.test(sec), 'a word most lessons use is no match, and none says "matter":\n' + sec);
+      assert(/a paragraph of \d+ words stands word for word on 3 pages \(also terms\/sampling\.md, pages\/zz-chapter\.md|a paragraph of \d+ words stands word for word on 3 pages \(also pages\/zz-chapter\.md, terms\/sampling\.md/.test(sec)
+        && (out.match(/stands word for word on 3 pages/g) || []).length === 3, 'a pasted paragraph, said on each of its pages:\n' + out);
+      assert(/pages\/zz-chapter\.md[^\n]*\n(    · [^\n]*\n)*    · 3\d lessons on the skills it links came since it was written \(4\.1: \d, 6\.1: 3\d; review questions not counted\)/.test(out), 'a chapter page behind the lessons:\n' + out);
+      assert(/To look at: 1 of \d+ pages \(1 chapter pages behind the lessons\)/.test(run('wiki', 'demo', '--only', 'behind')), run('wiki', 'demo', '--only', 'behind'));
+      assert(/- wiki to review: \d fog lines that may have lifted,[^\n]*1 chapter pages behind the lessons/.test(run('away', '--snapshot')), 'the planner reads the smaller count: ' + (run('away', '--snapshot').match(/- wiki[^\n]*/g) || []).join('\n'));
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/temperature`, 900);
     const r = await page.waitFor(`(() => { const p = document.querySelector('.sheet .term-page .term-md'); if (!p || !p.querySelector('.viz svg')) return null;

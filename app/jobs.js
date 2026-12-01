@@ -110,7 +110,7 @@ function snapshot() {
       // what a wiki run would find to review (app/wikireview.js; `bin/learn wiki <topic>` has the pages)
       const wr = require('./wikireview').reviewTopic(slug), n = {};
       for (const d of wr.docs) for (const x of d.findings) n[x.type] = (n[x.type] || 0) + 1;
-      const parts = [[n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicate pages'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'],
+      const parts = [[n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicate pages'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'], [n.behind, 'chapter pages behind the lessons'],
         [wr.uncovered.length, 'taught skills no chapter page links'], [wr.lead ? 0 : wr.pages.length >= 2 ? 1 : 0, 'main page without a lead']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
       if (parts.length) out.push(`- wiki to review: ${parts.join(', ')}`);
     } catch {}
