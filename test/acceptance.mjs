@@ -446,6 +446,89 @@ async function main() {
     assert(/a test log line/.test(fs.readFileSync(path.join(HOME, 'topics/demo/log.md'), 'utf8')), 'log');
     assert(/^demo: ok/m.test(learn('check', 'demo')), 'still valid');
   });
+  await test('the learner\'s questions: note question with needs, where asked and a short answer; update in place; a skill or message that does not exist is refused; resume and level say when the blocks are in place; done --by closes it', async () => {
+    const fail = (...a) => { try { learn(...a); return ''; } catch (e) { return String(e.stderr); } };
+    const notes = () => JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/notes.json'), 'utf8')).items;
+    const linalg = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/topic.json'), 'utf8')).foundations.find(x => x.id === 'linalg').level;
+    learn('level', 'demo', '@linalg', '1');   // (a foundation's level: no journal entry, so later tests see the fixture's history)
+    try {
+      const add = learn('note', 'question', '--topic', 'demo', '--needs', '1.1,@linalg', '--ref', '2026-01-05.11', '--skill', '3.2', 'Why does only the gap between two scores matter?');
+      const id = add.match(/added (n\d+) \(question, 3\.2\)/)?.[1];
+      assert(id && /1 of 2 building blocks in place: 1\.1 ✓, @linalg at 1/.test(add), add);
+      let n = notes().find(x => x.id === id);
+      assert(n.needs.join() === '1.1,linalg' && n.ref === '2026-01-05.11' && !n.refs && n.status === 'open', JSON.stringify(n));
+      const before = notes().length;
+      assert(/no skill or foundation 9\.9 in demo/.test(fail('note', 'question', '--topic', 'demo', '--needs', '1.1,9.9', 'x')), 'unknown skill in --needs refused');
+      assert(/no message 2026-01-01\.99/.test(fail('note', 'question', '--topic', 'demo', '--ref', '2026-01-01.99', 'x')), 'unknown message refused');
+      assert(/are for `note question`/.test(fail('note', 'hole', '--topic', 'demo', '--needs', '1.1', 'x')), 'needs on another kind refused');
+      assert(/no skill or foundation 9\.9/.test(fail('note', 'update', id, '--topic', 'demo', '--needs', '9.9')), 'update: unknown skill refused');
+      assert(notes().length === before && notes().find(x => x.id === id).needs.join() === '1.1,linalg', 'a refused command changes nothing');
+      // later, without retyping: asked again, a short answer was given, a remark
+      const up = learn('note', 'update', id, '--topic', 'demo', '--ref', '2026-01-08.12', '--short', 'the same factor cancels top and bottom', '--answer', '2026-01-05.12', '--remark', 'comes back with sampling');
+      n = notes().find(x => x.id === id);
+      assert(n.refs.join() === '2026-01-05.11,2026-01-08.12' && n.ref === '2026-01-05.11' && n.short === 'the same factor cancels top and bottom' && n.answers.join() === '2026-01-05.12' && n.remark === 'comes back with sampling'
+        && n.text === 'Why does only the gap between two scores matter?' && /asked: msg:2026-01-05\.11, msg:2026-01-08\.12/.test(up), JSON.stringify(n) + up);
+      learn('note', 'update', id, '--topic', 'demo', 'Why does only the gap between two logits matter?');
+      assert(notes().find(x => x.id === id).text === 'Why does only the gap between two logits matter?' && notes().find(x => x.id === id).needs.length === 2, 'new text, the rest kept');
+      let r = learn('resume', 'demo');
+      assert(/The learner's questions: 1 open, 0 ready/.test(r) && new RegExp(`  ${id} \\[1/2: 1\\.1 ✓, @linalg at 1\\] Why does only the gap between two logits matter\\? \\(short answer given: msg:2026-01-05\\.12\\) \\(msg:2026-01-05\\.11\\)`).test(r) && !/Building blocks in place/.test(r), r.slice(r.indexOf("The learner's questions"), r.indexOf("The learner's questions") + 900));
+      assert(/\[short\] n\d+ question/.test(learn('note', 'questions', '--topic', 'demo')), 'note questions');
+      // the last block reaches the threshold: `level` says so at once, `resume` puts it on top
+      const lv = learn('level', 'demo', '@linalg', '2');
+      assert(new RegExp(`question ready: ${id} the learner asked on 2026-01-05 \\(msg:2026-01-05\\.11\\): "Why does only the gap`).test(lv) && /note done n\d+ --by/.test(lv), lv);
+      assert(!/question ready/.test(learn('level', 'demo', '@linalg', '3')), 'said once, when it becomes ready');
+      r = learn('resume', 'demo');
+      assert(/The learner's questions: 1 open, 1 ready/.test(r) && new RegExp(`Building blocks in place \\(every needed skill at level 2 or more\\):\\n  ${id} the learner asked on 2026-01-05 \\(msg:2026-01-05\\.11\\): "Why does only the gap between two logits matter\\?"\\. It needs 1\\.1 ✓, @linalg ✓: all in place now\\. Answer it properly`).test(r), r.slice(r.indexOf("The learner's questions"), r.indexOf("The learner's questions") + 900));
+      assert(/^demo: ok/m.test(learn('check', 'demo')), 'check accepts the new fields');
+      learn('note', 'done', id, '--topic', 'demo', '--by', '2026-01-08.13', 'answered with the sampling lesson');
+      n = notes().find(x => x.id === id);
+      assert(n.status === 'done' && n.by === '2026-01-08.13' && n.outcome === 'answered with the sampling lesson', JSON.stringify(n));
+      assert(!/The learner's questions/.test(learn('resume', 'demo')), 'an answered question is off the list');
+      // asked and answered at once; an old parked note becomes a kept question; resume stays short with many
+      const once = learn('note', 'question', '--topic', 'demo', '--ref', '2026-01-08.12', '--by', '2026-01-08.13', '--short', 'what attention already computed, kept', 'What is a KV cache?');
+      assert(/asked and answered \(msg:2026-01-08\.13\)/.test(once) && notes().at(-1).status === 'done', once);
+      const ids = Array.from({ length: 11 }, (_, i) => learn('note', 'question', '--topic', 'demo', '--needs', '1.3', `filler question ${i}`).match(/added (n\d+)/)[1]);
+      r = learn('resume', 'demo');
+      const sec = r.slice(r.indexOf("## The learner's questions"), r.indexOf('## Glossary terms'));
+      assert(/11 open, 0 ready/.test(sec) && sec.trim().split('\n').length === 11 && /… and 3 more/.test(sec), 'capped: ' + sec);
+      // (closed and removed again: the fixture's notes are what the views below count)
+      const f = path.join(HOME, 'topics/demo/notes.json'), all = JSON.parse(fs.readFileSync(f, 'utf8'));
+      all.items = all.items.filter(x => x.kind !== 'question'); fs.writeFileSync(f, JSON.stringify(all, null, 2));
+    } finally { learn('level', 'demo', '@linalg', String(linalg)); }
+  });
+  await test('asked along the way: every Ask and every question inside an answer, with the reply; instructions to the tutor, app talk, imported entries and noted questions are left out', async () => {
+    const { askedAlong, questionsIn, questions, READY_LEVEL } = await import('../web/js/asked.js');
+    const u = (id, kind, text, extra) => ({ id: '2026-02-01.' + id, ts: '2026-02-01T10:00:' + String(id).padStart(2, '0'), role: 'user', kind, text, ...extra });
+    const t = (id, extra) => ({ id: '2026-02-01.' + id, ts: '2026-02-01T10:00:' + String(id).padStart(2, '0'), role: 'tutor', kind: 'message', text: 'reply', ...extra });
+    const J = [
+      u(1, 'ask', 'What does the mask hide?'), t(2, { replyTo: '2026-02-01.1', skills: ['4.3'] }),
+      u(3, 'answer', 'It hides later tokens. But why is that free at inference? I guess.\n\n```\nx = y ? 1 : 2?\n```\n> is this quoted line a question?', { toTutor: 'can you draw it?', track: 'b' }),
+      t(4, { track: 'a' }), t(5, { track: 'b' }),                                         // no replyTo: the next message of its own thread
+      u(6, 'answer', '', { toTutor: 'shorter please, ok?' }),                             // only an instruction
+      u(7, 'meta', 'why is the button blue?', { meta: true }), t(8, { meta: true, replyTo: '2026-02-01.7' }),
+      u(9, 'ask', 'An old terminal question?', { imported: true }),
+      u(10, 'ask', '> a selected sentence?\n\nWhy this one?', { quote: '2026-02-01.2' }), t(11, { replyTo: '2026-02-01.10' }),
+      u(12, 'answer', 'Tokens are numbers. Right?'),                                       // a short tag keeps its sentence
+      u(13, 'answer', 'No question here.'),
+      u(14, 'ask', 'Kept as a noted question?'), t(15, { replyTo: '2026-02-01.14' }),
+    ];
+    const A = askedAlong(J, { items: [{ kind: 'question', ref: '2026-02-01.14', status: 'open' }] });
+    assert(A.map(x => x.id.split('.')[1]).join() === '1,3,10,12', 'which entries: ' + A.map(x => x.id).join());
+    const [a1, a3, a10, a12] = A;
+    assert(a1.kind === 'ask' && a1.asked[0] === 'What does the mask hide?' && a1.reply === '2026-02-01.2' && a1.skills.join() === '4.3', JSON.stringify(a1));
+    assert(a3.kind === 'answer' && a3.asked.join('|') === 'But why is that free at inference?' && a3.reply === '2026-02-01.5', JSON.stringify(a3));
+    assert(a10.asked.join() === 'Why this one?' && a10.reply === '2026-02-01.11', JSON.stringify(a10));
+    assert(a12.asked.join() === 'Tokens are numbers. Right?' && a12.reply === '2026-02-01.15', JSON.stringify(a12));
+    assert(questionsIn('Is 1.5 enough? Or 2 (?) maybe. e.g. this one?').join('|') === 'Is 1.5 enough?|e.g. this one?', questionsIn('Is 1.5 enough? Or 2 (?) maybe. e.g. this one?').join('|'));
+    // distance: computed from the tree as it is; nearest first; a branch counts with its leaves
+    const meta = { foundations: [{ id: 'f', name: 'F', level: 1 }], skills: [{ id: '1', name: 'A', children: [{ id: '1.1', name: 'a', level: 3 }, { id: '1.2', name: 'b', level: 1 }] }, { id: '2', name: 'B', level: 0 }] };
+    const N = { items: [{ id: 'n1', kind: 'question', status: 'open', needs: ['2', 'f', '1.1'] }, { id: 'n2', kind: 'question', status: 'open', needs: ['1'] }, { id: 'n3', kind: 'question', status: 'open', needs: ['1.2'], short: 's' },
+      { id: 'n4', kind: 'question', status: 'done', needs: ['2'] }, { id: 'n5', kind: 'parked', status: 'open' }, { id: 'n6', kind: 'question', status: 'open', needs: ['gone'] }] };
+    const st = () => questions(meta, N).map(q => `${q.note.id}:${q.state}:${q.met}/${q.total}`).join(' ');
+    assert(READY_LEVEL === 2 && st() === 'n2:ready:1/1 n3:short:0/1 n4:answered:0/1 n6:waiting:0/1 n1:waiting:1/3', st());
+    meta.skills[1].level = 2; meta.foundations[0].level = 2;
+    assert(/n1:ready:3\/3/.test(st()), 'levels changed, so did the distance: ' + st());
+  });
   await test('progress.md naming a closed note: check warns, resume flags it under "Resume here"; a mention that says it is closed is fine', async () => {
     const f = path.join(HOME, 'topics/demo/progress.md'), orig = fs.readFileSync(f, 'utf8');
     try {
@@ -1508,6 +1591,63 @@ async function main() {
       await page.shot('view-' + name.replace(/\W+/g, '-'));
     });
   }
+  await test('Questions page: a kept question shows its chain of blocks with live levels and how many are in place; a level change moves it to "ready"; short answers and answered ones; asked along the way with replies, a filter, days that fold', async () => {
+    const linalg = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/topic.json'), 'utf8')).foundations.find(x => x.id === 'linalg').level;
+    const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
+    learn('level', 'demo', '@linalg', '1');
+    try {
+      const idOf = out => out.match(/added (n\d+)/)[1];
+      const a = idOf(learn('note', 'question', '--topic', 'demo', '--needs', '1.1,@linalg', '--ref', '2026-01-05.11', 'Why does only the gap between two logits matter?'));
+      const b = idOf(learn('note', 'question', '--topic', 'demo', '--needs', '1.1,1.2,1.3', '--short', 'merges of the most frequent pairs, see [BPE](term:BPE)', '--answer', '2026-01-05.5', '--remark', 'the full story is chapter 1', 'How is the vocabulary chosen in the first place?'));
+      const c = idOf(learn('note', 'question', '--topic', 'demo', '--ref', '2026-01-06.15', '--by', '2026-01-06.17', '--short', 'no: each head has its own pattern', 'Are more heads just faster?'));
+      await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
+      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.tab.on')?.textContent === 'Questions'`, { timeout: 4000 });
+      const card = id => `document.querySelector('.q-card[data-id="${id}"]')`;
+      const A = await page.eval(`(() => { const c = ${card(a)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, pips: c.querySelectorAll('.q-pips i').length, on: c.querySelectorAll('.q-pips i.on').length, blocks: [...c.querySelectorAll('.q-block')].map(x => x.querySelector('.lv').textContent + (x.classList.contains('met') ? '+' : '-')).join(' ') }; })()`);
+      assert(/q-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
+      const B = await page.eval(`(() => { const c = ${card(b)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, term: !!c.querySelector('.q-short [data-ref="term"], .q-short .ref-term, .q-short .term') }; })()`);
+      assert(/q-short/.test(B.cls) && /^Answered in short/.test(B.sec) && /1 of 3 building blocks in place/.test(B.text) && /In short\s*merges of the most frequent pairs/i.test(B.text) && /the full story is chapter 1/.test(B.text), JSON.stringify(B));
+      const C = await page.eval(`(() => { const c = ${card(c)}; return { cls: c.className, done: !!c.closest('.q-done'), text: c.textContent }; })()`);
+      assert(/q-answered/.test(C.cls) && C.done && /no: each head has its own pattern/.test(C.text) && /the answer/.test(C.text), JSON.stringify(C));
+      await page.shot('questions');
+      // the distance is computed: the level changes, the page follows (no hand-kept "how far")
+      learn('level', 'demo', '@linalg', '3');
+      await page.waitFor(`${card(a)}?.classList.contains('q-ready') && /both building blocks in place/.test(${card(a)}.innerText) && /^Ready to be answered/.test(${card(a)}.closest('.q-sec').querySelector('.gl-letter').textContent) && ${card(a)}.querySelectorAll('.q-pips i.on').length === 2`, { timeout: 5000 });
+      // where it was asked opens that message beside the page
+      await page.eval(`${card(a)}.querySelector('.q-asked .q-link').click()`);
+      await page.waitFor(`/Adding 5 makes every number bigger/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
+      // asked along the way: the Ask and the questions inside answers, each with its reply; the noted ones are not repeated
+      const rows = await page.eval(`[...document.querySelectorAll('.aq-row')].map(r => ({ id: r.dataset.id, kind: r.className, text: r.querySelector('.aq-text').textContent, reply: !!r.querySelector('.aq-reply') }))`);
+      const row = id => rows.find(r => r.id === id);
+      assert(row('2026-01-08.12') && /aq-ask/.test(row('2026-01-08.12').kind) && /What is that, briefly\?/.test(row('2026-01-08.12').text) && row('2026-01-08.12').reply, JSON.stringify(rows));
+      assert(row('2026-01-05.8') && /aq-answer/.test(row('2026-01-05.8').kind) && row('2026-01-05.8').text.trim() === 'So the logit is basically already the probability?', JSON.stringify(row('2026-01-05.8')));
+      assert(!row('2026-01-05.11') && !row('2026-01-06.15'), 'a message a kept question points to is not repeated below');
+      assert(!rows.some(r => /shorter explanations|skip the recap/.test(r.text)), 'no instruction lines: ' + JSON.stringify(rows.map(r => r.text)));
+      await page.eval(`document.querySelector('.aq-row[data-id="2026-01-08.12"] .aq-reply').click()`);
+      await page.waitFor(`/Short version, since it.s on the list for later/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
+      // older days are folded (the latest two are open); the filter looks through all of them
+      const days = await page.eval(`[...document.querySelectorAll('.aq-day')].map(d => d.open)`);
+      assert(days.length >= 3 && days[0] && days[1] && !days.at(-1), 'days: ' + JSON.stringify(days));
+      await page.click('#askedFilter'); await page.type('probability');
+      await page.waitFor(`document.querySelectorAll('.aq-row').length === 1 && document.querySelector('.aq-row').dataset.id === '2026-01-05.8' && document.querySelector('.aq-day').open`, { timeout: 3000 });
+      await page.eval(`(() => { const q = document.querySelector('#askedFilter'); q.value = ''; q.dispatchEvent(new Event('input')); document.querySelector('.view-body').scrollTop = 0; })()`);
+      await page.shot('questions-ready');
+      await page.dark(false); await sleep(250);
+      await page.shot('questions-light');
+      await page.dark(true);
+      await page.size(760, 900); await sleep(300);
+      const fits = await page.eval(`[...document.querySelectorAll('.q-card, .aq-row')].every(c => c.scrollWidth <= c.clientWidth + 1)`);
+      await page.shot('questions-narrow');
+      await page.size(1400, 900); await sleep(200);
+      assert(fits, 'a card or row is wider than a narrow window');
+      // the You page keeps to the tutor's notes; the questions have their own page
+      await page.nav(`${BASE}/#/demo/wiki/you`, 900);
+      await page.waitFor(`document.querySelectorAll('.note-row').length >= 3`, { timeout: 4000 });
+      assert(!await page.eval(`/Why does only the gap/.test(document.querySelector('.view-body').innerText)`), 'questions repeated on the You page');
+    } finally { fs.writeFileSync(nf, notes0); learn('level', 'demo', '@linalg', String(linalg)); }
+    await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
+    await page.waitFor(`/No questions kept yet/.test(document.querySelector('.view-body')?.innerText || '') && document.querySelectorAll('.aq-row').length >= 5`, { timeout: 4000 });
+  });
   await test('wiki You: the knowledge pill shows and copies', async () => {
     await page.nav(`${BASE}/#/demo/wiki/you`, 900);
     await page.waitFor(`document.querySelector('#pillShow')`, { timeout: 4000 });
