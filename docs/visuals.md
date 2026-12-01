@@ -149,6 +149,18 @@ What makes one good (from the first batch):
   wants a labelled still (each label saying what kind of thing it is) before it shows up moving.
 - **One idea per visual**, the one a learner gets wrong. Three to six steps. Each caption says
   what just happened and why, in two or three sentences, with the field's real names.
+- **A busy picture is read slower than prose.** The learner, of a still with some 45 labels, side
+  notes and two stacked panels: "very hard to read, going back to it a few times … the list is
+  long … paddings make it hard to tell what's belonging to where"; asked to compare two such
+  panels: "trying to play find the differences and I'm lost" (they liked how it looked). So the
+  default embed is the bare picture, and the rest comes on request: a parameter, a second panel,
+  a step, or the tutor's prose. Two states to compare: mark what changed, don't leave it to be
+  found. The check counts the labels and words of every frame (below).
+- **Ids in a drawing: one name, one thing.** `ctx.uid('grad')` returns the same id every time it
+  is called with that name, on purpose (once to define, again to refer: `url(#${ctx.uid('grad')})`).
+  Two gradients or clip paths made in a loop with one name end up with one id, and the second
+  silently wears the first's: give each its own (`ctx.uid('grad' + i)`). The check reports an id
+  that is on two elements.
 - **Every state must be readable as a still.** Labels sit next to what they name at every step,
   and nothing overlaps at any step, not only the last.
 - **Accurate, and honest about the rest.** Real numbers where there are any (sizes, counts,
@@ -156,19 +168,44 @@ What makes one good (from the first batch):
   Random motion is seeded (`sc.rng`, `sc.wobble`), so a checked frame is the frame the learner sees.
 - **The legend's colours, the kit's shapes.** A new recurring thing gets a legend colour first
   (`bin/learn legend set`), an unused one.
-- **Width.** The message column is about 780 px; a 760-wide viewBox is drawn 1:1. Text 12 px or
-  more.
+- **Width.** The message column is about 780 px in a roomy window; a 760-wide viewBox is drawn
+  1:1 there, and smaller in a narrower one (the check looks at 640 too). Text 12 px or more.
 
 ## Checking and marking ready
 
-    bin/learn visuals [t] check <name>… | --all [--mid] [--live 20] [--width 900] [--with "upto=2"]…    # ~10 s each
+    bin/learn visuals [t] check <name>… | --all [--mid] [--live 20] [--width 900] [--narrow 640] [--with "upto=2"]…    # ~5 s, ~20 s with six steps
     bin/learn visuals [t] ready <name> --reviewed "who looked at what"
 
 `check` draws the visual headless as the app does, in both themes: as embedded with no
 parameters, then at the end of every step (`--mid`: half-way through each too), measures what
-`viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, errors), saves a PNG
-per frame and theme (each frame highlights on its own, as a message would: the report says which
-keys a frame lights up), and records the result in `index.json` for the file as it is now.
+`viz-check` measures (hidden, overlapping, cut-off, unreadable or tiny text, one id on two
+elements, errors), saves a PNG per frame and theme (each frame highlights on its own, as a message
+would: the report says which keys a frame lights up), and records the result in `index.json` for
+the file as it is now.
+
+Two things it measures came from one visual that passed every check and still failed the learner
+(`app/vizcheck.js` has the numbers and where they are from):
+
+- **How much there is to read in each frame**: "in the picture: 24 labels, 96 words", always, so
+  two variants can be compared by number. Labels are the text in the picture itself (not the
+  caption, the legend or the controls), each distinct wording once: "K⁺" on twenty ions is one.
+  From 40 labels or 200 words on, the line becomes a warning (⚠ busy: …) with the reason. A
+  warning, not a problem: `ready` doesn't ask about it, because the author may have a reason (a
+  table drawn as a picture), but a tutor who embeds a busy variant should expect it to cost the
+  learner more than the same thing said in words. The line was drawn on the visuals of two real
+  topics (87 frames): the two embeds complained about had 41 labels / 216 words and 49 / 313, the
+  median frame 23 / 95, the plain ones under 27 / 115; it sits just under the lighter complaint
+  and puts 5 of 18 visuals over it in some frame. It is one learner's evidence: move it when
+  there is more (probably down).
+- **A second look in a narrow column** (`--narrow 640`, the default; `0` switches it off). The
+  message column is as wide as the window leaves it: about 640 px on a small laptop with the topic
+  tree and the dock open, and that visual had "some text overlaps slightly" there though it was
+  clean at 900. After the two themes the frames are drawn once more at that width (dark only, to
+  keep the check quick), and what is wrong only there is a problem like any other, marked "(only
+  at 640px wide …)", with a PNG (`…-narrow-dark.png`; the whole sheet is `message-narrow-dark.png`).
+  Tiny text is not reported from there: a 760-wide viewBox is drawn at two thirds in that column
+  and every 12 px label is 8 px, which no single visual can cure (it is the app's to solve, and
+  open: `docs/roadmap.md`).
 
 `--with "step=2&mode=fast"` adds one frame with those embed parameters (the visual's own, `upto`,
 `hl`); give it several times for several variants in one run, and each one's PNGs are named after
@@ -184,7 +221,10 @@ The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites 
 frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was
 when they were drawn, and the report lists them, so `check --all` doesn't take away the variants
 someone is looking at. Once the file has changed, the next check clears the folder: a PNG there is
-always a picture of the file as it is now.
+always a picture of the file as it is now. The same when what draws it has changed: the app's
+drawing code or styles (`web/viz/`, `app.css`, the renderer), the topic's legend, or the widths
+of the check (`drawn` in `index.json`). That does not make the visual's check stale, only its
+old PNGs: a change to the app would otherwise send every ready visual back to be checked.
 
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error

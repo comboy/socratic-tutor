@@ -566,6 +566,13 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 :root { --bg: var(--card); }
 .viz { margin: .9em 0; font: 13px/1.4 var(--sans); padding: 10px 12px; border: 1px solid var(--line-soft); border-radius: 7px; background: var(--well); --bg: var(--well); }
 .viz .lk { cursor: default; }
+/* A label in a drawing is not prose: selecting it does nothing, and a drag across a picture painted its
+   labels blue ("labels are selectable for some reason but that doesn't do anything"). So SVG text is never
+   selected, anywhere in the app (drawings, figures, the map, the charts): a selection that starts in the
+   prose and runs over a drawing takes the prose and skips the labels, and "Ask about this" quotes only
+   words. Hovering a name still lights up its key (that is pointer events, not selection). Captions, step
+   texts, legends and the HTML marks (a matrix cell, a bar's value) stay selectable: they can be quoted. */
+svg text { -webkit-user-select: none; user-select: none; }
 .viz-title { font-weight: 650; font-size: 12.5px; margin-bottom: 6px; color: var(--fg-strong); }
 .viz-caption { font-size: 12.5px; line-height: 1.45; color: var(--muted); margin-top: 6px; }
 .viz-caption p { margin: 0; }

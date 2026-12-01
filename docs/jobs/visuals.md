@@ -40,6 +40,10 @@ off with its work unmerged (your prompt's preamble has what happened).
 1. Write `visuals/<name>.js` with `status: draft` and a complete header.
 2. `bin/learn visuals <topic> check <name> --mid`, and look at every frame it saves, both themes.
    Fix and repeat until the checker is clean and each frame shows what its caption says.
+   The check also counts each frame's labels and words and warns when a frame is busy (⚠): not
+   a refusal, but this learner called a busy still "very hard to read, going back to it a few
+   times", so weigh a barer default with the rest behind a parameter (check each variant a tutor
+   would embed with `--with "…"`: the numbers let you compare them).
    If it has buttons or sliders of its own, press them too: `visuals <topic> drive <name> --click
    "…" --drag "label=0.75"` saves a frame after each action (stills have missed a button that did
    nothing and a slider that left the drawing wrong; docs/visuals.md, "drive").

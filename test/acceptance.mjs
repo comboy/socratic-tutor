@@ -2855,8 +2855,35 @@ async function main() {
     assert(p.status === 0 && id && p.stdout.includes(`bin/learn viz-check ${id}`), 'post reminds to check the drawing: ' + p.stdout + p.stderr);
     const ok = vc('cells', id);
     assert(ok.status === 0 && /nothing measurable is wrong/.test(ok.stdout) && /look at the PNGs/.test(ok.stdout), ok.stdout + ok.stderr);
+    assert(/\(and once at 640px\)/.test(ok.stdout) && /· in the picture: 1 label, 3 words/.test(ok.stdout), 'the numbers are always there: ' + ok.stdout);
     const none = spawnSync(process.execPath, [BIN, 'viz-check', '-'], { env: ENV, input: 'just prose', encoding: 'utf8' });
     assert(none.status === 0 && /no viz blocks/.test(none.stdout), none.stdout + none.stderr);
+    // how busy a picture is: its labels (each wording once) and their words, not its caption; over the line a warning, not a problem
+    const WORDS = 'alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega'.split(' ');
+    const busyMd = n => ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 760 400').attr('width', '100%').style('max-width', '760px');`,
+      `const W = ${JSON.stringify(WORDS)};`,
+      `for (let i = 0; i < ${n}; i++) svg.append('text').attr('x', 20 + (i % 4) * 185).attr('y', 24 + Math.floor(i / 4) * 30).attr('fill', 'var(--fg)').attr('font-size', 13).text(W[i % 24] + ' ' + W[(i * 7 + 3) % 24] + ' no ' + i);`,
+      `for (let i = 0; i < 6; i++) svg.append('text').attr('x', 30 + i * 40).attr('y', 390).attr('fill', 'var(--fg)').attr('font-size', 13).text('K⁺');`,
+      `el.append(ctx.md('A caption of several words that is prose and is **not** counted as a label.', 'viz-caption'));`, '```', ''].join('\n');
+    const calm = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: busyMd(12), encoding: 'utf8' });
+    assert(calm.status === 0 && /· in the picture: 13 labels, 49 words/.test(calm.stdout) && !/⚠/.test(calm.stdout), 'twelve labels and one repeated six times: ' + calm.stdout + calm.stderr);
+    const crowd = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: busyMd(44), encoding: 'utf8' });
+    assert(crowd.status === 0 && /nothing measurable is wrong; 1 busy \(a warning, below\)/.test(crowd.stdout) && /⚠ busy: 45 labels, 177 words in one picture \(the line is 40 labels or 200 words\)[^\n]*slower than prose[^\n]*not a refusal/.test(crowd.stdout), 'a busy picture is warned about, and passes: ' + crowd.stdout + crowd.stderr);
+    // one id on two elements of a drawing (ctx.uid gives the same id for the same name): the second gradient would wear the first's colours
+    const twin = ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 300 80').attr('width', '100%').style('max-width', '300px');`,
+      `for (const [i, c] of ['crimson', 'teal'].entries()) { const g = svg.append('defs').append('linearGradient').attr('id', ctx.uid('grad')); g.append('stop').attr('offset', 0).attr('stop-color', c); g.append('stop').attr('offset', 1).attr('stop-color', 'gold');`,
+      `  svg.append('rect').attr('x', 10 + i * 140).attr('y', 10).attr('width', 120).attr('height', 50).attr('fill', 'url(#' + ctx.uid('grad') + ')'); }`,
+      `svg.append('defs').append('clipPath').attr('id', ctx.uid('one')).append('rect').attr('width', 300).attr('height', 80);`, '```', ''].join('\n');
+    const dup = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: twin, encoding: 'utf8' });
+    assert(dup.status === 1 && /#1 viz js \(line 1\): 1 problem/.test(dup.stdout) && /one id twice: id "grad-v\d+" is on 2 elements \(<linearGradient>\)[^\n]*ctx\.uid\(name\) gives the same id/.test(dup.stdout), 'a duplicate id is caught: ' + dup.stdout + dup.stderr);
+    // what goes wrong only in the narrow column (side panels open) is found by the second look, and said to be from there
+    const squeeze = ['```viz js', `const row = ctx.h('div', { style: { position: 'relative', height: '30px', color: 'var(--fg)' } });`,
+      `row.innerHTML = '<span style="position:absolute;left:0;top:0">a label on the left side</span><span style="position:absolute;right:0;top:0;width:420px">and one that it meets when the column is narrow</span>';`, `el.append(row);`, '```', ''].join('\n');
+    const slim = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-'], { env: ENV, input: squeeze, encoding: 'utf8' });
+    assert(slim.status === 1 && /overlapping text: "a label on the left side" and "and one that it meets[^\n]*\(only at 640px wide: the column with the side panels open\)/.test(slim.stdout) && /1-narrow-dark\.png/.test(slim.stdout), 'the narrow column is checked too: ' + slim.stdout + slim.stderr);
+    assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'stdin', 'message-narrow-dark.png')).size > 500, 'the narrow sheet is saved');
+    const wideOnly = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-', '--narrow', '0'], { env: ENV, input: squeeze, encoding: 'utf8' });
+    assert(wideOnly.status === 0 && !/640px/.test(wideOnly.stdout), '--narrow 0 switches the second look off: ' + wideOnly.stdout + wideOnly.stderr);
     assert(vc('cells', '2020-01-01.1').status === 1, 'an unknown message is an error');
     // text on a shape filled with a color-mix (Chrome computes it as color(srgb …), or oklab(…) for a mix in oklab) is
     // compared with that fill, not with what lies behind the shape: dark on a light mix reads, pale on it does not
@@ -2934,6 +2961,25 @@ async function main() {
     assert(lg.join('|') === 'ball=ball|wall=the wall, with its gate', 'legend labels: ' + JSON.stringify(lg));
     let st = await state();
     assert(st.count === '2 / 3' && st.cx === 330 && st.title === 'Where does it end up?' && /gate lets it pass/.test(st.cap) && /made-up scene/.test(st.note) && st.kit && /Next/.test(st.btn), 'opens on step 2, as a still: ' + JSON.stringify(st));
+    // a label in a drawing is not prose: a drag across one selects nothing; a selection from the prose above the
+    // drawing to the caption under it takes the words and skips the labels, and "Ask about this" still comes
+    const boxOf = q => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}).closest('.msg').querySelector(${JSON.stringify(q)}); if (!e) return null; const b = e.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom]; })()`);
+    const picked = () => page.eval(`({ text: String(getSelection()), ask: !!document.querySelector('.selask'), paint: [...document.querySelectorAll('${sel} .sc-svg text')].filter(t => getSelection().containsNode(t, true) && getComputedStyle(t).userSelect !== 'none').length })`);
+    await page.eval(`document.querySelector('${sel} .sc-svg').scrollIntoView({ block: 'center' })`); await sleep(200);
+    const lb = await page.eval(`(() => { const t = [...document.querySelectorAll('${sel} .sc-svg text')].find(t => t.textContent === 'left room'), b = t.getBoundingClientRect(); return [b.left, b.top, b.right, b.bottom, getComputedStyle(t).userSelect]; })()`);
+    await page.drag(lb[0] - 4, (lb[1] + lb[3]) / 2, lb[2] + 4, (lb[1] + lb[3]) / 2);
+    let pk = await picked();
+    assert(lb[4] === 'none' && pk.text.trim() === '' && !pk.ask, 'a drag across a label selects nothing: ' + JSON.stringify([lb, pk]));
+    const pb = await boxOf('.msg-body > p'), cb = await boxOf('.sc-cap.on p');
+    await page.drag(pb[0] + 1, (pb[1] + pb[3]) / 2, cb[2] - 1, (cb[1] + cb[3]) / 2);
+    pk = await picked();
+    assert(/Watch the ball/.test(pk.text) && /gate lets it pass/.test(pk.text) && pk.paint === 0 && pk.ask, 'prose around a drawing still selects: ' + JSON.stringify(pk));
+    await page.shot('visual-selection');
+    // … and what "Ask about this" quotes is the words, not the labels it ran over or the words on the buttons
+    await page.click('.selask', 300);
+    const quoted = await page.eval(`document.querySelector('.quote-chip .quote-text')?.textContent || ''`);
+    assert(/Watch the ball\./.test(quoted) && /The gate lets it pass/.test(quoted) && !/left room|right room|watch it go|kit loaded|Back|Next|Play all/.test(quoted), 'the quote is the prose: ' + quoted);
+    await page.click('.quote-chip .icon-btn', 200);
     await page.click(`${sel} .sc-main`, 100);
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();
@@ -2989,6 +3035,12 @@ async function main() {
     assert(again.status === 0 && /4 frame\(s\)/.test(again.stdout) && /still there from earlier checks of this same file[^\n]*with-step-3-hl-ball-dark\.png[^\n]*with-upto-2-light\.png/.test(again.stdout), 'the report names what was kept: ' + again.stdout + again.stderr);
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
     assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
+    assert(/#1 as embedded[^\n]*\n(  · lit[^\n]*\n)?  · in the picture: \d+ labels, \d+ words/.test(again.stdout) && /\(and once at 640px\)/.test(again.stdout), 'each frame says how much there is to read in it: ' + again.stdout);
+    // … and only while what draws the file is the same: at another width (or after a change to the app's drawing code, its styles, the legend) they go
+    const otherWidth = run('visuals', 'cells', 'check', 'ball-crosses', '--width', '860');
+    assert(otherWidth.status === 0 && !/still there from earlier/.test(otherWidth.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')), 'a variant drawn at another width is not kept as current: ' + otherWidth.stdout + otherWidth.stderr);
+    assert(!/changed since/.test(learn('visuals', 'cells', 'show', 'ball-crosses')), 'the check stays valid for the file');
+    run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2');
     const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
     fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
     const changed = run('visuals', 'cells', 'check', 'ball-crosses');
@@ -3013,6 +3065,12 @@ async function main() {
     assert(/✗ with label=f\(x\): a "\(" can't stand in an embed's parameters[^\n]*%28/.test(odd.stdout) && /with-label-last-dark\.png/.test(odd.stdout), 'the variant that cannot be embedded is an error of its own, with what to write: ' + odd.stdout);
     for (const f of ['with-label-two-words-dark.png', 'with-label-last-light.png']) assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-says-it', f)).size > 500, 'no PNG ' + f);
     fs.rmSync(saysFile);
+    // drive: the report points at a picture of the start only when one was saved (a visual that fails shows its error box)
+    const voidFile = path.join(HOME, 'topics/cells/visuals/draws-nothing.js');
+    fs.writeFileSync(voidFile, '/* visual\ntitle: Nothing\nskills: 1.2\nstatus: draft\n*/\nthrow new Error("no drawing today");\n');
+    const drv3 = run('visuals', 'cells', 'drive', 'draws-nothing');
+    fs.rmSync(voidFile);
+    assert(drv3.status === 1 && /no drawing today/.test(drv3.stdout) && /0-start\.png/.test(drv3.stdout) === fs.existsSync(path.join(HOME, 'state', 'viz-check', 'visual-cells-draws-nothing-drive', '0-start.png')), 'drive names a start PNG only when there is one: ' + drv3.stdout + drv3.stderr);
     // a row of buttons given to sc.control wraps in a narrow column (one came out 1039px wide and pushed the whole visual past its message)
     const rowFile = path.join(HOME, 'topics/cells/visuals/button-row.js');
     fs.writeFileSync(rowFile, '/* visual\ntitle: Button row\nskills: 1.2\nstatus: draft\n*/\nconst sc = ctx.scene({ w: 300, h: 80, steps: [] });\nsc.label(sc.svg, 150, 40, "pick one");\n'

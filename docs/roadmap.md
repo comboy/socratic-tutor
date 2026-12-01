@@ -28,6 +28,18 @@ worth keeping, roughly in order of how soon they'd pay off.
   code exercises checked by running them, drag-to-label diagrams.
 - **Viz library growth:** components built for one topic (e.g. a pathway stepper for biology)
   promoted to `web/viz/` with a README entry, so later topics reuse them.
+- **A scene in a narrow column.** A prepared visual's SVG scales with the column (viewBox, width
+  100%): with the topic tree and the dock both open on a small laptop the column is about 640 px,
+  a 760-wide scene is drawn at two thirds and its 12 px labels at 8 (measured with `visuals check
+  --width 640`: every label of every visual is "tiny" there). The check's second look at 640
+  (`app/vizcheck.js`, NARROW) leaves tiny text out for that reason: no single visual can cure it.
+  Open, and the app's to solve: a least scale below which the stage scrolls sideways instead of
+  shrinking, or a button that gives the drawing the full window. Worth knowing the learner's
+  real column width first (nothing records it).
+- **`sc.phrase` is one line in one weight** (`web/viz/scene.js`): a visual that wants a wrapped
+  paragraph with coloured names stacks phrases by hand, and none can have a bold word. Left as
+  it is: a paragraph inside a picture is usually the busy picture the check now warns about, and
+  the caption (markdown) is the place for sentences.
 
 ## Process
 

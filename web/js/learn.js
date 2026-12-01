@@ -939,10 +939,30 @@ export function prefillAsk(text) {
 }
 
 // select text in any message -> "Ask about this"
+// What is quoted is what the learner saw selected: the words. A selection that runs over a drawing
+// skips its labels on screen (app.css: SVG text is not selectable), but the browser still hands them
+// over as text, with the words on the buttons under it; those are taken out here, so the question
+// quotes the prose and not "◀ Back Next ▶". Only when there is such a thing in the selection:
+// everything else is quoted as the browser gives it.
+const NOT_WORDS = 'svg, button, input, select, textarea';
+function selectedWords(sel) {
+  const txt = String(sel);
+  try {
+    const frag = sel.getRangeAt(0).cloneContents();
+    if (!frag.querySelector(NOT_WORDS)) return txt;
+    for (const e of frag.querySelectorAll(NOT_WORDS)) e.remove();
+    // (measured in the page, off screen: innerText gives the line breaks only for what is laid out)
+    const box = h('div', { class: 'md', style: { position: 'fixed', left: '-9999px', top: '0', width: '600px', opacity: '0', pointerEvents: 'none' } });
+    box.append(frag); document.body.append(box);
+    const out = box.innerText.replace(/\n{3,}/g, '\n\n');
+    box.remove();
+    return out;
+  } catch { return txt; }
+}
 let selBtn = null;
 document.addEventListener('mouseup', () => setTimeout(() => {
   const sel = window.getSelection();
-  const txt = sel && String(sel).trim();
+  const txt = sel && sel.rangeCount && selectedWords(sel).trim();
   selBtn?.remove(); selBtn = null;
   if (!txt || txt.length < 3) return;
   const msg = sel.anchorNode?.parentElement?.closest('.msg');

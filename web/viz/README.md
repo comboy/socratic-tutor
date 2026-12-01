@@ -21,7 +21,9 @@ To add a reusable component:
      // ctx.md(src, cls)  markdown -> element (terms linked, nested viz mounted)
      // ctx.inline(src)   inline markdown -> HTML string (labels)
      // ctx.key(el, k)    tag an element with highlight key(s); same as data-k="k"
-     // ctx.uid(name)     an id unique to this drawing ("ah" -> "ah-v12"), for SVG markers/gradients
+     // ctx.uid(name)     an id unique to this drawing ("ah" -> "ah-v12"), for SVG markers/gradients;
+     //                   the same id every time for one name (define with it, refer with it), so two
+     //                   gradients need two names: ctx.uid('grad' + i)
      // ctx.color(k)      CSS colour of key k: the topic legend's colour if k is in it, else one
      //                   of the six highlight colours (per message)
      // ctx.name(k, text?)  a name wearing its key's colour (HTML element, like {{text|k}} in prose);
@@ -59,11 +61,18 @@ are already in scope, so use them and don't declare them (`const d3 = ctx.d3` is
 return elements: append them. SVG ids are page-wide, so marker/gradient/clip ids in a `viz js`
 drawing are given the drawing's own suffix after it draws (references follow), and two messages
 with `<marker id="ah">` keep their own arrowheads; use `ctx.uid("ah")` to know the final id.
+`ctx.uid` is a name for one thing, not a counter: called twice with the same name it returns the
+same id (that is how you refer to what you defined), so two gradients or clip paths made with one
+name share an id and the second silently wears the first's (it cost two agents a debugging round).
+Give each its own name; `viz-check` reports an id that is on two elements of a drawing.
+Text in an SVG is never selectable (`app.css`): a label is not prose, and a drag across a picture
+used to paint its labels; "Ask about this" quotes the prose around a drawing without them.
 Hover previews of a message (msg: links) show a drawing as a placeholder. `bin/learn post` parses every viz block (nothing runs) and refuses
 a message whose drawing would show an error box; `bin/learn check` lists old ones.
 `bin/learn viz-check <message id | file.md>` draws the blocks in headless Chrome in both themes,
-reports hidden, overlapping, cut-off, unreadable or tiny text and JS errors, and saves PNGs to look
-at (`app/vizcheck.js`; `docs/protocol.md`, "Checking a drawing"). What it catches most often in
+reports hidden, overlapping, cut-off, unreadable or tiny text, an id used twice and JS errors, looks
+once more in a narrow column, says how many labels and words the picture holds (and warns when it
+is busy), and saves PNGs to look at (`app/vizcheck.js`; `docs/protocol.md`, "Checking a drawing"). What it catches most often in
 `viz js`: a label appended before the shape that covers it (append labels last), text with a
 fixed `fill="black"` (use `var(--fg)` / `var(--muted)`), text placed past the viewBox (flagged at
 any edge, also when the svg happens to be drawn wider than its viewBox at the checked width and

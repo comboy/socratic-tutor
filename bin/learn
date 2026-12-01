@@ -148,8 +148,8 @@ bin/learn show [--topic t] <id> [--previous] · show <topic>/<id>   ids repeat a
                                          (msgs and grep leave out app talk; --all includes it)
 bin/learn image [t] <Commons file/URL | file --author a --license l> · image search "words" · image list [t]
                                          keep a real image in the topic (offline, credited): ![caption](media:<file>)
-bin/learn viz-check [t] <msg-id | file.md | ->   draw the viz blocks headless (light + dark): JS errors, hidden,
-                                         overlapping, cut-off or tiny text, and PNGs to look at; run it right after posting a drawing
+bin/learn viz-check [t] <msg-id | file.md | ->   draw the viz blocks headless (light + dark, and once in a narrow column): JS errors, hidden,
+                                         overlapping, cut-off or tiny text, a picture too busy to read, and PNGs to look at; run it right after posting a drawing
 bin/learn visuals [t] [find <words> | show <name>]   drawings and animations prepared ahead: ![caption](visual:<name>?step=2)
 bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for one (the visuals job builds it)
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
@@ -1201,14 +1201,14 @@ commands.msgs = () => {
 // Prepared visuals (app/visuals.js, docs/visuals.md): drawings and animations made ahead of the
 // lesson, kept in topics/<t>/visuals/, embedded with ![caption](visual:<name>?step=2).
 commands.visuals = async () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', ref: 'string', reviewed: 'string', despite: 'string', width: 'string', with: 'list', live: 'string', mid: 'bool', all: 'bool', click: 'list', drag: 'list' });
+  const f = flags(argv, { topic: 'string', skill: 'string', ref: 'string', reviewed: 'string', despite: 'string', width: 'string', narrow: 'string', with: 'list', live: 'string', mid: 'bool', all: 'bool', click: 'list', drag: 'list' });
   await require('../app/visuals').cli(f, x => topicOf(x), die);
 };
 
 // Draw a message's viz blocks headless, measure what can be measured, save PNGs to look at
 // (app/vizcheck.js). Made for right after `post`: in the background, then `post --corrects`.
 commands['viz-check'] = async () => {
-  const f = flags(argv, { topic: 'string', width: 'string', out: 'string' });
+  const f = flags(argv, { topic: 'string', width: 'string', narrow: 'string', out: 'string' });
   await require('../app/vizcheck').cli(f, x => topicOf(x), readStdin);
 };
 

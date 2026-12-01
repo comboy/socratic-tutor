@@ -116,6 +116,15 @@ function analyse() {
       if (gap > 1.5) bad('baseline', `the bars of one chart start at different x (up to ${Math.round(gap)}px apart), so their lengths can't be compared: give the labels one column`);
       else if (tracks.some(x => x.f && x.f.width > 0 && Math.abs(x.f.left - x.t.left) > 1.5)) bad('baseline', 'a bar does not start at the zero end of its track: lengths can\'t be compared');
     }
+    // One id on two elements of a drawing: url(#id) finds the first, so the second gradient, clip path
+    // or marker silently wears the first one's (ctx.uid('x') gives the same id on every call, on purpose:
+    // it is called once to define and again to refer; a second gradient made with the same name broke
+    // without an error, and took two agents a debugging round to find).
+    {
+      const byId = new Map();
+      for (const e of viz.querySelectorAll('[id]')) if (e.id) byId.set(e.id, [...(byId.get(e.id) || []), e.tagName]);
+      for (const [id, tags] of byId) if (tags.length > 1) bad('dupid', `id "${short(id)}" is on ${tags.length} elements (${[...new Set(tags)].map(x => '<' + x + '>').join(', ')}): url(#…) and href find only the first, so the other${tags.length > 2 ? 's are' : ' is'} never used. ctx.uid(name) gives the same id every time it is called with one name: give each its own (ctx.uid('grad' + i))`);
+    }
     // every piece of text a reader sees: SVG <text>, and text nodes of the HTML parts
     const texts = [];
     // (a label of several lines is measured line by line: the box around all of it has empty corners)
@@ -226,13 +235,30 @@ function analyse() {
       const small = Math.min((A.r - A.l) * (A.b - A.t), (C.r - C.l) * (C.b - C.t));
       if (w * hgt > 0.12 * small) bad('overlap', `"${short(a.s)}" and "${short(c.s)}" overlap`);
     }
+    // How much there is to read in the picture itself (not its caption, legend or controls): see BUSY below.
+    {
+      const PROSE = '.viz-caption, .viz-title, .sc-text, .sc-bar, .visual-note, .viz-legend, .slider, .sliders, .steps-bar, .md, figcaption';
+      const els = new Set(), said = new Set();
+      let words = 0;
+      for (const t of texts) {
+        const el = t.svg ? (t.el.closest('text') || t.el) : t.el;
+        const prose = t.html && el.closest(PROSE);
+        if (t.katex || (prose && prose !== viz && viz.contains(prose)) || (t.svg && els.has(el))) continue;
+        els.add(el);
+        // (the same words on twenty ions are read once: a label is counted by what it says)
+        const ws = (t.svg ? el.textContent : t.s).trim().split(/\s+/).filter(w => /[\p{L}\p{N}]/u.test(w)), key = ws.join(' ').toLowerCase();
+        if (!ws.length || said.has(key)) continue;
+        said.add(key); words += ws.length;
+      }
+      r.density = { labels: said.size, words };
+    }
     if (viz.querySelector('input[type=range], .steps-bar, button')) r.notes.push('interactive (slider, steps or buttons): only the first state was checked');
   }
   style.remove();
   return out;
 }
 
-const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned' };
+const LABEL = { error: 'error box', empty: 'empty', wide: 'too wide', tiny: 'tiny text', cut: 'text cut off', covered: 'hidden text', faint: 'unreadable text', overlap: 'overlapping text', baseline: 'bars not aligned', dupid: 'one id twice' };
 
 // names: a file name per drawing instead of its number (visuals check: one per --with variant)
 // parts: the same text cut into pieces of one drawing each, drawn one after the other, each its own highlight scope.
@@ -260,7 +286,38 @@ function liveStep(press) {
   else { window.__livePressed = st.pressed = 'Next'; main.click(); }
   return st;
 }
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
+// A second look in a narrow column. The message column is as wide as the window leaves it: about 1040px
+// on a wide screen, about 640 on a 1366px laptop with the topic tree (330) and the dock (400) both open.
+// A drawing that passed at 900 had "some text overlaps slightly" where the learner read it. So after the
+// two themes the page is loaded once more at this width, and what is wrong only there is reported with
+// that said. In the dark theme only: what changes with the width is where things land, not their colours,
+// and each pass costs about a quarter more time (a label that turns faint over a line only in the light
+// theme and only there is missed: seen once). Loaded again, not resized: a drawing that measures its
+// text or its box when it draws must do that at the width it is shown at. 0 switches it off.
+const NARROW = 640;
+// How busy a picture may be before the check says so. Why at all: nothing overlapped in a drawing with
+// some 45 labels, so it passed, and the learner said of it "very hard to read, going back to it a few times …
+// the list is long … hard to tell what's belonging to where" (and of two such stacked to compare: "trying
+// to play find the differences and I'm lost"). Reading a busy picture costs more than reading the same
+// thing as prose. Counted: the labels in the picture itself (SVG text, and the text of HTML marks; not the
+// caption, the legend or the controls), each distinct wording once (the same "K⁺" on twenty ions is read
+// once), and their words. The numbers are always reported, so two variants can be compared; above the
+// line there is a warning, never a refusal: the author may have a reason (a table drawn as a picture).
+// Where the line is: on the prepared visuals of two real topics (18 visuals, 87 frames, 2026-12-01) the
+// two embeds the learner complained of had 41 labels / 216 words and 49 / 313. All frames: 4 to 56
+// labels, 13 to 313 words, median about 23 / 95; the plain ones (a membrane, a ball of DNA, a cell
+// dividing step by step) 8 to 27 labels and 20 to 115 words. The line is just under the lighter of the
+// two complaints, on either count: it puts 5 of the 18 visuals over it in some frame (a table drawn in
+// the picture, a still with side notes), and none of the plain ones. One learner, one complaint with
+// numbers: more evidence should move it, and probably down.
+const BUSY = { labels: 40, words: 200 };
+const busy = d => (d && (d.labels >= BUSY.labels || d.words >= BUSY.words)
+  ? `busy: ${d.labels} labels, ${d.words} words in one picture (the line is ${BUSY.labels} labels or ${BUSY.words} words). The learner reads a busy picture slower than prose and has to come back to it; one idea per drawing: a barer default, the rest on request (a parameter, a second panel, a step), or said in the text. A warning, not a refusal: you may have a reason.`
+  : null);
+const densityLine = d => (d.density && d.density.labels ? `in the picture: ${d.density.labels} label${d.density.labels === 1 ? '' : 's'}, ${d.density.words} word${d.density.words === 1 ? '' : 's'}` : null);
+// what to add to a problem's line: seen in one theme only, or only in the narrow column
+const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: the column with the side panels open)` : p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : '');
+async function check({ text, topic = null, label = 'check', outDir = null, width = 900, narrow = NARROW, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
@@ -323,13 +380,16 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     if (!parts || !b) return `while drawing the message (${blocks.length} drawing${blocks.length > 1 ? 's' : ''})`;
     return `while drawing #${k + 1} of ${blocks.length}: ${b.type}${labels?.[k] ? ', ' + labels[k] : ''}`;
   };
-  let scenes = [], liveState = null;
+  let scenes = [], liveState = null, narrowAt = 0;
   const run = async () => {
     page = await launch({ width, height: 900 });
     if (late) { try { await page.close(); } catch {} return; }
-    for (const theme of live || drive ? ['dark'] : ['light', 'dark']) {
+    // (the last pass: once more in the narrow column, see NARROW; not for a live or driven run, or a check that is itself that narrow)
+    narrowAt = !live && !drive && narrow && narrow <= width - 100 ? narrow : 0;
+    for (const pass of live || drive ? ['dark'] : ['light', 'dark', ...(narrowAt ? ['narrow-dark'] : [])]) {
       if (late) return;
-      await page.size(width, 900);
+      const slim = pass.startsWith('narrow-'), theme = pass.replace('narrow-', ''), pw = slim ? narrowAt : width;
+      await page.size(pw, 900);
       await page.dark(theme === 'dark');
       page.errors.length = 0;
       // (a load that never finishes was seen once in ~40 runs on a busy machine: try again before giving up)
@@ -364,12 +424,34 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
       }
       // everything in view: hit-testing and screenshots only see the viewport
       const height = Math.min(12000, Math.max(300, await page.eval('Math.ceil(document.documentElement.scrollHeight)')));
-      await page.size(width, height);
+      await page.size(pw, height);
       await new Promise(r => setTimeout(r, 150));
       const found = await page.eval(`(${analyse.toString()})()`);
       try { scenes = await page.eval('window.__scenes || []'); } catch {}
-      for (const e of page.errors) if (!errors.some(x => x.text === e)) errors.push({ text: e, themes: [theme] }); else errors.find(x => x.text === e).themes.push(theme);
-      fs.writeFileSync(path.join(dir, `message-${theme}.png`), await page.png());
+      for (const e of page.errors) if (!errors.some(x => x.text === e)) errors.push({ text: e, themes: [theme] }); else if (!errors.find(x => x.text === e).themes.includes(theme)) errors.find(x => x.text === e).themes.push(theme);
+      fs.writeFileSync(path.join(dir, `message-${pass}.png`), await page.png());
+      if (slim) {
+        // What only the narrow column shows: added to the drawing's problems, marked as such. Not "tiny":
+        // a 760-wide viewBox is drawn at two thirds there and every 12px label is 8px, which no single
+        // drawing can cure (and which would bury the rest).
+        const seenPart = new Set();
+        found.forEach((f, i) => {
+          if (parts) { if (f.part == null || seenPart.has(f.part)) return; seenPart.add(f.part); i = f.part; }
+          const d = drawings[i]; if (!d || !d.rect) return;
+          // (new there: not a fault of the same kind on the same label that the wide column already showed, in other words)
+          const about = p => (['wide', 'baseline', 'empty', 'error'].includes(p.kind) ? '' : (p.text.match(/^"[^"]*"( and "[^"]*")?/) || [p.text])[0]);
+          const fresh = f.problems.filter(p => p.kind !== 'tiny' && !d.problems.some(q => q.kind === p.kind && about(q) === about(p)));
+          for (const p of fresh) d.problems.push({ ...p, themes: [theme], narrow: narrowAt });
+          if (fresh.length) d.narrowRect = f.rect;
+        });
+        for (const d of drawings) {
+          if (!d.narrowRect) continue;
+          const [x, y, w, h] = d.narrowRect, pad = 6, file = path.join(dir, `${names?.[d.n - 1] || d.n}-${pass}.png`);
+          fs.writeFileSync(file, await page.png({ x: Math.max(0, x - pad), y: Math.max(0, y - pad), width: Math.min(pw, w + 2 * pad), height: Math.min(4000, h + 2 * pad), scale: 2 }));
+          d.png[pass] = file; delete d.narrowRect;
+        }
+        continue;
+      }
       const drawn = new Set();
       found.forEach((f, i) => {
         // with parts: the drawing of the part it stands in (the first one there); else in the order of the page
@@ -380,6 +462,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         for (const p of f.problems) { const q = d.problems.find(x => x.kind === p.kind && x.text === p.text); if (q) q.themes.push(theme); else d.problems.push({ ...p, themes: [theme] }); }
         for (const n of f.notes) if (!d.notes.includes(n)) d.notes.push(n);
         d.rect = f.rect; d.lit = f.lit || [];
+        if (f.density) { d.density = f.density; d.busy = busy(f.density); }
       });
       for (const d of drawings) {
         if (!drawn.has(d.n - 1)) {
@@ -406,7 +489,7 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     server.close(); server.closeAllConnections?.();
   }
   pruneOld(path.dirname(dir), dir);
-  return { drawings, errors, dir, width, scenes, slow, live: liveState };
+  return { drawings, errors, dir, width, narrow: narrowAt, scenes, slow, live: liveState };
 }
 // state/viz-check keeps the last few checks; older folders go. Not by count for a prepared visual's
 // folder (visual-<topic>-<name>): `visuals check --all` on a topic with more than a dozen visuals
@@ -423,8 +506,8 @@ function pruneOld(root, keep, n = 12) {
 function report(r, what) {
   if (r.none) return `${what}: no viz blocks to check.`;
   const lines = [], rel = p => S.shown(p);
-  const bad = r.drawings.filter(d => d.problems.length).length;
-  lines.push(`viz-check ${what}: ${r.drawings.length} drawing${r.drawings.length > 1 ? 's' : ''}, light and dark, ${r.width}px wide: ${bad || r.errors.length ? `${bad} with problems${r.errors.length ? `, ${r.errors.length} JS error(s)` : ''}` : 'nothing measurable is wrong'}`);
+  const bad = r.drawings.filter(d => d.problems.length).length, busyN = r.drawings.filter(d => d.busy).length;
+  lines.push(`viz-check ${what}: ${r.drawings.length} drawing${r.drawings.length > 1 ? 's' : ''}, light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${bad || r.errors.length ? `${bad} with problems${r.errors.length ? `, ${r.errors.length} JS error(s)` : ''}` : 'nothing measurable is wrong'}${busyN ? `; ${busyN} busy (a warning, below)` : ''}`);
   for (const e of r.errors) lines.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   for (const d of r.drawings) {
     lines.push(`#${d.n} viz ${d.type}${d.line ? ` (line ${d.line})` : ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
@@ -432,9 +515,11 @@ function report(r, what) {
     const shown = new Map();
     for (const p of d.problems) {
       const k = shown.get(p.kind) || 0; shown.set(p.kind, k + 1);
-      if (k < 3) lines.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : ''}`);
+      if (k < 3) lines.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${only(p)}`);
     }
     for (const [kind, k] of shown) if (k > 3) lines.push(`  ✗ ${LABEL[kind] || kind}: … and ${k - 3} more like that`);
+    if (d.busy) lines.push(`  ⚠ ${d.busy}`);
+    else if (densityLine(d)) lines.push(`  · ${densityLine(d)}`);
     for (const n of d.notes) lines.push(`  · ${n}`);
     if (Object.keys(d.png).length) lines.push(`  look: ${Object.values(d.png).map(rel).join('  ')}`);
   }
@@ -444,10 +529,10 @@ function report(r, what) {
   return lines.join('\n');
 }
 
-// bin/learn viz-check [t] <message id | file.md | -> [--width px] [--out dir]
+// bin/learn viz-check [t] <message id | file.md | -> [--width px] [--narrow px | 0] [--out dir]
 async function cli(f, topicOf, readStdin) {
   const src = f._[f._.length - 1];
-  if (!src) throw new Error('usage: viz-check [topic] <message id | file.md | -> [--width 900] [--out dir]   (- reads markdown from stdin)');
+  if (!src) throw new Error('usage: viz-check [topic] <message id | file.md | -> [--width 900] [--narrow 640 | 0] [--out dir]   (- reads markdown from stdin)');
   let text, topic, label, what;
   const isFile = src !== '-' && fs.existsSync(src) && fs.statSync(src).isFile();
   if (src === '-' || isFile) {
@@ -466,7 +551,7 @@ async function cli(f, topicOf, readStdin) {
     if (!e || typeof e.text !== 'string') throw new Error(`no message ${m[2]} in ${topic}`);
     text = e.text; label = `${topic}-${m[2]}`; what = `${topic}/${m[2]}`;
   }
-  const r = await check({ text, topic, label, outDir: f.out ? path.resolve(f.out) : null, width: Math.max(320, Math.min(2400, Number(f.width) || 900)) });
+  const r = await check({ text, topic, label, outDir: f.out ? path.resolve(f.out) : null, width: Math.max(320, Math.min(2400, Number(f.width) || 900)), narrow: f.narrow == null ? NARROW : Math.max(0, Number(f.narrow) || 0) });
   console.log(report(r, what));
   if (!r.none && (r.errors.length || r.drawings.some(d => d.problems.length))) {
     if (what.includes('/') && /\d{4}-\d{2}-\d{2}\.\d+$/.test(what)) console.log(`Already posted: fix it and put it right in place with \`bin/learn post --corrects ${what.split('/')[1]} --note "what changed"\` (the whole message on stdin).`);
@@ -474,4 +559,4 @@ async function cli(f, topicOf, readStdin) {
   }
 }
 
-module.exports = { check, report, cli, LABEL };
+module.exports = { check, report, cli, LABEL, BUSY, NARROW, only, densityLine };
