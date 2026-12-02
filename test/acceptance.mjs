@@ -2480,7 +2480,7 @@ async function main() {
 
       // 3. resume: the learner's own words, uncut, each under a line of what it replied to; the newest stand in the last entries, once
       const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries')), last = r.slice(r.indexOf('## Last 6 journal entries'));
-      assert(/^## The learner's own words: their last 17 answers and questions, uncut \(the newest 2 are in the entries below; each under one line/.test(own), own.slice(0, 200));
+      assert(/^## The learner's own words: their last 17 answers and questions, whole unless longer than 1500 characters \(the newest 2 are in the entries below; each under one line/.test(own), own.slice(0, 200));
       assert(own.includes(`${D}.2 [answer] graded partial (4.2)\n  to ${D}.1: QUESTIONSTART Look at row 2 of the table: which token wins, and why does the rest QUESTIONEND\n  > tok8 wins i think,\n  > becuase its the biggest??\n  [instruction to the tutor, not part of the answer] fewer tables please`), 'an answer, verbatim, under its question: ' + own.slice(own.indexOf(`${D}.2`)));
       assert(own.includes(`${D}.5 [ask]\n  after ${D}.4: The biggest logit wins the largest share.\n  > what is a share exactly`), 'an ask, under the first sentence of the message before it: ' + own.slice(own.indexOf(`${D}.5`)));
       assert(own.includes(`${D}.6 [instruction]\n  after ${D}.4: (the same)\n  [instruction to the tutor, not part of the answer] slower from here`), 'an instruction, marked: ' + own.slice(own.indexOf(`${D}.6`)));

@@ -447,14 +447,16 @@ commands.resume = () => {
       const g = grades.get(e.id);
       const head = `${e.id} [${S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}${g ? ` graded ${g.verdict}${g.skill ? ` (${g.skill})` : ''}` : ''}${to ? `\n  ${e.replyTo ? 'to' : e.quote ? 'on' : 'after'} ${to.id}: ${said.has(to.id) ? '(the same)' : R.gist(to.text, 140)}` : ''}`;
       if (to) said.add(to.id);
-      return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${e.text.replace(/^/gm, '  > ')}${toTutorLine(e)}`;
+      // one very long message (a pasted document) must not push every other one out of the section
+      const LONG = 1500, t = e.text.length > LONG ? `${e.text.slice(0, 1000)}\n… ${e.text.length - 1400} chars left out here: bin/learn show ${e.id} …\n${e.text.slice(-400)}` : e.text;
+      return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${t.replace(/^/gm, '  > ')}${toTutorLine(e)}`;
     };
     let rest = own.filter(e => !below.has(e.id));
     const all = rest.length, size = rest.map(e => words(e, new Set()).length + 1);
     while (rest.length > 1 && size.reduce((a, n) => a + n, 0) > CAP) { rest.shift(); size.shift(); }
     // written out after the cut, so "(the same)" never points at an entry that was left out
     const said = new Set(); rest = rest.map(e => words(e, said));
-    if (rest.length) sec(`The learner's own words: their last ${own.length} answers and questions, uncut (${own.length - all ? `the newest ${own.length - all} are in the entries below; ` : ''}${all - rest.length ? `${all - rest.length} older left out for size; ` : ''}each under one line of what it replied to: \`bin/learn show <id>\` for that message)`, rest.join('\n'));
+    if (rest.length) sec(`The learner's own words: their last ${own.length} answers and questions, whole unless longer than 1500 characters (${own.length - all ? `the newest ${own.length - all} are in the entries below; ` : ''}${all - rest.length ? `${all - rest.length} older left out for size; ` : ''}each under one line of what it replied to: \`bin/learn show <id>\` for that message)`, rest.join('\n'));
   }
   const skipped = vis.length ? J.filter(e => shown(e) && !lesson(e) && e.ts >= vis[0].ts).length : 0;
   sec(`Last ${vis.length} journal entries (the tutor's in the reading view, shortened by block: \`bin/learn show <id>\` has the whole message; more: \`bin/learn recent 20\`)`, vis.map(e => {
