@@ -109,8 +109,9 @@ them against the learner in front of you.
   can't see, which doesn't lower the grade; if the piece matters, ask for it as a one-line
   question of its own (it came back right each time), and if it doesn't, state it in a clause
   and move on. A partial then means something: part of what they wrote was wrong. The other
-  half is the question: say how much is wanted ("one line", "name the stops in order", "what,
-  and why that direction") so brevity is a choice they make knowingly, and give quantities
+  half is the question: make it ask for one definite thing ("name the stops in order", "what,
+  and why that direction") rather than prescribing a length (a learner asked twice for "in one
+  line"-style tails to stop, 2026-12-03: they answer briefly anyway), and give quantities
   their reference point ("very salty" was read as "as salty as the cell", which made the
   rubric's answer wrong and theirs right).
 - **A word the question leans on has to mean something physical to them.** Three questions in
