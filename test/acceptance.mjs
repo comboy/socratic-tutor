@@ -2489,6 +2489,37 @@ async function main() {
       assert(last.includes('  :::question\n  THIRDQ and with T very large\n  :::') && !/\]\(tip:|const pts/.test(r), 'the last entries are in the reading view');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('reading view: code spans and formulas stay as written; show never changes a learner\'s message; a correction copied from the reading view is refused for its hover notes too; "(the same)" never points at an entry left out for size', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-reading2-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: '' };
+    const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
+    const D = '2026-01-09', E = (n, o) => JSON.stringify({ id: `${D}.${n}`, ts: `${D}T10:${String(n).padStart(2, '0')}:00.000Z`, topic: 'demo', ...o });
+    const first = 'Plain `{{ user|upper }}` and $\\frac{{a}}{{b}}$ with [a note](tip:holds $z_i$ (twice)) on {{bank|bank k}}.', src = `${first}\n\nA second paragraph with a tpyo.`;
+    const mine = 'what does {{ user|upper }} do in [my](tip:x) template';
+    fs.writeFileSync(path.join(copy, 'topics/demo/journal', `${D}.jsonl`), [
+      E(1, { role: 'tutor', kind: 'message', text: src }),
+      E(2, { role: 'user', kind: 'ask', text: mine }),
+      E(3, { role: 'user', kind: 'ask', text: 'BIGASK ' + 'word '.repeat(1700) }),
+      E(4, { role: 'user', kind: 'ask', text: 'SECONDASK on the same message' }),
+      ...[5, 7, 9].flatMap(n => [E(n, { role: 'tutor', kind: 'message', text: `Reply ${n}.` }), E(n + 1, { role: 'user', kind: 'ask', text: `ask ${n + 1}` })]),
+    ].join('\n') + '\n');
+    try {
+      const show = run(['show', `demo/${D}.1`]).stdout;
+      assert(show.includes('Plain `{{ user|upper }}` and $\\frac{{a}}{{b}}$ with a note on bank.'), 'a code span and a formula are what the learner saw; the note (with its formula) and the colour mark around them go: ' + show);
+      assert(run(['show', `demo/${D}.2`]).stdout.includes(mine), 'the learner\'s message, as typed');
+      // a correction from the reading view of a message without a drawing: its hover note would go, silently
+      const body = t => t.split('\n').slice(2).join('\n').replace('tpyo', 'typo');
+      const flat = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], body(show));
+      assert(flat.status !== 0 && /as the reading view prints it[\s\S]*show 2026-01-09\.1 --raw/.test(flat.stderr), 'refused: ' + flat.stderr + flat.stdout);
+      const ok = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], body(run(['show', `demo/${D}.1`, '--raw']).stdout));
+      assert(ok.status === 0 && run(['show', `demo/${D}.1`, '--raw']).stdout.includes(`${first}\n\nA second paragraph with a typo.`), 'from --raw it goes through, note and mark kept: ' + ok.stderr);
+      // .3 is too long for the section and goes with what is older; .4 was said after the same message, which now has to be named
+      const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries'));
+      assert(/older left out for size/.test(own) && !own.includes('BIGASK') && own.includes(`${D}.4 [ask]\n  after ${D}.1: Plain `) && !own.includes('(the same)'), own);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('images: bin/learn image keeps a Commons file (fake API) or a local file in the topic; media: shows it with its credit, offline; click zooms', async () => {
     const http = await import('node:http');
     const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');

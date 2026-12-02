@@ -136,7 +136,8 @@ learner one at a time (`post --queue`, below).
 - `--corrects <id> --note "what changed"`: put right a message you already posted, in place (the
   whole corrected message on stdin; it replaces the old text). Start from `bin/learn show <id>
   --raw`: plain `show` prints the reading view (below), where a drawing is one line, and a
-  correction built from that would lose the drawing (`post` refuses one). The journal stays append-only: a
+  correction built from that would lose the drawing, the hover notes and the colour marks (`post`
+  refuses a text with a folded line, or with a line as the reading view prints it). The journal stays append-only: a
   `correction` entry is added, and the UI, `resume`, `show`, `grep`, the wiki and the stats read
   the corrected text from then on. The learner sees the message change where it stands, marked
   "corrected" with your note, and the earlier version is one click away (`show <id> --previous`
@@ -258,7 +259,7 @@ said, without what only the browser needs. A `viz` block becomes one line (`[dra
 "its caption", 9.1 KB; …]`; a small declarative one, a few bars or a short matrix, stays, since
 its numbers are what the learner was looking at), an embedded picture becomes `[picture: caption
 (visual:name)]`, and `tip:` / `more:` / `term:` links and `{{name|key}}` marks become their
-words. Tables, `:::` blocks, formulas and `msg:` / `wiki:` / `skill:` links stay as they are. The
+words. Tables, `:::` blocks, formulas, code spans and `msg:` / `wiki:` / `skill:` links stay as they are. The
 reason (the learner's point, 2026-12-02): one reply fetched with `show` was 11 KB, 9 KB of it
 drawing code, and a tutor reading history should spend its attention on what was said.
 `--raw` is the source as stored, for when you need the code: to correct the message, or to

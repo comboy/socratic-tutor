@@ -29,10 +29,17 @@ function vizLabel(type, body) {
 const vizLine = (type, body, hint) => { const l = vizLabel(type, body); return `[drawing: viz ${type}${l ? ` "${l}"` : ''}, ${kb(body.length)}${hint ? '; ' + hint : ''}]`; };
 const DRAWING = /^\[drawing: viz [^\n]*\]$/;
 
-// markup of the prose (never applied inside a code block)
-const inline = s => plainNames(s
-  .replace(/!\[([^\]\n]*)\]\(((?:visual|media):[^)\s]+)\)/g, (_, cap, to) => `[picture: ${cap.trim() ? cap.trim() + ' ' : ''}(${to})]`)
-  .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?:tip|more|term):(?:[^()\n]|\([^()\n]*\))*\)/g, '$1'));
+// markup of the prose: never applied inside a code block, and not in a code span or a formula
+// either, which web/js/md.js sets aside the same way before it reads the marks (`{{ user|upper }}`
+// in a lesson on templates and $\frac{{a}}{{b}}$ are what the learner saw, as written). One pass,
+// leftmost first, as there: a hover note may hold a formula, and goes with it.
+const MARKUP = new RegExp([
+  /(`[^`\n]+`|\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?!\d)|\\\(.+?\\\))/,   // 1: as it is
+  /!\[([^\]\n]*)\]\(((?:visual|media):[^)\s]+)\)/,                                                       // 2, 3: a picture
+  /\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?:tip|more|term):(?:[^()\n]|\([^()\n]*\))*\)/,                  // 4: words with a hover note
+  /\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/,                                                                // 5: a name in its colour
+].map(r => r.source).join('|'), 'g');
+const inline = s => s.replace(MARKUP, (all, asIs, cap, to, words, name) => asIs ?? (to != null ? `[picture: ${plainNames(cap).trim() ? plainNames(cap).trim() + ' ' : ''}(${to})]` : words != null ? inline(words) : name));
 
 // text: a message's markdown. opts.hint: how to get the code of a folded drawing (`--raw to see
 // the code`); opts.fold: fold every drawing, the small ones too.
@@ -134,4 +141,12 @@ function gist(text, n = 160) {
   return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
 }
 
-module.exports = { readingView, shorten, gist, blocks };
+// The lines of a message's reading view that its source doesn't have (a drawing's line, a sentence
+// that lost its hover note) and that `text` has: `text` was copied from the reading view, and as a
+// correction it would take those away from the learner without saying so.
+function fromReadingView(source, text) {
+  const src = new Set(String(source).split('\n')), got = new Set(String(text).split('\n'));
+  return readingView(source).split('\n').filter(l => l.trim() && !src.has(l) && got.has(l));
+}
+
+module.exports = { readingView, shorten, gist, blocks, fromReadingView };

@@ -438,19 +438,22 @@ commands.resume = () => {
   // the notes above are what earlier tutors concluded, this is what those conclusions came from.
   // The newest ones stand in the entries below, in their place in the conversation: not twice.
   {
-    const OWN = 20, CAP = 8000, said = new Set(), below = new Set(vis.map(e => e.id)), byId = new Map(J.map(e => [e.id, e]));
+    const OWN = 20, CAP = 8000, below = new Set(vis.map(e => e.id)), byId = new Map(J.map(e => [e.id, e]));
     const grades = new Map(J.filter(e => e.kind === 'grade').map(g => [g.target, g]));
     const own = J.filter(e => e.role === 'user' && ['answer', 'ask'].includes(e.kind) && lesson(e) && !e.imported).slice(-OWN);
-    let rest = own.filter(e => !below.has(e.id)).map(e => {
+    const words = (e, said) => {
       // what it was said to: the question it answers; for an ask, the message it quotes, else the tutor's last one in its thread
       const to = byId.get(e.replyTo) || byId.get(e.quote) || J.slice(0, J.indexOf(e)).reverse().find(x => x.role === 'tutor' && x.kind === 'message' && !appTalk.has(x.id) && S.trackOf(x) === S.trackOf(e));
       const g = grades.get(e.id);
       const head = `${e.id} [${S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}${g ? ` graded ${g.verdict}${g.skill ? ` (${g.skill})` : ''}` : ''}${to ? `\n  ${e.replyTo ? 'to' : e.quote ? 'on' : 'after'} ${to.id}: ${said.has(to.id) ? '(the same)' : R.gist(to.text, 140)}` : ''}`;
       if (to) said.add(to.id);
       return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${e.text.replace(/^/gm, '  > ')}${toTutorLine(e)}`;
-    });
-    const all = rest.length;
-    while (rest.length > 1 && rest.reduce((a, t) => a + t.length + 1, 0) > CAP) rest.shift();
+    };
+    let rest = own.filter(e => !below.has(e.id));
+    const all = rest.length, size = rest.map(e => words(e, new Set()).length + 1);
+    while (rest.length > 1 && size.reduce((a, n) => a + n, 0) > CAP) { rest.shift(); size.shift(); }
+    // written out after the cut, so "(the same)" never points at an entry that was left out
+    const said = new Set(); rest = rest.map(e => words(e, said));
     if (rest.length) sec(`The learner's own words: their last ${own.length} answers and questions, uncut (${own.length - all ? `the newest ${own.length - all} are in the entries below; ` : ''}${all - rest.length ? `${all - rest.length} older left out for size; ` : ''}each under one line of what it replied to: \`bin/learn show <id>\` for that message)`, rest.join('\n'));
   }
   const skipped = vis.length ? J.filter(e => shown(e) && !lesson(e) && e.ts >= vis[0].ts).length : 0;
@@ -831,6 +834,9 @@ async function postCorrection(f) {
   if (target.role !== 'tutor' || target.kind !== 'message') die(`--corrects: ${id} is ${target.role === 'user' ? 'the learner\'s message' : 'a ' + target.kind + ' entry'}; only your own messages can be corrected`);
   if (target.text === text) die(`not posted: this is the text ${id} already has`);
   if (/^\[drawing: viz [^\n]*\]$|\[picture: [^\n]*\((?:visual|media):[^)\s]+\)\]/m.test(text) && !f.force) die(`not posted: this text has a folded drawing or picture line ("[drawing: viz …]", "[picture: …]"), so it was copied from the reading view and the learner would see that line where the drawing was. Start from the source: \`bin/learn show ${id} --raw\`.`);
+  // the same for a text without a drawing: its hover notes and colour marks would go, silently
+  const flat = R.fromReadingView(target.text, text);
+  if (flat.length && !f.force) die(`not posted: ${flat.length} line${flat.length > 1 ? 's are' : ' is'} as the reading view prints ${flat.length > 1 ? 'them' : 'it'}, without the hover notes or colour marks the message has ("${flat[0].slice(0, 60)}${flat[0].length > 60 ? '…' : ''}"), so this was copied from \`show\` and the learner would lose them. Start from the source: \`bin/learn show ${id} --raw\` (or --force, if taking them out is the correction).`);
   if (!String(f.note || '').trim()) die('not posted: say what changed with --note "…" (one line the learner sees next to "corrected", so they know whether to re-read: "the arrow pointed the wrong way; nothing else changed")');
   const C = require('../app/check');
   const probs = C.linkChecker(topic)(text);
@@ -1496,7 +1502,8 @@ commands.show = () => {
   }
   // The reading view by default (app/reading.js): what was said, with a drawing's code folded to a
   // line. --raw is the source as stored: what a correction (`post --corrects`) starts from.
-  const view = t => f.raw || typeof t !== 'string' ? t : R.readingView(t, { hint: `show ${e.id} --raw for the code` });
+  // The learner's own message is printed as they typed it: nothing in it is markup of ours.
+  const view = t => f.raw || typeof t !== 'string' || e.role !== 'tutor' ? t : R.readingView(t, { hint: `show ${e.id} --raw for the code` });
   const app = S.noteOnly(e) ? ' (only an instruction to the tutor)' : e.kind !== 'meta' && S.metaIds(S.readJournal(e.topic)).has(e.id) ? ' (app talk)' : '';
   if (f.previous) {
     if (!e.versions?.length) die(`${e.id} was never corrected`);
