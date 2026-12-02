@@ -17,7 +17,10 @@ you need when you need it.
    everything you need in one go: the learner profile, knowledge across topics, the "Resume here"
    notes, the skill tree with levels and focus, the pending question with its rubric, open notes
    (reviews due, holes, what was put off, the learner's own questions with how near each answer
-   is), glossary term names, and the last messages. For a new
+   is), glossary term names, the learner's own last answers and questions word for word (each
+   under a line of what it replied to), and the last messages. Nearly everything else in it is
+   what earlier tutors concluded about the learner; those two sections are what the conclusions
+   came from, and how they phrase an answer tells you things a note about it has lost. For a new
    topic it says so; then follow `docs/bootstrap.md`. Recaps are the learner's call: after a gap
    the UI offers a "welcome back" button, which arrives as an action asking for one; size it by
    the gap `resume` reports (`docs/method.md`, "Pacing").
@@ -131,7 +134,9 @@ learner one at a time (`post --queue`, below).
   kept out of the wiki, session pages, stats, `msgs` and `resume`. No `--grade`/`--skill`/`--expect`
   and no `:::question` (it would become the pending question); ask in prose instead.
 - `--corrects <id> --note "what changed"`: put right a message you already posted, in place (the
-  whole corrected message on stdin; it replaces the old text). The journal stays append-only: a
+  whole corrected message on stdin; it replaces the old text). Start from `bin/learn show <id>
+  --raw`: plain `show` prints the reading view (below), where a drawing is one line, and a
+  correction built from that would lose the drawing (`post` refuses one). The journal stays append-only: a
   `correction` entry is added, and the UI, `resume`, `show`, `grep`, the wiki and the stats read
   the corrected text from then on. The learner sees the message change where it stands, marked
   "corrected" with your note, and the earlier version is one click away (`show <id> --previous`
@@ -246,6 +251,21 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn track [t] open "a title" "b title" · track [t] rename a|b "title" · track [t] close   # two threads (docs/method.md)
     bin/learn latency [t] [--days n]               # how long the learner waited for replies
     bin/learn recent [n] · show <id> [--previous] · grep <regex> · pending · msgs --skill <id> · term show <name>
+    bin/learn show <id> --raw · recent [n] --full | --raw    # the exact source · recent without shortening
+
+`show`, `recent` and the entries `resume` prints give a message in its **reading view**: what was
+said, without what only the browser needs. A `viz` block becomes one line (`[drawing: viz js
+"its caption", 9.1 KB; …]`; a small declarative one, a few bars or a short matrix, stays, since
+its numbers are what the learner was looking at), an embedded picture becomes `[picture: caption
+(visual:name)]`, and `tip:` / `more:` / `term:` links and `{{name|key}}` marks become their
+words. Tables, `:::` blocks, formulas and `msg:` / `wiki:` / `skill:` links stay as they are. The
+reason (the learner's point, 2026-12-02): one reply fetched with `show` was 11 KB, 9 KB of it
+drawing code, and a tutor reading history should spend its attention on what was said.
+`--raw` is the source as stored, for when you need the code: to correct the message, or to
+reuse a drawing. Where `recent` and `resume` shorten a long message they do it by block and say
+what went (`… 412 chars …`, `… 6 more rows`, `… 2 paragraphs, 900 chars`): a `:::question` is
+always whole and a table keeps its header and first rows, because the next message usually
+refers to exactly those. The learner's own messages are never shortened or changed.
 
 **Term pages** (`terms/<name>.md`: one per glossary term, what goes in them in `docs/method.md`,
 format in `docs/formats.md`) are written *during* the lesson, by you, because you have the context: right

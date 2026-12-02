@@ -30,7 +30,8 @@ holds what they were taught, and shows the edge of it: what lies beyond is in `:
 `bin/learn wiki <topic>` is the map for this job (`app/wikireview.js`; `--all` for every page,
 `--only fog,dup,…` for one kind, `--json`). It reads the files and the journal and lists where a
 page probably needs a reader. Each line is a pointer, not a verdict; the lessons decide
-(`bin/learn show <id>`, `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
+(`bin/learn show <id>`: the reading view, a drawing folded to one line, `--raw` when you want its
+code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
 
 - **Fog that may have lifted.** A fog line names a skill that had lessons since the page was
   written, or a term first taught since. Read those lessons: what they taught moves out of the
