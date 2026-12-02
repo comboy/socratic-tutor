@@ -24,6 +24,7 @@ const { spawn } = require('child_process');
 }
 const S = require('../app/store');
 const T = require('../app/session');
+const R = require('../app/reading');
 const { serverUp, viaServer } = require('../app/client');
 
 const argv = process.argv.slice(2);
@@ -150,8 +151,8 @@ bin/learn tree [t]                       print the skill tree as an outline · t
 bin/learn legend [t] [set <key> <#color> "label" [--term name] | rm <key>]   colours for recurring things in diagrams
 bin/learn log [t] "what happened"        append to today's entry in log.md
 bin/learn feedback "remark"              a note for the builder about the app or the process (not the lesson)
-bin/learn pending [t] · recent [n] [--topic t] · msgs [t] --skill id · status · grep [-i|--case] <regex> [--topic t]
-bin/learn show [--topic t] <id> [--previous] · show <topic>/<id>   ids repeat across topics (2026-11-21.4 in two topics)
+bin/learn pending [t] · recent [n] [--topic t] [--full|--raw] · msgs [t] --skill id · status · grep [-i|--case] <regex> [--topic t]
+bin/learn show [--topic t] <id> [--raw] [--previous] · show <topic>/<id>   a message in the reading view (drawings folded to a line); --raw: its exact source (for post --corrects). Ids repeat across topics
                                          (msgs and grep leave out app talk; --all includes it)
 bin/learn image [t] <Commons file/URL | file --author a --license l> · image search "words" · image list [t]
                                          keep a real image in the topic (offline, credited): ![caption](media:<file>)
@@ -432,10 +433,30 @@ commands.resume = () => {
   // over must not miss what the learner asked for two messages ago: it is shown, marked)
   const lesson = e => !appTalk.has(e.id) || S.noteOnly(e);
   const vis = J.filter(e => shown(e) && lesson(e)).slice(-n);
+  // The learner's own words, whole. What they type is a small share of what a tutor reads here,
+  // and how they put an answer says a lot about what they understand (their point, 2026-12-02):
+  // the notes above are what earlier tutors concluded, this is what those conclusions came from.
+  // The newest ones stand in the entries below, in their place in the conversation: not twice.
+  {
+    const OWN = 20, CAP = 8000, said = new Set(), below = new Set(vis.map(e => e.id)), byId = new Map(J.map(e => [e.id, e]));
+    const grades = new Map(J.filter(e => e.kind === 'grade').map(g => [g.target, g]));
+    const own = J.filter(e => e.role === 'user' && ['answer', 'ask'].includes(e.kind) && lesson(e) && !e.imported).slice(-OWN);
+    let rest = own.filter(e => !below.has(e.id)).map(e => {
+      // what it was said to: the question it answers; for an ask, the message it quotes, else the tutor's last one in its thread
+      const to = byId.get(e.replyTo) || byId.get(e.quote) || J.slice(0, J.indexOf(e)).reverse().find(x => x.role === 'tutor' && x.kind === 'message' && !appTalk.has(x.id) && S.trackOf(x) === S.trackOf(e));
+      const g = grades.get(e.id);
+      const head = `${e.id} [${S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}${g ? ` graded ${g.verdict}${g.skill ? ` (${g.skill})` : ''}` : ''}${to ? `\n  ${e.replyTo ? 'to' : e.quote ? 'on' : 'after'} ${to.id}: ${said.has(to.id) ? '(the same)' : R.gist(to.text, 140)}` : ''}`;
+      if (to) said.add(to.id);
+      return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${e.text.replace(/^/gm, '  > ')}${toTutorLine(e)}`;
+    });
+    const all = rest.length;
+    while (rest.length > 1 && rest.reduce((a, t) => a + t.length + 1, 0) > CAP) rest.shift();
+    if (rest.length) sec(`The learner's own words: their last ${own.length} answers and questions, uncut (${own.length - all ? `the newest ${own.length - all} are in the entries below; ` : ''}${all - rest.length ? `${all - rest.length} older left out for size; ` : ''}each under one line of what it replied to: \`bin/learn show <id>\` for that message)`, rest.join('\n'));
+  }
   const skipped = vis.length ? J.filter(e => shown(e) && !lesson(e) && e.ts >= vis[0].ts).length : 0;
-  sec(`Last ${vis.length} journal entries (more: \`bin/learn recent 20\`, \`bin/learn show <id>\`)`, vis.map(e => {
+  sec(`Last ${vis.length} journal entries (the tutor's in the reading view, shortened by block: \`bin/learn show <id>\` has the whole message; more: \`bin/learn recent 20\`)`, vis.map(e => {
     if (e.kind === 'grade') return `${e.id} [grade] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`;
-    const text = e.role === 'tutor' && e.text.length > 900 ? e.text.slice(0, 450) + ' … ' + e.text.slice(-400) : e.text;
+    const text = e.role === 'tutor' ? R.shorten(R.readingView(e.text, { hint: `show ${e.id} --raw` }), 1200) : e.text;
     const head = `${e.id} [${e.role === 'tutor' ? 'tutor' : S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}`;
     return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`;
   }).join('\n') + (skipped ? `\n(+ ${skipped} app-talk entr${skipped > 1 ? 'ies' : 'y'} since ${vis[0].id}, not shown: \`bin/learn recent\` has them)` : ''));
@@ -809,6 +830,7 @@ async function postCorrection(f) {
   if (!target) die(`--corrects: no message ${id} in ${topic}`);
   if (target.role !== 'tutor' || target.kind !== 'message') die(`--corrects: ${id} is ${target.role === 'user' ? 'the learner\'s message' : 'a ' + target.kind + ' entry'}; only your own messages can be corrected`);
   if (target.text === text) die(`not posted: this is the text ${id} already has`);
+  if (/^\[drawing: viz [^\n]*\]$|\[picture: [^\n]*\((?:visual|media):[^)\s]+\)\]/m.test(text) && !f.force) die(`not posted: this text has a folded drawing or picture line ("[drawing: viz …]", "[picture: …]"), so it was copied from the reading view and the learner would see that line where the drawing was. Start from the source: \`bin/learn show ${id} --raw\`.`);
   if (!String(f.note || '').trim()) die('not posted: say what changed with --note "…" (one line the learner sees next to "corrected", so they know whether to re-read: "the arrow pointed the wrong way; nothing else changed")');
   const C = require('../app/check');
   const probs = C.linkChecker(topic)(text);
@@ -1388,7 +1410,8 @@ commands.check = () => {
 };
 
 commands.recent = () => {
-  const f = flags(argv, { topic: 'string' });
+  const spec = { topic: 'string', raw: 'bool', full: 'bool' };
+  const f = noStrayFlags(flags(argv, spec), spec, 'recent [n] [--topic t] [--full | --raw]');
   const n = Number(f._[0]) || 12;
   const topic = f.topic || defaultTopic();
   if (!topic) die('no topic');
@@ -1404,7 +1427,8 @@ commands.recent = () => {
     if (typeof e.text !== 'string') { console.log(`${e.id} [${e.kind}]`); continue; }
     if (S.noteOnly(e)) { console.log(`${e.id} [instruction${e.track ? `, thread ${e.track}` : ''}]${toTutorLine(e)}`); continue; }
     const tag = (e.role === 'tutor' ? `tutor${e.question ? ' ?' : ''}` : `${e.kind}${e.replyTo ? ' → ' + e.replyTo : ''}`) + (e.track ? `, thread ${e.track}` : '') + (meta.has(e.id) && e.kind !== 'meta' ? ', app talk' : '');
-    const text = e.role === 'tutor' && e.text.length > 700 ? e.text.slice(0, 350) + ' … ' + e.text.slice(-300) : e.text;
+    // the reading view (app/reading.js), shortened by block; --full: the reading view, whole; --raw: the source, whole
+    const text = f.raw || e.role !== 'tutor' ? e.text : f.full ? R.readingView(e.text, { hint: `show ${e.id} --raw` }) : R.shorten(R.readingView(e.text, { hint: `show ${e.id} --raw` }), 900);
     console.log(`${e.id} [${tag}]${e.skills?.length ? ' skills=' + e.skills.join(',') : ''}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`);
   }
   const queued = S.inboxIds();
@@ -1459,9 +1483,9 @@ commands.allow = async () => {
 };
 
 commands.show = () => {
-  const f = noStrayFlags(flags(argv, { topic: 'string', previous: 'bool' }), { topic: 1, previous: 1 }, 'show [--topic t] <id> [--previous]  ·  show <topic>/<id>');
+  const f = noStrayFlags(flags(argv, { topic: 'string', previous: 'bool', raw: 'bool' }), { topic: 1, previous: 1, raw: 1 }, 'show [--topic t] <id> [--raw] [--previous]  ·  show <topic>/<id>');
   const id = f._[0];
-  if (!id) die('usage: show [--topic t] <id>  ·  show <topic>/<id>');
+  if (!id) die('usage: show [--topic t] <id> [--raw] [--previous]  ·  show <topic>/<id>');
   if (f.topic && !S.listTopics().includes(f.topic)) die(`unknown topic ${f.topic}`);
   // an id without a topic: the current topic first; say so when another topic has the same id
   const e = f.topic ? S.findEntry(`${f.topic}/${id.replace(/^[a-z0-9-]+\//, '')}`) : S.findEntry(id, defaultTopic());
@@ -1470,14 +1494,17 @@ commands.show = () => {
     const also = S.listTopics().filter(t => t !== e.topic && S.findEntry(`${t}/${id}`));
     if (also.length) console.error(`(${id} is in ${e.topic}; also in ${also.join(', ')}: \`show ${also[0]}/${id}\`)`);
   }
+  // The reading view by default (app/reading.js): what was said, with a drawing's code folded to a
+  // line. --raw is the source as stored: what a correction (`post --corrects`) starts from.
+  const view = t => f.raw || typeof t !== 'string' ? t : R.readingView(t, { hint: `show ${e.id} --raw for the code` });
   const app = S.noteOnly(e) ? ' (only an instruction to the tutor)' : e.kind !== 'meta' && S.metaIds(S.readJournal(e.topic)).has(e.id) ? ' (app talk)' : '';
   if (f.previous) {
     if (!e.versions?.length) die(`${e.id} was never corrected`);
-    e.versions.forEach((v, i) => console.log(`── ${e.id}, version ${i + 1} of ${e.versions.length + 1} (as posted ${v.ts}) ──\n\n${v.text}\n`));
+    e.versions.forEach((v, i) => console.log(`── ${e.id}, version ${i + 1} of ${e.versions.length + 1} (as posted ${v.ts}) ──\n\n${view(v.text)}\n`));
     return;
   }
   const corr = e.corrected ? `\n(corrected ${e.corrected.ts}${e.corrected.note ? ': ' + e.corrected.note : ''}; this is the current text, \`show ${e.id} --previous\` prints the earlier one)` : '';
-  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${e.text || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${e.newText}` : e.toTutor ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
+  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${view(e.text) || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${view(e.newText)}` : e.toTutor ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
 };
 
 commands.grep = () => {

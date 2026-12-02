@@ -1,0 +1,137 @@
+// The reading view of a message: what was said, without what only the browser needs.
+//
+// A tutor reading history (`bin/learn show`, `recent`, the entries `resume` prints) spends its
+// attention on every byte it is given. A reply's source is often mostly drawing code (measured
+// 2026-12-02: one reply of 11 KB, 9 KB of it a `viz js` block with 1080 numbers, 1.5 KB prose),
+// and the hover notes and colour marks around the words are for the learner's eyes. So by default
+// those commands print this view, and `--raw` prints the source (what `post --corrects` needs).
+//
+// What stays: prose, tables, `:::` blocks, formulas, `msg:` / `wiki:` / `skill:` links (addresses a
+// tutor uses), ordinary code blocks, and a small declarative drawing (a few bars, a short matrix:
+// its numbers are what the learner was looking at when they answered).
+const { plainNames } = require('../web/js/markup.js');
+const { questionText } = require('../web/js/journal.js');
+
+const FENCE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm;
+const VIZ = /^ {0,3}(?:`{3,}|~{3,})[ \t]*viz[ \t]+([A-Za-z0-9_-]+)[^\n]*\n([\s\S]*?)\n? {0,3}(?:`{3,}|~{3,})[ \t]*$/;
+// a declarative drawing this small is kept as it is (shorten() folds it first when space is short)
+const SMALL_VIZ = 320;
+const kb = n => n < 1000 ? `${n} chars` : `${(n / 1024).toFixed(1)} KB`;
+const oneLine = (s, n) => { s = plainNames(String(s)).replace(/\*+|`/g, '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+
+// the words a drawing carries about itself: its caption or title, else the first comment line of a `viz js`
+function vizLabel(type, body) {
+  const m = body.match(/\b(?:caption|title)["']?\s*:\s*(["'`])((?:\\.|(?!\1).)+)\1/);
+  if (m) return oneLine(m[2].replace(/\\(.)/g, '$1').replace(/"/g, "'"), 90);
+  const c = type === 'js' && body.match(/^\s*\/\/\s*(\S.*)$/m);
+  return c ? oneLine(c[1], 90) : '';
+}
+const vizLine = (type, body, hint) => { const l = vizLabel(type, body); return `[drawing: viz ${type}${l ? ` "${l}"` : ''}, ${kb(body.length)}${hint ? '; ' + hint : ''}]`; };
+const DRAWING = /^\[drawing: viz [^\n]*\]$/;
+
+// markup of the prose (never applied inside a code block)
+const inline = s => plainNames(s
+  .replace(/!\[([^\]\n]*)\]\(((?:visual|media):[^)\s]+)\)/g, (_, cap, to) => `[picture: ${cap.trim() ? cap.trim() + ' ' : ''}(${to})]`)
+  .replace(/\[((?:[^\[\]\n]|\[[^\[\]\n]*\])+)\]\((?:tip|more|term):(?:[^()\n]|\([^()\n]*\))*\)/g, '$1'));
+
+// text: a message's markdown. opts.hint: how to get the code of a folded drawing (`--raw to see
+// the code`); opts.fold: fold every drawing, the small ones too.
+function readingView(text, opts = {}) {
+  const src = String(text || ''), hint = opts.hint ?? '--raw to see the code';
+  let out = '', at = 0;
+  for (const m of src.matchAll(FENCE)) {
+    out += inline(src.slice(at, m.index));
+    const v = m[0].match(VIZ);
+    out += !v ? m[0] : (opts.fold || v[1].toLowerCase() === 'js' || v[2].length > SMALL_VIZ) ? vizLine(v[1].toLowerCase(), v[2], hint) : m[0];
+    at = m.index + m[0].length;
+  }
+  return out + inline(src.slice(at));
+}
+
+// ---- shortening by block
+// The old way cut the middle out of a long message, which is where its table or its question
+// usually stood, and the next message refers to exactly those. Here the message is taken apart
+// into blocks and the cheapest go first: drawings, then the middle of long paragraphs, then the
+// later rows of long tables, then whole paragraphs from the middle. The budget is a target: what
+// is left after that (the question, table heads, one-line drawings) is printed. A `:::question` block is
+// never touched, and every cut says how much it left out.
+function blocks(text) {
+  const out = []; let cur = [], inside = null;   // inside: the fence or the ::: block we are in
+  const push = () => { if (cur.length) out.push(cur.join('\n')); cur = []; };
+  for (const line of String(text).split('\n')) {
+    if (inside) {
+      cur.push(line);
+      if (inside === ':::' ? /^:::\s*$/.test(line) : new RegExp(`^ {0,3}${inside}[ \\t]*$`).test(line)) { inside = null; push(); }
+      continue;
+    }
+    const fence = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (fence) { push(); cur.push(line); inside = fence[1]; continue; }
+    if (/^:::[a-z]/.test(line)) { push(); cur.push(line); inside = ':::'; continue; }
+    if (!line.trim()) { push(); continue; }
+    cur.push(line);
+  }
+  push();
+  return out;
+}
+const kindOf = b => /^:::question/.test(b) ? 'question' : DRAWING.test(b) ? 'drawing' : /^ {0,3}(`{3,}|~{3,})[ \t]*viz\b/.test(b) ? 'viz'
+  : b.split('\n').length > 2 && b.split('\n').every(l => /^\s*\|/.test(l)) ? 'table' : 'prose';
+
+// the middle out of a paragraph, at word ends, saying how much
+function cutMiddle(b, keep) {
+  if (b.length <= keep + 120) return b;   // a cut that saves less than a line costs more than it gives
+  let head = b.slice(0, Math.round(keep * 0.6)), tail = b.slice(b.length - Math.round(keep * 0.4));
+  head = head.replace(/\s+\S*$/, '') || head; tail = tail.replace(/^\S*\s+/, '') || tail;
+  return `${head} … ${b.length - head.length - tail.length} chars … ${tail}`;
+}
+function cutTable(b, rows) {
+  const lines = b.split('\n'), head = /^\s*\|?[\s:|-]+\|?\s*$/.test(lines[1] || '') ? 2 : 1;
+  if (lines.length <= head + rows + 1) return b;
+  return [...lines.slice(0, head + rows), `… ${lines.length - head - rows} more rows`].join('\n');
+}
+
+function shorten(text, budget) {
+  if (text.length <= budget) return text;
+  let B = blocks(text).map(b => ({ text: b, kind: kindOf(b) }));
+  const size = () => B.reduce((n, b) => n + b.text.length + 2, -2);
+  // 1. drawings: a kept small one folds to its line, and a line loses its hint
+  for (const b of B) {
+    if (b.kind === 'viz') { b.text = readingView(b.text, { fold: true, hint: '' }); b.kind = 'drawing'; }
+    else if (b.kind === 'drawing') b.text = b.text.replace(/; [^;"\]]*\]$/, ']');
+  }
+  // 2. the middle of long paragraphs: the longest give the most, down to a floor that still reads
+  // (each pass cuts from the original, so a paragraph is never cut twice into "… … …")
+  const prose = B.filter(b => b.kind === 'prose').sort((a, b) => b.text.length - a.text.length);
+  for (const b of prose) b.was = b.text;
+  for (const keep of [600, 400, 280, 200]) for (const b of prose) if (size() > budget) b.text = cutMiddle(b.was, keep);
+  // 3. long tables: the header and the first rows
+  for (const b of B) if (size() > budget && b.kind === 'table') b.text = cutTable(b.text, 4);
+  // 4. whole blocks from the middle; the first and the last block, tables and the question stay
+  if (size() > budget) {
+    const mid = B.map((b, i) => i).filter(i => i > 0 && i < B.length - 1 && B[i].kind === 'prose' && B[i].text.length >= 100);   // (a short line is often what introduces the table after it; a drawing is one line already)
+    const order = [...mid].sort((a, b) => Math.abs(b - (B.length - 1) / 2) - Math.abs(a - (B.length - 1) / 2));   // nearest the middle last
+    const gone = new Set();
+    while (order.length && size() - [...gone].reduce((n, i) => n + B[i].text.length + 2, 0) + 40 > budget) gone.add(order.pop());
+    if (gone.size) {
+      const out = []; let run = null;
+      B.forEach((b, i) => {
+        if (!gone.has(i)) { run = null; out.push(b); return; }
+        if (!run) { run = { kind: 'gap', n: 0, chars: 0, text: '' }; out.push(run); }
+        run.n++; run.chars += (b.was || b.text).length; run.text = `… ${run.n} paragraph${run.n > 1 ? 's' : ''}, ${run.chars} chars`;
+      });
+      B = out;
+    }
+  }
+  return B.map(b => b.text).join('\n\n');
+}
+
+// One line of what a learner's message replied to: the tutor's question if that message asked
+// one, else how it began.
+function gist(text, n = 160) {
+  const q = questionText(text);
+  const body = q ?? String(text || '').replace(FENCE, ' ').replace(/^#{1,6} +[^\n]*$/gm, ' ').replace(/^:::[^\n]*$/gm, ' ');
+  let t = oneLine(inline(body).replace(/\[([^\]\n]+)\]\([a-z]+:[^)\n]*\)/g, '$1').replace(/\$\$?/g, ''), 4000);
+  if (q == null) { const s = t.match(/^.{20,}?[.?!:](?=\s|$)/); if (s) t = s[0]; }
+  return t.length > n ? t.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : t;
+}
+
+module.exports = { readingView, shorten, gist, blocks };

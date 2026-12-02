@@ -2418,6 +2418,77 @@ async function main() {
     assert(/^learn: not found: 2099-01-01\.1 in cells/m.test(showErr('--topic', 'cells', '2099-01-01.1').stderr), 'missing id');
     assert(/show \[--topic t\] <id>[^·\n]*· show <topic>\/<id>/.test(learn('help')), 'help lists the topic/id form');
   });
+  await test('reading view: show / recent / resume print what was said (drawings folded, hover notes as their words), shorten by block, and resume has the learner\'s own words; --raw is the source', async () => {
+    // its own data home (the pristine fixture plus one day), so nothing here leans on the tests before it
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-reading-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: '' };
+    const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
+    const D = '2026-01-09', long = w => Array.from({ length: 90 }, (_, i) => `${w}${i}`).join(' ') + '.';
+    const code = '// CODEMARK a curve with its points\nconst pts = [' + Array.from({ length: 600 }, (_, i) => i * 7 % 101).join(', ') + '];\nctx.d3.select(el).append("svg");';
+    const question = ':::question\nQUESTIONSTART Look at [row 2 of the table](msg:#table-row2): which token wins,\n\nand why does the rest QUESTIONEND\n:::';
+    const table = ['| token | logit | share |', '|---|---|---|', ...Array.from({ length: 9 }, (_, i) => `| tok${i} | ${i}.5 | ROW${i} |`)].join('\n');
+    const src = ['# A heading', `OPENING ${long('alpha')} CLOSING`,
+      'The [query](tip:what this token looks for (here: a place word)) meets [the stored side](more:keys | one per earlier token) of {{bank|bank k}}, see [softmax](term:softmax) and [the recap](msg:2026-01-05.16) and [the page](wiki:page/residual-stream).',
+      '![A ball crosses the wall](visual:ball-crosses?step=2)', '![The fork](media:fork.png)',
+      '```viz js\n' + code + '\n```', '```viz bars\n{ items: [{label:"river", value:0.6}, {label:"money", value:0.3}], title: "SMALLBARS" }\n```',
+      '```python\nprint("[kept](tip:as it is)")\n```', table, `MIDDLE ${long('beta')} MIDEND`, question].join('\n\n');
+    const E = (n, o) => JSON.stringify({ id: `${D}.${n}`, ts: `${D}T10:${String(n).padStart(2, '0')}:00.000Z`, topic: 'demo', ...o });
+    fs.writeFileSync(path.join(copy, 'topics/demo/journal', `${D}.jsonl`), [
+      E(1, { role: 'tutor', kind: 'message', text: src, question: true, skills: ['4.2'] }),
+      E(2, { role: 'user', kind: 'answer', replyTo: `${D}.1`, text: 'tok8 wins i think,\nbecuase its the biggest??', toTutor: 'fewer tables please' }),
+      E(3, { role: 'tutor', kind: 'grade', target: `${D}.2`, questionId: `${D}.1`, verdict: 'partial', skill: '4.2' }),
+      E(4, { role: 'tutor', kind: 'message', text: '# Next\n\nThe biggest logit wins the largest share. A second sentence that is not the gist.\n\nMore text.' }),
+      E(5, { role: 'user', kind: 'ask', text: 'what is a share exactly' }),
+      E(6, { role: 'user', kind: 'answer', text: '', toTutor: 'slower from here' }),
+      E(7, { role: 'tutor', kind: 'message', text: 'A share is its probability.\n\n:::question\nSECONDQ what do the shares sum to\n:::', question: true }),
+      E(8, { role: 'user', kind: 'answer', replyTo: `${D}.7`, text: 'one' }),
+      E(9, { role: 'tutor', kind: 'grade', target: `${D}.8`, questionId: `${D}.7`, verdict: 'correct', skill: '3.1' }),
+      E(10, { role: 'tutor', kind: 'message', text: 'Right.\n\n:::question\nTHIRDQ and with T very large\n:::', question: true }),
+      E(11, { role: 'user', kind: 'answer', replyTo: `${D}.10`, text: 'NEWESTANSWER all equal' }),
+      E(12, { role: 'tutor', kind: 'message', text: 'Yes, all equal.' }),
+    ].join('\n') + '\n');
+    try {
+      // 1. show: the reading view by default, the exact source with --raw
+      const show = run(['show', `demo/${D}.1`]).stdout, raw = run(['show', `demo/${D}.1`, '--raw']).stdout;
+      assert(raw.includes(src) && !show.includes('const pts'), 'show --raw is the source; show has no drawing code');
+      assert(new RegExp(`^\\[drawing: viz js "CODEMARK a curve with its points", \\d\\.\\d KB; show ${D}\\.1 --raw for the code\\]$`, 'm').test(show), 'the drawing, as one line: ' + show.match(/^\[drawing[^\n]*/m)?.[0]);
+      assert(show.includes('```viz bars\n{ items:') && show.includes('SMALLBARS'), 'a small declarative drawing stays: its numbers are what the learner saw');
+      assert(show.includes('[picture: A ball crosses the wall (visual:ball-crosses?step=2)]') && show.includes('[picture: The fork (media:fork.png)]'), 'pictures: ' + show.match(/^\[picture[^\n]*/m)?.[0]);
+      assert(show.includes('The query meets the stored side of bank, see softmax and [the recap](msg:2026-01-05.16) and [the page](wiki:page/residual-stream).'), 'hover notes and colour marks as their words; msg: and wiki: addresses kept');
+      assert(show.includes('print("[kept](tip:as it is)")') && show.includes(table) && show.includes(question) && show.includes(long('beta')), 'code, the table, the question and the prose are whole');
+      assert(show.length < raw.length / 2, `show ${show.length} of ${raw.length} chars`);
+      const bad = run(['show', `demo/${D}.1`, '--source']);
+      assert(bad.status === 1 && /unknown option --source/.test(bad.stderr), 'unknown flag: ' + bad.stderr);
+      // a correction started from the reading view would put the folded line where the drawing was: refused, pointing at --raw
+      const corr = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], show.split('\n').slice(2).join('\n'));
+      assert(corr.status !== 0 && /copied from the reading view[\s\S]*show 2026-01-09\.1 --raw/.test(corr.stderr), 'correction from the reading view: ' + corr.stderr + corr.stdout);
+      assert(run(['show', `demo/${D}.1`, '--raw']).stdout === raw, 'the refused correction changed nothing');
+
+      // 2. shortened by block (recent, resume): drawings go first, then the middle of long paragraphs, then table rows; the question is whole
+      const rec = run(['recent', '12', '--topic', 'demo']).stdout, one = rec.slice(rec.indexOf(`${D}.1 [tutor ?]`), rec.indexOf(`${D}.2 [answer`));
+      assert(one.includes(question.replace(/^/gm, '  ')), 'the question block, whole: ' + one);
+      assert(one.includes('| token | logit | share |') && one.includes('ROW0') && one.includes('ROW3') && !one.includes('ROW8') && /… 5 more rows/.test(one), 'the table keeps its header and first rows, and says how many went: ' + one);
+      assert(/OPENING alpha0 [^\n]* … \d+ chars … [^\n]*alpha89\. CLOSING/.test(one), 'a long paragraph loses its middle, and says how much: ' + one);
+      assert(/\n  … 1 paragraph, \d+ chars\n/.test(one) && !one.includes('MIDEND'), 'still too long: a whole paragraph from the middle goes, and the line says so: ' + one);
+      assert(/\[drawing: viz js "CODEMARK[^\n]*KB\]/.test(one) && /\[drawing: viz bars "SMALLBARS", \d+ chars\]/.test(one) && !one.includes('items:'), 'drawings are a line each, the small one too: ' + one);
+      assert(one.length < 2200, `recent prints ${one.length} chars of it`);
+      const full = run(['recent', '12', '--topic', 'demo', '--full']).stdout, rraw = run(['recent', '12', '--topic', 'demo', '--raw']).stdout;
+      assert(full.includes('ROW8') && full.includes(long('beta')) && !full.includes('const pts') && rraw.includes('const pts') && rraw.includes('(tip:what this token'), 'recent --full: the reading view uncut; --raw: the source');
+      assert(rec.includes(`${D}.2 [answer → ${D}.1]\n  tok8 wins i think,\n  becuase its the biggest??\n  [instruction to the tutor, not part of the answer] fewer tables please`), 'the learner\'s messages are never cut or changed');
+
+      // 3. resume: the learner's own words, uncut, each under a line of what it replied to; the newest stand in the last entries, once
+      const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries')), last = r.slice(r.indexOf('## Last 6 journal entries'));
+      assert(/^## The learner's own words: their last 17 answers and questions, uncut \(the newest 2 are in the entries below; each under one line/.test(own), own.slice(0, 200));
+      assert(own.includes(`${D}.2 [answer] graded partial (4.2)\n  to ${D}.1: QUESTIONSTART Look at row 2 of the table: which token wins, and why does the rest QUESTIONEND\n  > tok8 wins i think,\n  > becuase its the biggest??\n  [instruction to the tutor, not part of the answer] fewer tables please`), 'an answer, verbatim, under its question: ' + own.slice(own.indexOf(`${D}.2`)));
+      assert(own.includes(`${D}.5 [ask]\n  after ${D}.4: The biggest logit wins the largest share.\n  > what is a share exactly`), 'an ask, under the first sentence of the message before it: ' + own.slice(own.indexOf(`${D}.5`)));
+      assert(own.includes(`${D}.6 [instruction]\n  after ${D}.4: (the same)\n  [instruction to the tutor, not part of the answer] slower from here`), 'an instruction, marked: ' + own.slice(own.indexOf(`${D}.6`)));
+      assert(/2026-01-05\.3 \[answer\] graded correct \(1\.1\)\n  to 2026-01-05\.2: [^\n]{20,141}\n  > I think the text gets chopped/.test(own), 'older ones too, the reply line within its length');
+      assert(!own.includes('NEWESTANSWER') && !own.includes(`${D}.8 [`) && last.includes(`${D}.11 [answer]\n  NEWESTANSWER all equal`) && last.includes(`${D}.8 [answer]\n  one`), 'the newest are in the last entries, not twice');
+      assert(last.includes('  :::question\n  THIRDQ and with T very large\n  :::') && !/\]\(tip:|const pts/.test(r), 'the last entries are in the reading view');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('images: bin/learn image keeps a Commons file (fake API) or a local file in the topic; media: shows it with its credit, offline; click zooms', async () => {
     const http = await import('node:http');
     const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
