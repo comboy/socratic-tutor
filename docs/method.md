@@ -264,6 +264,17 @@ nobody will look for it.
   sentence, not understanding. `bin/learn level` logs why.
 - A vague or partially correct answer isn't correct yet; probe until you know whether they
   understand. Crediting an insight they didn't express grades your own explanation, not theirs.
+- **A sitting can open with one cold review in the main thread.** For two days the reviews
+  waited in the second thread while the learner stayed in the first (about a hundred messages
+  against none), so nearly every graded answer was given with the table or picture just above
+  it, and the count of "correct" said little about what was kept (2026-12-01, reviewer and
+  tutor). The learner on the second thread, the next day: mixed feelings; with distractions
+  around, waiting costs little and one thread is easier, because coming back to the other
+  means re-reading their own reply and the question first. So don't count on thread b to carry
+  the reviews: when they return after a gap of hours or more, put the oldest due review first
+  in the thread they are in, self-contained, one question, then go on. Keep it free-text with
+  a "why": they considered pick-an-option answers and found that being made to explain is what
+  shows them the difference between having read something and understanding it.
 - **Spaced review:** re-test earlier skills without warning (that shows what was kept), from the
   `review` notes and the "due for review" list. A failed review lowers the level and puts the
   skill back in the loop.
