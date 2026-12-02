@@ -2501,9 +2501,9 @@ async function main() {
     fs.writeFileSync(path.join(copy, 'topics/demo/journal', `${D}.jsonl`), [
       E(1, { role: 'tutor', kind: 'message', text: src }),
       E(2, { role: 'user', kind: 'ask', text: mine }),
-      E(3, { role: 'user', kind: 'ask', text: 'BIGASK ' + 'word '.repeat(1700) }),
-      E(4, { role: 'user', kind: 'ask', text: 'SECONDASK on the same message' }),
-      ...[5, 7, 9].flatMap(n => [E(n, { role: 'tutor', kind: 'message', text: `Reply ${n}.` }), E(n + 1, { role: 'user', kind: 'ask', text: `ask ${n + 1}` })]),
+      ...[3, 4, 5, 6, 7, 8].map(n => E(n, { role: 'user', kind: 'ask', text: `BIGASK${n} ` + 'word '.repeat(1700) })),
+      E(9, { role: 'user', kind: 'ask', text: 'SECONDASK on the same message' }),
+      ...[10, 12, 14].flatMap(n => [E(n, { role: 'tutor', kind: 'message', text: `Reply ${n}.` }), E(n + 1, { role: 'user', kind: 'ask', text: `ask ${n + 1}` })]),
     ].join('\n') + '\n');
     try {
       const show = run(['show', `demo/${D}.1`]).stdout;
@@ -2515,9 +2515,11 @@ async function main() {
       assert(flat.status !== 0 && /as the reading view prints it[\s\S]*show 2026-01-09\.1 --raw/.test(flat.stderr), 'refused: ' + flat.stderr + flat.stdout);
       const ok = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], body(run(['show', `demo/${D}.1`, '--raw']).stdout));
       assert(ok.status === 0 && run(['show', `demo/${D}.1`, '--raw']).stdout.includes(`${first}\n\nA second paragraph with a typo.`), 'from --raw it goes through, note and mark kept: ' + ok.stderr);
-      // .3 is too long for the section and goes with what is older; .4 was said after the same message, which now has to be named
+      // six long asks after one message: each is cut in its middle (one pasted document must not empty the section), and together
+      // they still push the oldest out; the first one left was said after the same message as those gone, which now has to be named
       const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries'));
-      assert(/older left out for size/.test(own) && !own.includes('BIGASK') && own.includes(`${D}.4 [ask]\n  after ${D}.1: Plain `) && !own.includes('(the same)'), own);
+      const firstAfter = own.match(new RegExp(`${D.replace(/-/g, '\\-')}\\.\\d+ \\[ask\\]\\n  after ${D}\\.1: (\\S+)`));
+      assert(/older left out for size/.test(own) && !own.includes('BIGASK3 ') && own.includes('BIGASK8 ') && /chars left out here: bin\/learn show 2026-01-09\.8/.test(own) && firstAfter && firstAfter[1] === 'Plain' && own.includes('SECONDASK'), own.slice(0, 1500));
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('images: bin/learn image keeps a Commons file (fake API) or a local file in the topic; media: shows it with its credit, offline; click zooms', async () => {
