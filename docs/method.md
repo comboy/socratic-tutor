@@ -78,7 +78,12 @@ them against the learner in front of you.
   "why") rather than rewording the abstraction.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowing it to the part they could reason out from what they had worked straight
-  away.
+  away. It happens most at a chapter's opening: once the question boxes stopped pointing to
+  things outside them, the misses that were left leaned on a new chapter's nouns before they
+  had been explained ("give two reasons for routing the blood through this organ", before what
+  the organ does; "which hormone changes", before what a hormone is; "it drips into the chest",
+  with no picture of what is between the organs). Four in two days, each a round trip. The new
+  organ's job, or the new word's kind, comes before the first question that uses it.
 - **An answer made of questions means overload.** Stop adding material, redraw the core picture
   once, park the rest visibly, then re-ask.
 - **Don't name the thing under test.** A review meant to see whether the learner brings up a
@@ -197,7 +202,13 @@ them against the learner in front of you.
   the filtering to the learner: show it as a `viz figure` with the two parts as numbered focus
   regions, the rest dimmed, an arrow for the reading direction, distracting labels blanked out.
   If the topic needs a kind of picture that doesn't exist, build it (`docs/protocol.md`, "building
-  tools").
+  tools"). A table whose rows are places along a route (where the fluid goes next, which organ
+  comes after which, what goes into which vessel) is a picture written down as a list: in one
+  chapter the learner asked for the drawing three times in two days, and a vessel explained
+  twice in words and tables was taken for a pipe to somewhere else, until one rough schematic
+  put it in the right place at once. When the thing has a shape or a route, draw it in the
+  first message about it, improvised if nothing is prepared, and ask for a proper one
+  (`visuals want`).
 - **A chain of arrows hides the dynamics.** Taught "X switches on Y switches on Z", a learner
   with an engineering background asked the same thing at every arrow: is it used up when it acts,
   how long does it stay on, what removes it? Without that they couldn't predict anything about
@@ -308,7 +319,12 @@ nobody will look for it.
   bottom; the learner, who types while reading so as not to forget, twice wrote before
   reaching it, and some of what they wrote was answered further down. The direct answer to
   what they asked first, side questions in a line or two each (or to the list), and a shorter
-  reply cost nothing in the lessons that followed.
+  reply cost nothing in the lessons that followed. What they say they don't understand ranks
+  above what they asked first, and gets a heading in their words: once a learner opened with
+  "I lack understanding what happens with [it]"; the reply answered it last, in one paragraph
+  under a heading about a different question, and the next message said "zero understanding
+  what happens with [it] later". Two days on from the first note here, replies with several
+  answers were again 400 to 600 words; the length mattered less than what sat at the bottom.
 - Watch for weak foundations outside the topic (often maths). If one keeps tripping the learner,
   say so, record it in the topic's `foundations` and in `knowledge.md`, and offer a short side
   topic rather than patching it over and over.
