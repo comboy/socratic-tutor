@@ -147,7 +147,7 @@ pages (at the same place), and the running tutor is told at its next message wha
 guides changed. The launcher in the terminal keeps the code it started with until `bin/learn` is
 next started. `state/update.json` keeps when it last checked and what the last update brought; no
 remote, no upstream branch, a detached HEAD or not a git checkout all just make it "not
-available". Your data is in `data/`, its own repo, and an update never touches it. The command is
+available". Your data is in `data/`, its own repo, and an update never touches it (one that would write there, or over any file git ignores, is refused). The command is
 `bin/learn` for historical reasons (the repo is socratic-tutor, the UI says "learn").
 
 ## Setup and troubleshooting

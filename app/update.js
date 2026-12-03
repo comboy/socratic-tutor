@@ -11,7 +11,7 @@
 //  - apply: only a fast-forward (`git merge --ff-only`) of a clean checkout. Agents commit to this
 //    repo locally: with commits of its own (ahead, diverged) or uncommitted changes in tracked
 //    files, nothing is touched and the reason says how many. data/ is gitignored here and is its
-//    own repo: a fast-forward never touches it.
+//    own repo: an update that would write a file in it (or over any ignored file) is refused.
 //  - never during a lesson's reply, a tutor starting, a message on its way or background jobs (they
 //    change this code too): `busy` says why, and the button tries again later.
 // After a fast-forward the server restarts into the new code (app/server.js, after
@@ -41,8 +41,11 @@ function hasGh() {
 }
 // async: a fetch may take seconds, and the server must go on answering meanwhile
 function git(args, { timeout = 15e3 } = {}) {
-  return new Promise((resolve, reject) => execFile('git', args, { cwd: REPO, encoding: 'utf8', timeout, maxBuffer: 4e6,
-    env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes', GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' } },
+  // (no prompt of any kind, also where an editor's terminal set GIT_ASKPASS: an empty one makes git skip
+  // askpass altogether; and never another repository's GIT_DIR from the environment)
+  const env = { ...process.env, ...S.NO_PROMPT_GIT, GIT_MERGE_AUTOEDIT: 'no', LC_ALL: 'C' };
+  delete env.GIT_DIR; delete env.GIT_WORK_TREE; delete env.GIT_INDEX_FILE;
+  return new Promise((resolve, reject) => execFile('git', args, { cwd: REPO, encoding: 'utf8', timeout, maxBuffer: 4e6, env },
   (err, stdout, stderr) => err ? reject(Object.assign(err, { stderr })) : resolve(stdout)));
 }
 const tryGit = (args, o) => git(args, o).then(s => s.trim(), () => null);
@@ -126,7 +129,7 @@ function busy(status, jobsRunning) {
 // Fast-forward to the upstream, after a fresh fetch. The caller has checked `busy`.
 // -> { updated: false, why } | { updated: true, from, to, n, subjects, files, restart, relaunch, docs }
 let applying = false;
-async function apply() {
+async function apply({ canApply = () => null } = {}) {
   if (applying) return { updated: false, why: 'an update is already running' };
   applying = true;
   try {
@@ -136,8 +139,18 @@ async function apply() {
     if (i.blocked) return { updated: false, why: i.blocked, info: i };
     const from = i.head;
     const files = ((await tryGit(['diff', '--name-only', 'HEAD', '@{u}'])) || '').split('\n').filter(Boolean);
+    // git treats ignored files as expendable: a commit upstream that holds one (a stray \`git add -f\`)
+    // would overwrite the learner's copy without a word, data/ included. Refuse instead.
+    const data = path.relative(REPO, S.ROOT);
+    const inData = !data.startsWith('..') && !path.isAbsolute(data) ? files.filter(f => f === data || f.startsWith(data + '/')) : [];
+    const ignored = files.length ? ((await tryGit(['ls-files', '-o', '-i', '--exclude-standard', '--', ...files])) || '').split('\n').filter(Boolean) : [];
+    const over = [...new Set([...inData, ...ignored])];
+    if (over.length) return { updated: false, why: `the new version would overwrite ${over.length} file${over.length > 1 ? 's' : ''} kept only here (${over.slice(0, 3).join(', ')}${over.length > 3 ? ', …' : ''}): update by hand`, info: i };
+    // the lesson may have started while the fetch ran: decided again at the last moment
+    const late = canApply();
+    if (late) return { updated: false, busy: true, why: late };
     try { await git(['merge', '--ff-only', '--quiet', '@{u}'], { timeout: 60e3 }); }
-    catch (e) { return { updated: false, why: `git could not fast-forward (nothing was changed): ${why(e)}`, info: await info() }; }
+    catch (e) { return { updated: false, why: `git could not fast-forward: ${why(e)}`, info: await info() }; }
     const to = commits(await tryGit(['log', '-1', `--format=${COMMIT}`]))[0];
     const applied = {
       at: new Date().toISOString(), from: from.hash, to: to.hash, n: i.behind, subjects: i.incoming.map(c => c.subject), more: i.more,
@@ -180,14 +193,14 @@ async function cli(argv) {
   const C = require('./client');
   let r;
   if (await C.serverUp()) {
-    try { r = await C.api('POST', '/api/update/apply', {}, 90e3); }
+    try { r = await C.api('POST', '/api/update/apply', {}, 150e3); }
     catch (e) { if (!/not found|404/.test(e.message)) throw e; }   // a server from before this command: decided here
   }
   if (!r) {
     let status = null; try { status = await C.api('GET', '/api/status'); } catch {}
     const b = busy(status, require('./jobs').status().running);
     if (b) { console.log(`not updated: ${b}`); process.exitCode = 1; return; }
-    r = await apply();
+    r = await apply({ canApply: () => busy(status, require('./jobs').status().running) });
     if (r.updated && r.restart && status) await C.api('POST', '/api/restart', { reason: `updated to ${r.to}` }).catch(() => {});
   }
   if (!r.updated) { console.log(`not updated: ${r.why}`); if (!r.current) process.exitCode = 1; return; }

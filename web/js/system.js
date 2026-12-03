@@ -190,8 +190,9 @@ async function doUpdate() {
   drawUpdate();
   // the server restarts into the new code (when it changed): reload once it answers again
   if (r.restart) {
-    await new Promise(res => setTimeout(res, 1500));
-    for (let i = 0; i < 60; i++) { if (await fetch('/api/ping').then(x => x.ok, () => false)) break; await new Promise(res => setTimeout(res, 500)); }
+    const pid = await fetch('/api/ping').then(x => x.json()).then(j => j.pid, () => null);
+    await new Promise(res => setTimeout(res, 1000));
+    for (let i = 0; i < 80; i++) { if (await fetch('/api/ping').then(x => x.ok && x.json(), () => null).then(j => j && j.pid !== pid)) break; await new Promise(res => setTimeout(res, 500)); }
   }
   reloadKeepingPlace();
 }

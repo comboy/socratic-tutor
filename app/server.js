@@ -255,10 +255,10 @@ const routes = {
     await readBody(req);
     const b = updateBusy();
     if (b) return { updated: false, busy: true, why: b };
-    const r = await U.apply();
+    const r = await U.apply({ canApply: updateBusy });
     log(r.updated ? `update: ${r.from} → ${r.to} (${r.n} commits, ${r.files} files)${r.restart ? ', restarting into it' : ''}` : `update: not applied (${r.why})`);
     broadcast({ type: 'update' });
-    if (r.updated && r.restart) setTimeout(() => restart(`updated to ${r.to}`), 300);
+    if (r.updated && r.restart) setTimeout(() => { if (!J.status().running) restart(`updated to ${r.to}`); else pendingRestart = `updated to ${r.to}`; }, 300);
     return r;
   },
   'POST /api/restart': async (req) => { const b = await readBody(req); setTimeout(() => restart(b.reason || 'requested'), 50); return { ok: true }; },

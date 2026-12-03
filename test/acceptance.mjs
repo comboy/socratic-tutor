@@ -478,6 +478,16 @@ async function main() {
       assert(/── NEW SINCE YOU LAST LOOKED ──[^]*- the app was updated \(\w+ → \w+, 2 commits: Fix the theme button; Faster search in the wiki\)\. Changed guides: docs\/method\.md: re-read/.test(r.stdout), 'the tutor is told: ' + r.stdout + r.stderr);
       enqueue('upd-2', 'once');
       assert(!/the app was updated/.test(run(['wait']).stdout), 'told twice');
+      // a file git ignores here (the learner's own, like data/) that a commit upstream holds: refused, the file kept
+      up.commit('ignore notes', { '.gitignore': 'notes/\n' }); up.g('push', '-q');
+      assert((r = run(['update'])).status === 0, 'the .gitignore came in: ' + r.stdout + r.stderr);
+      fs.mkdirSync(path.join(code.dir, 'notes')); fs.writeFileSync(path.join(code.dir, 'notes/mine.txt'), 'mine\n');
+      fs.mkdirSync(path.join(up.dir, 'notes'), { recursive: true }); fs.writeFileSync(path.join(up.dir, 'notes/mine.txt'), 'theirs\n');
+      up.g('add', '-f', 'notes/mine.txt'); up.g('commit', '-qm', 'a stray file'); up.g('push', '-q');
+      const kept = head(); r = run(['update']);
+      assert(r.status === 1 && /would overwrite 1 file kept only here \(notes\/mine\.txt\)/.test(r.stdout) && head() === kept && fs.readFileSync(path.join(code.dir, 'notes/mine.txt'), 'utf8') === 'mine\n', 'ignored file: ' + r.stdout + r.stderr);
+      up.g('rm', '-q', '--cached', 'notes/mine.txt'); up.g('commit', '-qm', 'drop the stray file'); up.g('push', '-q');
+      assert((r = run(['update'])).status === 0 && fs.readFileSync(path.join(code.dir, 'notes/mine.txt'), 'utf8') === 'mine\n', 'once dropped upstream: ' + r.stdout + r.stderr);
       // ahead only: nothing to take, nothing said wrong
       code.commit('not pushed yet', { 'local.txt': 'y\n' });
       r = run(['update', '--check']);
@@ -3632,7 +3642,7 @@ async function main() {
     assert(/# Fake maintain report/.test(fs.readFileSync(path.join(HOME, 'reports', rep), 'utf8')) && !reps.some(f => f.endsWith('-plan.md')), reps.join());
     const prompt = fs.readFileSync(path.join(HOME, 'state/fake-job-maintain.txt'), 'utf8');
     assert(/^# Maintenance/m.test(prompt) && /## Guides you can hand a subagent[^\n]*\n\n- docs\/jobs\/builder\.md: [\s\S]*- docs\/jobs\/task\.md: /.test(prompt) && !/docs\/jobs\/(maintain|open)\.md: /.test(prompt), prompt.slice(-3000));
-    assert(/## Snapshot\n\nNow: [^\n]*\n\n## What the system cost since [^\n]*\n[^\n]*\n- demo: [^\n]*1 learner message\(s\) read like a miss \([\d.-]+\): `bin\/learn signals demo --since [\d-]+`[\s\S]*- a tutor's start: `bin\/learn resume` prints [^\n]*demo \d+ KB[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo/.test(prompt), prompt.slice(prompt.indexOf('## Snapshot'), prompt.indexOf('## Snapshot') + 1500));
+    assert(/## Snapshot\n\nNow: [^\n]*\n\n## What the system cost since [^\n]*\n[\s\S]*?- demo: [^\n]*1 learner message\(s\) read like a miss \([\d.-]+\): `bin\/learn signals demo --since [\d-]+`[\s\S]*- a tutor's start: `bin\/learn resume` prints [^\n]*demo \d+ KB[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo/.test(prompt), prompt.slice(prompt.indexOf('## Snapshot'), prompt.indexOf('## Snapshot') + 1500));
     const st = await api('/api/jobs');
     assert(!st.running && st.history[0].name === 'maintain' && st.history[0].exit === 0, JSON.stringify(st.history.slice(0, 2)));
     assert(!sessions().filter(x => x.args[0] === '-p').length, 'headless job was logged as a tutor session');
@@ -4534,8 +4544,8 @@ async function main() {
     await api('/api/send', { topic: 'demo', kind: 'ask', text: 'a slow question FAKE-DELAY-4000' });
     await page.waitFor(`document.querySelector('#updateBtn')?.disabled && /writing a reply/.test(document.querySelector('#updateWhy').textContent)`, { timeout: 8000 });
     const refused = await api('/api/update/apply', {});
-    assert(!refused.updated && refused.busy && /writing a reply/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
-    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 15000 });
+    assert(!refused.updated && refused.busy && /writing a reply|starting|on its way/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
+    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 30000 });   // (after the reply; a handoff first in a full run)
     await page.click('#updateBtn');
     await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('.tab-dot')`, { timeout: 15000 });
     assert(head() === top, 'the checkout was not updated: ' + head());

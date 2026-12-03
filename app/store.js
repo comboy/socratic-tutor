@@ -223,6 +223,10 @@ function hasGh() {
   if (ghPath === undefined) { try { ghPath = execFileSync('sh', ['-c', 'command -v gh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { ghPath = null; } }
   return !!ghPath;
 }
+// git with no prompt of any kind: GIT_TERMINAL_PROMPT for https, an empty GIT_ASKPASS (an editor's
+// terminal sets one, and git would open its input box: empty makes git skip askpass and SSH_ASKPASS),
+// Git Credential Manager told never to ask, BatchMode for ssh's passphrase and host-key questions
+const NO_PROMPT_GIT = { GIT_TERMINAL_PROMPT: '0', GIT_ASKPASS: '', SSH_ASKPASS: '', GCM_INTERACTIVE: 'never', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' };
 // -> [{ repo, state: 'pushed' | 'current' | 'no-remote' | 'failed', n, error }]
 function pushData({ by = 'push' } = {}) {
   if (process.env.LEARN_NO_GIT) return [];
@@ -230,7 +234,7 @@ function pushData({ by = 'push' } = {}) {
   for (const repo of dataRepos()) {
     // (no prompt of any kind: GIT_TERMINAL_PROMPT for https, BatchMode for ssh's passphrase and host-key questions)
     const git = (a, o = {}) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90e3,
-      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }, ...o });
+      env: { ...process.env, ...NO_PROMPT_GIT }, ...o });
     const remotes = git(['remote']).trim().split('\n').filter(Boolean);
     if (!remotes.length) { out.push({ repo, state: 'no-remote' }); continue; }
     let up = null; try { up = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim(); } catch {}
@@ -789,7 +793,7 @@ module.exports = {
   QUESTIONS, openQuestions, addQuestion, doneQuestion,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
-  ensureDir, readText, readJSON, writeJSON, withLock, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
+  ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
