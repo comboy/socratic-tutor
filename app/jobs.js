@@ -370,7 +370,9 @@ async function runAll(names) {
       fs.closeSync(log);   // (the child has its own copy)
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', d => { if (R) put(R.feed(d)); else { out += d; fs.appendFileSync(logFile, d); } });
-      exit = await new Promise(res => { child.on('close', c => res(c ?? 1)); child.on('error', e => { fs.appendFileSync(logFile, String(e) + '\n'); res(1); }); });
+      // 'close' comes once stdout is read to its end (the result event is the last thing on it); a
+      // process the agent left behind holding its stdout would delay it for ever, so 'exit' + 5 s will do
+      exit = await new Promise(res => { let t = null; child.on('close', c => { clearTimeout(t); res(c ?? 1); }); child.on('exit', c => { t = setTimeout(() => res(c ?? 1), 5000); }); child.on('error', e => { fs.appendFileSync(logFile, String(e) + '\n'); res(1); }); });
       if (R) { put(R.end()); out = R.result() || ''; }
     } catch (e) { out = `# ${name}: could not start\n\n${e.message}`; }
     const text = out.trim() || `# ${name}: no output\n\nThe job exited with code ${exit}. Log: ${path.relative(S.ROOT, logFile)}`;
