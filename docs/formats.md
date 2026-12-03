@@ -102,6 +102,10 @@ term (labelled "in this message"). Use it for a context-specific reminder that i
 entry: what a symbol or a label means *here*, which of two things "it" is, a number's unit. The
 note is markdown (`**bold**`, `$x$`, glossary terms get their own nested cards), may contain
 spaces and one level of parentheses (`(tip:read 3′→5′ (backwards))`), but no line breaks. A real term goes in the glossary instead: it then works in every message.
+The same words (3+ letters, not a glossary term) carry the note wherever else they appear in the
+topic, earlier or later, the learner's messages included ("note from #N" on the card), so you
+needn't repeat a tip; the newest note for a phrase wins. A note meant only for this message
+should be on words that won't recur (or be a glossary term with a fuller card).
 
 **More: the real name and more detail behind plain words**:
 `[the sensors](more:baroreceptors | stretch-sensing nerve endings in the wall of the carotid sinus and the aortic arch)`.

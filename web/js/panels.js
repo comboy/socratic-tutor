@@ -421,7 +421,9 @@ export function hoverCard(t) {
   // a tip written for this one message ([text](tip:…)): the same card as a glossary term
   if (t.classList.contains('tipref')) {
     return h('div', {},
-      h('div', { class: 'hc-head' }, h('b', { text: t.textContent }), h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: 'in this message' })),
+      // (tip-again: the same words, explained with this note in an earlier message: rich.js linkTerms)
+      h('div', { class: 'hc-head' }, h('b', { text: t.textContent }), h('span', { class: 'spacer' }),
+        h('span', { class: 'hc-kind', text: t.dataset.from ? `note from #${t.dataset.from.split('.')[1] || t.dataset.from}` : 'in this message' })),
       rich(t.dataset.tip || '', 'hc-body hl-scope'));
   }
   if (t.classList.contains('term') || t.dataset.ref === 'term') {

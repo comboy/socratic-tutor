@@ -10,6 +10,7 @@ const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () 
 export function configure(o) {
   Object.assign(cfg, o);
   if (o.terms) buildTermIndex(o.terms);
+  if (o.tips) { cfg.tipMatcher = o.tips.length ? termMatcher(o.tips) : null; cfg.tipLoose = o.tips.length ? termMatcher(o.tips, { loose: true }) : null; }
   if (o.media) setMedia(o.media.slug, o.media.index);
   if (o.legend) cfg.legendMap = new Map((o.legend || []).filter(x => x?.key && x.color).map(x => [String(x.key), x.color]));
 }
@@ -146,12 +147,17 @@ const SKIP = 'code, pre, a, button, .katex, .term, .tipref, .moreref, .lk, h1, .
 export function linkTerms(root) {
   if (!cfg.matcher) return;
   // in the learner's own messages capitals don't count (terms.js, "loose")
-  const matcher = (root.closest?.('.msg-user') && cfg.looseMatcher) || cfg.matcher;
+  const mine = !!root.closest?.('.msg-user');
+  const matcher = (mine && cfg.looseMatcher) || cfg.matcher;
   const seen = new Set();
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
-    acceptNode: n => (n.nodeValue.trim() && !n.parentElement.closest(SKIP) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
-  });
-  const nodes = []; while (walker.nextNode()) nodes.push(walker.currentNode);
+  const textNodes = () => {
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: n => (n.nodeValue.trim() && !n.parentElement.closest(SKIP) ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT),
+    });
+    const out = []; while (walker.nextNode()) out.push(walker.currentNode);
+    return out;
+  };
+  const nodes = textNodes();
   for (const node of nodes) {
     const text = node.nodeValue;
     const hits = matcher.find(text);
@@ -166,6 +172,24 @@ export function linkTerms(root) {
       s.dataset.term = id; s.textContent = m.text;
       frag.append(s);
       seen.add(id);
+      last = m.end;
+    }
+    frag.append(text.slice(last));
+    node.replaceWith(frag);
+  }
+  // The topic's hover notes (terms.js topicTips): a phrase a tutor once explained with a tip
+  // carries that note wherever it comes up again, with no bookkeeping by the tutor. After the
+  // glossary, on the text it left: a term's card wins.
+  const tips = (mine && cfg.tipLoose) || cfg.tipMatcher;
+  if (tips && !root.closest?.('.no-tips')) for (const node of textNodes()) {
+    const text = node.nodeValue, hits = tips.find(text);
+    if (!hits.length) continue;
+    const frag = document.createDocumentFragment();
+    let last = 0;
+    for (const m of hits) {
+      frag.append(text.slice(last, m.index));
+      frag.append(Object.assign(document.createElement('span'), { className: 'tipref tip-again', textContent: m.text }));
+      const sp = frag.lastChild; sp.dataset.tip = m.entry.tip; sp.dataset.from = m.entry.from;
       last = m.end;
     }
     frag.append(text.slice(last));

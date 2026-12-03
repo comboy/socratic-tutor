@@ -109,6 +109,30 @@ export function termMatcher(entries, { loose = false } = {}) {
   return api;
 }
 
+// The hover notes tutors wrote on words ([capillaries](tip:the smallest vessels…)), gathered over a
+// topic so the same words carry the same note wherever they come up again, in any message. A note
+// was written for one message, and the learner found a word with a card in one place and none in
+// the next (2026-12-02: "tutor should not be distracted with making sure that's right"). The newest
+// note for a phrase wins; a phrase the glossary knows is left to the glossary (its card is the fuller
+// one); very short or very long phrases are not taken (a note on "it" would mark every "it").
+// J: journal entries (corrections applied); isTerm(phrase): the glossary knows it.
+// -> [{ term, aliases: [], tip, from }] (the shape termMatcher takes)
+const TIP_LINK = /\[([^\]\n]{3,60})\]\(tip:((?:[^()\n]|\([^()\n]*\))+)\)/g;
+export function topicTips(J, isTerm = () => false) {
+  const by = new Map();
+  for (const e of J || []) {
+    if (e.role !== 'tutor' || e.kind !== 'message' || e._meta || e.meta || !e.text || !e.text.includes('](tip:')) continue;
+    for (const m of e.text.matchAll(TIP_LINK)) {
+      const phrase = m[1].replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+      if (phrase.length < 4 || /[$\\{}[\]<>]/.test(phrase) || isTerm(phrase)) continue;
+      let tip = m[2].trim();
+      try { tip = decodeURIComponent(tip); } catch {}
+      by.set(key(phrase), { term: phrase, aliases: [], tip, from: e.id });
+    }
+  }
+  return [...by.values()];
+}
+
 // The file name of a term's wiki page (topics/<t>/terms/<name>.md): lower case, words joined by
 // "-" ("KV cache" -> "kv-cache", "5′ cap" -> "5-cap"). A page may also be named after an alias.
 export function termSlug(form) {

@@ -2304,6 +2304,27 @@ async function main() {
     assert(head === 'DNA polymerase', 'card for a repeat: ' + head);
     await page.mouse('mouseMoved', 5, 5); await sleep(500);
   });
+  await test('a tip\'s words carry its note everywhere in the topic: a later message, an earlier one (live), the learner\'s own lower-case words; a glossary term keeps its own card', async () => {
+    post('cells', 'Before any note: the cristae fold the inner membrane, and the matrix space sits inside them.');
+    const early = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    post('cells', 'The [matrix space](tip:the inside of a mitochondrion, within its inner membrane) holds the enzymes. An [organelle](tip:a one-off note on a glossary word) is a compartment.');
+    const tipMsg = lastTutor('cells').id;
+    post('cells', 'Later: the Matrix Space again, and organelle again.');
+    const later = lastTutor('cells').id;
+    await api('/api/send', { topic: 'cells', kind: 'ask', text: 'so the matrix space is inside? FAKE-NOREPLY' });
+    const got = await page.waitFor(`(() => { const q = id => document.querySelector('[id="m-' + id + '"] .msg-body'), mine = [...document.querySelectorAll('.msg-user .msg-body')].find(b => /so the matrix space is inside/.test(b.textContent));
+      if (!q('${later}') || !mine) return null;
+      const t = b => [...b.querySelectorAll('.tipref.tip-again')].map(x => x.textContent + '=' + x.dataset.from);
+      return { early: t(q('${early}')), later: t(q('${later}')), mine: t(mine), term: !!q('${later}').querySelector('.term[data-term="organelle"]'), orig: q('${tipMsg}').querySelectorAll('.tipref:not(.tip-again)').length }; })()`, { timeout: 6000 });
+    assert(got.early.join() === `matrix space=${tipMsg}` && got.later.join() === `Matrix Space=${tipMsg}` && got.mine.join() === `matrix space=${tipMsg}`, 'the note on the same words: ' + JSON.stringify(got));
+    assert(got.term && got.orig === 2, 'a glossary word keeps its card; the tips where they were written stay: ' + JSON.stringify(got));
+    await page.eval(`document.querySelector('[id="m-${later}"] .tip-again').id = 'zz-tipagain'`);
+    await page.hover('#zz-tipagain', 500);
+    const card = await page.waitFor(`document.querySelector('.hovercard.on')?.innerText`, { timeout: 3000 });
+    assert(/inside of a mitochondrion/.test(card) && card.includes('note from #' + tipMsg.split('.')[1]), 'card: ' + card);
+    await page.mouse('mouseMoved', 5, 5);
+  });
   await test('tips: [text](tip:…) reads as plain text and shows its note in a hover card', async () => {
     const sel = `[id="m-${termsMsg}"] .msg-body`;
     const r = await page.eval(`(() => { const b = document.querySelector('${sel}'), t = b.querySelector('.tipref');

@@ -1,7 +1,8 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/wiki/stats.
 import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
-import { configure } from './rich.js';
+import { configure, linkTerms } from './rich.js';
+import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot } from './panels.js';
 import { openSearch } from './search.js';
@@ -60,7 +61,7 @@ async function loadTopic(slug, keepJournal = false) {
   if (keepJournal && app.topic?.slug === slug) t.journal = app.topic.journal;
   app.topic = t;
   app.d = derive(t);
-  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [] });
+  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t) });
   document.title = `${t.meta.title} · learn`;
   renderViewCounts();
 }
@@ -73,6 +74,8 @@ function renderViewCounts() {
   b.querySelector('.count')?.remove();
   if (n) b.append(h('span', { class: 'count', title: `${n} kept question${n === 1 ? '' : 's'} still open`, text: String(n) }));
 }
+// the topic's hover notes, for the same words anywhere in it (terms.js topicTips)
+const tipsOf = t => { const g = termMatcher(t.glossary); return topicTips(t.journal, p => !!g.lookup(p)); };
 function ingest(entries) {
   const known = new Set(app.topic.journal.map(e => e.id));
   const fresh = entries.filter(e => !known.has(e.id));
@@ -80,8 +83,12 @@ function ingest(entries) {
   app.topic.journal.push(...fresh);
   app.topic.journal.sort((a, b) => (a.ts < b.ts ? -1 : a.ts > b.ts ? 1 : 0));
   app.d = derive(app.topic);
+  // a new hover note: the same words in the messages already drawn get it too (the new message is drawn with it)
+  const newTip = fresh.some(e => e.role === 'tutor' && (e.text || e.newText || '').includes('](tip:'));
+  if (newTip) configure({ tips: tipsOf(app.topic) });
   if (fresh.some(e => e.role === 'tutor' && e.kind === 'message') && document.hidden) { unread++; document.title = `(${unread}) ${app.topic.meta.title} · learn`; }
   VIEWS[app.view]?.onEntries?.(fresh);
+  if (newTip) for (const b of document.querySelectorAll('#thread .msg-body')) linkTerms(b);
   if (fresh.some(e => e.kind === 'level' || e.kind === 'grade')) renderLeft();
   if (fresh.some(e => e.kind === 'correction')) renderDock();   // a pinned or opened message that was just corrected
 }
