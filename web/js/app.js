@@ -303,7 +303,7 @@ export const ACTIONS = {
   'view:learn': () => go('learn'), 'view:map': () => go('map'), 'view:tree': () => go('tree'), 'view:wiki': () => go('wiki'), 'view:stats': () => go('stats'), 'view:questions': () => go('questions'),
   answer: () => learn.openComposer('answer'),
   ask: () => learn.openComposer('ask'),
-  thread: () => { if (app.d?.tracks?.open && app.view === 'learn') learn.switchTrack(store.get('track:' + app.topic.slug, 'a') === 'b' ? 'a' : 'b', { toReply: true }); },
+  thread: () => { if (app.d?.tracks?.open && app.view === 'learn') learn.switchTrack(learn.shownTrack() === 'b' ? 'a' : 'b', { toReply: true }); },
   dock: toggleDock,
   left: () => setLeft(document.body.classList.contains('left-closed')),
   keys: () => system.toggleShortcuts(),
@@ -364,6 +364,7 @@ async function boot() {
   app.status = await getJSON('/api/status');
   renderStatus();
   if (!/[?&]static\b/.test(location.search)) connect();   // ?static: no live updates (headless screenshots)
+  savedPlace();
   await route();
   renderDock();
   restorePlace();
@@ -390,15 +391,26 @@ function uiChanged() {
 }
 setInterval(() => { if (reloadPending && canReloadNow()) reloadKeepingPlace(); }, 5000);
 document.addEventListener('visibilitychange', () => { if (reloadPending && document.hidden) reloadKeepingPlace(); });
+// The conversation comes back to the entry (and paragraph) being read, in the thread being read:
+// a scroll offset alone lands elsewhere once drawings and images lay out again, and the address
+// may still hold an old message link that would be revealed instead (app.restore, learn.render).
 export function reloadKeepingPlace() {
   const sc = $('#threadScroll') || $('.view-body');
-  try { sessionStorage.setItem('learn:place', JSON.stringify({ hash: location.hash, top: sc ? sc.scrollTop : 0, bottom: sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80 : true })); } catch {}
+  const lp = app.view === 'learn' ? learn.place() : null;
+  try { sessionStorage.setItem('learn:place', JSON.stringify({ hash: location.hash, top: sc ? sc.scrollTop : 0, bottom: sc ? sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80 : true, learn: lp })); } catch {}
   location.reload();
 }
-function restorePlace() {
+// (read before the first render: the learn view takes its part from app.restore)
+function savedPlace() {
   let p = null;
   try { p = JSON.parse(sessionStorage.getItem('learn:place')); sessionStorage.removeItem('learn:place'); } catch {}
-  if (!p || p.hash !== location.hash || p.bottom) return;
+  if (p && p.hash === location.hash) app.restore = p;
+}
+function restorePlace() {
+  const p = app.restore;
+  if (!p || p.learn) return;   // (the learn view put itself back)
+  app.restore = null;
+  if (p.bottom) return;
   const apply = () => { const sc = $('#threadScroll') || $('.view-body'); if (sc) sc.scrollTop = p.top; };
   requestAnimationFrame(() => { apply(); setTimeout(apply, 150); });
 }

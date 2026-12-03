@@ -2821,16 +2821,49 @@ async function main() {
     post('cells', 'Plan.\n\n:::question\nShall I start with step 1?\n:::');
     assert(lastTutor('cells').question && lastTutor('cells').id !== n, 'question posts');
   });
-  await test('a new long tutor reply scrolls to its beginning, not to the bottom', async () => {
-    await page.nav(`${BASE}/#/cells/learn`, 1200);
+  await test('the conversation moves only right after the learner sends: the first reply to their send is shown from its beginning; a reply they did not wait for, a second one, or one after they scrolled waits behind the pill', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    const top = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), t = sc.getBoundingClientRect().top;
+      const n = [...document.querySelectorAll('#thread > [id]')].find(n => n.getBoundingClientRect().bottom > t + 1); return { id: n.id, off: Math.round(n.getBoundingClientRect().top - t) }; })()`);
+    const still = async (a, what) => { await sleep(1500); const b = await top(); assert(b.id === a.id && Math.abs(b.off - a.off) <= 1, `${what} moved the view: ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
+      assert(await page.eval(`!!document.querySelector('.newpill')`), `${what}: no "New message" pill`); };
+    const long = name => [`Start of ${name}.`, ...Array.from({ length: 80 }, (_, i) => `\nParagraph ${i + 1} of ${name}.`)].join('\n');
+    const atStart = id => page.waitFor(`(() => { const sc = document.querySelector('#threadScroll'), n = document.querySelector('[id="m-${id}"]');
+      if (!n) return null; const d = n.getBoundingClientRect().top - sc.getBoundingClientRect().top; return Math.abs(d) < 60 ? d : null; })()`, { timeout: 5000 });
+    const sendIt = async text => {
+      await page.click('#composer .mode-ask'); await page.click('#askBox'); await page.type(text);
+      await page.click('#composer .send-btn');
+      await until(() => journal().find(e => e.role === 'user' && e.text === text), 'sent: ' + text);
+      await sleep(400);
+    };
+    // 1. at the bottom, nothing sent: a tutor message appears below; the view stays, the pill says so
     await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop = sc.scrollHeight; })()`);
     await sleep(300);
-    post('cells', ['Start of a long reply.', ...Array.from({ length: 80 }, (_, i) => `\nParagraph ${i + 1} of a long explanation.`)].join('\n'));
-    const id = lastTutor('cells').id;
-    const off = await page.waitFor(`(() => { const sc = document.querySelector('#threadScroll'), n = document.querySelector('[id="m-${id}"]');
-      if (!n) return null; const d = n.getBoundingClientRect().top - sc.getBoundingClientRect().top; return Math.abs(d) < 60 ? d : null; })()`, { timeout: 5000 });
-    assert(off !== null, 'reply start not at the top of the thread');
+    let a = await top();
+    post('demo', long('an unprompted message'));
+    await page.waitFor(`/an unprompted message/.test(document.querySelector('#thread').innerText)`, { timeout: 5000 });
+    await still(a, 'a message the learner was not waiting for');
+    // 2. their own send: its reply is shown from its beginning, not the bottom
+    await sendIt('scroll probe one FAKE-NOREPLY');
+    post('demo', long('the awaited reply'));
+    assert(await atStart(lastTutor('demo').id) !== null, 'the awaited reply was not shown from its start');
     assert(await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight > 200; })()`), 'scrolled to the bottom instead');
+    await sleep(1200);   // (the smooth scroll ends)
+    // 3. a second message after it: the learner is reading the first, nothing moves
+    a = await top();
+    post('demo', long('a follow-up'));
+    await page.waitFor(`/a follow-up/.test(document.querySelector('#thread').innerText)`, { timeout: 5000 });
+    await still(a, 'a second message');
+    // 4. sent, then scrolled to read something else before the reply came: it waits behind the pill
+    await sendIt('scroll probe two FAKE-NOREPLY');
+    await sleep(1200);
+    const r = await page.eval(`(() => { const b = document.querySelector('#threadScroll').getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; })()`);
+    await page.mouse('mouseWheel', r[0], r[1], { deltaX: 0, deltaY: -600 });
+    await sleep(600);
+    a = await top();
+    post('demo', long('a reply after a scroll'));
+    await page.waitFor(`/a reply after a scroll/.test(document.querySelector('#thread').innerText)`, { timeout: 5000 });
+    await still(a, 'a reply after the learner scrolled');
   });
   await test('bookkeeping never moves the conversation: grade, level, note, term at the bottom; growth, folds and new lines above and below', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
@@ -3336,6 +3369,44 @@ async function main() {
     await page.click('#reloadBtn');
     await page.waitFor(`document.querySelector('#askBox')?.value === 'half-typed' && document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
     await page.eval(`document.querySelector('#askBox').value = ''; localStorage['learn:draft:ask:demo'] = '""'`);
+  });
+  await test('a reload into new UI code comes back to the paragraph being read, in the thread being read, not to an old message link in the address; another tab switching threads does not move this one', async () => {
+    const postT = (track, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    learn('track', 'cells', 'open', 'Reload lesson', 'Reload side');
+    try {
+      postT('b', 'A short message in the second thread.');
+      const inB = lastTutor('cells').id;
+      for (const n of [1, 2, 3]) postT('a', [`Lesson part ${n}.`, ...Array.from({ length: 40 }, (_, i) => `\nPart ${n}, paragraph ${i + 1}.`)].join('\n'));
+      // the address holds a link to the message in B (a click on it, earlier); the learner then went to A
+      await page.nav(`${BASE}/#/cells/learn/m/${inB}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 4000 });
+      await page.click('.track-tab:not(.on)');
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => /Part 2, paragraph 17\./.test(p.textContent)); sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - 30; })()`);
+      await sleep(400);
+      const where = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), t = sc.getBoundingClientRect().top;
+        const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => p.getBoundingClientRect().bottom > t + 1); return p && { text: p.textContent, off: Math.round(p.getBoundingClientRect().top - t) }; })()`);
+      const before = await where();
+      assert(/Part 2, paragraph 1[5-8]\./.test(before?.text), "not placed: " + JSON.stringify(before));
+      // another tab of the app switches to B (it writes the shared store): this page stays in A
+      await page.eval(`localStorage['learn:track:cells'] = '"b"'`);
+      postT('a', 'A short note in A.');   // (any redraw)
+      await sleep(800);
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'another tab switched this one');
+      await page.eval(`localStorage['learn:track:cells'] = '"a"'`);
+      const b0 = await where();
+      const css = path.join(CODE, 'web', 'tree.css');
+      fs.appendFileSync(css, '\n');
+      await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
+      fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace(/\n$/, ''));
+      await page.eval(`window.__notReloaded = 1`);
+      await page.click('#reloadBtn');
+      await page.waitFor(`!window.__notReloaded && document.querySelector('.track-tab.on') && document.querySelector('#thread .msg')`, { timeout: 5000 });
+      await sleep(900);
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'the reload switched to the thread of the link in the address');
+      const after = await where();
+      assert(after?.text === b0.text && Math.abs(after.off - b0.off) <= 2, 'not the same place after the reload: ' + JSON.stringify([b0, after]));
+    } finally { learn('track', 'cells', 'close'); }
   });
   await test('needs you: the gear button shows a number when an agent left something only the learner can fix; it opens Status once, where the item can be marked done; the tab used last stays', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);

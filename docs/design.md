@@ -21,11 +21,15 @@ a minimalist "modern web" page.
   word in narrow sidebars). Resizable panes. Keyboard shortcuts for the frequent things.
 - **Never interrupt reading.** Live updates must not blink the page or move what the learner is
   reading: the UI reloads itself for code changes only when the learner is idle, otherwise it
-  offers a "reload" button. New messages show a pill instead of yanking the scroll position.
-  Only a new tutor reply (shown from its start) or the learner's own message may scroll the
-  conversation; anything else (grades, level changes, tags, redraws, images loading, above or
-  below) leaves the text at the top edge where it is (`learn.js`, "keeping the reader's place").
-  Bookkeeping updates the thread in place instead of redrawing it.
+  offers a "reload" button, and a reload comes back to the same paragraph in the same thread.
+  New messages show a pill instead of yanking the scroll position. The conversation scrolls or
+  changes thread only because the learner just sent something: their own message, the first
+  reply to it (shown from its start) if they haven't scrolled or clicked in the conversation
+  since, and the other thread's waiting reply right after a send. A reply they weren't waiting
+  for, a second message, a thread opening or folding, grades, level changes, tags, redraws,
+  images loading, above or below: the text at the top edge stays where it is (`learn.js`,
+  "keeping the reader's place"). The learner asked for exactly this (2026-12-03: "I keep having
+  to look for what I was just reading"). Bookkeeping updates the thread in place.
 - **While the learner is typing, nothing they didn't do moves anything.** Not the view, not the
   thread, not the question the box answers, not the text. A half-written answer is the most
   expensive thing on the screen: they are holding a thought, and a box that empties, or quietly

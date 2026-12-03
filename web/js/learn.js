@@ -17,11 +17,18 @@ let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = nul
 
 // ---------------------------------------------------------------- two threads
 // null when only one thread is open; else 'a' or 'b', the one on screen (remembered per topic)
+// The thread on screen is this page's own: read from the store once, then changed only by
+// setTrack. (Read from localStorage every time, a switch in another tab of the app changed what
+// this one filtered by, under the reader.)
+const trackNow = new Map();   // topic slug -> 'a' | 'b'
 function curTrack() {
   if (!app.d?.tracks?.open) return null;
-  const t = store.get('track:' + app.topic.slug, 'a');
-  return t === 'b' ? 'b' : 'a';
+  const slug = app.topic.slug;
+  if (!trackNow.has(slug)) trackNow.set(slug, store.get('track:' + slug, 'a') === 'b' ? 'b' : 'a');
+  return trackNow.get(slug);
 }
+export function setTrack(t) { trackNow.set(app.topic.slug, t); store.set('track:' + app.topic.slug, t); }
+export const shownTrack = () => curTrack();
 const otherTrack = t => (t === 'b' ? 'a' : 'b');
 // The conversation in the order it is shown. A review question prepared ahead (`post --queue`)
 // is held back until its thread has nothing else open, and then stands right after the entry that
@@ -200,7 +207,8 @@ let noteTimer = 0;
 // message in that thread), otherwise its open question, otherwise the end
 export function switchTrack(t, { toReply = false, note = '' } = {}) {
   if (!app.d.tracks.open || !thread) return;
-  store.set('track:' + app.topic.slug, t);
+  expecting = null;   // (the learner is shown what waits there; nothing moves it after)
+  setTrack(t);
   drawThread();
   drawComposer();
   clearTimeout(noteTimer);
@@ -225,14 +233,21 @@ export function render(center) {
   anchor = null;
   // a link to a message in the other thread opens that thread
   const target0 = app.args[0] === 'm' && app.d.byId.get(app.args[1]);
-  if (target0 && curTrack() && trackOf(target0) !== curTrack()) store.set('track:' + app.topic.slug, trackOf(target0));
+  // after a reload into new UI code: the thread and the place the learner was reading, not the link
+  // that happened to be in the address (a reload switched threads under them, 2026-12-03)
+  const back = app.restore?.learn; app.restore = null;
+  if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
+  else if (!back && target0 && curTrack() && trackOf(target0) !== curTrack()) setTrack(trackOf(target0));
   drawTrackBar();
   drawThread();
   drawComposer();
   markSeen();
   const target = app.args[0] === 'm' && app.args[1];
-  requestAnimationFrame(() => (target ? reveal(target) : scrollBottom()));
-  $('#threadScroll').addEventListener('scroll', onScroll);
+  requestAnimationFrame(() => (back ? putBack(back) : target ? reveal(target) : scrollBottom()));
+  const sc = $('#threadScroll');
+  sc.addEventListener('scroll', onScroll);
+  // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
+  for (const ev of ['wheel', 'touchstart', 'pointerdown']) sc.addEventListener(ev, () => { expecting = null; }, { passive: true });
   // whatever changes size in the thread (an entry, a redraw, an image or diagram finishing its
   // layout), what the learner is reading stays where it is
   sizes?.disconnect();
@@ -252,7 +267,14 @@ const visible = e => {
 // keep: redraw the same stretch of the conversation (earlier messages the learner opened stay), in place
 function drawThread(keep = false) {
   const J = ordered().filter(visible);
-  shownFrom = keep ? Math.min(shownFrom, Math.max(0, J.length - PAGE)) : Math.max(0, J.length - PAGE);
+  let from = Math.max(0, J.length - PAGE);
+  if (keep) {
+    // from the first entry drawn now, wherever it stands in the new list (the threads folded into
+    // one: an index into the old list means nothing there)
+    const first = thread.querySelector(':scope > [id^="m-"]')?.id.slice(2), i = first ? J.findIndex(e => e.id === first) : -1;
+    from = Math.min(from, i >= 0 ? i : shownFrom);
+  }
+  shownFrom = from;
   drawnLegend = JSON.stringify(app.topic.meta.legend || []);
   thread.replaceChildren();
   if (shownFrom > 0) thread.append(h('div', { class: 'earlier' },
@@ -470,13 +492,15 @@ export function onEntries(fresh) {
   const writing = isWriting();
   if (fresh.some(e => e.kind === 'tracks' && !e.rename)) {
     // folded into one thread while the learner was in b: what they were writing there comes along
-    if (!app.d.tracks.open && store.get('track:' + app.topic.slug, 'a') === 'b') for (const m of ['answer', 'ask']) {
+    if (!app.d.tracks.open && (trackNow.get(app.topic.slug) || store.get('track:' + app.topic.slug, 'a')) === 'b') for (const m of ['answer', 'ask']) {
       const b = store.get(draftKey(m, 'b'), ''), a = store.get(draftKey(m, null), '');
       if (b.trim()) { store.set(draftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(draftKey(m, 'b'), ''); }
     }
-    // (while they write, the thread is redrawn in place and keeps its place, and the box its focus)
-    drawTrackBar(); drawThread(writing); drawComposer(writing);
-    if (!writing) scrollBottom();
+    // Opened or folded: the learner stays in the main thread, where everything so far is, and on
+    // the entry they were reading (a stale "b" from an earlier pair of threads used to put them in
+    // the new second thread, and the view went to the bottom). The B tab says when it has something.
+    if (fresh.some(e => e.kind === 'tracks' && !e.rename && e.open) || !app.d.tracks.open) setTrack('a');
+    drawTrackBar(); drawThread(true); drawComposer(writing);
     markSeen(); return;
   }
   const sc = $('#threadScroll');
@@ -514,14 +538,16 @@ export function onEntries(fresh) {
   keepAnchor();
   if (curTrack()) { if ((released.length || fresh.some(e => visible(e) && e.role === 'tutor')) && nearBottom) markSeen(); drawTrackBar(); }
   else if (fresh.some(e => e.role === 'user' || e.kind === 'message')) drawTrackBar();
-  // Only two things move the conversation: a new tutor reply (shown from its beginning, where
-  // reading starts, not the bottom of the thread) and the learner's own message. Anything else
-  // (a grade, a level change, a tag, a session divider) appears in place and the view stays put.
-  // And not while the learner is writing: then a reply only offers the "New message" pill
-  // (docs/design.md, "While the learner is typing").
+  // The conversation moves only because the learner just sent something (they asked, 2026-12-03:
+  // "do not switch or scroll threads unless I just clicked send"): their own message, and the
+  // first reply after it, shown from its beginning, while they haven't touched the conversation
+  // since (a scroll, a click in it) and aren't writing. Every other arrival (a reply they weren't
+  // waiting for, a second message, a grade, a level change, a divider) appears in place and the
+  // "New message" pill says so (docs/design.md, "What the learner reads stays put").
   const mine = fresh.some(e => e.role === 'user' && visible(e));
   const reply = (mine && released[0]) || fresh.find(e => e.role === 'tutor' && e.kind === 'message' && visible(e)) || released[0];
-  if (reply && (mine || (nearBottom && !writing))) scrollToStart(reply.id, true);
+  const awaited = !!reply && !mine && !writing && expecting?.slug === app.topic.slug && expecting.track === curTrack();
+  if (reply && (mine || awaited)) { scrollToStart(reply.id, true); if (awaited) expecting = null; }
   else if (mine) scrollBottom(true);
   else if (reply) showNewPill(reply.id);
   // a correction never moves the view: the message flashes where it is, and when it's out of sight
@@ -580,6 +606,35 @@ function refreshSkills() {
 // the paragraph at the top edge) with its offset; when the thread changes size we put it back.
 // This is the one rule in every browser: native scroll anchoring is off (.thread-scroll).
 let anchor = null, steerUntil = 0;
+// the reply the learner's own send is waiting for: { slug, track }, until it comes or they move
+let expecting = null;
+document.addEventListener('keydown', e => { if (/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key) && !e.target.closest?.('textarea, input, select, [contenteditable]')) expecting = null; }, true);
+// where the learner is reading, to come back to after a reload into new UI code (app.js)
+export function place() {
+  const sc = $('#threadScroll');
+  if (!sc || !thread?.isConnected) return null;
+  takeAnchor();
+  const bottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
+  const el = anchor?.el, n = anchor && document.getElementById(anchor.id);
+  return { track: curTrack(), bottom, id: anchor?.id || null, off: anchor?.off || 0,
+    el: el && n ? [...n.querySelectorAll(':scope > .msg-body > *')].indexOf(el) : -1, elOff: anchor?.elOff || 0 };
+}
+function putBack(p) {
+  const sc = $('#threadScroll');
+  if (!sc) return;
+  if (p.bottom || !p.id) return scrollBottom();
+  const id = p.id.slice(2);
+  let n = document.getElementById(p.id);
+  while (!n && shownFrom > 0 && app.d.byId.has(id)) { showEarlier(); n = document.getElementById(p.id); }
+  if (!n) return scrollBottom();
+  const apply = () => {
+    const inner = p.el >= 0 ? n.querySelectorAll(':scope > .msg-body > *')[p.el] : null, k = inner || n;
+    sc.scrollTop += k.getBoundingClientRect().top - sc.getBoundingClientRect().top - (inner ? p.elOff : p.off);
+    takeAnchor();
+  };
+  apply();
+  setTimeout(apply, 150);   // (drawings and images settle; the anchor holds it from then on)
+}
 function takeAnchor() {
   const sc = $('#threadScroll');
   anchor = null;
@@ -636,7 +691,7 @@ export function reveal(id) {
   if (app.view !== 'learn') { location.hash = `#/${app.topic.slug}/learn/m/${id}`; return; }
   const e = app.d.byId.get(id);
   if (e?._held) return;   // a review question the learner hasn't been given yet: a link to it leads nowhere for now
-  if (e && curTrack() && shown(e) && !visible(e)) { store.set('track:' + app.topic.slug, trackOf(e)); drawTrackBar(); drawThread(); drawComposer(); }
+  if (e && curTrack() && shown(e) && !visible(e)) { setTrack(trackOf(e)); drawTrackBar(); drawThread(); drawComposer(); }
   let n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`);
   while (!n && shownFrom > 0) { showEarlier(); n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`); }
   if (!n) return;
@@ -921,6 +976,7 @@ async function doSend(kind, text, extra, box, key) {
     return false;
   }
   sending = null;
+  expectReply(t);
   store.set(key, '');
   if (kind === 'answer' && t) { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
   drawComposer(true);
@@ -930,6 +986,7 @@ async function doSend(kind, text, extra, box, key) {
 // Two threads: the tutor now writes this thread's reply. If the other thread has something to
 // read (a reply that came while the learner was here, or its open question), go there. Otherwise
 // they stay, and if a review question was held ready here it is on screen already (onEntries).
+function expectReply(t) { if (app.topic) expecting = { slug: app.topic.slug, track: t || null }; }
 function afterSend(t) {
   if (!t || !app.d.tracks.open || staying()) return;
   const o = otherTrack(t), st = trackState(o);
@@ -942,7 +999,7 @@ function afterSend(t) {
 }
 export async function quickAction(text) {
   const t = curTrack(), pend = curPending();
-  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(t ? { track: t } : {}) }); sendError = ''; }
+  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(t ? { track: t } : {}) }); sendError = ''; expectReply(t); }
   catch (e) { sendError = `Not sent (“${text.slice(0, 60)}”): ${e.message}`; }
   drawComposer(true);
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
