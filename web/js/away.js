@@ -4,12 +4,16 @@
 // wiki, visuals, tidy the code); about weekly an open run looks at the whole with no work list. The
 // popover shows what runs, and the reports afterwards. Nothing to choose: the agents manage themselves,
 // so the learner doesn't. Server side: app/jobs.js, docs/jobs/*.md (maintain.md, open.md).
+// While a run goes, its newest progress line is shown live with its age, and the whole progress log
+// opens in the dock (joblog.js): the learner asked to see that something is happening, or that it
+// is stuck, and what it works on (2026-12-03).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { icon } from './icons.js';
 import { app, go, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
 import { openDock } from './panels.js';
+import { onLogChange, parseLine } from './joblog.js';
 
-let pop = null, st = null, note = '', loadErr = '';   // (loadErr: why the jobs could not be read, shown instead of 'Loading…')
+let pop = null, st = null, note = '', loadErr = '', ticker = null;   // (loadErr: why the jobs could not be read, shown instead of 'Loading…')
 // what's waiting, shown before going away (the session sees more: app/jobs.js snapshot())
 const WAITING = [
   [c => c.feedback, n => `open feedback item${n > 1 ? 's' : ''}`],
@@ -23,6 +27,36 @@ export async function onJobs() {
   try { st = await getJSON('/api/jobs'); loadErr = ''; } catch (e) { st = null; loadErr = e.message; }
   renderAwayBtn();
   if (pop) fill();
+  onLogChange();
+}
+// the running job's log id ("2026-12-03-1402-maintain"), from state/jobs.json's current.log
+const curLog = () => (st?.current?.log ? st.current.log.split(/[\\/]/).pop().replace(/\.log$/, '') : null);
+// a progress log changed (server `joblog` event: its id, last line, when): the live line and an open log view catch up
+export function onJobLog(m) {
+  if (st?.running && m.id === curLog()) { st.tail = m; showLive(); }
+  onLogChange(m);
+}
+function ago(t) {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000));
+  return s < 5 ? 'just now' : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min ago`;
+}
+// the newest line of the running job's progress log, and its age (a line that stops changing for long is how a stuck run shows)
+function liveNode() {
+  return h('div', { class: 'away-live', id: 'awayLive' },
+    h('div', { class: 'away-live-l' }, h('span', { class: 'away-live-role' }), h('span', { class: 'away-live-t' })),
+    h('div', { class: 'away-live-f' }, h('span', { class: 'away-age pop-hint' }), h('span', { class: 'spacer' }),
+      h('button', { class: 'btn btn-small', id: 'awayLog', title: 'The whole progress log of this run, following new lines', onclick: () => { const id = curLog(); if (id) { close(); openDock('joblog', id); } } }, 'Full log')));
+}
+function showLive() {
+  const el = pop?.querySelector('#awayLive');
+  if (!el) return;
+  const t = st?.tail, p = t?.line ? parseLine(t.line) : null;
+  el.querySelector('.away-live-role').textContent = el.querySelector('.away-live-role').title = p?.role || '';
+  el.querySelector('.away-live-role').hidden = !p?.role;
+  const tx = el.querySelector('.away-live-t');
+  tx.textContent = p ? p.text : 'Nothing logged yet.';
+  tx.title = p ? t.line : '';
+  el.querySelector('.away-age').textContent = t?.at ? (p?.time ? `${p.time.slice(0, 5)} · ` : '') + ago(t.at) : '';
 }
 // The button's mark: what waits for the learner (decisions, things only they can fix: waiting.js)
 // in amber, which wins; else the number of reports not read yet.
@@ -39,7 +73,7 @@ export function renderAwayBtn() {
   else if (n && !st?.running) b.append(h('span', { class: 'badge-n', text: String(n) }));
 }
 
-function close() { pop?.remove(); pop = null; $('#awayBtn')?.classList.remove('on'); document.removeEventListener('mousedown', outside, true); }
+function close() { pop?.remove(); pop = null; clearInterval(ticker); ticker = null; $('#awayBtn')?.classList.remove('on'); document.removeEventListener('mousedown', outside, true); }
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#awayBtn')) close(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) close(); });
 
@@ -57,6 +91,7 @@ export async function toggleAway() {
   document.addEventListener('mousedown', outside, true);
   note = '';
   fill();
+  ticker = setInterval(() => { if (st?.running) showLive(); }, 1000);
   await onJobs();
 }
 
@@ -87,6 +122,7 @@ function fill() {
     body.append(h('div', { class: 'away-run' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
       h('div', {}, h('b', { text: cur ? title(cur.name) : 'Starting…' }),
         h('div', { class: 'pop-hint', text: (cur ? `since ${fmtTime(cur.startedAt)}` : '') + (st.queue?.length ? ` · then ${st.queue.map(title).join(', ')}` : '') }))));
+    if (cur?.log) body.append(liveNode());
     if (cur && doing[cur.name]) body.append(h('p', { class: 'pop-hint away-doing', text: doing[cur.name] }));
     body.append(h('p', { class: 'pop-hint', text: 'You can keep learning meanwhile. New features appear after a reload, which happens by itself when you’re idle.' }));
     foot = h('div', { class: 'pop-f' }, h('span', { class: 'spacer' }),
@@ -113,12 +149,17 @@ function fill() {
     const s0 = seen();
     body.append(h('div', { class: 'pop-label away-rep-h' }, h('span', { text: 'Reports' }), h('span', { class: 'spacer' }),
       unseen().length ? h('button', { class: 'linkish small', text: 'Mark all read', onclick: () => { store.set('reportsSeen', reps[0].file); fill(); renderAwayBtn(); } }) : null),
-      h('div', { class: 'away-reps' }, ...reps.slice(0, 8).map(r => h('button', { class: 'away-rep' + (r.file > s0 ? ' new' : ''), onclick: () => {
-        if (r.file > seen()) store.set('reportsSeen', r.file);
-        close(); renderAwayBtn(); openDock('report', r.file);
-      } }, r.file > s0 ? h('span', { class: 'badge badge-best', text: 'new' }) : h('span', { class: 'muted small', text: fmtDate(r.at) }), h('span', { class: 'away-rep-t', text: r.title, title: r.title })))));
+      h('div', { class: 'away-reps' }, ...reps.slice(0, 8).map((r, i) => {
+        const b = h('button', { class: 'away-rep' + (r.file > s0 ? ' new' : ''), onclick: () => {
+          if (r.file > seen()) store.set('reportsSeen', r.file);
+          close(); renderAwayBtn(); openDock('report', r.file);
+        } }, r.file > s0 ? h('span', { class: 'badge badge-best', text: 'new' }) : h('span', { class: 'muted small', text: fmtDate(r.at) }), h('span', { class: 'away-rep-t', text: r.title, title: r.title }));
+        // the last run's progress log, next to its report (what it did, step by step)
+        return i === 0 && r.log ? h('div', { class: 'away-rep-row' }, b, h('button', { class: 'away-rep-log', id: 'awayLastLog', title: 'The progress log of this run, step by step', onclick: () => { close(); openDock('joblog', r.log); } }, 'Log')) : b;
+      })));
   }
   const hist = (st.history || []).filter(x => x.exit !== 0).slice(0, 3);
   if (hist.length) body.append(h('div', { class: 'pop-hint' }, ...hist.map(x => h('div', { text: `${x.name}: ${x.exit === 'stopped' ? 'stopped' : 'exit ' + x.exit} at ${fmtTime(x.endedAt)}` }))));
   pop.replaceChildren(head, body, foot || '');
+  showLive();
 }

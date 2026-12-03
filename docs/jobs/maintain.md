@@ -80,6 +80,12 @@ is what lets you judge the whole; reading everything yourself spends it.
   "since the last review" counts read it, and the reviewer guide scopes its reading by it.
 - If your agent cannot start subagents, do the most valuable piece yourself and leave the rest in
   the report for the next run.
+- The learner can follow the run in the "I'm away" popover: its newest line, live, and the whole
+  progress log (`state/jobs/<stamp>-maintain.log`), made from your tool calls and your subagents'
+  (each labelled with its description). They asked for it to see that something is happening, or
+  that it is stuck, and out of curiosity (2026-12-03). So name agents by their work ("builder:
+  feedback #142") and give commands a plain description; for a milestone, `bin/learn away log
+  "merged the builder's branch, running the full suite"` (optional; `--as <role>` in a subagent).
 
 ## What stays, and why
 

@@ -3801,7 +3801,7 @@ async function main() {
     learn('ask-learner', '--done', recapN, 'test over');
     await page.waitFor(`!document.querySelector('#waitMark')`, { timeout: 3000 });
   });
-  await test("I'm going away: one button starts one maintenance session, shown while it runs, then its report; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
+  await test("I'm going away: one button starts one maintenance session, shown while it runs with its newest progress line live and its whole log a click away, then its report and log; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
     await api('/api/feedback', { text: 'something for the builder', topic: 'demo', view: 'learn' });
     // a learner line that reads like a miss: the signals and the session's snapshot name it, with the message it answers
     const miss = await api('/api/send', { topic: 'demo', kind: 'ask', text: "sorry, I don't understand which table you mean?" });
@@ -3814,13 +3814,29 @@ async function main() {
     assert(await page.eval(`!document.querySelector('.away-pop input[type=checkbox]') && !document.querySelector('.away-next')`), 'no job checkboxes, and no open run due yet');
     assert(/open feedback item/.test(await page.eval(`document.querySelector('.away-waiting').innerText`)), 'shows what is waiting');
     await page.shot('away-popover');
-    fs.writeFileSync(path.join(HOME, 'state/fake-job-seconds'), '2');
+    fs.writeFileSync(path.join(HOME, 'state/fake-job-seconds'), '5');
     fs.writeFileSync(path.join(HOME, 'state/fake-job-did'), 'reviewer demo sessions read by a subagent');
+    assert(/no background run is going/.test(learn('away', 'log', 'nothing runs')), 'away log without a run');
     await page.click('#awayGo');
     await page.waitFor(`/Maintenance/.test(document.querySelector('.away-run')?.innerText || '') && document.querySelector('.away-doing')`, { timeout: 12000 });
+    // the newest line of the progress log, live, with its age: the fake's own line (`away log`) comes last before it lingers
+    await page.waitFor(`/Merged the fake branch/.test(document.querySelector('#awayLive .away-live-t')?.textContent || '')`, { timeout: 8000 });
+    assert(await page.eval(`document.querySelector('#awayLive .away-live-role').textContent === 'maintain' && /\\d\\d:\\d\\d · (just now|\\d+ s ago)/.test(document.querySelector('#awayLive .away-age').textContent)`), 'live line: ' + await page.eval(`document.querySelector('#awayLive').innerText`));
     await page.shot('away-running');
+    await page.dark(false); await sleep(200); await page.shot('away-running-light'); await page.dark(true);
+    // the whole log in the dock, while it runs: one line per step, a subagent's under its description, no command bodies
+    await page.click('#awayLog');
+    await page.waitFor(`document.querySelectorAll('#jobLog .jl-line').length >= 6`, { timeout: 4000 });
+    const live = await page.eval(`[...document.querySelectorAll('#jobLog .jl-line')].map(l => '[' + (l.querySelector('.jl-role')?.textContent || '') + '] ' + l.querySelector('.jl-text').textContent).join('\\n')`);
+    assert(/\[runner\][^\n]*maintain starts/.test(live) && /\[maintain\][^\n]*Check the feedback queue/.test(live) && /\[builder: feedback items\][^\n]*Edit app\/jobs\.js/.test(live) && /Looking at what is waiting\./.test(live) && !/Second line|SECRET|curl/.test(live), 'the log so far: ' + live);
+    assert(/running/.test(await page.eval(`document.querySelector('.jl-status').textContent`)), 'says it runs');
+    await page.shot('away-log-running');
+    await page.waitFor(`/finished after/.test(document.querySelector('#jobLog').innerText) && /ended/.test(document.querySelector('.jl-status').textContent)`, { timeout: 12000 });
+    assert(await page.eval(`(b => b.scrollHeight - b.scrollTop - b.clientHeight < 24)(document.querySelector('#jobLog'))`), 'follows new lines at the bottom');
     fs.rmSync(path.join(HOME, 'state/fake-job-seconds'));
     await until(() => { try { return fs.readdirSync(path.join(HOME, 'reports')).some(f => f.endsWith('-maintain.md')); } catch { return false; } }, 'report written', 20000);
+    const logF = fs.readdirSync(path.join(HOME, 'state/jobs')).filter(f => f.endsWith('-maintain.log')).sort().pop(), logT = fs.readFileSync(path.join(HOME, 'state/jobs', logF), 'utf8');
+    assert(/^\d\d:\d\d:\d\d \[maintain\] started \(model fake-model\)$/m.test(logT) && /\[maintain\] Merged the fake branch\n[^\n]*\[maintain\] agent done: builder: feedback items/.test(logT) && !/SECRET/.test(logT), logT);
     fs.rmSync(path.join(HOME, 'state/fake-job-did'));
     const reps = fs.readdirSync(path.join(HOME, 'reports')).sort(), rep = reps.find(f => f.endsWith('-maintain.md'));
     assert(/# Fake maintain report/.test(fs.readFileSync(path.join(HOME, 'reports', rep), 'utf8')) && !reps.some(f => f.endsWith('-plan.md')), reps.join());
@@ -3840,8 +3856,16 @@ async function main() {
     await page.waitFor(`document.querySelector('#awayBtn .badge-n') || document.querySelector('.away-rep.new')`, { timeout: 6000 });
     await page.eval(`document.querySelector('.away-rep.new')?.click() || (document.querySelector('#awayBtn').click(), 0)`);
     await page.waitFor(`document.querySelector('.away-rep.new')?.click() ?? true`, { timeout: 2000 }).catch(() => {});
-    await page.waitFor(`/Fake maintain report/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 4000 });
+    await page.waitFor(`/Fake maintain report/.test(document.querySelector('#dock')?.innerText || '') && document.querySelector('#reportLog')`, { timeout: 4000 });
     await page.key('Escape');
+    // the last run's log stays a click away, next to its report
+    await page.click('#awayBtn');
+    await page.waitFor(`document.querySelector('#awayLastLog')`, { timeout: 3000 });
+    await page.shot('away-after');
+    await page.click('#awayLastLog');
+    await page.waitFor(`/report reports\\/[\\w-]+-maintain\\.md/.test(document.querySelector('#jobLog')?.innerText || '') && /ended/.test(document.querySelector('.jl-status').textContent)`, { timeout: 4000 });
+    await page.shot('away-log');
+    await page.dark(false); await sleep(200); await page.shot('away-log-light'); await page.dark(true);
     // a maintenance run has ended well and no open run ever did: the next away run is the open one, and the popover says so
     assert((await api('/api/jobs')).next === 'open', 'next: ' + (await api('/api/jobs')).next);
     await page.click('#awayBtn');

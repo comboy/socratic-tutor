@@ -7,7 +7,7 @@ import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
-import { toggleAway, onJobs, renderAwayBtn } from './away.js';
+import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
 import { renderNewTopic } from './newtopic.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
@@ -181,6 +181,7 @@ async function onEvent(m) {
   else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();
+  else if (m.type === 'joblog') onJobLog(m);
   else if (m.type === 'needs') loadWaiting();
   else if (m.type === 'update') loadUpdate();
   else if (m.type === 'reload-ui') uiChanged(m.file);

@@ -1110,7 +1110,35 @@ svg text { -webkit-user-select: none; user-select: none; }
 .away-rep:hover { background: var(--hover); }
 .away-rep.new .away-rep-t { font-weight: 650; }
 .away-rep-t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; }
+.away-rep-row { display: flex; border-bottom: 1px solid var(--line-soft); }
+.away-rep-row:last-child { border-bottom: 0; }
+.away-rep-row .away-rep { flex: 1; min-width: 0; border-bottom: 0; }
+.away-rep-log { flex: none; border: 0; border-left: 1px solid var(--line-soft); background: var(--card); color: var(--muted); font: inherit; font-size: 12px; padding: 0 10px; cursor: pointer; }
+.away-rep-log:hover { background: var(--hover); color: var(--fg); }
+/* the running job's newest progress line, live, with its age */
+.away-live { border: 1px solid var(--line); border-radius: 6px; background: var(--well); padding: 6px 8px 5px; margin: -2px 0 8px; }
+.away-live-l { display: flex; gap: 6px; align-items: baseline; min-width: 0; font: 12px/1.45 var(--mono); }
+.away-live-role { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--accent); }
+.away-live-role::before { content: '['; color: var(--faint); } .away-live-role::after { content: ']'; color: var(--faint); }
+.away-live-t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--fg); }
+.away-live-f { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
+.away-age { font-variant-numeric: tabular-nums; }
 .report { padding: 0; }
+/* a run's progress log in the dock (joblog.js): newest at the bottom, follows while scrolled there */
+.jl-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+.jl-status { margin-left: auto; font-size: 12px; color: var(--muted); }
+.jl-status.on { color: var(--accent); }
+.joblog { height: calc(100vh - 46px - 40px - 46px - 36px); overflow: auto; background: var(--card); padding: 6px 0; font: 12px/1.5 var(--mono); }
+.jl-line { display: flex; gap: 6px; padding: 1px 12px; align-items: baseline; }
+.jl-line:hover { background: var(--hover); }
+.jl-time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
+.jl-role { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.jl-role::before { content: '['; color: var(--faint); } .jl-role::after { content: ']'; color: var(--faint); }
+.jl-main .jl-role { color: var(--accent); }
+.jl-runner .jl-role, .jl-runner .jl-text { color: var(--faint); }
+.jl-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
+.jl-plain .jl-text { color: var(--muted); }
+.jl-cut { padding: 4px 12px; color: var(--muted); font-style: italic; font-family: var(--sans, inherit); }
 
 /* ---------------------------------------------------------------- new topic page */
 .nt-wrap { max-width: 760px; margin: 24px auto; display: flex; flex-direction: column; gap: 14px; padding: 0 16px; }

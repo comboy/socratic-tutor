@@ -59,11 +59,14 @@ const claude = {
     return [...sess, ...modelArgs(model), ...lean, ...p, '--', prompt];
   },
   // id: a session id of our choosing, so the run's transcript (the model it used, its tokens) can be found
+  // Output as a stream of JSON events (progress() below turns them into the run's progress log);
+  // the final message is the `result` event's text, the same text plain output would print.
   headless({ prompt, id, model }) {
     const c = S.config();
-    return ['-p', prompt, ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(c.jobPermissionMode || 'auto', c.jobTools),
+    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(c.jobPermissionMode || 'auto', c.jobTools),
       ...(c.agentMcp ? [] : ['--strict-mcp-config'])];
   },
+  progress: opts => streamReader(opts),
   // CLAUDECODE / CLAUDE_CODE_ENTRYPOINT: set inside a Claude Code session. Inherited (bin/learn run
   // from an agent's shell, as docs/setup.md suggests), they make the tutor's `claude` refuse to
   // start as a "nested session"; the tutor is a session of its own, in its own terminal or headless.
@@ -82,6 +85,94 @@ function generic(spec) {
     headless: ({ prompt }) => fill(spec.headless || spec.interactive, prompt),
     env: () => spec.env || {},
     contextTokens: () => null,
+  };
+}
+
+// ---------- a headless run's progress, from Claude Code's stream-json output ----------
+// The learner asked to see that a background run is doing something, and what (2026-12-03): with
+// plain output nothing arrives until the end, so an hour of work looked the same as a hung run.
+// Each event becomes at most one short line, { role, text }: role is the run's own name for the
+// main session and the description of the agent for its subagents' events (they carry
+// parent_tool_use_id). Only descriptions, tool names and file names go into a line, never a
+// command, a file's contents or a tool's output: those can hold tokens, and the log is for a
+// glance. Unknown events are skipped, so a newer Claude Code that adds some costs nothing.
+// feed(chunk) -> lines; end() -> lines; result() -> the final message (null if none came);
+// a line of stdout that isn't JSON (a wrapper's) is kept as a line of its own.
+function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
+  let rest = '', result = null, lastText = '', plain = '';
+  const agents = new Map(), ended = new Set(), bg = new Set();   // Agent tool_use id -> description; agents whose end was logged; started in the background
+  const clip = (s, n = 160) => { s = String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const file = p => { if (!p) return ''; const r = path.relative(cwd, String(p)); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : String(p).replace(os.homedir(), '~'); };
+  const roleOf = parent => (parent ? agents.get(parent) || 'agent' : role);
+  const host = u => { try { return new URL(u).host; } catch { return ''; } };
+  function tool(b) {
+    const i = b.input || {}, n = b.name || 'tool';
+    switch (n) {
+      case 'Bash': return i.description ? clip(i.description) : 'runs a command';
+      case 'Read': return `Read ${file(i.file_path)}`;
+      case 'Edit': case 'MultiEdit': return `Edit ${file(i.file_path)}`;
+      case 'Write': return `Write ${file(i.file_path)}`;
+      case 'NotebookEdit': return `Edit ${file(i.notebook_path)}`;
+      case 'Grep': return `Search for "${clip(i.pattern, 40)}"${i.path ? ` in ${file(i.path)}` : ''}`;
+      case 'Glob': return `Find files ${clip(i.pattern, 60)}`;
+      case 'WebFetch': return `Fetch a page from ${host(i.url) || 'the web'}`;
+      case 'WebSearch': return `Search the web: ${clip(i.query, 80)}`;
+      case 'TodoWrite': { const t = (i.todos || []).find(x => x.status === 'in_progress'); return t ? `Now: ${clip(t.activeForm || t.content)}` : null; }
+      case 'Skill': return `Skill ${clip(i.skill || i.command, 40)}`;
+      case 'Monitor': return i.description ? `Waits: ${clip(i.description)}` : 'Waits for something';
+      case 'SubagentHandback': return 'Reports back';
+      case 'ToolSearch': return null;
+      default: return /^mcp__/.test(n) ? `Uses ${n.split('__').slice(1).join(' ')}` : `Uses ${n}`;
+    }
+  }
+  function agentEnd(id, status) {
+    if (!id || !agents.has(id) || ended.has(id)) return [];
+    ended.add(id);
+    return [{ role, text: `agent ${status === 'completed' || status === 'done' ? 'done' : status}: ${agents.get(id)}` }];
+  }
+  function event(d) {
+    const out = [], who = roleOf(d.parent_tool_use_id);
+    if (d.type === 'system') {
+      if (d.subtype === 'init' && !d.parent_tool_use_id) out.push({ role, text: `started${d.model ? ` (model ${d.model})` : ''}` });
+      else if (d.subtype === 'task_started' && d.tool_use_id && !agents.has(d.tool_use_id)) {
+        agents.set(d.tool_use_id, clip(d.description || 'agent', 50)); if (d.is_backgrounded) bg.add(d.tool_use_id);
+        out.push({ role: who, text: `agent started${d.is_backgrounded ? ' in the background' : ''}: ${agents.get(d.tool_use_id)}` });
+      } else if (d.subtype === 'task_notification') out.push(...agentEnd(d.tool_use_id, d.status || 'done'));
+      else if (/retry/i.test(d.subtype || '')) out.push({ role: who, text: `the API did not answer, retrying${d.attempt ? ` (attempt ${d.attempt})` : ''}` });
+    } else if (d.type === 'rate_limit_event') {
+      const r = d.rate_limit_info || {};
+      if (r.status && r.status !== 'allowed' && r.status !== 'allowed_warning') out.push({ role, text: `rate limited${r.resetsAt ? ` until ${new Date(r.resetsAt * 1000).toTimeString().slice(0, 5)}` : ''}` });
+    } else if (d.type === 'assistant') {
+      for (const b of d.message?.content || []) {
+        if (b.type === 'text') { const t = clip(String(b.text || '').split('\n').find(l => l.trim()) || ''); if (t) out.push({ role: who, text: t }); if (!d.parent_tool_use_id && b.text?.trim()) lastText = b.text.trim(); }
+        else if (b.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Task')) {
+          if (!agents.has(b.id)) { agents.set(b.id, clip(b.input?.description || b.input?.subagent_type || 'agent', 50)); if (b.input?.run_in_background) bg.add(b.id); out.push({ role: who, text: `agent started${b.input?.run_in_background ? ' in the background' : ''}: ${agents.get(b.id)}` }); }
+        } else if (b.type === 'tool_use') { const t = tool(b); if (t) out.push({ role: who, text: t }); }
+      }
+    } else if (d.type === 'user') {
+      for (const b of Array.isArray(d.message?.content) ? d.message.content : []) if (b.type === 'tool_result' && agents.has(b.tool_use_id) && !bg.has(b.tool_use_id)) out.push(...agentEnd(b.tool_use_id, b.is_error ? 'failed' : 'done'));
+    } else if (d.type === 'result' && !d.parent_tool_use_id) {
+      if (typeof d.result === 'string') result = d.result;
+      const s = d.duration_ms ? Math.round(d.duration_ms / 1000) : null, took = s == null ? '' : s < 120 ? ` after ${s} s` : ` after ${Math.round(s / 60)} min`;
+      out.push({ role, text: d.is_error || /^error/.test(d.subtype || '') ? `ended with an error${d.subtype && d.subtype !== 'success' ? ` (${d.subtype})` : ''}: ${clip(d.result || (d.errors || []).join('; '), 120)}` : `finished${took}${d.num_turns ? `, ${d.num_turns} turns` : ''}` });
+    }
+    return out;
+  }
+  function lines(text) {
+    const out = [];
+    for (const l of text.split('\n')) {
+      if (!l.trim()) continue;
+      let d = null; if (l.startsWith('{')) try { d = JSON.parse(l); } catch {}
+      if (d && typeof d === 'object' && d.type) { try { out.push(...event(d)); } catch {} }
+      else { plain += l + '\n'; out.push({ role: null, text: l }); }
+    }
+    return out;
+  }
+  return {
+    feed(chunk) { const parts = (rest + chunk).split('\n'); rest = parts.pop(); return lines(parts.join('\n')); },
+    end() { const r = rest; rest = ''; return lines(r); },
+    // the final message: the result event's text; without one (the run was cut off), the main session's last words or what came as plain text
+    result() { return result ?? (lastText || plain || null); },
   };
 }
 

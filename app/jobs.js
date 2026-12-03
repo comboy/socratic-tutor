@@ -2,8 +2,11 @@
 //
 // Each job is a headless agent run (app/agent.js) with the prompt in docs/jobs/<name>.md plus a
 // short context header. Jobs run one after another in a detached runner process, so they survive
-// the server restarting itself. State: state/jobs.json. Output: state/jobs/<stamp>-<name>.log, and
-// the agent's final message becomes a report in reports/<stamp>-<name>.md, which the UI shows.
+// the server restarting itself. State: state/jobs.json. The run's progress log:
+// state/jobs/<stamp>-<name>.log, one short line per step ("14:05:12 [maintain] Read app/jobs.js",
+// from the agent's event stream where the adapter has one, app/agent.js progress(); otherwise its
+// output as it comes), which the "I'm away" popover shows live. The agent's final message becomes
+// a report in reports/<stamp>-<name>.md (same stamp), which the UI shows.
 //
 // The button doesn't ask which jobs: the learner only signals that they're away. One maintenance
 // session (docs/jobs/maintain.md, given snapshot() of what's waiting and what the system cost since
@@ -18,6 +21,7 @@
 //   bin/learn away builder wiki        these jobs, in this order, each a fresh headless run
 //   bin/learn away did <job> "what"    (the maintenance session) record that a kind of work was done, so
 //                                      "last reviewed" and the like stay true when a subagent did it
+//   bin/learn away log [--as <role>] "what"   a line of your own in the running job's progress log (a milestone)
 //   bin/learn away --snapshot          what the maintenance session is shown
 //   bin/learn away --list | --stop
 'use strict';
@@ -201,7 +205,8 @@ function reports(n = 20) {
   try { files = fs.readdirSync(S.REPORTS).filter(f => f.endsWith('.md')).sort().reverse().slice(0, n); } catch {}
   return files.map(f => {
     const text = S.readText(path.join(S.REPORTS, f), '');
-    return { file: f, name: (f.match(/^\d{4}-\d{2}-\d{2}-\d{4}-(.+)\.md$/) || [])[1] || f, at: fs.statSync(path.join(S.REPORTS, f)).mtime.toISOString(), title: (text.match(/^#\s+(.+)$/m) || [])[1] || f };
+    let log = false; try { log = fs.statSync(path.join(LOGS, f.replace(/\.md$/, '.log'))).size > 0; } catch {}
+    return { file: f, name: (f.match(/^\d{4}-\d{2}-\d{2}-\d{4}-(.+)\.md$/) || [])[1] || f, at: fs.statSync(path.join(S.REPORTS, f)).mtime.toISOString(), title: (text.match(/^#\s+(.+)$/m) || [])[1] || f, ...(log ? { log: f.replace(/\.md$/, '') } : {}) };
   });
 }
 function readReport(file) {
@@ -209,10 +214,58 @@ function readReport(file) {
   return S.readText(path.join(S.REPORTS, file), null);
 }
 
+// ---------------------------------------------------------------- progress log
+// One line per step of a run, so the learner can see that it works and on what (and tell a stuck
+// run by a last line that stopped changing). Written by the runner (from the agent's events) and by
+// `away log`; read by the server for the popover (tail: cheap, the end of the file only).
+const logId = id => { if (!/^[\w.-]+$/.test(String(id)) || /^\.|^runner$/.test(id)) throw new Error('bad log name'); return path.join(LOGS, id + '.log'); };
+const hms = (d = new Date()) => d.toTimeString().slice(0, 8);
+function logLine(file, role, text) {
+  try { fs.appendFileSync(file, (role ? `${hms()} [${role}] ${text}` : String(text)).replace(/\n*$/, '\n')); } catch {}
+}
+// the last line of a log and when it was written -> { id, line, at, size } | null
+function tail(id) {
+  let fd;
+  try {
+    const f = logId(id); fd = fs.openSync(f, 'r');
+    const st = fs.fstatSync(fd), n = Math.min(st.size, 8192), buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, st.size - n);
+    const line = buf.toString('utf8').split('\n').map(l => l.trim()).filter(Boolean).pop() || '';
+    return { id, line: line.length > 300 ? line.slice(0, 299) + '…' : line, at: st.mtime.toISOString(), size: st.size };
+  } catch { return null; } finally { if (fd != null) fs.closeSync(fd); }
+}
+// a log from byte `from` on (the viewer asks for what is new); a long one from its last 512 KB
+function readLog(id, from = 0) {
+  const f = logId(id);
+  let size; try { size = fs.statSync(f).size; } catch { return null; }
+  from = Math.max(0, Math.min(Number(from) || 0, size));
+  const cut = size - from > 512 * 1024;
+  if (cut) from = size - 512 * 1024;
+  const fd = fs.openSync(f, 'r');
+  try {
+    const buf = Buffer.alloc(size - from); fs.readSync(fd, buf, 0, buf.length, from);
+    let text = buf.toString('utf8'); if (cut) text = text.slice(text.indexOf('\n') + 1);
+    const st = readState();
+    return { id, text, size, cut, running: running(st) && currentLogId(st.current) === id };
+  } finally { fs.closeSync(fd); }
+}
+const currentLogId = cur => (cur?.log ? path.basename(cur.log, '.log') : null);
+// `away log [--as role] "what"`: a line of the agent's own (a milestone, what it is about to do)
+function logCli(argv) {
+  let role = process.env.LEARN_JOB || 'agent';
+  const k = argv.indexOf('--as'); if (k >= 0) { role = argv[k + 1] || role; argv = argv.filter((_, i) => i !== k && i !== k + 1); }
+  const text = argv.join(' ').replace(/\s+/g, ' ').trim();
+  if (!text) throw new Error('usage: away log [--as <role>] "what you are doing"');
+  const st = readState(), id = running(st) ? currentLogId(st.current) : null;
+  if (!id) { console.log('no background run is going: nothing logged'); return; }
+  logLine(logId(id), String(role).replace(/[\[\]\s]+/g, ' ').trim().slice(0, 40) || 'agent', text.length > 300 ? text.slice(0, 299) + '…' : text);
+  console.log('logged');
+}
+
 function status() {
   const st = readState();
   const live = running(st);
-  return { running: live, current: live ? st.current : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], history: st.history.slice(-12).reverse(),
+  return { running: live, current: live ? st.current : null, tail: live ? tail(currentLogId(st.current)) : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], history: st.history.slice(-12).reverse(),
     available: available(), counts: counts(), reports: reports(), agent: agent().name };
 }
 
@@ -233,6 +286,7 @@ function promptFor(name, reportFile) {
 - Learner data (personal, versioned apart from the code): ${rel(S.ROOT)}/${S.LEARNER_OUTSIDE ? `; the learner folder (profile.md, knowledge.md, pills/) is ${rel(S.LEARNER)}/` : ''}. Commit with \`bin/learn commit "…" -- <the files you changed>\`: naming your files keeps another agent's half-written ones out of your commit.
 - They're away, so the server restarting itself after code changes is fine. A tutor process may still be alive, idle in \`bin/learn wait\`: ${rel(S.STATE)}/ is its live queue and session state, so leave it and other processes alone, don't post to the learner (they'd find a lesson message from a job), and run the UI only through \`bin/learn test\` / \`bin/learn demo\` (throwaway copies on other ports).
 - AGENTS.md has the layout of the repo and the docs for each role.
+- The learner can watch this run: each step (a tool call's description, a file read or edited, the line you write before it, an agent starting and ending) shows as a line in the app's "I'm away" popover, and the newest line with its age is how they tell working from stuck. So give Bash and Agent calls a plain description. For a milestone, \`bin/learn away log "what you are doing now"\` adds a line of your own (optional; a subagent can add \`--as <its task>\`). Never a token or a password in a description: the log is shown as it is.
 - This run ends when your turn ends, and nothing brings you back: a headless run has no later turn in which a background agent's result could arrive. So an agent you start must be waited for: start subagents in the foreground (several started in one message still run in parallel), and finish, merge and clean up what they did (their branches and worktrees) before your last message. Twice a job's whole report was "waiting for my agents": its tested commits sat on a branch for a day, and another agent's work sat uncommitted in a worktree. The same goes for a command left running in the background.
 - Your final message is saved verbatim as the report the learner reads when they're back (${rel(reportFile)}). Start it with a "# " title line, then keep it short and concrete: what you did (with commit hashes or file names), what you skipped and why, the decisions you left on their page (\`ask-learner\`).
 - A feedback item you finished: \`bin/learn feedback done <n> "what changed (commit)"\` (n: the line it starts on, as \`bin/learn feedback\` lists them). What you leave of it: one new item per piece (\`bin/learn feedback "…"\`), since an item with several parts never gets closed.
@@ -316,10 +370,20 @@ async function runAll(names) {
     let exit = 1, out = '';
     try {
       const A = A0 || agent();
+      const prompt = promptFor(name, reportFile);
+      logLine(logFile, 'runner', `${name} starts (${A.name}${asked ? `, model ${asked}` : ''})`);
       const log = fs.openSync(logFile, 'a');
-      const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile), id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name, LEARN_HOME: S.ROOT }), stdio: ['ignore', 'pipe', log] });
-      child.stdout.on('data', d => { out += d; fs.appendFileSync(logFile, d); });
-      exit = await new Promise(res => { child.on('exit', c => res(c ?? 1)); child.on('error', e => { fs.appendFileSync(logFile, String(e)); res(1); }); });
+      // the agent's events become progress lines; an agent without such a stream: its output as it comes
+      const R = A.progress ? A.progress({ role: name, cwd: S.CODE }) : null;
+      const put = ls => { for (const l of ls) logLine(logFile, l.role, l.text); };
+      const child = spawn(A.cmd(), A.headless({ prompt, id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name, LEARN_HOME: S.ROOT }), stdio: ['ignore', 'pipe', log] });
+      fs.closeSync(log);   // (the child has its own copy)
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', d => { if (R) put(R.feed(d)); else { out += d; fs.appendFileSync(logFile, d); } });
+      // 'close' comes once stdout is read to its end (the result event is the last thing on it); a
+      // process the agent left behind holding its stdout would delay it for ever, so 'exit' + 5 s will do
+      exit = await new Promise(res => { let t = null; child.on('close', c => { clearTimeout(t); res(c ?? 1); }); child.on('exit', c => { t = setTimeout(() => res(c ?? 1), 5000); }); child.on('error', e => { fs.appendFileSync(logFile, String(e) + '\n'); res(1); }); });
+      if (R) { put(R.end()); out = R.result() || ''; }
     } catch (e) { out = `# ${name}: could not start\n\n${e.message}`; }
     const text = out.trim() || `# ${name}: no output\n\nThe job exited with code ${exit}. Log: ${path.relative(S.ROOT, logFile)}`;
     const early = exit === 0 ? endedEarly(out) : null;
@@ -328,6 +392,7 @@ async function runAll(names) {
     // The job has ended, so it can't commit its own report, and nothing else did: they piled up
     // uncommitted in the data repo. Only this runner writes in reports/, so the folder is its to commit.
     if (!process.env.LEARN_NO_GIT) { try { S.commitData(`${name}: report of the run`, [S.REPORTS]); } catch (e) { fs.appendFileSync(logFile, `\n(report not committed: ${e.message})\n`); } }
+    logLine(logFile, 'runner', `${name} ended${exit === 0 ? '' : ` (exit ${exit})`}: report ${path.relative(S.ROOT, reportFile)}`);
     const s2 = readState();
     // which model ran and what it wrote, from its transcript (nothing when the agent keeps none)
     let ran = null, used = null;
@@ -387,6 +452,7 @@ function did(name, what) {
 
 function cli(argv) {
   if (argv[0] === 'did') { did(argv[1], argv.slice(2).join(' ')); console.log(`recorded: ${argv[1]} done`); return; }
+  if (argv[0] === 'log') return logCli(argv.slice(1));
   const i = argv.indexOf('--run');
   if (i >= 0) return runAll(argv[i + 1].split(','));
   if (argv.includes('--stop')) { stop(); console.log('stopped'); return; }
@@ -395,6 +461,7 @@ function cli(argv) {
     const s = status();
     for (const j of s.available) console.log(`${j.name.padEnd(10)} ${j.title}: ${j.desc.slice(0, 120)}`);
     console.log(`\n${s.running ? `running: ${s.current?.name || 'starting'}${s.queue.length ? ', then ' + s.queue.join(', ') : ''}` : `nothing running; the next away run: ${s.next}`} · agent ${s.agent} · ${s.counts.feedback} open feedback item(s)`);
+    if (s.tail?.line) console.log(`  last step, ${Math.round((Date.now() - Date.parse(s.tail.at)) / 1000)} s ago: ${s.tail.line}  (the whole log: ${s.current.log})`);
     for (const h of s.history.slice(0, 5)) console.log(`  ${h.endedAt.slice(0, 16).replace('T', ' ')} ${h.name}${h.via ? ` (by ${h.via})` : ` exit ${h.exit}`}${h.report ? ' → reports/' + h.report : ''}`);
     return;
   }
@@ -403,4 +470,4 @@ function cli(argv) {
   console.log(`started: ${s.queue.join(', ')}${s.queue.length === 1 ? what[s.queue[0]] || '' : ''} (reports go to ${path.relative(S.CODE, S.REPORTS)}/)`);
 }
 
-module.exports = { available, status, start, stop, reports, readReport, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, openDue, did };
+module.exports = { available, status, start, stop, reports, readReport, tail, readLog, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, openDue, did };
