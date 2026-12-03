@@ -22,6 +22,7 @@ export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
   view: 'learn', args: [], dockStack: [], learner: null,
   needs: { open: [], closed: [] },   // what only the learner can fix (GET /api/needs)
+  update: null,                      // a newer version of the app on its remote (GET /api/update)
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
@@ -125,10 +126,11 @@ async function onEvent(m) {
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();
   else if (m.type === 'needs') loadNeeds();
+  else if (m.type === 'update') loadUpdate();
   else if (m.type === 'reload-ui') uiChanged(m.file);
   else if (m.type === 'down') { app.status = { offline: true }; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
   // (re)connected: fetch what was missed while the stream was down
-  else if (m.type === 'up') { loadNeeds(); if (!app.topic) return; const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null); if (t) ingest(t.journal); }
+  else if (m.type === 'up') { loadNeeds(); loadUpdate(); if (!app.topic) return; const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null); if (t) ingest(t.journal); }
 }
 
 // ---------------------------------------------------------------- routing
@@ -203,12 +205,34 @@ export const needsUnseen = () => app.needs.open.some(x => x.n > store.get('needs
 export function needsSeen() { const top = Math.max(0, ...app.needs.open.map(x => x.n)); if (top > store.get('needsSeen', 0)) store.set('needsSeen', top); }
 export function setNeeds(v) { app.needs = v; renderNeedsMark(); }
 function renderNeedsMark() {
-  const b = $('#systemBtn'), n = app.needs.open.length;
+  const b = $('#systemBtn'), n = app.needs.open.length, up = updateOffered();
   if (!b) return;
   b.querySelector('.badge-n')?.remove();
-  b.title = (n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you (a login, a permission…): click to read. ` : '') + 'System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status';
+  b.querySelector('.badge-dot')?.remove();
+  b.title = (n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you (a login, a permission…): click to read. ` : '')
+    + (up ? `A newer version of the app is out (${up} change${up > 1 ? 's' : ''}): click to see what changed. ` : '')
+    + 'System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status';
   if (n) b.append(h('span', { class: 'badge-n warn', id: 'needsMark', text: String(n) }));
+  // the number says more: the dot only when nothing needs them
+  else if (up) b.append(h('span', { class: 'badge-dot', id: 'updateMark' }));
 }
+
+// ---------------------------------------------------------------- a newer version of the app
+// The code repo's remote has commits this checkout doesn't (app/update.js, checked about once a
+// day). A dot on the gear, not a popup: the owner asked for exactly that (2026-12-02). The System
+// page's Status tab lists what changed and has the button. A checkout that has diverged (an
+// agent's commits not pushed) gets no dot: the learner can't act on it; Status still says so.
+export async function loadUpdate() {
+  try { app.update = await getJSON('/api/update'); } catch { return; }   // an older server: no dot
+  renderNeedsMark();
+  if (VIEWS[app.view] === system) system.onUpdate();
+}
+// -> how many commits are on offer (0: none)
+export const updateOffered = () => { const u = app.update; return u?.available && u.behind > 0 && !u.ahead ? u.behind : 0; };
+// the gear opens Status once for a version not seen yet (by the remote's newest commit)
+const updateKey = () => app.update?.incoming?.[0]?.hash || '';
+export const updateUnseen = () => updateOffered() > 0 && store.get('updateSeen', '') !== updateKey();
+export function updateSeen() { if (updateOffered()) store.set('updateSeen', updateKey()); }
 
 // ---------------------------------------------------------------- left: skills sidebar
 export function renderLeft() {
@@ -339,7 +363,7 @@ async function boot() {
     if (VIEWS[app.view] === system) { if (beforeTell && !/\/(tell|system)(\/|$)/.test(beforeTell)) location.hash = beforeTell; else go('learn'); return; }
     beforeTell = location.hash;
     // something new needs them: that first (Status shows it); otherwise the tab used last
-    if (needsUnseen()) go('system', 'status', 'new'); else go('system', store.get('tellTab', 'instructions'));
+    if (needsUnseen() || updateUnseen()) go('system', 'status', 'new'); else go('system', store.get('tellTab', 'instructions'));
   });
   $('#awayBtn')?.addEventListener('click', toggleAway);
   $('#reloadBtn')?.addEventListener('click', reloadKeepingPlace);
@@ -377,6 +401,7 @@ async function boot() {
   restorePlace();
   onJobs();
   loadNeeds();
+  loadUpdate();
 }
 
 // ---------------------------------------------------------------- UI code changed

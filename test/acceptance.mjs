@@ -4477,6 +4477,38 @@ async function main() {
     assert(await card() === 'nucleus', 'card over a figure\'s arrow label');
     await away();
   });
+  await test('a newer version of the app: a dot on the gear (not a number) and on the Status tab, which lists what changed; the button waits while the tutor writes a reply (the server refuses too), then updates and the page shows what came in', async () => {
+    const { upstream: up, code } = CODE_REPOS, head = () => code.g('rev-parse', '--short', 'HEAD').trim();
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    assert(await page.eval(`!document.querySelector('#updateMark') && !document.querySelector('#needsMark')`), 'a mark while nothing is new');
+    up.commit('Wiki pages print on one sheet', { 'docs/visuals.md': 'x\n' });
+    const top = up.commit('Glossary suggestions skip finished words', { 'README.md': 'v2\n' }); up.g('push', '-q');
+    learn('update', '--check');
+    await page.waitFor(`!!document.querySelector('#updateMark') && /A newer version of the app is out \\(2 changes\\)/.test(document.querySelector('#systemBtn').title)`, { timeout: 6000 });
+    await page.shot('update-toolbar');
+    // a new version opens Status once, like something that needs them
+    await page.click('#systemBtn');
+    await page.waitFor(`location.hash === '#/demo/system/status/new' && document.querySelector('#sysUpdate .upd-c') && document.querySelector('#tellTab-status .tab-dot')`, { timeout: 6000 });
+    const list = await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`);
+    assert(list === 'Glossary suggestions skip finished words | Wiki pages print on one sheet', 'the list: ' + list);
+    assert(await page.eval(`(() => { const a = document.querySelector('#sysUpdate').getBoundingClientRect(), b = document.querySelector('#sysLight')?.getBoundingClientRect(); return !b || a.bottom <= b.top; })()`), 'above the numbers');
+    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 4000 });
+    await page.shot('update-offered');
+    // the tutor is writing a reply: the button waits and says why, and the server refuses as well
+    await api('/api/send', { topic: 'demo', kind: 'ask', text: 'a slow question FAKE-DELAY-4000' });
+    await page.waitFor(`document.querySelector('#updateBtn')?.disabled && /writing a reply/.test(document.querySelector('#updateWhy').textContent)`, { timeout: 8000 });
+    const refused = await api('/api/update/apply', {});
+    assert(!refused.updated && refused.busy && /writing a reply/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
+    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 15000 });
+    await page.click('#updateBtn');
+    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('.tab-dot')`, { timeout: 15000 });
+    assert(head() === top, 'the checkout was not updated: ' + head());
+    assert(await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`) === list, 'what came in');
+    await page.waitFor(`/up to date with origin\\/main/.test(document.querySelector('#updateState')?.textContent || '')`, { timeout: 6000 });
+    await page.shot('update-done');
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
   await test('light theme', async () => {
     if (!String(await page.eval('location.href').catch(() => '')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 300);   // (run alone: no page of the app yet, so no localStorage)
     await page.eval(`localStorage['learn:theme'] = '"light"'`);

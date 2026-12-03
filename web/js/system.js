@@ -10,10 +10,12 @@
 //    the tutor session and its status light, tokens, reply times, delivery, sessions, background
 //    jobs, the server. Only what is measured; what isn't says so. On top, "Needs you": what only
 //    the learner can fix (a login, a permission), left by the agents (app/store.js needs-you.md,
-//    GET /api/needs); the gear and this tab carry the count while anything is open.
+//    GET /api/needs); the gear and this tab carry the count while anything is open. Then, when the
+//    code repo's remote has a newer version (app/update.js), what changed and the button that
+//    updates; the gear and the tab carry a dot (no number: it is news, not a problem).
 import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
 import { icon } from './icons.js';
-import { app, go, getJSON, postJSON, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds } from './app.js';
+import { app, go, getJSON, postJSON, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
@@ -37,20 +39,24 @@ export function render(center, _app, args) {
     body));
   tabMark();
   leaveTab();
-  clearInterval(timer); timer = null; statusEl = null; needsEl = null; needsNote = '';
+  clearInterval(timer); timer = null; statusEl = null; needsEl = null; needsNote = ''; updEl = null;
   FILL[tab](body);
 }
 export function onLearner() { tellLearner(); }
 // the tutor's status changed (a reply, a handoff): the light and the context follow at once, the numbers after a fetch
-export function onStatus() { if (statusEl) { if (data) drawStatus(); soon(); } }
+export function onStatus() { if (statusEl) { if (data) drawStatus(); soon(); } if (updEl?.isConnected && updateOffered() && !updating) loadUpdate(); }
 // the list of what needs the learner changed (an agent added one, one was closed)
 export function onNeeds() { tabMark(); drawNeeds(); }
 function tabMark() {
   const t = $('#tellTab-status'), n = app.needs.open.length;
   if (!t) return;
   t.querySelector('.tab-n')?.remove();
+  t.querySelector('.tab-dot')?.remove();
   if (n) t.append(h('span', { class: 'tab-n', title: `${n === 1 ? 'One thing needs' : n + ' things need'} you`, text: String(n) }));
+  else if (updateOffered()) t.append(h('span', { class: 'tab-dot', title: 'A newer version of the app is out' }));
 }
+// the version on offer changed (a check, an update, an agent's commit)
+export function onUpdate() { tabMark(); drawUpdate(); if (statusEl && data) drawStatus(); }
 export function onTheme() { if (tab === 'settings' && $('.sys-page')) settingsTab($('.view.system .view-body')); }
 
 const page = (...kids) => h('div', { class: 'tell-page sys-page' }, ...kids);
@@ -143,6 +149,70 @@ function drawNeeds() {
   needsEl.replaceChildren(sec);
 }
 
+// ---------------------------------------------------------------- a newer version
+// What is new on the code repo's remote, before the update (the commits' subjects) and after it
+// (the same list, as what was brought in). The button waits while the tutor writes a reply, a
+// tutor starts, a message is on its way or background jobs run (the server says why: `busy`),
+// and is not there at all when the checkout can't be fast-forwarded (it says why: `blocked`).
+let updEl = null, updNote = '', updating = false;
+const RECENT_MS = 12 * 3600e3;   // an update is shown at the top for half a day, then only in the Server panel
+const commitRow = c => h('div', { class: 'upd-c' }, h('code', { class: 'upd-hash', text: c.hash }), h('span', { class: 'upd-s', text: c.subject }), c.date ? h('span', { class: 'upd-d', text: fmtDate(c.date.slice(0, 10)) }) : null);
+const where = u => u.url && /github\.com[/:]/.test(u.url) ? `GitHub (${u.upstream})` : u.upstream;
+function drawUpdate() {
+  if (!updEl?.isConnected) return;
+  const u = app.update, n = updateOffered(), a = u?.applied;
+  if (n) updateSeen();
+  if (!n && !(a && Date.now() - Date.parse(a.at) < RECENT_MS && u?.available && !u.behind)) { updEl.replaceChildren(); return; }
+  let sec;
+  if (n) {
+    const wait = updating ? 'Updating…' : u.blocked || u.busy || null;
+    sec = panel('A newer version of the app', `${n} change${n > 1 ? 's' : ''} on ${where(u)}${u.checkedAt ? ` · checked ${ago(u.checkedAt)}` : ''}`,
+      h('div', { class: 'upd-list' }, ...u.incoming.map(commitRow), u.more ? h('div', { class: 'upd-more', text: `… and ${u.more} more` }) : null),
+      h('div', { class: 'upd-acts' },
+        h('button', { class: 'btn btn-primary', id: 'updateBtn', disabled: !!wait || null, title: wait || 'Fetch these changes and restart into them', onclick: doUpdate }, icon('auto'), 'Update now'),
+        h('span', { class: 'upd-why' + (u.blocked || updNote ? ' warn' : ''), id: 'updateWhy', text: updNote || (updating ? 'Updating…' : u.blocked || (u.busy ? `Waiting: ${u.busy}.` : 'A few seconds: the app restarts into it and this page reloads at the same place. Your lesson, drafts and tutor carry on; the tutor is told what changed.')) })));
+  } else {
+    sec = panel('The app was updated', `${when(a.at)} · ${a.from} → ${a.to}`,
+      h('div', { class: 'upd-list' }, ...a.subjects.map(s => h('div', { class: 'upd-c' }, h('span', { class: 'upd-s', text: s }))), a.more ? h('div', { class: 'upd-more', text: `… and ${a.more} more` }) : null),
+      a.relaunch ? h('p', { class: 'sys-p muted', text: 'Everything runs the new version, except the part that starts the tutor in your terminal: it switches the next time you start bin/learn. Nothing needs doing before then.' }) : null);
+  }
+  sec.id = 'sysUpdate'; sec.classList.add('update-panel'); sec.classList.toggle('has', !!n);
+  updEl.replaceChildren(sec);
+}
+async function doUpdate() {
+  updating = true; updNote = ''; drawUpdate();
+  let r = null;
+  try { r = await postJSON('/api/update/apply', {}, { tries: 1, timeout: 120e3 }); }
+  catch (e) { updNote = 'Could not update: ' + e.message; }
+  if (r && !r.updated) updNote = r.why;
+  if (!r?.updated) { updating = false; await loadUpdate(); drawUpdate(); return; }
+  updNote = r.restart ? 'Updated. Restarting into it…' : 'Updated. Reloading…';
+  drawUpdate();
+  // the server restarts into the new code (when it changed): reload once it answers again
+  if (r.restart) {
+    await new Promise(res => setTimeout(res, 1500));
+    for (let i = 0; i < 60; i++) { if (await fetch('/api/ping').then(x => x.ok, () => false)) break; await new Promise(res => setTimeout(res, 500)); }
+  }
+  reloadKeepingPlace();
+}
+// in the Server panel: where this checkout stands against its remote, and "Check now"
+function updateRow() {
+  const u = app.update;
+  if (!u) return null;
+  const check = h('button', { class: 'btn btn-tiny', id: 'updateCheck', title: 'Look on the remote for a newer version now (it is looked for about once a day by itself)', onclick: async e => {
+    e.currentTarget.disabled = true;
+    try { app.update = await postJSON('/api/update/check', {}, { tries: 1, timeout: 90e3 }); } catch {}
+    loadUpdate();
+  } }, 'Check now');
+  if (!u.available) return kv('Updates', `not available: ${u.reason}`);
+  const state = { current: `up to date with ${u.upstream}`, behind: `${u.behind} newer on ${u.upstream} (above)`, ahead: `${u.ahead} commit${u.ahead > 1 ? 's' : ''} here not on ${u.upstream} yet`,
+    diverged: `this checkout and ${u.upstream} both have commits the other lacks (${u.ahead} here, ${u.behind} there): an agent merges them` }[u.state];
+  const checked = u.checkedAt ? ` · checked ${ago(u.checkedAt)}` : ' · not checked yet';
+  return kv('Updates', [h('span', { id: 'updateState', text: state + checked }), u.checkError ? h('span', { class: 'muted', text: ` (that check failed: ${u.checkError.replace(/^couldn't check: /, '')})` }) : null, ' ', check],
+    'The app’s code is a git checkout; a newer version is looked for on its remote about once a day');
+}
+const ago = iso => { const s = (Date.now() - Date.parse(iso)) / 1000; return s < 90 ? 'just now' : s < 5400 ? `${Math.round(s / 60)} min ago` : s < 129600 ? `${Math.round(s / 3600)} h ago` : `${Math.round(s / 86400)} days ago`; };
+
 // ---------------------------------------------------------------- status & usage
 let statusEl = null, data = null, loading = false, later = null, failed = '';
 const tok = n => n == null ? '—' : n >= 1e6 ? (n / 1e6).toFixed(n >= 1e7 ? 0 : 1) + 'M' : n >= 1000 ? Math.round(n / 1000) + 'k' : String(n);
@@ -161,9 +231,11 @@ function table(heads, rows, cls = '') {
 
 function statusTab(body) {
   needsEl = h('div', { id: 'sysNeeds' });
+  updEl = h('div', { id: 'sysUpdateBox' });
   statusEl = h('div', {}, h('div', { class: 'sys-loading muted', text: 'Reading…' }));
-  body.replaceChildren(page(needsEl, statusEl));
+  body.replaceChildren(page(needsEl, updEl, statusEl));
   drawNeeds();
+  drawUpdate();
   data = null; failed = '';
   load();
   timer = setInterval(() => { if (!document.hidden && statusEl?.isConnected) load(); }, 15000);
@@ -288,6 +360,7 @@ function serverPanel(d) {
     kv('Version', hd ? [h('code', { text: hd.hash }), ` ${hd.subject} (${when(hd.date)})`] : NOT()),
     s.stale || s.pendingRestart ? kv('Newer code', s.pendingRestart ? `waiting (${s.pendingRestart}): the server restarts into it when the background jobs finish`
       : [`the checkout is at `, h('code', { text: s.head.hash }), ` (${s.head.subject}); this server loads server changes by itself, changes to the pages reach the browser at once`]) : null,
+    updateRow(),
     kv('Running', `since ${when(s.startedAt)} (${secs(s.uptimeS)}) · ${n0(d.delivery.today.restarts, 'restart')} today`),
     kv('Open in', `${n0(s.clients, 'browser connection')} · port ${s.port}`, 'One connection per browser: its tabs share it'),
     kv('Data', [h('code', { text: s.home }), ` · ${n0(s.topics, 'topic')} · Node ${s.node} · pid ${s.pid}`])));

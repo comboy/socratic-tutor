@@ -96,6 +96,23 @@
 .need-was { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 12px; padding: 4px 0; }
 .need-how { color: var(--fg); }
 
+/* ============ a newer version of the app (Status tab, gear button) ============ */
+/* a dot, not a number: news, not a problem (blue, the colour of things to read; amber stays "needs you") */
+.badge-dot { position: absolute; top: 2px; right: 2px; width: 8px; height: 8px; border-radius: 50%; background: var(--accent); box-shadow: 0 0 0 2px var(--chrome); pointer-events: none; }
+.tab-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); }
+.update-panel.has { border-color: color-mix(in srgb, var(--accent) 45%, var(--line)); }
+.update-panel.has .sys-h { background: color-mix(in srgb, var(--accent) 12%, var(--band)); }
+.upd-list { padding: 6px 0; max-height: 260px; overflow-y: auto; }
+.upd-c { display: flex; align-items: baseline; gap: 10px; padding: 3px 14px; font-size: 13px; line-height: 1.45; }
+.upd-hash { flex: none; font: 11.5px var(--mono); color: var(--faint); }
+.upd-s { flex: 1; min-width: 0; color: var(--fg-strong); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.upd-c:hover .upd-s { white-space: normal; }
+.upd-d { flex: none; font-size: 11.5px; color: var(--muted); }
+.upd-more { padding: 3px 14px; font-size: 12px; color: var(--muted); }
+.upd-acts { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.upd-why { font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+.upd-why.warn { color: var(--fg); }
+
 /* ============ glossary terms while writing ============ */
 .tc-pop { position: fixed; z-index: 70; width: min(460px, calc(100vw - 16px)); background: var(--card); border: 1px solid var(--btn-line); border-radius: 8px; box-shadow: var(--shadow-pop); overflow: hidden; font-size: 13px; }
 .tc-list { max-height: 262px; overflow: auto; }
