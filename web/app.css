@@ -1264,6 +1264,12 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .q-sec .gl-letter { display: flex; align-items: baseline; gap: 6px; font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .04em; padding: 5px 14px; }
 .q-sec .gl-letter .count { color: var(--faint); }
 .q-sec-note { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+/* a question of the learner's own, added on the page (questions.js addBox) */
+.q-add { border-bottom: 1px solid var(--line-soft); }
+.q-add-row { display: flex; gap: 8px; align-items: center; }
+.q-add-row .input { flex: 1; min-width: 0; }
+.q-add-said { margin-top: 5px; color: var(--muted); } .q-add-said:empty { display: none; } .q-add-said.error { color: var(--bad); }
+.q-card.flash { animation: flash 1.6s ease-out; }
 .q-card { display: flex; flex-direction: column; gap: 7px; padding: 12px 16px 13px; border-bottom: 1px solid var(--line-soft); border-left: 3px solid var(--ask); }
 .q-card.qs-ready { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 6%, var(--card)); }
 .q-card.qs-answered { border-left-color: var(--line); }

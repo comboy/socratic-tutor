@@ -399,7 +399,14 @@ commands.resume = () => {
   {
     const qs = S.ASKED.questions(meta, notes).filter(q => q.state !== 'answered'), CAP = 8;
     const ready = qs.filter(q => q.state === 'ready'), rest = qs.filter(q => q.state !== 'ready');
-    const line = q => `  ${q.note.id} [${q.total ? `${q.met}/${q.total}: ${blockList(meta, q)}` : 'needs not named'}] ${quote(q.note.text)}${q.hasShort ? ` (short answer given${q.note.answers ? ': msg:' + q.note.answers.at(-1) : ''})` : ''}${q.note.ref ? ` (msg:${q.note.ref})` : ''}`;
+    const line = q => `  ${q.note.id} [${q.total ? `${q.met}/${q.total}: ${blockList(meta, q)}` : 'needs not named'}] ${quote(q.note.text)}${q.hasShort ? ` (short answer given${q.note.answers ? ': msg:' + q.note.answers.at(-1) : ''})` : ''}${q.note.ref ? ` (msg:${q.note.ref})` : ''}${q.note.own ? ' (added on the Questions page)' : ''}`;
+    // added by the learner on the Questions page since a tutor last looked: said apart, once
+    const fresh = untoldOwn(slug);
+    if (fresh.length) {
+      sec(`New: ${fresh.length > 1 ? `${fresh.length} questions` : 'a question'} the learner added on the Questions page (low priority: not asked in the conversation, so no need to answer now)`,
+        fresh.map(n => `  ${n.id} "${quote(n.text, 300)}"`).join('\n') + '\n' + OWN_HOW);
+      if (process.env.LEARN_SESSION && sess?.id === process.env.LEARN_SESSION) markTold(slug, fresh);
+    }
     if (qs.length) sec(`The learner's questions: ${qs.length} open, ${ready.length} ready (they see them on the Questions page with how far away each answer is, computed from the levels; note one with \`bin/learn note question --needs <skills> --ref <msg> "…"\`, change it with \`note update\`; all of them: \`bin/learn note questions\`)`,
       [ready.length ? `Building blocks in place (every needed skill at level ${S.ASKED.READY_LEVEL} or more):\n` + ready.slice(0, CAP).map(q => '  ' + readyLine(meta, q)).join('\n') + (ready.length > CAP ? `\n  … and ${ready.length - CAP} more ready` : '') : '',
         rest.length ? 'Waiting for their blocks, nearest first (x/y = blocks in place):\n' + rest.slice(0, CAP).map(line).join('\n') + (rest.length > CAP ? `\n  … and ${rest.length - CAP} more` : '') : ''].filter(Boolean).join('\n'));
@@ -653,6 +660,12 @@ commands.wait = async () => {
   // what other agents finished since this session last looked (a visual made ready, a job's report)
   const news = extra(() => T.newsSince(mine, mineSess?.topic || msgs[0]?.topic)) || [];
   if (news.length) out(`── NEW SINCE YOU LAST LOOKED ── Other agents finished this while your session ran; what \`resume\` printed is older:\n${news.map(l => '  - ' + l).join('\n')}\n`);
+  // questions the learner added on the Questions page meanwhile: once, after the message and below it in weight
+  const qTopic = mineSess?.topic || msgs[0]?.topic, added = extra(() => qTopic ? untoldOwn(qTopic) : []) || [];
+  if (added.length) {
+    out(`── ${added.length > 1 ? `${added.length} QUESTIONS` : 'A QUESTION'} THE LEARNER ADDED ON THE QUESTIONS PAGE (low priority: reply to the above first; no need to answer now) ──\n${added.map(n => `  ${n.id} "${quote(n.text, 300)}"`).join('\n')}\n${OWN_HOW}\n`);
+    extra(() => markTold(qTopic, added));
+  }
   // a job's question that has waited a day or more: said with every message until it is asked or ticked
   const owed = extra(() => S.openQuestions().filter(q => askAge(q) >= 1)) || [];
   if (owed.length) out(`── ${owed.length > 1 ? `${owed.length} QUESTIONS` : 'A QUESTION'} FOR THE LEARNER FROM THE BACKGROUND JOBS, WAITING ${asksOld(owed)} DAY${asksOld(owed) > 1 ? 'S' : ''} ── Reply to the above first. Then, for each, ${ASK_HOW}:\n${owed.map(q => '  ' + askLine(q)).join('\n')}\n`);
@@ -899,6 +912,11 @@ commands.focus = () => {
 const quote = (t, n = 110) => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
 const askedOn = n => (S.ASKED.noteRefs(n)[0] || '').split('.')[0] || n.created;
 const blockList = (meta, q) => q.blocks.map(b => `${b.foundation ? '@' : ''}${b.id}${b.missing ? ' (not in the tree)' : b.met ? ' ✓' : ` at ${Number(b.level.toFixed(1))}`}`).join(', ');
+// questions the learner added on the Questions page (#111; app/server.js /api/question) that no
+// tutor was shown yet: `wait` prints them once with the next message, `resume` with the rest
+const untoldOwn = topic => S.readNotes(topic).items.filter(n => n.kind === 'question' && n.own && !n.told && n.status === 'open');
+const markTold = (topic, ns) => { for (const n of ns) try { S.updateNote(topic, n.id, x => { x.told = true; }); } catch {} };
+const OWN_HOW = '  They are on the Questions page already, and the learner chose to put them there rather than in the conversation: take each up when the lesson reaches it or in a pause, not by breaking off what you are doing. Name what it builds on (`bin/learn note update <id> --needs <skills>`), give a short answer meanwhile if one fits (--short, --answer <msg>), and close it with `note done <id> --by <msg>` when it is answered properly.';
 // the questions whose blocks are all in place and that have no full answer yet
 const readyQuestions = topic => S.ASKED.questions(S.loadTopicMeta(topic), S.readNotes(topic)).filter(q => q.state === 'ready');
 const readyLine = (meta, q) => `${q.note.id} the learner asked on ${askedOn(q.note)}${q.note.ref ? ` (msg:${q.note.ref})` : ''}: "${quote(q.note.text, 160)}". It needs ${blockList(meta, q)}: ${q.total > 1 ? 'all' : 'that is'} in place now. Answer it properly when it fits, then \`bin/learn note done ${q.note.id} --by <msg id> "…"\`.`;

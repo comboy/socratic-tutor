@@ -9,7 +9,7 @@
 import { h, lvChip, fmtDate, store } from './util.js';
 import { md } from './md.js';
 import { icon } from './icons.js';
-import { app, go } from './app.js';
+import { app, go, postJSON } from './app.js';
 import { group, openDock } from './panels.js';
 import { questions, askedAlong, blocksInWords, noteRefs, READY_LEVEL } from './asked.js';
 import { finder, excerpt } from './find.js';
@@ -41,7 +41,7 @@ const pips = q => h('span', { class: 'q-pips', 'aria-hidden': 'true' }, ...q.blo
 function card(q) {
   const n = q.note, refs = noteRefs(n);
   const asked = h('span', { class: 'q-asked' }, ...refs.map((r, i) => msgBtn(r, i ? 'again ' + fmtDate(dayOf(r)) : 'asked ' + fmtDate(dayOf(r)), 'Where you asked it')),
-    !refs.length && n.created ? h('span', { class: 'muted small', text: 'noted ' + fmtDate(n.created) }) : null);
+    !refs.length && n.created ? h('span', { class: 'muted small', text: (n.own ? 'added here ' : 'noted ') + fmtDate(n.created) }) : null);
   const answered = q.state === 'answered';
   return h('div', { class: `q-card qs-${q.state}`, 'data-id': n.id },
     h('div', { class: 'q-text' }, inline(n.text), asked),
@@ -52,7 +52,8 @@ function card(q) {
       n.short && n.outcome ? h('span', { class: 'muted small', text: n.outcome }) : null) : null,
     !answered && q.total ? h('div', { class: 'q-line q-needs' }, h('span', { class: 'q-lab', text: 'Builds on' }), chain(q)) : null,
     !answered ? h('div', { class: 'q-line q-dist' }, q.total ? pips(q) : null,
-      h('span', { class: 'q-words', text: blocksInWords(q) + (q.state === 'ready' ? ': the tutor can answer it properly now' : '') })) : null,
+      h('span', { class: 'q-words', text: n.own && !n.told && !q.total ? 'new: the tutor sees it with your next message, and takes it up when the lesson gets there'
+        : blocksInWords(q) + (q.state === 'ready' ? ': the tutor can answer it properly now' : '') })) : null,
     !answered && q.hasShort ? h('div', { class: 'q-line q-short' }, h('span', { class: 'q-lab', text: 'In short' }),
       n.short ? inline(n.short, 'q-short-text') : null, ...(n.answers || []).map((a, i) => msgBtn(a, i ? 'more' : 'the short answer'))) : null,
     !answered && n.remark ? h('div', { class: 'q-line q-remark muted' }, inline(n.remark)) : null);
@@ -65,14 +66,45 @@ function kept(el) {
   const s0 = sheet(group([icon('ask'), 'Your questions', h('span', { class: 'count', text: String(open.length) }), h('span', { class: 'spacer' }),
     h('span', { class: 'group-note', text: 'kept until each is answered properly; the levels are live' })]));
   const sec = (title, note, items) => { if (items.length) s0.append(h('div', { class: 'q-sec' }, h('div', { class: 'gl-letter' }, title, h('span', { class: 'count', text: ' ' + items.length }), note ? h('span', { class: 'q-sec-note', text: note }) : null), ...items.map(card))); };
+  s0.append(addBox());
   sec('Ready to be answered', 'the building blocks are in place', by('ready'));
   sec('Waiting for building blocks', 'nearest first', by('waiting'));
   sec('Answered in short, more to come', 'the full story waits for its blocks', by('short'));
   if (!open.length) s0.append(h('div', { class: 'empty-row', text: qs.length ? 'Every question you asked so far has been answered. Ask the next one whenever it comes to you.'
-    : 'No questions kept yet. When you ask something bigger than the lesson at hand, the tutor keeps it here with what it builds on, and comes back to it when those blocks are in place.' }));
+    : 'No questions kept yet. Add one above, or ask in the conversation: something bigger than the lesson at hand, the tutor keeps here with what it builds on, and comes back to it when those blocks are in place.' }));
   const done = by('answered').sort((a, b) => String(b.note.by || b.note.closed || '').localeCompare(String(a.note.by || a.note.closed || ''), undefined, { numeric: true }));
   if (done.length) s0.append(h('details', { class: 'notes-done q-done', ...(open.length ? {} : { open: '' }) }, h('summary', { text: `Answered (${done.length})` }), ...done.map(card)));
   el.append(s0);
+}
+
+// ---------- a question of their own, added here (#111): kept on the list at once, as a noted
+// question; not a message, so nothing interrupts the lesson. The tutor is shown it with the next
+// message (`wait`, a low-priority line) and takes it up when the lesson gets there or in a pause.
+let addDraft = '', addSaid = '';
+function addBox() {
+  const inp = h('input', { class: 'input', type: 'text', id: 'qAdd', maxlength: '2000', value: addDraft,
+    placeholder: 'A question of your own: kept here, for the tutor to take up when the lesson gets there…' });
+  const btn = h('button', { class: 'btn btn-small', id: 'qAddBtn', title: 'Keep this question on the list (Enter)' }, icon('ask'), 'Keep it');
+  const said = h('div', { class: 'q-add-said small', role: 'status', text: addSaid });
+  const busy = on => { btn.disabled = on; inp.disabled = on; };
+  const add = async () => {
+    const text = inp.value.trim();
+    if (!text) { inp.focus(); return; }
+    busy(true); said.classList.remove('error');
+    try {
+      const j = await postJSON('/api/question', { topic: app.topic.slug, text });
+      const items = app.topic.notes?.items || (app.topic.notes = { items: [] }).items;
+      if (!items.some(n => n.id === j.note.id)) items.push(j.note);
+      addDraft = '';
+      addSaid = j.again ? 'That one is on the list already.' : 'Kept. The tutor sees it with your next message, and takes it up when the lesson gets there.';
+      onTopic();
+      document.querySelector(`.q-card[data-id="${j.note.id}"]`)?.classList.add('flash');
+    } catch (e) { busy(false); said.textContent = e.message; said.classList.add('error'); inp.focus(); }
+  };
+  inp.addEventListener('input', () => { addDraft = inp.value; addSaid = ''; said.textContent = ''; });
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
+  btn.addEventListener('click', add);
+  return h('div', { class: 'group-b q-add' }, h('div', { class: 'q-add-row' }, inp, btn), said);
 }
 
 // ---------- asked along the way: generated, so it has to stay usable at hundreds of rows:
@@ -148,8 +180,8 @@ export function render(center) {
 export function onTopic() {
   const body = document.querySelector('.view.questions .view-body');
   if (!body) return;
-  const top = body.scrollTop, typing = document.activeElement?.id === 'askedFilter';
+  const top = body.scrollTop, typing = ['askedFilter', 'qAdd'].includes(document.activeElement?.id) && document.activeElement.id;
   body.replaceChildren(); questionsPage(body);
   body.scrollTop = top;
-  if (typing) body.querySelector('#askedFilter')?.focus();
+  if (typing) body.querySelector('#' + typing)?.focus();
 }

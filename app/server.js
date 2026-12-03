@@ -330,6 +330,24 @@ const routes = {
     broadcast({ type: 'learner' });
     return r;
   },
+  // A question of the learner's own, added on the Questions page (#111): kept on the list at once,
+  // as a noted question (notes.json, own: true). Not a message: nothing interrupts the lesson. The
+  // tutor is shown it once, as a low-priority line with its next message (`wait`) or in `resume`,
+  // and takes it up when the lesson reaches it or in a pause.
+  'POST /api/question': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
+    const text = String(b.text || '').trim();
+    if (text.length < 3) throw new Error('Write the question first');
+    if (text.length > 2000) throw new Error('That is long for one question: put its gist here, and the rest in a message to the tutor');
+    // (the browser retries a send whose answer it didn't get: the same open question is not kept twice)
+    const same = S.readNotes(b.topic).items.find(n => n.kind === 'question' && n.status === 'open' && n.text === text);
+    if (same) return { note: same, again: true };
+    const note = S.addNote(b.topic, { kind: 'question', text, own: true });
+    log(`question ${b.topic}/${note.id} added by the learner on the Questions page`);
+    try { S.commitData(`Questions: the learner added ${note.id} on the Questions page`, [path.join(S.topicDir(b.topic), 'notes.json')]); } catch (e) { log('question commit: ' + e.message); }
+    return { note };
+  },
   // The learner's instructions to every tutor (Wiki → You): the "In my own words" section of
   // learner/profile.md. Saved, committed (it's the learner's own text: worth its history), and
   // the running tutor sees the new version with the next message (`bin/learn wait`).

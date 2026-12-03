@@ -1994,6 +1994,58 @@ async function main() {
     await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
     await page.waitFor(`/No questions kept yet/.test(document.querySelector('.view-body')?.innerText || '') && document.querySelectorAll('.aq-row').length >= 5`, { timeout: 4000 });
   });
+  await test('a question of their own, added on the Questions page: on the list at once (not a message, nothing queued); a repeat is kept once; the tutor is shown it once, after its next message (wait) or in resume, as low priority', async () => {
+    const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
+    const inbox = () => { try { return fs.readdirSync(path.join(HOME, 'state/inbox')).length; } catch { return 0; } };
+    const j0 = journal().length, q0 = inbox();
+    try {
+      await page.nav(`${BASE}/#/demo/questions`, 900);
+      await page.waitFor(`document.querySelector('#qAdd')`, { timeout: 4000 });
+      await page.click('#qAdd'); await page.type('Could a model learn its own tokenizer?');
+      await page.key('Enter');
+      const got = await page.waitFor(`(() => { const c = [...document.querySelectorAll('.q-card')].find(c => /learn its own tokenizer/.test(c.innerText)); return c && { id: c.dataset.id, text: c.innerText,
+        said: document.querySelector('.q-add-said')?.textContent, box: document.querySelector('#qAdd').value }; })()`, { timeout: 4000 });
+      assert(/added here/.test(got.text) && /new: the tutor sees it with your next message/.test(got.text) && /^Kept\./.test(got.said) && got.box === '', 'on the list: ' + JSON.stringify(got));
+      const n = JSON.parse(fs.readFileSync(nf, 'utf8')).items.find(x => x.id === got.id);
+      assert(n && n.kind === 'question' && n.own === true && !n.told && n.status === 'open' && !n.ref, 'a noted question of their own: ' + JSON.stringify(n));
+      assert(journal().length === j0 && inbox() === q0, 'not a message: nothing journaled or queued');
+      await page.shot('questions-add-dark');
+      await page.dark(false); await sleep(250); await page.shot('questions-add-light'); await page.dark(true);
+      // the browser retrying the same question: kept once; an empty one is refused
+      const again = await api('/api/question', { topic: 'demo', text: 'Could a model learn its own tokenizer?' });
+      assert(again.again && again.note.id === got.id && JSON.parse(fs.readFileSync(nf, 'utf8')).items.filter(x => x.own).length === 1, 'kept twice: ' + JSON.stringify(again));
+      await api('/api/question', { topic: 'demo', text: ' ' }).then(() => assert(false, 'an empty question was kept'), e => assert(/Write the question first/.test(e.message), e.message));
+      // resume outside a tutor session shows it and leaves it for the tutor
+      let r = learn('resume', 'demo');
+      assert(new RegExp(`## New: a question the learner added on the Questions page \\(low priority[^\\n]*\\n  ${got.id} "Could a model learn its own tokenizer\\?"`).test(r) && /take each up when the lesson reaches it or in a pause/.test(r), 'resume: ' + r.slice(0, 3000));
+      assert(new RegExp(`${got.id} \\[needs not named\\] Could a model[^\\n]*\\(added on the Questions page\\)`).test(r), 'in the list of questions: ' + r);
+      assert(!JSON.parse(fs.readFileSync(nf, 'utf8')).items.find(x => x.id === got.id).told, 'resume outside the tutor session marked it told');
+      // the tutor's next wait: the message first, then the question, once
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-ownq-'));
+      fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+      const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: 'ownq-session' };
+      const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+        JSON.stringify({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
+      const wait = () => spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+      try {
+        fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'ownq-session', topic: 'demo', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+        enqueue('ownq-1', 'a lesson message');
+        r = wait();
+        assert(r.status === 0 && /── A QUESTION THE LEARNER ADDED ON THE QUESTIONS PAGE \(low priority: reply to the above first; no need to answer now\) ──/.test(r.stdout) && r.stdout.includes(`${got.id} "Could a model learn its own tokenizer?"`)
+          && r.stdout.indexOf('a lesson message') < r.stdout.indexOf('THE LEARNER ADDED'), 'wait: ' + r.stdout + r.stderr);
+        assert(JSON.parse(fs.readFileSync(path.join(copy, 'topics/demo/notes.json'), 'utf8')).items.find(x => x.id === got.id).told === true, 'told is recorded');
+        enqueue('ownq-2', 'another one');
+        r = wait();
+        assert(/another one/.test(r.stdout) && !/THE LEARNER ADDED/.test(r.stdout), 'said twice: ' + r.stdout);
+        const r2 = spawnSync(process.execPath, [BIN, 'resume', 'demo'], { env: cenv, encoding: 'utf8' }).stdout;
+        assert(!/## New: a question the learner added/.test(r2) && /\(added on the Questions page\)/.test(r2), 'resume after it was told: ' + r2.slice(0, 2000));
+      } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+      // once told, the card no longer says "new"
+      const nn = JSON.parse(fs.readFileSync(nf, 'utf8')); nn.items.find(x => x.id === got.id).told = true; fs.writeFileSync(nf, JSON.stringify(nn, null, 2));
+      await page.waitFor(`(() => { const c = document.querySelector('.q-card[data-id="${got.id}"]'); return c && /what it needs first isn.t named yet/.test(c.innerText) && !/new: the tutor/.test(c.innerText); })()`, { timeout: 5000 });
+    } finally { fs.writeFileSync(nf, notes0); }
+  });
   await test('wiki You: the knowledge pill shows and copies', async () => {
     await page.nav(`${BASE}/#/demo/wiki/you`, 900);
     await page.waitFor(`document.querySelector('#pillShow')`, { timeout: 4000 });

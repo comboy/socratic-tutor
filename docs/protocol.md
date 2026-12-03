@@ -335,6 +335,10 @@ with each chapter"). A block counts as in place at level 2. When the last one ge
 tells you at once and `resume` puts the question on top of its list: that is the moment the
 learner was promised, so give the full answer at the next fitting point, say that it is the
 answer to what they asked back then, and close it with `note done <id> --by <that message> "…"`.
+The learner can also add a question themselves on that page (a note with `own: true`, no
+`--ref`): it is not a message, so it doesn't interrupt; `wait` shows it once under your next
+message as a low-priority block (and `resume` under "New: …"). Take it up when the lesson reaches
+it or in a pause, name its `--needs`, and treat it from then on like the ones you noted.
 
 ## Topic switch and handoff
 
