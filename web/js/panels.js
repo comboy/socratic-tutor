@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { app, go, renderLeft, getJSON } from './app.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
+import { logPanel } from './joblog.js';
 
 // ---------------------------------------------------------------- inspector (right panel)
 export function openDock(type, id, { replace = false } = {}) {
@@ -35,7 +36,7 @@ export function renderDock() {
     h('button', { class: 'icon-btn', title: 'Close panel  ]', onclick: () => setDock(false) }, icon('close')));
   const body = h('div', { class: 'dock-body' });
   if (top) {
-    const label = { term: 'Glossary term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report' }[top.type] || '';
+    const label = { term: 'Glossary term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
       h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
       h('b', { text: label })));
@@ -361,8 +362,11 @@ const DOCK = {
     b.append(h('div', { class: 'report' }, box));
     getJSON('/api/report/' + encodeURIComponent(file)).then(j => {
       box.replaceChildren(rich(j.text, 'hl-scope report-md'));
+      // the run's progress log, step by step (joblog.js)
+      if (j.log) box.before(h('div', { class: 'actions' }, h('button', { class: 'btn btn-small', id: 'reportLog', onclick: () => openDock('joblog', j.log) }, icon('progress'), 'Progress log of this run')));
     }).catch(e => box.replaceChildren(h('div', { class: 'error', text: e.message })));
   },
+  joblog: (b, id) => logPanel(b, id),
   term: (b, id) => termPanel(b, id),
   skill: (b, id) => skillPanel(b, id),
   node: (b, id) => mapView.nodePanel(b, id, app),
