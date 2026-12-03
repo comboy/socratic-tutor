@@ -25,23 +25,43 @@ function perms(mode, tools) {
   return [...(mode ? ['--permission-mode', mode] : []), ...(tools?.length ? ['--allowedTools', ...tools] : [])];
 }
 
+// The model. config "model" applies to the tutor and the jobs, "tutorModel" / "jobModel" to one
+// side. An alias ("opus", "sonnet") follows the newest of its family, a full id pins one. Unset:
+// whatever Claude Code's default is at the time, which changed under the learner once (they meant
+// everything to run on Opus and found a smaller model had run for a day, 2026-12-02). The model a
+// session actually used is read from its transcript (contextTokens) and shown on the System page
+// next to the one asked for, with a warning when they differ.
+function modelFor(role) {
+  const c = S.config(), m = (role === 'job' ? c.jobModel : c.tutorModel) || c.model;
+  return typeof m === 'string' && m.trim() ? m.trim() : null;
+}
+// does a reported model id ("claude-opus-5-5") answer to the one asked for ("opus", "claude-opus-5-5", "opus[1m]")?
+function modelMatches(asked, got) {
+  if (!asked || !got) return true;
+  const a = asked.toLowerCase().replace(/\[.*\]$/, ''), g = got.toLowerCase().replace(/\[.*\]$/, '');
+  if (a === 'default') return true;
+  return g === a || g.startsWith(a + '-') || g.split('-').includes(a) || g.includes(a);
+}
+const modelArgs = m => (m ? ['--model', m] : []);
+
 const claude = {
   name: 'claude',
   cmd: () => process.env.LEARN_CLAUDE || 'claude',
   sessions: true,
   // kind: fresh | resume | handoff. Without MCP servers: the tutor never uses them, and their tool
   // lists cost context in every session (config "agentMcp": true keeps them).
-  interactive({ kind, id, resumeId, prompt }) {
+  interactive({ kind, id, resumeId, prompt, model }) {
     const lean = S.config().agentMcp ? [] : ['--strict-mcp-config'];
     const sess = kind === 'resume' ? (resumeId ? ['--resume', resumeId] : ['--continue']) : ['--session-id', id];
     const c = S.config();
     const p = c.tutorPermissions === 'ask' ? [] : perms(c.tutorPermissionMode || 'auto', c.tutorTools);
     // "--" ends the options: --allowedTools takes any number of values and would swallow the prompt.
-    return [...sess, ...lean, ...p, '--', prompt];
+    return [...sess, ...modelArgs(model), ...lean, ...p, '--', prompt];
   },
-  headless({ prompt }) {
+  // id: a session id of our choosing, so the run's transcript (the model it used, its tokens) can be found
+  headless({ prompt, id, model }) {
     const c = S.config();
-    return ['-p', prompt, ...perms(c.jobPermissionMode || 'auto', c.jobTools),
+    return ['-p', prompt, ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(c.jobPermissionMode || 'auto', c.jobTools),
       ...(c.agentMcp ? [] : ['--strict-mcp-config'])];
   },
   // CLAUDECODE / CLAUDE_CODE_ENTRYPOINT: set inside a Claude Code session. Inherited (bin/learn run
@@ -196,4 +216,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { agent, agentEnv, contextTokens, lastActivity };
+module.exports = { agent, agentEnv, contextTokens, lastActivity, modelFor, modelMatches };

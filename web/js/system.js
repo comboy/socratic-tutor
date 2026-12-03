@@ -218,7 +218,11 @@ function tutorPanel(d) {
       h('span', { class: 'muted', text: ` (${tok(u.output)} by the tutor${u.subagents.n ? `, ${tok(u.subagents.output)} by ${n0(u.subagents.n, 'helper agent')}` : ''}) · ${tok(u.input + u.cacheWrite + u.subagents.input + u.subagents.cacheWrite)} new input · ${tok(u.cacheRead + u.subagents.cacheRead)} re-read from cache${u.partial ? ' · still counting…' : ''}` })]
       : t.meter ? 'none yet' : NOT(),
       'Summed over the session’s transcript. “Re-read from cache” is the conversation being read again with every step: by far the largest number, and the cheapest kind of token.'));
-    if (c?.model) rows.push(kv('Model', `${c.model} · agent ${t.agent}`));
+    // the model it reports, next to the one config.json asks for ("model": app/agent.js modelFor)
+    if (c?.model || s.asked) rows.push(kv('Model', [
+      h('span', { id: 'sysModel', class: s.modelDiffers ? 'sys-bad' : null, text: c?.model || 'not reported yet' }),
+      h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? ` · config.json asks for “${s.asked}”: this session runs another model. A fresh tutor starts with the one asked for.` : ` · as asked (“${s.asked}”)`) : ` · Claude Code’s default (set "model" in config.json to choose)` }),
+      h('span', { class: 'muted', text: ` · agent ${t.agent}` })]));
     if (s.guideChangedAt) rows.push(kv('Teaching guide', `changed ${when(s.guideChangedAt)}, after this session started: it still follows the older text. A fresh tutor reads the new one.`));
   }
   return panel('Tutor', `switches by itself at ${tok(lim.handoffTokens)} tokens of context`, lightBox(), rows.length ? h('div', { class: 'kvs' }, ...rows) : null);
@@ -271,8 +275,11 @@ function jobsPanel(d) {
   const j = d.jobs;
   return panel('Background jobs', `7 days: ${n0(j.week.runs, 'run')}, ${secs(j.week.minutes * 60)} of work${j.week.failed ? `, ${j.week.failed} failed` : ''}`,
     j.running ? h('div', { class: 'sys-now' }, h('b', { text: 'Running now: ' }), `${j.current?.name || 'starting'}${j.current ? ` (for ${dur(j.current.startedAt)})` : ''}${j.queue.length ? `, then ${j.queue.join(', ')}` : ''}`) : null,
-    j.history.length ? table([['Ended', ''], ['Job', ''], ['Took', 'num'], ['Result', ''], ['Tokens', 'num']],
-      j.history.map(x => ({ cells: [x.endedAt ? when(x.endedAt) : '—', x.name, secs(x.minutes * 60), x.exit === 0 ? 'done' : h('span', { class: 'sys-bad', text: x.exit === 'stopped' ? 'stopped' : `failed (${x.exit})` }), NOT()] })), 'wide')
+    j.history.length ? table([['Ended', ''], ['Job', ''], ['Took', 'num'], ['Result', ''], ['Model', ''], ['Written', 'num']],
+      j.history.map(x => ({ cells: [x.endedAt ? when(x.endedAt) : '—', x.name, secs(x.minutes * 60), x.exit === 0 ? 'done' : h('span', { class: 'sys-bad', text: x.exit === 'stopped' ? 'stopped' : `failed (${x.exit})` }),
+        // (runs from before the model was read from their transcript have none: "not measured")
+        x.model ? h('span', { class: x.modelDiffers ? 'sys-bad job-model' : 'job-model', title: x.modelDiffers ? `config.json asks for “${x.asked}”; this run used another model` : x.asked ? `as asked (“${x.asked}”)` : 'Claude Code’s default', text: x.model + (x.modelDiffers ? ' ≠ ' + x.asked : '') }) : NOT(),
+        x.output != null ? h('span', { title: 'Tokens the job wrote (its helper agents included)', text: tok(x.output) }) : NOT()] })), 'wide')
       : h('div', { class: 'empty-row', text: 'No background job has run yet (the coffee-cup button starts them).' }));
 }
 function serverPanel(d) {

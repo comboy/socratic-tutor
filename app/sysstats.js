@@ -286,8 +286,9 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
   const jobs = {
     running: js.running, current: js.current ? { name: js.current.name, startedAt: js.current.startedAt } : null, queue: js.queue || [],
     week: { runs: wk.length, minutes: Math.round(wk.reduce((a, h) => a + mins(h), 0)), failed: wk.filter(h => h.exit !== 0).length },
-    history: hist.slice(-8).reverse().map(h => ({ name: h.name, startedAt: h.startedAt, endedAt: h.endedAt, minutes: Math.round(mins(h) * 10) / 10, exit: h.exit, report: h.report || null })),
-    tokens: null,   // a headless run prints only its report: what it used isn't recorded anywhere
+    // (model, output: read from the run's transcript when it ended; runs from before that have neither)
+    history: hist.slice(-8).reverse().map(h => ({ name: h.name, startedAt: h.startedAt, endedAt: h.endedAt, minutes: Math.round(mins(h) * 10) / 10, exit: h.exit, report: h.report || null,
+      model: h.model || null, asked: h.asked || null, output: h.output ?? null, modelDiffers: !!h.modelDiffers })),
   };
 
   const head = gitHead();
@@ -296,7 +297,9 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
     tutor: {
       phase: status.phase || 'offline', launcher: !!status.launcher, health: status.health || null, context: status.context || null,
       agent: A.name, meter: !!A.usage,
-      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage,
+      // asked: the model config.json asks for (app/agent.js modelFor), set when this session started
+      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null,
+        modelDiffers: !!(sess.model && status.context?.model && !require('./agent').modelMatches(sess.model, status.context.model)),
         guideChangedAt: (g => g && g > sess.startedAt ? g : null)(guideChanged()) } : null,
       limits: { handoffTokens: T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },
     },

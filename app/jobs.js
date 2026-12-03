@@ -19,7 +19,7 @@ const path = require('path');
 const { spawn, execFileSync } = require('child_process');
 const S = require('./store');
 const T = require('./session');
-const { agent, agentEnv } = require('./agent');
+const { agent, agentEnv, modelFor, modelMatches } = require('./agent');
 
 const JOBS_DIR = path.join(S.CODE, 'docs', 'jobs');
 const STATE_FILE = path.join(S.STATE, 'jobs.json');
@@ -258,14 +258,16 @@ async function runAll(names) {
     let id = `${stamp()}-${name}`;
     for (let k = 2; fs.existsSync(path.join(S.REPORTS, id + '.md')) || fs.existsSync(path.join(LOGS, id + '.log')); k++) id = `${stamp()}-${name}-${k}`;
     const reportFile = path.join(S.REPORTS, id + '.md'), logFile = path.join(LOGS, id + '.log');
-    s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), ...(step.why ? { why: step.why } : {}) };
+    // (a session id of our choosing, so its transcript tells which model ran and what it used)
+    const A0 = agent(), sid = A0.sessions ? require('crypto').randomUUID() : null, asked = A0.sessions ? modelFor('job') : null;
+    s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), ...(step.why ? { why: step.why } : {}), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}) };
     writeState(s);
     S.ensureDir(LOGS); S.ensureDir(S.REPORTS);
     let exit = 1, out = '';
     try {
-      const A = agent();
+      const A = A0;
       const log = fs.openSync(logFile, 'a');
-      const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile, step) }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name }), stdio: ['ignore', 'pipe', log] });
+      const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile, step), id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name }), stdio: ['ignore', 'pipe', log] });
       child.stdout.on('data', d => { out += d; fs.appendFileSync(logFile, d); });
       exit = await new Promise(res => { child.on('exit', c => res(c ?? 1)); child.on('error', e => { fs.appendFileSync(logFile, String(e)); res(1); }); });
     } catch (e) { out = `# ${name}: could not start\n\n${e.message}`; }
@@ -283,7 +285,12 @@ async function runAll(names) {
       s2.plan = { at: new Date().toISOString(), report: path.basename(reportFile), steps: plan.map(({ job, why }) => ({ job, why })) };
       s2.queue = steps.map(x => x.job);
     }
-    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), ...(early ? { early } : {}) });
+    // which model ran and what it wrote, from its transcript (nothing when the agent keeps none)
+    let ran = null, used = null;
+    if (sid) { try { ran = A0.contextTokens(sid)?.model || null; } catch {} try { const u = A0.usage?.(sid, 2000); if (u && !u.partial) used = u.output + u.subagents.output; } catch {} }
+    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), ...(early ? { early } : {}),
+      ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
+      ...(asked && ran && !modelMatches(asked, ran) ? { modelDiffers: true } : {}) });
     s2.history = s2.history.slice(-50);
     noteOutcome(name, exit);
     s2.current = null;

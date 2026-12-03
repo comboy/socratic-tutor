@@ -385,8 +385,13 @@ async function main() {
     const hist = () => JSON.parse(fs.readFileSync(path.join(copy, 'state/jobs.json'), 'utf8')).history;
     const report = name => { const f = hist().filter(h => h.name === name).at(-1).report; return fs.readFileSync(path.join(copy, 'reports', f), 'utf8'); };
     try {
+      // config "model" (jobModel wins for jobs): passed as --model, with a session id of the runner's choosing, both in the history
+      fs.writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ model: 'sonnet', jobModel: 'opus' }));
       let r = run(['away', '--run', 'task'], { FAKE_JOB_REPORT: 'Waiting for my agents to finish.' });
       assert(r.status === 0, r.stdout + r.stderr);
+      const jargs = JSON.parse(fs.readFileSync(path.join(copy, 'state/fake-job-task.args.json'), 'utf8')), h0 = hist().at(-1);
+      assert(jargs[jargs.indexOf('--model') + 1] === 'opus' && jargs[jargs.indexOf('--session-id') + 1] === h0.session && /^[0-9a-f-]{36}$/.test(h0.session) && h0.asked === 'opus' && !h0.model, 'job model: ' + JSON.stringify([jargs, h0]));
+      fs.rmSync(path.join(copy, 'config.json'));
       assert(/^# task\n\n> Note from the job runner: this run may have stopped before it was done \(its last message has no "# " title line\)[^\n]*\n\nWaiting for my agents/.test(report('task')), report('task'));
       assert(/no "# " title/.test(hist().at(-1).early) && hist().at(-1).exit === 0, JSON.stringify(hist()));
       assert(/- task, [^\n]*may have stopped before it was done \(its last message has no "# " title line; reports\/[\w-]+-task\.md\)/.test(run(['away', '--snapshot']).stdout), run(['away', '--snapshot']).stdout);
@@ -3038,7 +3043,7 @@ async function main() {
     assert(today && today.sent >= 5 && today.replies >= 5 && today.handoffs >= 1 && today.waitN >= 3, 'today: ' + JSON.stringify(y.days));
     assert(y.latency.topic === 'demo' && y.latency.today.n >= 3 && y.latency.today.median >= 0, 'latency: ' + JSON.stringify(y.latency));
     assert(y.sessions.list.length >= 2 && y.sessions.list.filter(r => r.current).length === 1 && y.sessions.list.some(r => r.tokens > 100000 && !r.current), 'sessions with the context they ended at: ' + JSON.stringify(y.sessions));
-    assert(y.jobs.tokens === null && Array.isArray(y.jobs.history), 'jobs');
+    assert(Array.isArray(y.jobs.history) && y.jobs.history.every(x => 'model' in x && 'output' in x), 'jobs: ' + JSON.stringify(y.jobs.history[0]));
     assert(/^[0-9a-f]{7,}$/.test(y.server.head.hash) && y.server.pid > 0 && y.server.uptimeS >= 0 && y.server.clients >= 1, 'server: ' + JSON.stringify(y.server));
     // tokens: summed over the transcript, each API call once
     const sid = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
@@ -3063,8 +3068,23 @@ async function main() {
     assert(await page.eval(`document.querySelector('#sysLight').dataset.level === ${JSON.stringify((await api('/api/status')).health.level)}`), 'the light on the page');
     assert(await page.eval(`document.documentElement.scrollWidth <= innerWidth + 1`), 'horizontal overflow');
     await page.shot('system-status');
-    // background jobs: runs are listed with how long they took; what they used is "not measured"
-    if (y.jobs.history.length) assert(await page.eval(`[...document.querySelectorAll('.sys-panel')].find(p => /Background jobs/i.test(p.querySelector('.sys-h').textContent)).querySelectorAll('.not-measured').length`) === y.jobs.history.length, 'job tokens not marked');
+    // background jobs: runs are listed with how long they took; the model and tokens of a run without a transcript (the fake) are "not measured"
+    if (y.jobs.history.length) assert(await page.eval(`[...document.querySelectorAll('.sys-panel')].find(p => /Background jobs/i.test(p.querySelector('.sys-h').textContent)).querySelectorAll('.not-measured').length`) === 2 * y.jobs.history.length, 'job model and tokens not marked');
+    // the model: the one the session reports, and a warning when config.json asked for another (the launcher writes what it asked for in session.json)
+    const sfile = path.join(HOME, 'state/session.json'), sbefore = fs.readFileSync(sfile, 'utf8');
+    try {
+      fs.writeFileSync(sfile, JSON.stringify({ ...JSON.parse(sbefore), model: 'opus' }));
+      const ym = await api('/api/system?topic=demo');
+      assert(ym.tutor.session.asked === 'opus' && ym.tutor.session.modelDiffers === (!!ym.tutor.context?.model), 'asked: ' + JSON.stringify(ym.tutor.session));
+      if (ym.tutor.context?.model) {
+        await page.nav(`${BASE}/#/demo/system/status`, 1200);
+        await page.waitFor(`document.querySelector('#sysModel.sys-bad')?.textContent === 'fake-tutor' && /asks for “opus”: this session runs another model/.test(document.querySelector('#sysModel').parentNode.textContent)`, { timeout: 5000 });
+      }
+    } finally { fs.writeFileSync(sfile, sbefore); }
+    const mm = execFileSync(process.execPath, ['-e', `const A = require('./app/agent'); const S = require('./app/store');
+      console.log(JSON.stringify([[['opus', 'claude-opus-5-5'], ['claude-opus-5-5', 'claude-opus-5-5'], ['opus[1m]', 'claude-opus-5-5'], ['sonnet', 'claude-opus-5-5'], ['claude-opus-5-5', 'claude-fable-5-2']].map(([a, g]) => A.modelMatches(a, g)),
+        A.agent().interactive({ kind: 'fresh', id: 'x', model: 'opus', prompt: 'P' }).slice(0, 4), A.agent().interactive({ kind: 'fresh', id: 'x', prompt: 'P' }).includes('--model')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
+    assert(mm.trim() === JSON.stringify([[true, true, true, false, false], ['--session-id', 'x', '--model', 'opus'], false]), 'model args and matching: ' + mm);
     // it follows what happens: a message sent now is counted without a reload
     await api('/api/send', { topic: 'demo', kind: 'ask', text: 'counted on the system page' });
     await page.waitFor(`/Today: ${sent + 1} messages sent/.test(document.querySelector('#sysDelivery').innerText)`, { timeout: 20000 });

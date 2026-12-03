@@ -13,7 +13,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const S = require('./store');
 const T = require('./session');
-const { agent, agentEnv } = require('./agent');
+const { agent, agentEnv, modelFor } = require('./agent');
 const { api, serverInfo, serverUp, openBrowser } = require('./client');
 const Acc = require('./access');
 
@@ -143,14 +143,17 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [] })
   let kind = resume && A.sessions ? 'resume' : 'fresh', prevTokens = null;
   for (;;) {
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
-    const args = [...A.interactive({ kind, id, resumeId: prev?.id, prompt: prompts(kind, topic, url, prevTokens) }), ...claudeArgs];
+    // config "model" / "tutorModel" (app/agent.js modelFor), read again for every fresh tutor; a
+    // --model given after `bin/learn --` wins
+    const model = A.sessions && !claudeArgs.includes('--model') ? modelFor('tutor') : null;
+    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, prompt: prompts(kind, topic, url, prevTokens) }), ...claudeArgs];
     // move the prompt (last arg of interactive()) after any extra args
     if (claudeArgs.length) args.push(args.splice(args.length - claudeArgs.length - 1, 1)[0]);
     if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}) }]);
     const startedAt = Date.now();
     const run = runOnce(A.cmd(), args, agentEnv({ LEARN_SESSION: id }));
     current = run.child;
-    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens });
+    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}) });
     const r = await run.done;
     if (r.error) {
       console.error(`learn: could not start ${A.cmd()}: ${r.error.message}` + (r.error.code === 'ENOENT'

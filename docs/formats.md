@@ -398,6 +398,7 @@ A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. The builder job 
 ```json
 {
   "agent": "claude",
+  "model": "opus",
   "handoffTokens": 400000,
   "handoffMessages": 80,
   "agentMcp": false,
@@ -428,6 +429,12 @@ A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. The builder job 
   `app/server.js` have the reasons.
 - `agent`: `"claude"` (default) or `{ "cmd": "codex", "interactive": ["{prompt}"], "headless":
   ["exec", "{prompt}"] }` for any other CLI agent (see `app/agent.js`).
+- `model`: the model of the tutor and of the background jobs, passed as `--model` (Claude only).
+  An alias (`"opus"`, `"sonnet"`) follows the newest of its family; a full id pins one.
+  `tutorModel` / `jobModel` set one side. Unset: Claude Code's default at the time, which can
+  change under you. A fresh tutor (a handoff) reads it again; `bin/learn -- --model x` wins for
+  that run. The System page shows the model each session and job actually reported, in red when
+  it isn't the one asked for.
 - `handoffTokens`: context size at which the tutor hands over to a fresh session (Claude only).
   `handoffMessages`: the same, by tutor message count, for agents without a context meter.
 - `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of letting

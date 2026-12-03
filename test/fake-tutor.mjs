@@ -27,6 +27,7 @@ if (process.argv[2] === '-p') {
   let secs = Number(process.env.FAKE_JOB_SECONDS || 0);
   try { secs = Number(fs.readFileSync(path.join(process.env.LEARN_HOME, 'state', 'fake-job-seconds'), 'utf8')) || secs; } catch {}
   if (process.env.LEARN_HOME) try { fs.writeFileSync(path.join(process.env.LEARN_HOME, 'state', `fake-job-${name}.txt`), process.argv[3]); } catch {}
+  if (process.env.LEARN_HOME) try { fs.writeFileSync(path.join(process.env.LEARN_HOME, 'state', `fake-job-${name}.args.json`), JSON.stringify(process.argv.slice(4))); } catch {}
   // the planner: plans one wiki run (FAKE_PLAN: a JSON plan list instead)
   const plan = name === 'plan' ? '\n\n```json\n' + JSON.stringify({ plan: JSON.parse(process.env.FAKE_PLAN || '[{"job":"wiki","why":"fake: terms without pages","brief":"FAKE-BRIEF write the focus terms"}]') }) + '\n```' : '';
   // FAKE_JOB_REPORT: the job's last message, as given (a run whose turn ended early)
