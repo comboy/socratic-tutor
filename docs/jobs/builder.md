@@ -15,13 +15,16 @@ their taste between two good designs), with your recommendation, and build the p
 depend on the answer.
 
 An item can hold several requests in one breath. Split it, do what you can well in this run, and
-record what's left so the next run picks it up (a new `- [ ]` item in `data/feedback.md` keeps it
-visible).
+record what's left so the next run picks it up: one new item per piece (`bin/learn feedback "…"`),
+not one item listing them all, because an item with several parts never gets closed and every run
+re-reads it (12-02's #92, #118, #125).
 
 ## Working through the queue
 
-1. Read `data/feedback.md` (`bin/learn status` prints the data dir): open items are `- [ ]`
-   bullets, oldest first. Items written by a tutor (`(tutor, <topic>)`) weigh as much as the learner's
+1. `bin/learn feedback` lists the open items (`data/feedback.md`), oldest first, each with its
+   number: the line it starts on, which is how the learner and the tutors name them (#105).
+   Answers the learner gave on their "Waiting on you" page are at the end of their item
+   (`→ learner, <date>: yes|no: …`); an item marked as waiting on a decision is not to be redone. Items written by a tutor (`(tutor, <topic>)`) weigh as much as the learner's
    own: the tutor is the one who sees where the tool held a lesson back. `docs/roadmap.md` has context and ideas; it's not a queue. Items from
    the "About the app" button name their message (`about the app · msg <id>`): the tutor may have
    answered or promised something there (`bin/learn recent --topic <t>` around it).
@@ -40,15 +43,17 @@ visible).
    notice than for a feature that comes a day later, and the tests only cover what the author
    thought of (one such review found a deleted style rule and an approval flaw in eight commits
    that passed every test). If time is short, do fewer items and keep the review.
-4. Mark the item in `data/feedback.md`: `- [ ]` → `- [x]` with ` → done: <one line on what
-   changed> (<commit>)`. For something waiting on the learner, ask with
-   `bin/learn ask-learner "question, with your recommendation"` (the tutor brings it up in the
-   conversation; the learner asked for that after finding questions in a report a day late) and
-   leave the item open with ` → asked the learner <date>`. Commit: `bin/learn commit "feedback: …" -- feedback.md`.
+4. Tick the item: `bin/learn feedback done <n> "<one line on what changed> (<commit>)"`. For
+   something waiting on the learner, ask with `bin/learn ask-learner "what changes for them, your
+   recommendation and why" --item <n>`: it appears on their "Waiting on you" page in the app (a
+   count on the away button) with Yes / No / Not now, and their answer is written on the item.
+   They don't read reports and want as little time on the system as possible, so a few plain
+   lines a yes or a no answers. Leave the item open meanwhile. Commit:
+   `bin/learn commit "feedback: …" -- feedback.md questions.md`.
 5. Push the code repo when you're done (`git push`; AGENTS.md has why). What stops you and only
    the learner can fix (the push is refused, a login expired, a permission is missing): try what
-   your access allows first, then `bin/learn needs-you "…"`, which puts it under the app's gear
-   button, and go on with what doesn't depend on it.
+   your access allows first, then `bin/learn needs-you "…"`, which puts it on the same page of
+   the app, and go on with what doesn't depend on it.
 
 If the queue is empty, say so in one line and stop.
 

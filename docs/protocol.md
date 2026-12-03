@@ -373,25 +373,26 @@ in one read", "I checked the same drawing twice because the checker's output was
 it; the builder and the janitor read your items like the learner's, and you are the only one who
 sees these.
 
-**Questions from the background jobs.** A job can't ask the learner anything, and the learner
-doesn't read reports for questions (they asked for this, 2026-11-26). `resume` lists what the jobs
-want to know ("Questions for the learner"), each with how long it has waited. Ask each as a message
-of its own with `post --meta`, right after your next lesson reply: short, with the job's
-recommendation. A `--meta` message is app talk, so the lesson question you just asked stays open
-under it and nothing is graded; the learner answers through the feedback box. Then
-`bin/learn ask-learner --done <n> "what they said"` ("asked, no answer yet" also ticks it: asking
-is your part), and `bin/learn feedback "…"` if the answer is work for the builder. This used to say
-"at a pause, not on top of an open lesson question", and one question was then printed by every
-resume for four days: a learner who wants a lesson question open at all times never has a pause,
-so the moment has to be one that always comes. A reason to hold one back for a reply or two is
-still yours to see (they are in the middle of a hard answer); once it has waited a day, `resume`
-puts it first and every `wait` repeats it until it is asked. Their rule for changes: the app may
-always be improved, but a change that breaks a habit is proposed first, not sprung on them.
+**Decisions for the learner.** What the agents need the learner's OK for (a change to the app
+that breaks a habit, a choice of taste) is not asked in the lesson any more: it waits on the app's
+"Waiting on you" page, behind the away button, which shows a count. There they answer each with
+Yes / No / Not now and a line, and the answer goes back to the agents by itself (questions.md and
+the feedback item the decision is about). Asked in lessons, as `--meta` messages, these questions
+put app talk into the lesson and still waited for days; the owner asked for the page instead
+(2026-12-03). So `resume` only says, in one line, how many wait there. If you need one yourself
+(a change to how they work in the app, proposed before it is built: their rule for changes),
+`bin/learn ask-learner "what changes for them, your recommendation and why" [--item <n>]`; if the
+learner raises it in the conversation, answer it there and close it with
+`bin/learn ask-learner --done <n> "what they said, in <message id>"`.
 
 **Something only the learner can fix** (a download that is refused, a login, a permission you
-weren't given): `bin/learn needs-you "what's wrong, what it holds up, what to do"`. It appears
-under the app's gear button with a number on it, so the lesson isn't interrupted for it; say it in
-the conversation only when the lesson can't go on without it.
+weren't given): `bin/learn needs-you "what's wrong, what it holds up, what to do"`. It appears on
+the same page, counted on the away button, so the lesson isn't interrupted for it; say it in the
+conversation only when the lesson can't go on without it.
+
+**A feedback item you finished** (you changed the app or a doc in a session): tick it with
+`bin/learn feedback done <n> "what changed (commit)"`, n being the line it starts on, as
+`bin/learn feedback` lists them; otherwise the next runs redo or re-read it.
 
 The learner's feedback box with "Tell the tutor now" ticked reaches you as META and goes to the queue too.
 Keep app talk out of the learning record: reply with `post --meta`, and when such an exchange

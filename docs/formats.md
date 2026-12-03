@@ -17,7 +17,8 @@ never contains any. Layout:
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
-| `needs-you.md` | what only the learner can fix (a login, a permission), one `- [ ]` line per item; the UI shows the open ones under the gear | `bin/learn needs-you`; the learner closes items in the UI |
+| `needs-you.md` | what only the learner can fix (a login, a permission), one `- [ ]` line per item; the UI shows the open ones on "Waiting on you" (the away button) | `bin/learn needs-you`; the learner closes items in the UI |
+| `questions.md` | decisions for the learner (format below); the UI shows the open ones on "Waiting on you" with Yes / No / Not now | `bin/learn ask-learner`; the learner answers in the UI |
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
 | `topics/<slug>/visuals/` | drawings and animations prepared ahead: `<name>.js`, the topic's drawing kit `_kit.js`, `STYLE.md`, `requests.md` (the queue), generated `index.json` (`docs/visuals.md`) | the visuals job, you; `bin/learn visuals` |
@@ -396,8 +397,24 @@ a Copy button.
 
 ### feedback.md
 
-A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. The builder job turns `- [ ]` into
-`- [x] … → done: what changed (commit)`. Continuation lines are indented.
+A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. Continuation lines are indented.
+An item's number is the line it starts on (#105: line 105), so lines are never inserted or
+removed; notes are appended to the item's last line. `bin/learn feedback done <n> "what changed
+(commit)"` turns `- [ ]` into `- [x]` and adds ` → done: what changed (commit)`; the learner's
+answer to a decision about the item adds ` → learner, <date>: yes|no: their line (decision <k>)`.
+
+### questions.md
+
+Decisions for the learner, one line each; `n` is a line's place among all of them:
+
+```
+- [ ] 2026-12-03 (builder, #105): what changes for them, the recommendation and why
+- [ ] 2026-12-03 (builder): … → 2026-12-03 not now (learner)      open, out of the count for 3 days
+- [x] 2026-12-03 (builder, #105): … → 2026-12-04 yes (learner): their line
+- [x] 2026-12-03 (builder): … → 2026-12-04: why an agent closed it (ask-learner --done)
+```
+
+`#105` is the feedback item the decision is about (`ask-learner --item 105`).
 
 ### config.json (optional)
 

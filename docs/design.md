@@ -84,19 +84,27 @@ a minimalist "modern web" page.
   really differ. App talk in the conversation (those remarks, the tutor's `--meta` replies,
   tagged entries) is shown dimmed and folded to one line, and kept out of the learning record
   (wiki, sessions, stats).
-- **What needs the learner finds them, quietly.** The agents run the system, so most problems
-  never reach the learner. What only they can fix (a login, a permission, a tool to install;
-  `bin/learn needs-you`, `needs-you.md`) is listed on top of the Status tab, and while any is open
-  the gear and the tab carry the count in amber: visible at a glance, never a popup over the
-  lesson. A new item makes the gear open Status once; after it was seen the gear opens the tab
-  used last again, so an item left open for days doesn't take the feedback box away. Two ways to
-  close one, because the agents act differently on each: "Done" (they check it works and carry
-  on) and "Dismiss" (they stop asking and work around it). The bar for an item is "the learner
-  can act on it": a bug or a design doubt is the agents' own to solve. A newer version of the app on its remote
+- **What needs the learner finds them, quietly, in one place.** The agents run the system, so
+  most things never reach the learner. Two kinds do: a decision only they can make (a change to a
+  habit, a matter of taste; `bin/learn ask-learner`, `questions.md`) and something only they can
+  fix (a login, a permission, a tool to install; `bin/learn needs-you`, `needs-you.md`). Both are
+  on one page, "Waiting on you" (`web/js/waiting.js`), and the away button carries their count in
+  amber: visible at a glance, never a popup over the lesson. While the count is up the button
+  opens the page; on the page it opens the away popover as usual, which has a line back to the
+  page. Why: the owner doesn't read reports, wanted decisions "in the GUI", and asked for it not
+  to be "a ticket system" (2026-12-03): so each decision is a few lines with the agent's
+  recommendation and one click (Yes / No / Not now, and an optional line), the answer goes back
+  to the agents by itself (written on the feedback item it decides), and "Not now" takes it out
+  of the count for three days instead of nagging. A fix has two ways to close, because the agents
+  act differently on each: "Done" (they check it works and carry on) and "Dismiss" (they stop
+  asking and work around it). The bar for an entry is "the learner can act on it": a bug or a
+  design doubt is the agents' own to solve. (Decisions used to be asked by the tutor in the
+  lesson, and fixes listed on the Status tab under a count on the gear: the first put app talk
+  into lessons and still waited days; the Status tab now has one line leading to the page.) A newer version of the app on its remote
   (`app/update.js`) is news, not a problem: a small blue dot on the gear and the Status tab
   instead of a number (the owner asked for "maybe a dot on settings, then a button there",
   2026-12-02); it opens Status once, where the incoming changes are listed above "Update now".
-  The count wins when both are there, and a checkout the learner can't update (diverged) gets no dot.
+  A checkout the learner can't update (diverged) gets no dot.
 - **Show only what is measured.** The Status tab is what trust in the delivery rests on ("25
   messages sent, all picked up, none had to be delivered again"), so every number on it comes from
   a file that records it (the journal, the agent's transcript, `state/server.log`,

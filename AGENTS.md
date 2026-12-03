@@ -117,12 +117,22 @@ What the setup depends on, and why:
   fact to the right file here instead. Learner preferences: `data/learner/profile.md` (its "In my
   own words" section is the learner's own voice, the only part that isn't derived). Process
   ideas: `docs/roadmap.md` or `data/feedback.md`.
-- Two ways to reach the learner, both kept narrow so their attention stays on learning. A question
-  only they can answer (goals, taste): `bin/learn ask-learner`, which the tutor asks in the
-  conversation. Something only they can fix at the computer (a login, a permission, a tool to
-  install): `bin/learn needs-you "what's wrong, what it holds up, what to do"`, which the app
-  shows under the gear button with a number on it. Try what your own access allows first, and
-  keep both for what they can act on: everything else is yours to decide or to solve.
+- Two ways to reach the learner, both kept narrow so their attention stays on learning, and both
+  on one page of the app ("Waiting on you", a count on the away button): they don't read reports,
+  and questions asked in lessons waited for days (the owner, 2026-12-03: decisions "in the GUI").
+  A decision only they can make (goals, taste, a change to a habit): `bin/learn ask-learner "what
+  changes for them, your recommendation and why" --item <n>`, answered there with Yes / No / Not
+  now and a line; the answer is written on feedback item n and the next run is told, so build
+  what doesn't depend on it and leave the rest to that run. Something only they can fix at the
+  computer (a login, a permission, a tool to install): `bin/learn needs-you "what's wrong, what
+  it holds up, what to do"`. Try what your own access allows first, and keep both for what they
+  can act on: everything else is yours to decide or to solve.
+- The feedback queue (`data/feedback.md`) names items by the line they start on (#105 is the item
+  on line 105), so lines are never inserted or removed. Any session that finishes an item, in
+  whatever role, closes it: `bin/learn feedback done <n> "what changed (commit)"`. Work done
+  outside the builder's runs used to leave its items open for days (2026-12-03), and an open item
+  is redone or re-read by every run. What is left of an item goes back as one new item per piece:
+  an item with several parts never gets closed.
 - The journal is the append-only record that the UI, stats and wiki are built from, so it's
   changed only through `bin/learn` commands. `data/state/` is a live tutor's queue and session
   files, and a tutor session you didn't start is someone's lesson: leave both alone.

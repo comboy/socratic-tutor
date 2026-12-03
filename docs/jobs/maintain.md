@@ -39,6 +39,10 @@ visuals owe, work left off the current branch by an earlier run, what waits on t
 latest reports. Look further wherever it helps. What earlier runs found, as reasons rather than a
 recipe:
 
+- The learner's answers to decisions (the snapshot's "Decisions" section; also written on the
+  feedback item each is about) come first: answering in the app is all they do, so an answer the
+  next run doesn't act on is the whole channel failing. An item marked WAITING ON THE LEARNER is
+  not to be redone meanwhile.
 - Feedback items are the learner's own requests (or a tutor's on their behalf), and the learner is
   waiting on them, so they usually come first. Several fit in one builder pass.
 - Work an earlier run left unmerged (a worktree, a branch ahead) was usually tested by nobody:
@@ -91,11 +95,15 @@ is what lets you judge the whole; reading everything yourself spends it.
   on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
   picks up what you commit.
 - Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
-  `bin/learn commit "…" -- <paths>`. Feedback items done are marked in `data/feedback.md` with what
-  changed and the commit.
+  `bin/learn commit "…" -- <paths>`. Feedback items done are ticked with
+  `bin/learn feedback done <n> "what changed (commit)"` (a subagent's too, after you merged it).
+  What is left of an item is filed as one new item per piece: an item with several parts (12-02's
+  #92, #118, #125) never closes, and every run re-reads it.
 - A change to how the learner uses the app (a habit: merging two boxes, how threads look) is
-  proposed before it is built: `bin/learn ask-learner "…, with your recommendation"`, and build
-  what doesn't depend on the answer.
+  proposed before it is built: `bin/learn ask-learner "what changes for them, your recommendation
+  and why" --item <n>`, and build what doesn't depend on the answer. It reaches them on the
+  "Waiting on you" page (a count on the away button), not in a report or a lesson; a few plain
+  lines they can answer with yes or no.
 
 ## The report
 
@@ -107,6 +115,6 @@ with a "# " title, then:
    will see whether it helped.
 2. **What was done**: each piece with its commits or files, who did it (you, or a subagent with
    which guide), and why it was chosen over what else was waiting.
-3. **Left, and why**; questions sent to the learner with `ask-learner`.
+3. **Left, and why**; the decisions left on the learner's page (`ask-learner`), by number (they answer them there, not here).
 
 Short and concrete. What you decided, and why, so it can be undone if it was wrong.
