@@ -100,7 +100,7 @@ function fill() {
       fill(); renderAwayBtn();
     } }, icon('away'), 'I’m going away');
     body.append(h('p', { class: 'pop-desc' }, 'Step away and the agents (', h('code', { text: st.agent }), ') take it from here: one session looks at what cost you time lately and at what’s waiting, decides what’s worth doing, does it with helper agents where it’s big, and leaves a report here.'),
-      st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: 'This time: the open look (about once a week). No work list: your goals and real conversations, read end to end, and what would teach better. Your feedback waits for the next run.' }) : null,
+      st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: 'This time: the open look (about once a week). No work list: your goals and real conversations, read end to end, and what would teach better. Your feedback waits for the next run.' }) : '',
       h('div', { class: 'pop-sec away-waiting' }, h('div', { class: 'pop-label', text: 'Waiting' }),
         waiting.length ? h('div', {}, ...waiting.map(([n, label]) => h('div', { class: 'away-wait' }, h('span', { class: 'away-count', text: String(n) }), h('span', { text: label(n) }))))
           : h('div', { class: 'pop-hint', text: 'Nothing obvious; they may still tidy up or find something.' })),

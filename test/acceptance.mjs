@@ -3700,6 +3700,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.click('#awayBtn');
     await page.waitFor(`document.querySelector('.away-pop #awayWaiting') && /put off for now/.test(document.querySelector('#awayWaiting').innerText) && document.querySelector('#awayGo')`, { timeout: 4000 });
+    assert(!/\bnull\b/.test(await page.eval(`document.querySelector('.away-pop').innerText`)), 'a stray "null" in the popover (an empty branch appended as text)');
     await page.shot('away-popover-put-off');
     await page.key('Escape');
     // refused: an answer for a decision that is not open
