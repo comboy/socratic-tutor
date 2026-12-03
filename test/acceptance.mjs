@@ -4294,6 +4294,8 @@ async function main() {
       // again, and this time the learner moves the draft to the open question
       postB('Another.\n\n:::question\nWD-SECOND: and a peroxisome?\n:::');
       const q2 = lastTutor('cells').id;
+      // (the send may have taken the view to the thread the tutor answers in: come back to b, as the learner would)
+      await page.nav(`${BASE}/#/cells/learn/m/${q2}`, 1500);
       await page.waitFor(`document.querySelector('[id="m-${q2}"]')`, { timeout: 5000 });
       await page.eval(`(() => { const b = [...document.querySelectorAll('#composer .q-pick')].find(x => x.dataset.q === '${q2}'); if (b) b.click(); })()`);
       await page.click('#answerBox'); await page.type('second draft');
