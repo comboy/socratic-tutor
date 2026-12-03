@@ -378,7 +378,11 @@ What follows from one at a time: the order is yours, so put first what should be
 (they can't pick around a question they'd rather avoid any more: if one is skipped or answered
 badly, that is the signal). A queued question waits while b has an ordinary pending question, so
 a b that is all queue flows fastest; your feedback on an answer lands under the next question,
-which the learner is already reading, so keep it short and able to stand alone. What makes it
+which the learner is already reading, so keep it short and able to stand alone. "Able to stand
+alone" includes the question it grades: open with a link to it and a line of what it asked and
+what they said. A learner coming back from the other thread to a bare "Right, …" went hunting for
+their own answer, then for the question under it, and by then the other thread was ready and the
+loop began again (2026-12-03). What makes it
 work: keep two or three ready (from the due review notes and suspected holes in `resume`, oldest
 or shakiest first), each one self-contained and about one thing, so none depends on another's
 answer; grade an answer with a line or two (what was right, what was missing, a `msg:` link to
