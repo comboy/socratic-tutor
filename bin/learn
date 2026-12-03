@@ -131,6 +131,8 @@ bin/learn post --queue --expect "…" …    a review question prepared ahead (t
                                          learner one at a time, the next the moment they answer; each answer is graded on its own (--grade-of)
 bin/learn track [t] [open "title a" "title b" | rename a|b "title" | close]   two threads (experiment against latency; docs/method.md)
 bin/learn latency [t] [--days n]         how long the learner waited for replies (and how often two threads hid it)
+bin/learn signals [t] [--since date|msg-id] [--days n] [--all]   learner messages that read like a miss ('don't understand',
+                                         'which table?'), each with the tutor message it answers and its length; reply lengths
 bin/learn meta [t] <id>… [--off]         tag past entries as app talk (append-only; --off takes the tag back)
 bin/learn question withdraw [t] <id> [--note "why"]   close an open question nobody will answer (passed over, no longer
                                          needed) without asking a new one; review questions held behind it come through
@@ -1467,6 +1469,7 @@ commands['viz-check'] = async () => {
 // The wiki as its reviewer needs it (app/wikireview.js): pages with their skills and sizes, fog that
 // may have lifted, links to untaught skills, broken links, possible duplicates, what has no page.
 commands.wiki = () => require('../app/wikireview').cli(argv, { flags, topicOf });
+commands.signals = () => require('../app/signals').cli(argv, { flags, topicOf });
 commands.check = () => {
   const { checkTopic } = require('../app/check');
   const f = flags(argv, { quiet: 'bool' });
