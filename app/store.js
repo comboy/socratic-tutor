@@ -205,6 +205,58 @@ function commitData(message, paths = []) {
   if (skipped.length && paths.length) out.push(`not in a git repo: ${skipped.join(' ')}`);
   return out.join('\n') || 'nothing to commit' + label;
 }
+// ---------- pushing the data repo: a private backup ----------
+// The learner said yes to pushing their learning repo to its remote (2026-12-01); it sat 400
+// commits behind once. So `bin/learn commit` pushes in the background after committing, and the
+// away run once at its end. Only repos that have a remote; nothing is ever force-pushed. The gh
+// login is offered as a credential helper for this one command (`-c credential.helper=…`), never
+// written into anyone's git config: on this kind of machine an https remote has no other helper,
+// and a plain push asks for a username nobody types (GIT_TERMINAL_PROMPT=0 makes that a failure
+// instead of a hang). A failure becomes one needs-you item (the same one, not one per commit),
+// closed by itself when a later push works.
+const PUSH_LIKE = 'The learning data could not be backed up';
+function dataRepos() {
+  return [...new Set([dataRepo(ROOT), ...(LEARNER_OUTSIDE && fs.existsSync(LEARNER) ? [dataRepo(LEARNER)] : [])].filter(Boolean))];
+}
+let ghPath;
+function hasGh() {
+  if (ghPath === undefined) { try { ghPath = execFileSync('sh', ['-c', 'command -v gh'], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim() || null; } catch { ghPath = null; } }
+  return !!ghPath;
+}
+// -> [{ repo, state: 'pushed' | 'current' | 'no-remote' | 'failed', n, error }]
+function pushData({ by = 'push' } = {}) {
+  if (process.env.LEARN_NO_GIT) return [];
+  const out = [];
+  for (const repo of dataRepos()) {
+    const git = (a, o = {}) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90e3, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...o });
+    const remotes = git(['remote']).trim().split('\n').filter(Boolean);
+    if (!remotes.length) { out.push({ repo, state: 'no-remote' }); continue; }
+    let up = null; try { up = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim(); } catch {}
+    let n = null; try { n = up ? Number(git(['rev-list', '--count', '@{u}..HEAD']).trim()) : null; } catch {}
+    if (up && n === 0) { out.push({ repo, state: 'current', n: 0 }); continue; }
+    const remote = up ? up.split('/')[0] : remotes.includes('origin') ? 'origin' : remotes[0];
+    const helper = hasGh() ? ['-c', 'credential.helper=!gh auth git-credential'] : [];
+    try {
+      // (no upstream yet: the branch goes to the remote under its own name and is tracked from then on)
+      git([...helper, 'push', '-q', ...(up ? [] : ['-u', remote, 'HEAD'])]);
+      out.push({ repo, state: 'pushed', n });
+    } catch (e) {
+      const why = String(e.stderr || e.message).split('\n').map(l => l.trim()).filter(l => l && !/^hint:/.test(l)).slice(-2).join(' ').slice(0, 220);
+      out.push({ repo, state: 'failed', n, error: why });
+    }
+  }
+  const failed = out.filter(r => r.state === 'failed');
+  try {
+    if (failed.length) {
+      const r = failed[0], url = (() => { try { return execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: r.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().replace(/\/\/[^@/]*@/, '//'); } catch { return 'its remote'; } })();
+      addNeed(`${PUSH_LIKE}: pushing it to ${url} failed (${r.error || 'no reason given'}). Nothing is lost, it is all committed on this machine; only the copy there falls behind. If your login expired: in a terminal, \`gh auth login\`, then \`bin/learn push\`.`, by, { like: PUSH_LIKE });
+    } else if (out.some(r => r.state === 'pushed' || r.state === 'current')) {
+      for (const x of openNeeds().filter(x => x.text.startsWith(PUSH_LIKE))) closeNeed(x.n, 'resolved', by, 'a later push went through');
+    }
+  } catch {}
+  return out;
+}
+const hasRemote = () => !process.env.LEARN_NO_GIT && dataRepos().some(r => { try { return !!execFileSync('git', ['remote'], { cwd: r, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return false; } });
 // A path for people and agents: relative to the working directory when that's shorter.
 function shown(p) { const r = path.relative(process.cwd(), p); return r.length < p.length ? r || '.' : p; }
 // A path given on the command line -> a path for commitData: relative to the data home when it's in
@@ -729,7 +781,7 @@ module.exports = {
   QUESTIONS, openQuestions, addQuestion, doneQuestion,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
-  ensureDir, readText, readJSON, writeJSON, withLock, localDate, config, ensureHome, commitData, dataPath,
+  ensureDir, readText, readJSON, writeJSON, withLock, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,

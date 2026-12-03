@@ -171,7 +171,8 @@ bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,behind,stale,nofog] [
                                          links, likely duplicates, chapter pages behind the lessons
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
-                                         tutor don't commit each other's files
+                                         tutor don't commit each other's files; then pushed in the background when the repo has a remote
+bin/learn push                           push the learning data to its remote now (a failure goes under the app's gear button)
 bin/learn handoff [--topic t] [--reason s]   end this tutor session; a fresh one takes over
 bin/learn new <slug> "Title"             create an empty topic (the learner usually does this in the browser)
 bin/learn import <transcript.jsonl>... --topic t   import old terminal sessions
@@ -1295,7 +1296,41 @@ commands.commit = () => {
     if (job && process.env.LEARN_JOB !== job) console.error(`warning: the background job "${job}" is running and may be mid-edit; this commit takes its files too. Next time: bin/learn commit "…" -- <your files>`);
     else if (tutor) console.error('warning: a tutor session may be writing too; this commit takes its files as well. Next time: bin/learn commit "…" -- <your files>');
   }
-  console.log(S.commitData(msg || `Update learning data ${S.localDate()}`, paths));
+  const said = S.commitData(msg || `Update learning data ${S.localDate()}`, paths);
+  console.log(said);
+  // a private backup (the learner said yes, 2026-12-01): pushed in the background, so the tutor
+  // doesn't wait for the network; a failure lands under the app's gear button (store.js pushData)
+  if (/^committed /m.test(said) && S.hasRemote()) {
+    const { spawn } = require('child_process');
+    spawn(process.execPath, [__filename, 'push', '--background'], { detached: true, stdio: 'ignore', env: process.env }).unref();
+  }
+};
+
+// `push`: push the data repo (and the learner folder's, when it is a repo of its own) to its
+// remote now. --background (what commit starts): quiet, and one at a time: a push started while
+// another runs leaves a mark, and the running one pushes once more when it is done.
+commands.push = () => {
+  const bg = argv.includes('--background');
+  const lock = path.join(S.STATE, 'push.lock'), again = path.join(S.STATE, 'push.again');
+  S.ensureDir(S.STATE);
+  try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); }
+  catch {
+    const pid = Number(fs.readFileSync(lock, 'utf8')) || 0;
+    if (pid && T.alive(pid)) { fs.writeFileSync(again, ''); if (!bg) console.log('a push is running; it pushes this commit too when it is done'); return; }
+    fs.writeFileSync(lock, String(process.pid));
+  }
+  try {
+    for (let i = 0; i < 5; i++) {
+      try { fs.unlinkSync(again); } catch {}
+      const r = S.pushData({ by: bg ? 'commit' : 'push' });
+      if (!bg) {
+        if (!r.length) console.log(process.env.LEARN_NO_GIT ? 'not pushed (LEARN_NO_GIT)' : 'the data home is not a git repo');
+        for (const x of r) console.log(x.state === 'pushed' ? `pushed${x.n ? ` ${x.n} commit(s)` : ''}: ${x.repo}` : x.state === 'current' ? `up to date: ${x.repo}` : x.state === 'no-remote' ? `no remote, nothing to push: ${x.repo}` : `push failed: ${x.repo}: ${x.error} (under the gear button now)`);
+        if (r.some(x => x.state === 'failed')) process.exitCode = 1;
+      }
+      if (!fs.existsSync(again)) break;
+    }
+  } finally { try { fs.unlinkSync(lock); } catch {} }
 };
 
 // Two threads (docs/method.md "Two threads"): open a second thread next to the main one, or close it.

@@ -376,6 +376,37 @@ async function main() {
     const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
     assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n/.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('6.1 ') && !/^  4\.3 /m.test(stale), 'going stale: ' + stale);
   });
+  await test('the data repo is pushed to its remote: in the background after bin/learn commit, and by bin/learn push; a failed push is one needs-you item, closed by itself when a push works again', async () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-push-')), home = path.join(dir, 'home'), bare = path.join(dir, 'remote.git');
+    const g = (cwd, ...a) => execFileSync('git', a, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+    try {
+      fs.mkdirSync(home); g(dir, 'init', '-q', '--bare', bare); g(home, 'init', '-q'); g(home, 'config', 'user.email', 't@example.com'); g(home, 'config', 'user.name', 't');
+      fs.writeFileSync(path.join(home, '.gitignore'), 'state/\n'); g(home, 'add', '.'); g(home, 'commit', '-qm', 'init');
+      const penv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 341) }; delete penv.LEARN_NO_GIT; delete penv.LEARN_SESSION;
+      const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: penv, encoding: 'utf8', timeout: 60000 });
+      const remoteLog = () => { try { return g(bare, 'log', '--format=%s', '--all'); } catch { return ''; } };
+      assert(/no remote, nothing to push/.test(run('push').stdout), 'no remote: nothing to do');
+      g(home, 'remote', 'add', 'origin', bare);
+      fs.writeFileSync(path.join(home, 'a.md'), 'a\n');
+      assert(/^committed /.test(run('commit', 'first note', '--', 'a.md').stdout), 'commit');
+      await until(() => /first note/.test(remoteLog()), 'pushed in the background after the commit');
+      // the remote is gone: one needs-you item however many commits fail
+      g(home, 'remote', 'set-url', 'origin', path.join(dir, 'nowhere.git'));
+      for (const n of [1, 2]) { fs.writeFileSync(path.join(home, `b${n}.md`), 'b\n'); run('commit', `note ${n}`, '--', `b${n}.md`); }
+      const needs = () => { try { return fs.readFileSync(path.join(home, 'needs-you.md'), 'utf8'); } catch { return ''; } };
+      const idle = () => !fs.existsSync(path.join(home, 'state/push.lock'));
+      await until(() => /could not be backed up/.test(needs()) && idle(), 'a needs-you item');
+      await sleep(2000); await until(idle, 'the background pushes done');
+      const r = run('push');
+      assert(r.status === 1 && /push failed/.test(r.stdout), r.stdout + r.stderr);
+      assert((needs().match(/^- \[ \] .*could not be backed up.*`gh auth login`, then `bin\/learn push`/gm) || []).length === 1, 'one open item: ' + needs());
+      g(home, 'remote', 'set-url', 'origin', bare);
+      assert(/pushed 2 commit/.test(run('push').stdout), 'pushed again');
+      assert(/note 2/.test(remoteLog()) && /^- \[x\] .*could not be backed up.* → \d{4}-\d\d-\d\d resolved \(push\): a later push went through$/m.test(needs()), 'closed by itself: ' + needs());
+      assert(/up to date/.test(run('push').stdout), 'nothing left to push');
+      assert(!g(home, 'config', '--list', '--local').includes('credential'), 'the credential helper is per command, never written into the config');
+    } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
   await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next planner, until that job has a whole run; a short whole report is not; the preamble says why', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-early-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });

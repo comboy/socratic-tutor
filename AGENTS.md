@@ -99,7 +99,9 @@ What the setup depends on, and why:
   personal lives in `data/`.
 - Commit code changes to this repo and data with `bin/learn commit "…" -- <paths>` (the data
   repo; the paths keep another agent's half-written files out of your commit). Small commits are
-  easy to read and to revert.
+  easy to read and to revert. When the data repo has a remote, `commit` pushes it in the
+  background (a private backup the learner asked for) and the away run pushes at its end; a
+  failure becomes one needs-you item. `bin/learn push` does it now.
 - Push this repo after you commit to it (`git push`), when the clone has a remote it can push
   to: the owner reads the project on the remote and expects it to be current, and has had to ask
   more than once (2026-11-28, when 57 commits sat local for two days). Check that the push went

@@ -296,6 +296,8 @@ async function runAll(names) {
     s2.current = null;
     writeState(s2);
   }
+  // the run's commits (reports, pages, notes) go to the backup remote, if there is one (store.js pushData)
+  try { const r = S.pushData({ by: 'away run' }); if (r.length) fs.appendFileSync(path.join(LOGS, 'runner.log'), `${new Date().toISOString()} push: ${r.map(x => x.state + (x.error ? ' ' + x.error : '')).join(', ')}\n`); } catch {}
   const s3 = readState(); s3.runner = null; s3.queue = []; writeState(s3);
   // code changed (builder/janitor commits)? let the server reload itself
   if (gitHead() !== headBefore) await require('./client').api('POST', '/api/restart', { reason: 'code changed by background jobs' }).catch(() => {});
