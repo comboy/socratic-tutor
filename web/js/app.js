@@ -7,7 +7,7 @@ import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
-import { toggleAway, onJobs } from './away.js';
+import { toggleAway, onJobs, renderAwayBtn } from './away.js';
 import { renderNewTopic } from './newtopic.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
@@ -16,17 +16,18 @@ import * as wiki from './wiki.js';
 import * as stats from './stats.js';
 import * as system from './system.js';
 import * as questions from './questions.js';
+import * as waiting from './waiting.js';
 import { shortcutFor } from './keys.js';
 
 export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
   view: 'learn', args: [], dockStack: [], learner: null,
-  needs: { open: [], closed: [] },   // what only the learner can fix (GET /api/needs)
+  waiting: { asks: { open: [], answered: [] }, needs: { open: [], closed: [] } },   // what waits for the learner (GET /api/waiting)
   update: null,                      // a newer version of the app on its remote (GET /api/update)
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
-const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system };
+const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system, waiting };
 
 // ---------------------------------------------------------------- data
 // Every request the learner may wait on has a deadline. A browser keeps at most 6 connections to
@@ -180,7 +181,7 @@ async function onEvent(m) {
   else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();
-  else if (m.type === 'needs') loadNeeds();
+  else if (m.type === 'needs') loadWaiting();
   else if (m.type === 'update') loadUpdate();
   else if (m.type === 'reload-ui') uiChanged(m.file);
   else if (m.type === 'down') { stale = true; app.status = { offline: true }; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
@@ -189,7 +190,7 @@ async function onEvent(m) {
   // the topic's own files if they changed (a redraw only then: it would restart the drawings)
   else if (m.type === 'up') {
     const gap = stale; stale = false;
-    loadNeeds(); loadUpdate();
+    loadWaiting(); loadUpdate();
     if (gap) { onEvent({ type: 'topics' }).catch(() => {}); onEvent({ type: 'learner' }); }
     if (!app.topic) return;
     const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null);
@@ -232,6 +233,7 @@ async function route() {
   app.view = view; app.args = args;
   $$('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
   $('#systemBtn')?.classList.toggle('on', VIEWS[view] === system);
+  $('#awayBtn')?.classList.toggle('here', view === 'waiting');
   document.body.dataset.view = view;
   if (switched || prev !== view || !$('#center').firstChild || VIEWS[view].routeAlways) VIEWS[view].render($('#center'), app, args);
   else VIEWS[view].update?.(args);
@@ -258,30 +260,30 @@ export function setTheme(t) {
   VIEWS[app.view]?.onTheme?.();
 }
 
-// ---------------------------------------------------------------- "needs you"
-// What only the learner can fix (a login, a permission; app/store.js needs-you.md), left by the
-// agents. The gear button carries the count while anything is open, so it is noticed without
-// interrupting the lesson; the items are on the System page's Status tab (system.js). A new item
-// makes the button open that tab once; after it was seen the button is back to the tab used last.
-export async function loadNeeds() {
-  try { app.needs = await getJSON('/api/needs'); } catch { return; }   // an older server: no mark
-  renderNeedsMark();
-  if (VIEWS[app.view] === system) system.onNeeds();
+// ---------------------------------------------------------------- waiting on the learner
+// The agents' decisions (questions.md) and what only the learner can fix (needs-you.md), on one
+// page behind the away button (waiting.js). The away button carries the count of what is open and
+// not put off ("Not now"), so it is noticed without interrupting the lesson (away.js draws it).
+export async function loadWaiting() {
+  try { app.waiting = await getJSON('/api/waiting'); } catch { return; }   // an older server: no count
+  renderMarks();
+  if (app.view === 'waiting') waiting.onWaiting();
+  if (VIEWS[app.view] === system) system.onWaiting();
 }
-export const needsUnseen = () => app.needs.open.some(x => x.n > store.get('needsSeen', 0));
-export function needsSeen() { const top = Math.max(0, ...app.needs.open.map(x => x.n)); if (top > store.get('needsSeen', 0)) store.set('needsSeen', top); }
-export function setNeeds(v) { app.needs = v; renderNeedsMark(); }
-function renderNeedsMark() {
-  const b = $('#systemBtn'), n = app.needs.open.length, up = updateOffered();
+export function setWaiting(v) { app.waiting = v; renderMarks(); if (VIEWS[app.view] === system) system.onWaiting(); }
+// -> how many things wait for the learner now (decisions put off are not counted until they return)
+export const waitingCount = () => app.waiting.asks.open.filter(q => !q.later).length + app.waiting.needs.open.length;
+export const waitingAny = () => app.waiting.asks.open.length + app.waiting.needs.open.length;
+setInterval(() => { if (app.waiting.asks.open.some(q => q.later)) loadWaiting(); }, 3600e3);   // (a decision put off comes back after a few days)
+function renderMarks() {
+  renderAwayBtn();
+  const b = $('#systemBtn'), up = updateOffered();
   if (!b) return;
   b.querySelector('.badge-n')?.remove();
   b.querySelector('.badge-dot')?.remove();
-  b.title = (n ? `${n === 1 ? 'One thing needs' : n + ' things need'} you (a login, a permission…): click to read. ` : '')
-    + (up ? `A newer version of the app is out (${up} change${up > 1 ? 's' : ''}): click to see what changed. ` : '')
+  b.title = (up ? `A newer version of the app is out (${up} change${up > 1 ? 's' : ''}): click to see what changed. ` : '')
     + 'System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status';
-  if (n) b.append(h('span', { class: 'badge-n warn', id: 'needsMark', text: String(n) }));
-  // the number says more: the dot only when nothing needs them
-  else if (up) b.append(h('span', { class: 'badge-dot', id: 'updateMark' }));
+  if (up) b.append(h('span', { class: 'badge-dot', id: 'updateMark' }));
 }
 
 // ---------------------------------------------------------------- a newer version of the app
@@ -291,7 +293,7 @@ function renderNeedsMark() {
 // agent's commits not pushed) gets no dot: the learner can't act on it; Status still says so.
 export async function loadUpdate() {
   try { app.update = await getJSON('/api/update'); } catch { return; }   // an older server: no dot
-  renderNeedsMark();
+  renderMarks();
   if (VIEWS[app.view] === system) system.onUpdate();
 }
 // -> how many commits are on offer (0: none)
@@ -430,7 +432,7 @@ async function boot() {
     if (VIEWS[app.view] === system) { if (beforeTell && !/\/(tell|system)(\/|$)/.test(beforeTell)) location.hash = beforeTell; else go('learn'); return; }
     beforeTell = location.hash;
     // something new needs them: that first (Status shows it); otherwise the tab used last
-    if (needsUnseen() || updateUnseen()) go('system', 'status', 'new'); else go('system', store.get('tellTab', 'instructions'));
+    if (updateUnseen()) go('system', 'status', 'new'); else go('system', store.get('tellTab', 'instructions'));
   });
   $('#awayBtn')?.addEventListener('click', toggleAway);
   $('#reloadBtn')?.addEventListener('click', reloadKeepingPlace);
@@ -467,7 +469,7 @@ async function boot() {
   renderDock();
   restorePlace();
   onJobs();
-  loadNeeds();
+  loadWaiting();
   loadUpdate();
 }
 

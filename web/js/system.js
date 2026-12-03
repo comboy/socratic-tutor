@@ -8,14 +8,14 @@
 //    ones and that `?` shows anywhere.
 //  - Status: what the machinery is doing and has done (GET /api/system, app/sysstats.js):
 //    the tutor session and its status light, tokens, reply times, delivery, sessions, background
-//    jobs, the server. Only what is measured; what isn't says so. On top, "Needs you": what only
-//    the learner can fix (a login, a permission), left by the agents (app/store.js needs-you.md,
-//    GET /api/needs); the gear and this tab carry the count while anything is open. Then, when the
+//    jobs, the server. Only what is measured; what isn't says so. On top, a line to the "Waiting
+//    on you" page (waiting.js) while the agents wait for a decision or a fix from the learner (it
+//    used to list those here; they are on that page now, counted on the away button). Then, when the
 //    code repo's remote has a newer version (app/update.js), what changed and the button that
 //    updates; the gear and the tab carry a dot (no number: it is news, not a problem).
 import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
 import { icon } from './icons.js';
-import { app, go, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
+import { app, go, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, waitingCount, waitingAny, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
@@ -39,21 +39,19 @@ export function render(center, _app, args) {
     body));
   tabMark();
   leaveTab();
-  clearInterval(timer); timer = null; statusEl = null; needsEl = null; needsNote = ''; updEl = null;
+  clearInterval(timer); timer = null; statusEl = null; needsEl = null; updEl = null;
   FILL[tab](body);
 }
 export function onLearner() { tellLearner(); }
 // the tutor's status changed (a reply, a handoff): the light and the context follow at once, the numbers after a fetch
 export function onStatus() { if (statusEl) { if (data) drawStatus(); soon(); } if (updEl?.isConnected && updateOffered() && !updating) loadUpdate(); }
-// the list of what needs the learner changed (an agent added one, one was closed)
-export function onNeeds() { tabMark(); drawNeeds(); }
+// what waits for the learner changed (an agent added something, one was answered)
+export function onWaiting() { drawNeeds(); }
 function tabMark() {
-  const t = $('#tellTab-status'), n = app.needs.open.length;
+  const t = $('#tellTab-status');
   if (!t) return;
-  t.querySelector('.tab-n')?.remove();
   t.querySelector('.tab-dot')?.remove();
-  if (n) t.append(h('span', { class: 'tab-n', title: `${n === 1 ? 'One thing needs' : n + ' things need'} you`, text: String(n) }));
-  else if (updateOffered()) t.append(h('span', { class: 'tab-dot', title: 'A newer version of the app is out' }));
+  if (updateOffered()) t.append(h('span', { class: 'tab-dot', title: 'A newer version of the app is out' }));
 }
 // the version on offer changed (a check, an update, an agent's commit)
 export function onUpdate() { tabMark(); drawUpdate(); if (statusEl && data) drawStatus(); }
@@ -120,32 +118,17 @@ export function toggleShortcuts() {
   document.addEventListener('keydown', onKeysEsc, true);
 }
 
-// ---------------------------------------------------------------- needs you
-// Drawn from what the app already holds (app.needs), so it is there before the numbers below load.
-let needsEl = null, needsNote = '';
-const HOW = { done: 'you did it', dismissed: 'you dismissed it', resolved: 'no longer needed' };
+// ---------------------------------------------------------------- waiting on you
+// One line to the page behind the away button, while anything is there: the decisions and fixes are
+// listed on that page alone (two lists of the same things would be one too many).
+let needsEl = null;
 function drawNeeds() {
   if (!needsEl?.isConnected) return;
-  const { open, closed } = app.needs;
-  if (!document.hidden) needsSeen();
-  const wasOpen = !!needsEl.querySelector('.need-closed[open]');
-  const close = (x, how) => async e => {
-    e.currentTarget.closest('.need-acts').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    try { setNeeds(await postJSON('/api/needs/close', { n: x.n, how })); needsNote = ''; }
-    catch (err) { needsNote = 'Could not save that: ' + err.message; loadNeeds(); }
-    onNeeds();
-  };
-  const sec = panel('Needs you', open.length ? 'only you can do these; everything else goes on meanwhile' : null,
-    needsNote ? h('div', { class: 'pop-warn need-note', text: needsNote }) : null,
-    ...(open.length ? open.map(x => h('div', { class: 'need', 'data-n': String(x.n) }, h('span', { class: 'lamp' }),
-      h('div', { class: 'need-b' }, rich(x.text, 'need-text', { terms: false }), h('div', { class: 'need-meta', text: `from the ${x.by === 'runner' ? 'job runner' : x.by === 'cli' ? 'agents' : x.by} · ${fmtDate(x.date)}` })),
-      h('div', { class: 'need-acts' },
-        h('button', { class: 'btn btn-small btn-primary', title: 'You did it. The agents check that it works now and carry on.', onclick: close(x, 'done') }, icon('check'), 'Done'),
-        h('button', { class: 'btn btn-small', title: 'You won’t do this. The agents stop asking and work around it.', onclick: close(x, 'dismissed') }, 'Dismiss'))))
-      : [h('div', { class: 'empty-row', id: 'needsNone', text: 'Nothing. When an agent runs into something only you can fix (a login that expired, a permission, a tool to install), it is listed here and the gear button shows a number.' })]),
-    closed.length ? h('details', { class: 'need-closed', open: wasOpen || null }, h('summary', { text: `Closed lately (${closed.length})` }),
-      ...closed.map(x => h('div', { class: 'need-was' }, h('span', { class: 'need-how', text: `${HOW[x.closed.how] || x.closed.how}${x.closed.date ? ' · ' + fmtDate(x.closed.date) : ''}` }), h('span', { text: x.text + (x.closed.note ? ` (${x.closed.note})` : '') })))) : null);
-  sec.classList.add('needs-panel'); sec.classList.toggle('has', open.length > 0);
+  const w = waitingCount(), any = waitingAny();
+  if (!any) { needsEl.replaceChildren(); return; }
+  const sec = h('button', { class: 'sys-panel sys-waiting' + (w ? ' has' : ''), id: 'sysWaiting', onclick: () => go('waiting') }, h('span', { class: 'lamp' }),
+    h('span', { class: 'sys-waiting-t', text: w ? `${w === 1 ? 'One thing waits' : w + ' things wait'} for you: a decision, or something only you can fix.` : `${any === 1 ? 'One decision' : any + ' decisions'} put off for now.` }),
+    h('span', { class: 'muted', text: 'Open ›' }));
   needsEl.replaceChildren(sec);
 }
 

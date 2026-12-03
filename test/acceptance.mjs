@@ -276,70 +276,63 @@ async function main() {
     assert(realFeedback() === real, 'wrote to the real data/feedback.md');
   });
 
-  await test('a job\'s question for the learner: ask-learner queues it, resume shows it to the tutor, --done ticks it', async () => {
-    assert(/no open questions/.test(learn('ask-learner')), 'empty at first');
-    const added = execFileSync(process.execPath, [BIN, 'ask-learner', 'Gear icon or speech bubble for the System page? I recommend the bubble.'], { env: { ...ENV, LEARN_JOB: 'builder' }, encoding: 'utf8' });
-    assert(/for the tutor to ask in the conversation: - \[ \] \d{4}-\d\d-\d\d \(builder\): Gear icon/.test(added), added);
+  await test('a decision for the learner: ask-learner [--item n] puts it on their page, not in the lesson; the snapshot marks the item as waiting; --done closes it; resume says one line', async () => {
+    assert(/no open decisions/.test(learn('ask-learner')), 'empty at first');
+    const item = Number(learn('feedback', 'Synthetic remark: a bigger font in the map (decision test)').match(/as #(\d+)/)[1]);
+    assert(/^- \[ \] [^\n]*bigger font in the map/.test(fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8').split('\n')[item - 1]), 'the number is the line it starts on');
+    const ask = 'Gear icon or speech bubble for the System page? I recommend the bubble.';
+    const added = execFileSync(process.execPath, [BIN, 'ask-learner', ask, '--item', String(item)], { env: { ...ENV, LEARN_JOB: 'builder' }, encoding: 'utf8' });
+    assert(new RegExp(`"Waiting on you" page[^\\n]*\\(decision 1, about feedback #${item}\\)`).test(added), added);
+    assert(/already open as decision 1/.test(learn('ask-learner', ask)), 'not added twice');
     learn('ask-learner', 'A second one?');
-    assert(/^1\. \(builder, .*Gear icon[^\n]*\n2\. \(\w+, .*A second one\?/.test(learn('ask-learner')), learn('ask-learner'));
+    assert(new RegExp(`^1\\. \\(builder, [^\\n]*about feedback #${item}\\) Gear icon[^\\n]*\\n2\\. \\(\\w+, [^\\n]*\\) A second one\\?`).test(learn('ask-learner')), learn('ask-learner'));
+    // an item that is not there: refused, nothing written
+    const bad = spawnSync(process.execPath, [BIN, 'ask-learner', 'About nothing?', '--item', '1'], { env: ENV, encoding: 'utf8' });
+    assert(bad.status !== 0 && /no feedback item starts on line 1/.test(bad.stderr) && !/About nothing/.test(fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8')), bad.stderr);
+    // the tutor is told in one line, and not asked to ask
     const r = learn('resume', 'demo');
-    assert(/## Questions for the learner from the background jobs[^\n]*post --meta[^\n]*\n  1\. \(builder, [^\n]*Gear icon/.test(r), 'resume shows them: ' + r.slice(r.indexOf('## Questions for'), r.indexOf('## Questions for') + 400));
-    assert(/ticked: Gear icon/.test(learn('ask-learner', '--done', '1', 'keep the bubble')), 'done');
+    assert(/\(\d+ decision\(s\) or fix\(es\) wait for the learner on the app's "Waiting on you" page[^\n]*not yours to ask\)/.test(r) && !/Questions for the learner|post --meta[^\n]*ask-learner/.test(r), 'resume: ' + r.slice(-1200));
+    // the next run sees the decision, and the item as waiting on it
+    const snap = learn('away', '--snapshot');
+    assert(new RegExp(`## Decisions: open[^\\n]*\\n- 1\\. open since [\\d-]+ \\(builder\\) \\(about feedback #${item}\\): Gear icon`).test(snap) && new RegExp(`- #${item} \\[WAITING ON THE LEARNER: decision 1; don't redo it\\] `).test(snap), snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 1200));
+    assert(/closed: Gear icon/.test(learn('ask-learner', '--done', '1', 'decided another way')), 'done');
     const file = fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8');
-    assert(/^- \[x\] .*Gear icon.* → \d{4}-\d\d-\d\d: keep the bubble$/m.test(file) && /^2\. \(\w+, .*A second one/.test(learn('ask-learner')), file);
-    // numbers stay put: the second question is still 2 after the first was ticked
-    assert(/^2\. /.test(learn('ask-learner')) && /ticked: A second one/.test(learn('ask-learner', '--done', '2', 'asked')), 'numbers shifted: ' + learn('ask-learner'));
-    assert(!/Questions for the learner/.test(learn('resume', 'demo')), 'nothing open: no section');
+    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): Gear icon.* → \d{4}-\d\d-\d\d: decided another way$/m.test(file), file);
+    // numbers stay put: the second is still 2 after the first was closed
+    assert(/^2\. /.test(learn('ask-learner')) && /closed: A second one/.test(learn('ask-learner', '--done', '2', 'withdrawn')), 'numbers shifted: ' + learn('ask-learner'));
+    assert(!/Waiting on you/.test(learn('resume', 'demo')), 'nothing open: no line');
+    learn('feedback', 'done', String(item), 'test over');
   });
-  await test('a job\'s question that has waited: its age wherever it is listed; from a day on resume puts it first and every wait repeats it, as a --meta message of its own after the reply (the lesson question stays open)', async () => {
-    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asks-'));
-    fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 339), LEARN_SESSION: 'asks-session' };
-    const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
-    const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
-      JSON.stringify({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
-    const day = n => { const d = new Date(Date.now() - n * 86400e3); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-    try {
-      fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
-      fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'asks-session', topic: 'demo', kind: 'fresh', startedAt: new Date().toISOString(), launcherPid: 0 }));
-      // asked today: listed where it always was, among the notes, with "new today"; wait says nothing yet
-      run(['ask-learner', 'Shorter recaps or longer ones? I recommend shorter.']);
-      assert(/^1\. \(\w+, \d{4}-\d\d-\d\d, new today\) Shorter recaps/.test(run(['ask-learner']).stdout), run(['ask-learner']).stdout);
-      let r = run(['resume', 'demo']).stdout;
-      const at = t => r.indexOf(t);
-      assert(/## Questions for the learner from the background jobs \(they are not read in reports[^\n]*message of its own with `post --meta`, right after your next lesson reply[^\n]*stays open[^\n]*\n  1\. \(\w+, [^\n]*new today\) Shorter recaps/.test(r) && at('## Questions for the learner') > at('## Pending question'), 'a new one, among the notes: ' + r.slice(at('## Questions for the learner'), at('## Questions for the learner') + 700));
-      enqueue('asks-1', 'a first message');
-      let w = run(['wait']);
-      assert(w.status === 0 && /a first message/.test(w.stdout) && !/FROM THE BACKGROUND JOBS/.test(w.stdout), 'wait, a question of today: ' + w.stdout + w.stderr);
-      // four days on: first in resume, before the profile, and with every message the tutor is given
-      const file = path.join(copy, 'questions.md');
-      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace(/^- \[ \] \d{4}-\d\d-\d\d/m, '- [ ] ' + day(4)));
-      run(['ask-learner', 'A second one, of today?']);
-      assert(/^1\. \(\w+, \d{4}-\d\d-\d\d, waiting 4 days\) Shorter recaps[^\n]*\n2\. \([^\n]*new today\) A second/.test(run(['ask-learner']).stdout), run(['ask-learner']).stdout);
-      r = run(['resume', 'demo']).stdout;
-      assert(/## Questions for the learner from the background jobs: WAITING 4 DAYS, ask with your next reply \([^\n]*\n  1\. \(\w+, [^\n]*waiting 4 days\) Shorter recaps[^\n]*\n  2\. /.test(r) && at('## Questions for the learner') > 0 && at('## Questions for the learner') < at('## Learner profile')
-        && r.split('## Questions for the learner').length === 2, 'an old one comes first, once: ' + r.slice(0, 900));
-      enqueue('asks-2', 'a second message');
-      w = run(['wait']);
-      assert(/a second message/.test(w.stdout) && /── A QUESTION FOR THE LEARNER FROM THE BACKGROUND JOBS, WAITING 4 DAYS ── Reply to the above first[^\n]*`post --meta`[^\n]*\n  1\. \([^\n]*waiting 4 days\) Shorter recaps/.test(w.stdout) && !/A second one, of today/.test(w.stdout)
-        && w.stdout.indexOf('a second message') < w.stdout.indexOf('FROM THE BACKGROUND JOBS'), 'wait repeats the old one, after the message: ' + w.stdout + w.stderr);
-      // asked the way it says: the lesson question is still the pending one
-      const before = run(['pending', 'demo']).stdout.split('\n')[0];
-      const asked = run(['post', '--topic', 'demo', '--meta'], 'A question from the app: shorter recaps or longer ones (I would make them shorter).\n');
-      assert(asked.status === 0 && /posted meta message/.test(asked.stdout) && run(['pending', 'demo']).stdout.split('\n')[0] === before && /^\d{4}-/.test(before), 'the lesson question stays open: ' + asked.stdout + asked.stderr + before);
-      run(['ask-learner', '--done', '1', 'asked, no answer yet']);
-      enqueue('asks-3', 'a third message');
-      w = run(['wait']);
-      assert(/a third message/.test(w.stdout) && !/FROM THE BACKGROUND JOBS/.test(w.stdout), 'ticked: said no more: ' + w.stdout);
-      r = run(['resume', 'demo']).stdout;
-      assert(/## Questions for the learner from the background jobs \(/.test(r) && at('## Questions for the learner') > at('## Pending question'), 'only the new one is left, back among the notes');
-    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  await test('feedback by number: the list shows the line each item starts on; done <n> ticks it in place and closes a decision about it; --help and a lone option are not filed', async () => {
+    const f = () => { try { return fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8'); } catch { return ''; } };
+    const before = f();
+    assert(/^usage: feedback "remark"/.test(learn('feedback', '--help')) && /^usage: feedback/.test(learn('feedback', '-h')) && f() === before, '--help printed the usage and filed nothing');
+    const bad = spawnSync(process.execPath, [BIN, 'feedback', '--frobnicate'], { env: ENV, encoding: 'utf8' });
+    assert(bad.status !== 0 && /looks like an option/.test(bad.stderr) && f() === before, 'a lone option is refused: ' + bad.stderr);
+    assert(learn('ask-learner', '--help').startsWith('usage: ask-learner') && !/--help/.test(fs.existsSync(path.join(HOME, 'questions.md')) ? fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8') : ''), 'ask-learner --help');
+    const a = Number(learn('feedback', 'Synthetic: first line\nsecond line of the same item').match(/#(\d+)/)[1]);
+    const b = Number(learn('feedback', 'Synthetic: another item').match(/#(\d+)/)[1]);
+    assert(b === a + 2, `a two-line item takes two lines: ${a}, ${b}`);
+    const list = learn('feedback');
+    assert(new RegExp(`^#${a} \\d{4}-\\d\\d-\\d\\d \\([^)]*\\): Synthetic: first line second line of the same item$`, 'm').test(list) && new RegExp(`^#${b} `, 'm').test(list), list);
+    assert(/second line of the same item/.test(learn('feedback', 'show', String(a))), 'show');
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'Another item: worth doing? I recommend yes.', '--item', String(b)], { env: ENV });
+    assert(new RegExp(`^#${b} [^\\n]*\\n    \\[waiting on the learner: decision \\d+ on their page\\]`, 'm').test(learn('feedback')), 'the list says it waits: ' + learn('feedback'));
+    const lines = f().split('\n').length;
+    assert(/^ticked #\d+: Synthetic: first line/.test(learn('feedback', 'done', String(a), 'built it (abc1234)')), 'done');
+    const L = f().split('\n');
+    assert(L.length === lines && /^- \[x\] .*Synthetic: first line$/.test(L[a - 1]) && /second line of the same item → done: built it \(abc1234\)$/.test(L[a]), 'ticked in place, the note on its last line:\n' + L.slice(a - 1, a + 1).join('\n'));
+    assert(spawnSync(process.execPath, [BIN, 'feedback', 'done', String(a), 'again'], { env: ENV, encoding: 'utf8' }).status !== 0, 'done twice');
+    assert(spawnSync(process.execPath, [BIN, 'feedback', 'done', String(a + 1), 'x'], { env: ENV, encoding: 'utf8' }).status !== 0, 'a continuation line is no item');
+    const d2 = learn('feedback', 'done', String(b), 'done anyway (def5678)');
+    assert(/closed decision \d+ about it \(no longer needed\)/.test(d2) && !/Another item: worth doing/.test(learn('ask-learner')), 'the decision about it is closed: ' + d2);
+    assert(new RegExp(`^#${b} \\[done\\]`, 'm').test(learn('feedback', '--all')) && !new RegExp(`^#${b} `, 'm').test(learn('feedback')), 'only open ones without --all');
   });
   await test('needs-you: an agent records what only the learner can fix, once; --done closes it as resolved; the maintenance run sees it; a failed job is recorded by the runner and closed by its next good run', async () => {
     const as = (job, ...a) => execFileSync(process.execPath, [BIN, 'needs-you', ...a], { env: { ...ENV, LEARN_JOB: job }, encoding: 'utf8' });
     assert(/nothing open/.test(learn('needs-you')), 'empty at first');
     const added = as('builder', 'The code is not being pushed: `git push` asks for a login. In a terminal: `gh auth login`.');
-    assert(/shown to the learner under the gear button \(item 1\)/.test(added), added);
+    assert(/shown to the learner on their "Waiting on you" page, behind the away button \(item 1\)/.test(added), added);
     assert(/already open as item 1/.test(as('wiki', 'The code is not being pushed: `git push` asks for a login. In a terminal: `gh auth login`.')), 'the same text is not added twice');
     assert(/^1\. open since \d{4}-\d\d-\d\d \(builder\): The code is not being pushed/.test(learn('needs-you')), learn('needs-you'));
     assert(/needs the learner: 1 open/.test(learn('status')), 'status counts it');
@@ -3641,30 +3634,79 @@ async function main() {
     await page.waitFor(`document.querySelector('#askBox')?.value === 'half-typed' && document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
     await page.eval(`document.querySelector('#askBox').value = ''; localStorage['learn:draft:ask:demo'] = '""'`);
   });
-  await test('needs you: the gear button shows a number when an agent left something only the learner can fix; it opens Status once, where the item can be marked done; the tab used last stays', async () => {
+  await test('waiting on you: the away button counts the agents\' decisions and what only the learner can fix, and opens their page; Yes with a line answers one (questions.md and the feedback item); Not now takes one out of the count; Done closes a fix; the gear keeps only its update dot', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
-    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
-    assert(await page.eval(`!document.querySelector('#needsMark') && !!document.querySelector('#systemBtn .ico')`), 'no mark while nothing is open');
+    assert(await page.eval(`!document.querySelector('#waitMark') && !document.querySelector('#systemBtn .badge-n')`), 'no count while nothing waits');
+    const item = Number(learn('feedback', 'Synthetic: the skill tree could be printed').match(/#(\d+)/)[1]);
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'The skill tree gets a **Print** button, like the wiki pages; nothing else changes. I recommend yes: it is one small button.', '--item', String(item)], { env: { ...ENV, LEARN_JOB: 'builder' }, encoding: 'utf8' });
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'Shorter recaps after a break of a day or more? I recommend yes: the long ones went unread.'], { env: { ...ENV, LEARN_JOB: 'reviewer' }, encoding: 'utf8' });
     execFileSync(process.execPath, [BIN, 'needs-you', 'Pictures cannot be downloaded: the proxy refuses. In a terminal: `export HTTPS_PROXY=…`, then start `bin/learn` again.'], { env: { ...ENV, LEARN_JOB: 'visuals' }, encoding: 'utf8' });
-    await page.waitFor(`document.querySelector('#needsMark')?.textContent === '1' && /One thing needs you/.test(document.querySelector('#systemBtn').title)`, { timeout: 5000 });
-    await page.shot('needs-you-toolbar');
-    await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/status/new' && [...document.querySelectorAll('#sysNeeds .need code')].some(c => c.textContent === 'bin/learn') && document.querySelector('#tellTab-status .tab-n')?.textContent === '1' && document.querySelector('#sysDelivery')`, { timeout: 5000 });
-    assert(/Pictures cannot be downloaded[\s\S]*from the visuals/.test(await page.eval(`document.querySelector('#sysNeeds .need').innerText`)), 'the item and who left it');
-    assert(await page.eval(`(() => { const a = document.querySelector('#sysNeeds').getBoundingClientRect(), b = document.querySelector('#sysLight').getBoundingClientRect(); return a.bottom <= b.top; })()`), 'above the numbers');
-    await page.shot('needs-you');
-    await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/learn'`, { timeout: 3000 });
-    await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.querySelector('#needsMark') && document.querySelector('#tellTab-status .tab-n')`, { timeout: 3000 });   // seen: the usual tab again, the number stays
-    await page.click('#tellTab-status');
-    await page.waitFor(`document.querySelector('#sysNeeds .need-acts button')`, { timeout: 3000 });
-    await page.click('#sysNeeds .need-acts .btn-primary');
-    await page.waitFor(`document.querySelector('#needsNone') && !document.querySelector('#needsMark') && !document.querySelector('.tab-n') && /you did it/.test(document.querySelector('.need-closed')?.textContent || '')`, { timeout: 4000 });
+    await page.waitFor(`document.querySelector('#waitMark')?.textContent === '3' && /3 things wait for you/.test(document.querySelector('#awayBtn').title) && !document.querySelector('#systemBtn .badge-n')`, { timeout: 5000 });
+    await page.shot('waiting-toolbar');
+    // the button opens the page (not the popover) while something waits
+    await page.click('#awayBtn');
+    await page.waitFor(`location.hash === '#/demo/waiting' && document.querySelectorAll('.wt-ask').length === 2 && document.querySelector('.wt-need') && !document.querySelector('.away-pop')`, { timeout: 4000 });
+    const row = re => `[...document.querySelectorAll('.wt-ask')].find(e => ${re}.test(e.innerText))`;
+    const printN = await page.eval(`${row('/Print/')}.dataset.n`), recapN = await page.eval(`${row('/Shorter recaps/')}.dataset.n`);
+    assert(/from the agent that builds the app/.test(await page.eval(`${row('/Print/')}.innerText`)) && await page.eval(`!!${row('/Print/')}.querySelector('.wt-about')`) && !(await page.eval(`!!${row('/Shorter/')}.querySelector('.wt-about')`)), 'who asked, and what it is about when it is about a request');
+    assert(/Pictures cannot be downloaded[\s\S]*from the visuals agent/.test(await page.eval(`document.querySelector('.wt-need').innerText`)), 'the fix and who left it');
+    await page.shot('waiting');
+    await page.dark(false); await sleep(250); await page.shot('waiting-light'); await page.dark(true);
+    // narrow: a small window with the side panels closed, and the centre squeezed by both panels open
+    const docked = await page.eval(`document.body.classList.contains('dock-open')`), lefted = await page.eval(`!document.body.classList.contains('left-closed')`);
+    if (docked) await page.click('#dockBtn');
+    if (lefted) await page.click('#leftToggle');
+    await page.size(560, 900); await sleep(300); await page.shot('waiting-narrow');
+    const fits = `(() => { const p = document.querySelector('.wt-page').getBoundingClientRect(); return [...document.querySelectorAll('.wt-acts .btn, .wt-line')].every(b => { const r = b.getBoundingClientRect(); return r.right <= p.right + 1 && r.left >= p.left - 1 && r.width > 20; }); })()`;
+    assert(await page.eval(fits), 'the buttons fit a narrow window');
+    if (docked) await page.click('#dockBtn');
+    if (lefted) await page.click('#leftToggle');
+    await page.size(1100, 800); await sleep(300); await page.shot('waiting-squeezed');
+    assert(await page.eval(fits), 'the buttons fit between both side panels');
+    await page.size(1400, 900); await sleep(200);
+    // a line typed survives a redraw (an agent adds something meanwhile), and the focus stays in it
+    await page.eval(`${row('/Print/')}.querySelector('.wt-line').focus()`);
+    await page.type('only for the tree');
+    execFileSync(process.execPath, [BIN, 'needs-you', 'A second synthetic thing to fix.'], { env: ENV, encoding: 'utf8' });
+    await page.waitFor(`document.querySelectorAll('.wt-need').length === 2 && document.querySelector('#waitMark')?.textContent === '4'`, { timeout: 4000 });
+    assert(await page.eval(`document.activeElement?.classList.contains('wt-line') && document.activeElement.value === 'only for the tree'`), 'the line and the focus were kept');
+    // Yes with the line: closed in questions.md, written on the feedback item, gone from the count
+    await page.click(`.wt-ask[data-n="${printN}"] .wt-yes`);
+    await page.waitFor(`document.querySelectorAll('.wt-ask').length === 1 && document.querySelector('#waitMark')?.textContent === '3'`, { timeout: 4000 });
+    const qs = fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8');
+    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): The skill tree gets .* → \d{4}-\d\d-\d\d yes \(learner\): only for the tree$/m.test(qs), qs);
+    const fl = fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8').split('\n')[item - 1];
+    assert(new RegExp(`^- \\[ \\] .*Synthetic: the skill tree could be printed → learner, \\d{4}-\\d\\d-\\d\\d: yes: only for the tree \\(decision ${printN}\\)$`).test(fl), 'on the feedback item: ' + fl);
+    const snap = learn('away', '--snapshot');
+    assert(new RegExp(`- ${printN}\\. answered YES [\\d-]+: "only for the tree" \\(about feedback #${item}\\)`).test(snap), 'the next run is told: ' + snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 600));
+    // Not now: still open (and on the page, put off), out of the count
+    await page.click(`.wt-ask[data-n="${recapN}"] .wt-later`);
+    await page.waitFor(`document.querySelector('#waitMark')?.textContent === '2' && document.querySelector('.wt-ask.later') && /put off until/.test(document.querySelector('.wt-ask.later').innerText) && !document.querySelector('.wt-ask.later .wt-later')`, { timeout: 4000 });
+    assert(/^- \[ \] .*Shorter recaps.* → \d{4}-\d\d-\d\d not now \(learner\)$/m.test(fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8')) && /put off by the learner until/.test(learn('ask-learner')), 'still open, put off');
+    // a fix: Done
+    await page.click('.wt-need .btn-primary');
+    await page.waitFor(`document.querySelectorAll('.wt-need').length === 1 && document.querySelector('#waitMark')?.textContent === '1'`, { timeout: 4000 });
     assert(/^- \[x\] .*Pictures cannot be downloaded.* → \d{4}-\d\d-\d\d done \(learner\)$/m.test(fs.readFileSync(path.join(HOME, 'needs-you.md'), 'utf8')), 'the file says the learner did it');
     assert(/done \d{4}-\d\d-\d\d \(learner\), was: Pictures/.test(learn('away', '--snapshot')), 'the agents are told');
-    await api('/api/needs/close', { n: 99, how: 'done' }).then(() => assert(false, 'closed an item that is not there'), e => assert(/not open/.test(e.message), e.message));
+    // Status: a line to the page, not a second list; the gear carries no count
+    await page.click('#systemBtn');
+    await page.click('#tellTab-status');
+    await page.waitFor(`/One thing waits for you/.test(document.querySelector('#sysWaiting')?.innerText || '') && !document.querySelector('.tab-n') && !document.querySelector('.wt-need')`, { timeout: 4000 });
+    await page.click('#sysWaiting');
+    await page.waitFor(`location.hash === '#/demo/waiting'`, { timeout: 3000 });
+    // the last fix dismissed: nothing counted; the put-off decision is still on the page and a line in the popover
+    await page.click('.wt-need .wt-acts .btn:not(.btn-primary)');
+    await page.waitFor(`!document.querySelector('#waitMark') && !document.querySelector('.wt-need') && document.querySelector('.wt-ask.later')`, { timeout: 4000 });
     await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.click('#awayBtn');
+    await page.waitFor(`document.querySelector('.away-pop #awayWaiting') && /put off for now/.test(document.querySelector('#awayWaiting').innerText) && document.querySelector('#awayGo')`, { timeout: 4000 });
+    await page.shot('away-popover-put-off');
+    await page.key('Escape');
+    // refused: an answer for a decision that is not open
+    await api('/api/asks/answer', { n: 999, how: 'yes' }).then(() => assert(false, 'answered a decision that is not there'), e => assert(/not open/.test(e.message), e.message));
+    await api('/api/needs/close', { n: 99, how: 'done' }).then(() => assert(false, 'closed an item that is not there'), e => assert(/not open/.test(e.message), e.message));
+    learn('ask-learner', '--done', recapN, 'test over');
+    await page.waitFor(`!document.querySelector('#waitMark')`, { timeout: 3000 });
   });
   await test("I'm going away: one button starts one maintenance session, shown while it runs, then its report; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
     await api('/api/feedback', { text: 'something for the builder', topic: 'demo', view: 'learn' });

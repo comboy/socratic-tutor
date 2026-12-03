@@ -6,7 +6,7 @@
 // so the learner doesn't. Server side: app/jobs.js, docs/jobs/*.md (maintain.md, open.md).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { icon } from './icons.js';
-import { app, getJSON, fetchT } from './app.js';
+import { app, go, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
 import { openDock } from './panels.js';
 
 let pop = null, st = null, note = '', loadErr = '';   // (loadErr: why the jobs could not be read, shown instead of 'Loading…')
@@ -24,23 +24,30 @@ export async function onJobs() {
   renderAwayBtn();
   if (pop) fill();
 }
+// The button's mark: what waits for the learner (decisions, things only they can fix: waiting.js)
+// in amber, which wins; else the number of reports not read yet.
 export function renderAwayBtn() {
   const b = $('#awayBtn');
   if (!b) return;
   b.classList.toggle('running', !!st?.running);
   b.querySelector('.badge-n')?.remove();
-  const n = unseen().length;
-  if (st?.running) b.title = `Background job running: ${st.current?.name || 'starting'}${st.queue?.length ? ', then ' + st.queue.join(', ') : ''}`;
-  else b.title = n ? `${n} new report${n > 1 ? 's' : ''} from background jobs` : "I'm going away: agents decide what's worth doing meanwhile (your feedback, reviews, wiki pages…)";
-  if (n && !st?.running) b.append(h('span', { class: 'badge-n', text: String(n) }));
+  const n = unseen().length, w = waitingCount();
+  const wait = w ? `${w === 1 ? 'One thing waits' : w + ' things wait'} for you (a decision, or something only you can fix): click to see. ` : '';
+  if (st?.running) b.title = wait + `Background job running: ${st.current?.name || 'starting'}${st.queue?.length ? ', then ' + st.queue.join(', ') : ''}`;
+  else b.title = wait + (n ? `${n} new report${n > 1 ? 's' : ''} from background jobs` : "I'm going away: agents decide what's worth doing meanwhile (your feedback, reviews, wiki pages…)");
+  if (w) b.append(h('span', { class: 'badge-n warn', id: 'waitMark', text: String(w) }));
+  else if (n && !st?.running) b.append(h('span', { class: 'badge-n', text: String(n) }));
 }
 
 function close() { pop?.remove(); pop = null; $('#awayBtn')?.classList.remove('on'); document.removeEventListener('mousedown', outside, true); }
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#awayBtn')) close(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) close(); });
 
+// While something waits for them, the button opens that page first (there is reading and a click
+// to do, which a popover is too small for); on the page, the button opens the popover as usual.
 export async function toggleAway() {
   if (pop) { close(); return; }
+  if (waitingCount() && app.view !== 'waiting' && app.topic) { go('waiting'); return; }
   pop = h('div', { class: 'popover away-pop' });
   document.body.append(pop);
   const r = $('#awayBtn').getBoundingClientRect();
@@ -66,6 +73,10 @@ function fill() {
     h('button', { class: 'icon-btn', title: 'Close  Esc', onclick: close }, icon('close')));
   if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, loadErr ? h('div', { class: 'pop-note pop-warn', text: loadErr }) : h('p', { class: 'pop-hint', text: 'Loading…' }))); return; }
   const body = h('div', { class: 'pop-b' });
+  // what waits for them (also what they put off): a line that leads to the page
+  const w = waitingCount(), any = waitingAny();
+  if (any && app.view !== 'waiting' && app.topic) body.append(h('button', { class: 'away-wt' + (w ? ' has' : ''), id: 'awayWaiting', onclick: () => { close(); go('waiting'); } },
+    h('span', { class: 'away-count', text: String(w || any) }), h('span', { text: w ? `${w === 1 ? 'thing waits' : 'things wait'} for you: a decision or a fix` : 'put off for now' }), h('span', { class: 'spacer' }), h('span', { class: 'muted', text: 'Open ›' })));
   let foot = null;
   const title = name => st.available.find(j => j.name === name)?.title || name;
   // what each kind of run is doing, in a line (the two that look at the whole; a guide run directly has its title)
