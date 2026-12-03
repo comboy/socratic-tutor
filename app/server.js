@@ -9,6 +9,7 @@ const T = require('./session');
 const J = require('./jobs');
 const A = require('./access');
 const Y = require('./sysstats');
+const U = require('./update');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -246,6 +247,20 @@ const routes = {
   'GET /api/jobs': () => J.status(),
   'POST /api/away': async (req) => { const b = await readBody(req); const st = J.start(b.jobs); broadcast({ type: 'jobs' }); return st; },
   'POST /api/jobs/stop': async (req) => { await readBody(req); const st = J.stop(); broadcast({ type: 'jobs' }); return st; },
+  // A newer version of the app on the code repo's remote (app/update.js): the gear's dot, the
+  // System page's list and its button. busy: why the button must wait now (a reply being written…).
+  'GET /api/update': async () => ({ ...await U.info(), busy: updateBusy() }),
+  'POST /api/update/check': async (req) => { await readBody(req); const i = await U.check({ force: true }); broadcast({ type: 'update' }); return { ...i, busy: updateBusy() }; },
+  'POST /api/update/apply': async (req) => {
+    await readBody(req);
+    const b = updateBusy();
+    if (b) return { updated: false, busy: true, why: b };
+    const r = await U.apply();
+    log(r.updated ? `update: ${r.from} → ${r.to} (${r.n} commits, ${r.files} files)${r.restart ? ', restarting into it' : ''}` : `update: not applied (${r.why})`);
+    broadcast({ type: 'update' });
+    if (r.updated && r.restart) setTimeout(() => restart(`updated to ${r.to}`), 300);
+    return r;
+  },
   'POST /api/restart': async (req) => { const b = await readBody(req); setTimeout(() => restart(b.reason || 'requested'), 50); return { ok: true }; },
   'POST /api/shutdown': async (req) => { await readBody(req); setTimeout(() => process.exit(0), 50); return { ok: true }; },
   // clients: open event streams, i.e. whether the app is open in a browser (the launcher then doesn't open another tab)
@@ -518,9 +533,10 @@ function watch() {
     else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => broadcast({ type: 'topic', topic: slug, part: parts[1] }));
   });
   // learner files, feedback, reports, job state: tell browsers (the Away popover, the "You" page)
-  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'state', path.join('state', 'jobs.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
+  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'state', path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
     if (rel === path.join('state', 'jobs.json')) debounce('jobs', () => broadcast({ type: 'jobs' }), 150);
     else if (rel === 'needs-you.md') debounce('needs', () => broadcast({ type: 'needs' }), 150);
+    else if (rel === path.join('state', 'update.json')) debounce('update', () => broadcast({ type: 'update' }), 150);
     else if (rel.startsWith('learner') || rel === 'feedback.md' || rel.startsWith('reports')) debounce('learner', () => broadcast({ type: 'learner' }), 200);
   });
   // the learner folder, when config.json keeps it outside the data home
@@ -538,6 +554,14 @@ function watch() {
   setInterval(() => { if (pendingRestart && !J.status().running) { const r = pendingRestart; pendingRestart = null; restart(r); } }, 5000);
 }
 let pendingRestart = null;
+const updateBusy = () => U.busy(status, J.status().running);
+// A newer version of the app: looked for about once a day (app/update.js due/check), a minute
+// after the start (not in the way of a launch) and then hourly; a fetch that fails is only noted.
+function updateChecks() {
+  const tick = () => { if (U.due()) U.check().then(() => broadcast({ type: 'update' }), e => log('update check: ' + e.message)); };
+  setTimeout(tick, Number(process.env.LEARN_UPDATE_FIRST_MS) || 60e3).unref();
+  setInterval(tick, 3600e3).unref();
+}
 
 // Replace this process with a fresh `bin/learn serve` running the current code. Browsers reconnect
 // by themselves (EventSource retries) and refetch what they missed.
@@ -585,6 +609,7 @@ function start() {
   listen();
   for (const slug of S.listTopics()) seenSet(slug);
   watch();
+  updateChecks();
   computeStatus(true);
   setInterval(() => broadcast({ type: 'ping' }), 25000);
 }
