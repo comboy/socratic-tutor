@@ -2676,6 +2676,31 @@ async function main() {
     await page.eval(`document.querySelector('.lightbox')?.click()`); await sleep(200);
     assert(!(await page.eval(`!!document.querySelector('.lightbox')`)), 'lightbox closes');
   });
+  await test('viz figure crop: only that part is shown, in its own shape, with regions in the coordinates of the whole image; a badge on a light key colour has dark numbers, on a dark one white', async () => {
+    learn('legend', 'cells', 'set', 'limekey', '#bfe04a', 'a lime key');
+    learn('legend', 'cells', 'set', 'navykey', '#1f3a6e', 'a navy key');
+    try {
+      post('cells', ['Cropped.', '', '```viz figure', '{ src: "busy.svg", crop: { x: 200, y: 150, w: 200, h: 150 },',
+        '  focus: [ { x: 220, y: 170, w: 60, h: 60, label: "light", key: "limekey" }, { x: .8, y: .6, w: .15, h: .3, label: "dark", key: "navykey" } ] }', '```'].join('\n'));
+      const id = lastTutor('cells').id, sel = `[id="m-${id}"] .viz-figure`;
+      await page.nav(`${BASE}/#/cells/learn`, 1200);
+      const r = await page.waitFor(`(() => { const v = document.querySelector('${sel}'); if (!v || !v.querySelector('.fig-region')) return null;
+        const st = v.querySelector('.fig-stage').getBoundingClientRect(), img = v.querySelector('.fig-stage img').getBoundingClientRect(), box = v.querySelector('.fig-region rect').getBoundingClientRect();
+        const lum = c => { const p = (c.match(/[\\d.]+/g) || []).map(Number); return p.length ? p.slice(0, 3).reduce((a, b) => a + b, 0) / 3 : -1; };
+        const ink = [...v.querySelectorAll('.fig-badge-n')].map(t => getComputedStyle(t).fill), rows = [...v.querySelectorAll('.fig-n')].map(n => getComputedStyle(n).color);
+        return { ar: Math.round(st.width / st.height * 100) / 100, scale: Math.round(img.width / st.width * 100) / 100, left: Math.round((img.left - st.left) / st.width * 100) / 100,
+          boxIn: box.left >= st.left - 1 && box.top >= st.top - 1, boxAt: Math.round((box.left - st.left) / st.width * 100) / 100, ink, rows }; })()`, { timeout: 5000 });
+      assert(r.ar === 1.33 && r.scale === 2 && r.left === -1 && r.boxIn && r.boxAt === 0.1, 'crop: ' + JSON.stringify(r));
+      // (canvas-read colours come as rgb or oklch: compare through a canvas)
+      const dark = await page.eval(`(() => { const c = document.createElement('canvas').getContext('2d'); const L = s => { c.fillStyle = s; c.fillRect(0, 0, 1, 1); const d = c.getImageData(0, 0, 1, 1).data; return (d[0] + d[1] + d[2]) / 3; };
+        return ${JSON.stringify(r.ink.concat(r.rows))}.map(L); })()`);
+      assert(dark[0] < 80 && dark[1] > 200 && dark[2] < 80 && dark[3] > 200, 'badge numbers follow the key colour: ' + JSON.stringify([r.ink, r.rows, dark]));
+      await page.eval(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`); await sleep(200);
+      await page.shot('viz-figure-crop');
+      const chk = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', id], { env: ENV, encoding: 'utf8' });
+      assert(!/unreadable text: "[12]"/.test(chk.stdout), 'viz-check: ' + chk.stdout);
+    } finally { learn('legend', 'cells', 'rm', 'limekey'); learn('legend', 'cells', 'rm', 'navykey'); }
+  });
   await test('visual language: the topic legend colours keys in prose and drawings, ctx.legend draws the key; wiki, resume, CLI', async () => {
     assert(/added membrane #d6b450 "membrane" in cells's legend$/m.test(learn('legend', 'cells', 'set', 'membrane', '#d6b450', 'membrane', '--term', 'plasma membrane')), 'set');
     learn('legend', 'cells', 'set', 'dna', '#3d7fd0', 'DNA strand');

@@ -10,6 +10,7 @@
 //              { x: .08, y: .56, w: .36, h: .26, label: "the lagging strand, made in pieces" } ],
 //     arrows: [ { from: [.95, .5], to: [.62, .5], label: "the fork moves this way" } ],
 //     hide: [ { x: 0, y: .9, w: .3, h: .1 } ],     // blank patches over labels that don't matter
+//     crop: { x: .1, y: .05, w: .8, h: .7 },       // show only this part (an image with wide empty margins)
 //     dim: .55 }                                   // how dark outside the focus regions (0 = off)
 //   ```
 // Coordinates are fractions of the image (0–1, from the top left), or pixels of the downloaded
@@ -17,6 +18,9 @@
 // "frac" forces one for the whole figure). Each focus region gets a highlight key (its
 // `key`, or an automatic one) so hovering a region or its row in the list lights up both, and
 // prose can point at it with {{text|key}}. Click the figure to see it full size.
+// crop takes the same coordinates as everything else (of the whole image), so regions don't change
+// when a crop is added; nothing on the machine may be able to cut the file itself (a Commons SVG
+// came with 40% empty margin, 2026-12-03), and this keeps the original file and its credit as they are.
 import { register, h } from './core.js';
 import { mediaImage, plain } from '../js/md.js';
 
@@ -39,6 +43,8 @@ register('figure', (el, spec, ctx) => {
   const focus = spec.focus || [], arrows = spec.arrows || [], hide = spec.hide || [];
   focus.forEach((r, i) => ['x', 'y', 'w', 'h'].forEach(k => num(r[k], `focus[${i}].${k}`)));
   hide.forEach((r, i) => ['x', 'y', 'w', 'h'].forEach(k => num(r[k], `hide[${i}].${k}`)));
+  const crop = spec.crop || null;
+  if (crop) { ['x', 'y', 'w', 'h'].forEach(k => num(crop[k], `crop.${k}`)); if (!crop.w || !crop.h) throw new Error('crop needs a w and an h above 0'); }
   arrows.forEach((a, i) => { if (!Array.isArray(a.from) || !Array.isArray(a.to)) throw new Error(`arrows[${i}] needs from: [x, y] and to: [x, y]`); [...a.from, ...a.to].forEach(v => num(v, `arrows[${i}]`)); });
   const keys = focus.map((r, i) => String(r.key || `${vid}-${i + 1}`));
   const label = (r, i) => String(r.n ?? i + 1);
@@ -65,8 +71,17 @@ register('figure', (el, spec, ctx) => {
     // per item: pixels if any of its values is above 1, else fractions of the image
     const inPx = vals => spec.units === 'px' || (spec.units !== 'frac' && vals.some(v => v > 1));
     const box = r => { const p = inPx([r.x, r.y, r.w, r.h]), fx = p ? 1 : W, fy = p ? 1 : H; return { x: r.x * fx, y: r.y * fy, w: r.w * fx, h: r.h * fy }; };
-    const u = Math.max(W, H) / 100;            // one "unit": badges and labels scale with the image
-    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    // the part on show: the crop (clamped to the image), else all of it
+    const C = crop ? (b => { const x = Math.min(b.x, W - 1), y = Math.min(b.y, H - 1); return { x, y, w: Math.min(b.w, W - x), h: Math.min(b.h, H - y) }; })(box(crop)) : { x: 0, y: 0, w: W, h: H };
+    if (crop) {
+      // the stage is the crop's shape; the image, as large as the whole of it would be, slides under it
+      stage.classList.add('fig-cropped');
+      stage.style.aspectRatio = `${C.w} / ${C.h}`;
+      stage.style.width = `min(100%, ${C.w}px)`;
+      Object.assign(img.style, { position: 'absolute', maxWidth: 'none', width: `${W / C.w * 100}%`, left: `${-C.x / C.w * 100}%`, top: `${-C.y / C.h * 100}%` });
+    }
+    const u = Math.max(C.w, C.h) / 100;        // one "unit": badges and labels scale with what is shown
+    svg.setAttribute('viewBox', `${C.x} ${C.y} ${C.w} ${C.h}`);
     svg.replaceChildren();
     const defs = s('defs');
     svg.append(defs);
@@ -85,8 +100,8 @@ register('figure', (el, spec, ctx) => {
       const g = s('g', { class: 'fig-region', 'data-k': keys[i] }, { '--kc': c });
       const b = F[i];
       g.append(s('rect', { class: 'fig-box', x: b.x, y: b.y, width: b.w, height: b.h, rx: u, 'vector-effect': 'non-scaling-stroke' }));
-      // the number badge sits on the region's top-left corner, kept inside the image
-      const cx = Math.min(Math.max(b.x, 2.6 * u), W - 2.6 * u), cy = Math.min(Math.max(b.y, 2.6 * u), H - 2.6 * u);
+      // the number badge sits on the region's top-left corner, kept inside what is shown
+      const cx = Math.min(Math.max(b.x, C.x + 2.6 * u), C.x + C.w - 2.6 * u), cy = Math.min(Math.max(b.y, C.y + 2.6 * u), C.y + C.h - 2.6 * u);
       g.append(s('circle', { class: 'fig-badge', cx, cy, r: 2.4 * u }));
       const t = s('text', { class: 'fig-badge-n', x: cx, y: cy, 'font-size': 2.9 * u, 'text-anchor': 'middle', 'dominant-baseline': 'central' });
       t.textContent = label(r, i);
@@ -117,8 +132,9 @@ register('figure', (el, spec, ctx) => {
       const t = g.querySelector('text');
       if (t) try {
         const bb = t.getBBox(), pad = u * 0.6;
-        const sx = bb.x < pad ? pad - bb.x : bb.x + bb.width > W - pad ? W - pad - bb.x - bb.width : 0;
-        const sy = bb.y < pad ? pad - bb.y : bb.y + bb.height > H - pad ? H - pad - bb.y - bb.height : 0;
+        const x0 = C.x + pad, x1 = C.x + C.w - pad, y0 = C.y + pad, y1 = C.y + C.h - pad;
+        const sx = bb.x < x0 ? x0 - bb.x : bb.x + bb.width > x1 ? x1 - bb.x - bb.width : 0;
+        const sy = bb.y < y0 ? y0 - bb.y : bb.y + bb.height > y1 ? y1 - bb.y - bb.height : 0;
         if (sx || sy) t.setAttribute('transform', `translate(${sx} ${sy})`);
       } catch {}
     });
@@ -135,7 +151,8 @@ register('figure', (el, spec, ctx) => {
     document.querySelector('.lightbox')?.remove();
     const big = stage.cloneNode(true);
     big.classList.add('fig-big');
-    big.style.setProperty('--ar', `${img.naturalWidth || 4} / ${img.naturalHeight || 3}`);
+    big.style.setProperty('--ar', stage.style.aspectRatio || `${img.naturalWidth || 4} / ${img.naturalHeight || 3}`);
+    big.style.width = '';   // (a cropped stage's own width: the lightbox sizes it)
     const cap = el.querySelector('.fig-cap');
     const list = el.querySelector('.fig-list');
     const box = h('div', { class: 'lightbox', title: 'Click or press Escape to close' }, big,

@@ -178,9 +178,11 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
   focus: [ { x: .52, y: .18, w: .26, h: .22, label: "helicase unzips it", key: "helicase" },
            { x: .08, y: .56, w: .36, h: .26, label: "lagging strand, in pieces" } ],
   arrows: [ { from: [.95, .5], to: [.62, .5], label: "the fork moves this way" } ],  // e.g. reading direction
-  hide: [ { x: 0, y: .9, w: .3, h: .1 } ] }   // blank out labels that would distract
-```                // x, y, w, h: fractions of the image from the top left (or pixels: any value > 1);
+  hide: [ { x: 0, y: .9, w: .3, h: .1 } ],   // blank out labels that would distract
+  crop: { x: .1, y: 0, w: .8, h: .75 } }     // show only this part (wide empty margins); same coordinates
+```                // x, y, w, h: fractions of the whole image from the top left (or pixels: any value > 1);
                    // look at the downloaded file to place them. Hover a row = its region lights up.
+                   // A badge's number is dark on a light key colour and white on a dark one by itself.
 ```viz js          // anything else: a function body with el, ctx and d3 already in scope
 // (don't declare them: `const d3 = …` is a SyntaxError). ctx.slider(label,min,max,value,step,onChange)
 // returns an element: append it (a 7th argument { format: v => v + " °C" } says how the value reads). ctx.key(element, key), ctx.md(markdownString) -> HTMLElement, ctx.color(key),
