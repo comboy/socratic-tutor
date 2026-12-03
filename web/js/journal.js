@@ -98,6 +98,8 @@ export function pendingQuestion(J, track = null, meta = metaIds(J)) {
   let pending = null;
   for (const e of J) {
     if (meta.has(e.id)) continue;
+    // withdrawn by the tutor (`bin/learn question withdraw`): closed without an answer
+    if (e.kind === 'withdraw') { if (pending && pending.id === e.target) pending = null; continue; }
     if (e.role === 'user' && answered.has(e.id)) { if (pending && answered.get(e.id) === pending.id) pending = null; continue; }
     if (track && trackOf(e) !== track) continue;
     if (e.role === 'tutor' && e.kind === 'message' && e.question && !e.queue) pending = e;   // a queued review question is open on its own (queueState)
@@ -209,6 +211,13 @@ export function queueState(J, meta = metaIds(J)) {
       continue;
     }
     if (meta.has(e.id)) continue;
+    // a question the tutor withdrew: closed; a held one is never shown, a shown one stays where it is
+    if (e.kind === 'withdraw') {
+      const q = qById.get(e.target);
+      if (q?.queue) { const s = st[trackOf(q)], i = s.held.indexOf(q); if (s.shown === q) { s.shown = null; release(trackOf(q), e); } else if (i >= 0) s.held.splice(i, 1); }
+      else if (q) for (const t of ['a', 'b']) if (st[t].pending === q) { st[t].pending = null; release(t, e); }
+      continue;
+    }
     if (e.kind === 'grade' && e.questionId) {
       const q = qById.get(e.questionId);
       if (q?.queue) closeQueued(q, e);
@@ -245,6 +254,15 @@ export function queueState(J, meta = metaIds(J)) {
     if (s.pending && !s.shown && s.held.length && !pendingQuestion(J, t, meta)) { s.pending = null; release(t, s.held[0]); }
     if (s.shown) out.open.push(s.shown); out.held.push(...s.held);
   }
+  return out;
+}
+// Questions the tutor withdrew (`bin/learn question withdraw <id> --note why`): question id -> the
+// withdraw entry. An open question nobody will answer (passed over for days, or no longer what
+// the lesson needs) used to stay open, and the review questions held behind it with it: the only
+// way out was to ask a new one (2026-12-02).
+export function withdrawn(J) {
+  const out = new Map();
+  for (const e of J) if (e.kind === 'withdraw' && e.target) out.set(e.target, e);
   return out;
 }
 // the queued questions the learner can see and hasn't answered yet

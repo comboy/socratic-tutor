@@ -3428,6 +3428,38 @@ async function main() {
       assert(after?.text === b0.text && Math.abs(after.off - b0.off) <= 2, 'not the same place after the reload: ' + JSON.stringify([b0, after]));
     } finally { learn('track', 'cells', 'close'); }
   });
+  await test('question withdraw: an open question nobody will answer is closed without a new one; the review question held behind it comes through; the message says "withdrawn"; one that is not open is refused', async () => {
+    const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    learn('track', 'cells', 'open', 'Withdraw lesson', 'Withdraw review');
+    try {
+      postB('Withdraw probe intro.\n\n:::question\nWITHDRAW-ME: what does a ribosome read?\n:::');
+      const q = lastTutor('cells').id;
+      postB('Held intro.\n\n:::question\nHELD-REVIEW: name one organelle with its own DNA.\n:::', '--queue', '--expect', 'mitochondria');
+      const held = lastTutor('cells').id;
+      assert(/HELD-REVIEW[\s\S]*held/.test(learn('pending', 'cells')) || /held/.test(learn('pending', 'cells')), 'the review question is held behind the open one: ' + learn('pending', 'cells'));
+      await page.nav(`${BASE}/#/cells/learn/m/${q}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('[id="m-${q}"].pending-q') && !document.querySelector('[id="m-${held}"]')`, { timeout: 4000 });
+      const out = learn('question', 'withdraw', 'cells', q, '--note', 'passed over for two days');
+      assert(new RegExp(`withdrawn ${q.replace('.', '\\.')}`).test(out) && new RegExp(`next review question is on screen now: ${held.replace('.', '\\.')}`).test(out), out);
+      const pend = learn('pending', 'cells');
+      assert(!pend.includes('WITHDRAW-ME') && /shown to the learner now[\s\S]*HELD-REVIEW/.test(pend), 'pending after the withdrawal: ' + pend);
+      await page.waitFor(`document.querySelector('[id="m-${q}"] .badge-withdrawn') && !document.querySelector('[id="m-${q}"].pending-q') && document.querySelector('[id="m-${held}"]')`, { timeout: 5000 });
+      assert(/passed over for two days/.test(await page.eval(`document.querySelector('[id="m-${q}"] .badge-withdrawn').title`)), 'the note is on the mark');
+      await page.shot('question-withdrawn');
+      // not open any more, not a question, or already withdrawn: refused
+      const again = spawnSync(process.execPath, [BIN, 'question', 'withdraw', 'cells', q], { env: ENV, encoding: 'utf8' });
+      assert(again.status !== 0 && /already withdrawn/.test(again.stderr), again.stderr);
+      postB('Not a question.');
+      const plain = spawnSync(process.execPath, [BIN, 'question', 'withdraw', '--topic', 'cells', lastTutor('cells').id], { env: ENV, encoding: 'utf8' });
+      assert(plain.status !== 0 && /not a question/.test(plain.stderr), plain.stderr);
+      // the replay: a withdrawn ordinary question is not pending; a withdrawn held one is never shown
+      const r = execFileSync(process.execPath, ['-e', `const S = require('./app/store'); const T = { id: 'w.0', kind: 'tracks', open: true };
+        const q1 = { id: 'w.1', role: 'tutor', kind: 'message', question: true, track: 'b' }, h1 = { id: 'w.2', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' }, h2 = { id: 'w.3', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' };
+        const J = [T, q1, h1, h2, { id: 'w.4', kind: 'withdraw', target: 'w.2', track: 'b' }, { id: 'w.5', kind: 'withdraw', target: 'w.1', track: 'b' }]; const s = S.queueState(J);
+        console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
+      assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
+    } finally { learn('track', 'cells', 'close'); }
+  });
   await test('needs you: the gear button shows a number when an agent left something only the learner can fix; it opens Status once, where the item can be marked done; the tab used last stays', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);

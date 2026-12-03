@@ -86,7 +86,7 @@ const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 6
 // how long an open question has stood, and how many answers went past it (journal.js passedOver)
 const standing = (J, q) => {
   const n = S.passedOver(J, q), age = ago(Date.now() - Date.parse(q.ts)).replace(/ ago$/, '');
-  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions in its thread` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as a new question, or close it and say so (docs/method.md, "The review queue")' : ''}`;
+  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions in its thread` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as a new question, or withdraw it (bin/learn question withdraw <id> --note why) and say so (docs/method.md, "The review queue")' : ''}`;
 };
 // a queued question the learner hasn't been shown yet: nothing can have passed it over
 const heldFor = q => `posted ${ago(Date.now() - Date.parse(q.ts))}; not shown to the learner yet: it appears when the question before it is answered`;
@@ -132,6 +132,8 @@ bin/learn post --queue --expect "…" …    a review question prepared ahead (t
 bin/learn track [t] [open "title a" "title b" | rename a|b "title" | close]   two threads (experiment against latency; docs/method.md)
 bin/learn latency [t] [--days n]         how long the learner waited for replies (and how often two threads hid it)
 bin/learn meta [t] <id>… [--off]         tag past entries as app talk (append-only; --off takes the tag back)
+bin/learn question withdraw [t] <id> [--note "why"]   close an open question nobody will answer (passed over, no longer
+                                         needed) without asking a new one; review questions held behind it come through
 bin/learn level [t] <skill> <0-5> "reason"
 bin/learn focus [t] <skill>              set the current focus
 bin/learn note <review|hole|parked|misconception> [--skill id|@foundation] [--ref msg] [--due 3d] "text"
@@ -1345,6 +1347,33 @@ commands.latency = () => {
     console.log(`  two threads: ${two.length} replies, written in median ${med(two.map(r => r.s))}s; ${two.length - felt.length} hidden (the other thread had a reply ready), ${felt.length} felt (median ${med(felt.map(r => r.s))}s)`);
   }
 };
+
+// `question withdraw <id> [--note why]`: close an open question nobody will answer, without asking a
+// new one (2026-12-02: a question passed over for two days could only be replaced, and the review
+// questions held behind it waited for the replacement too). A journal entry; the UI marks the
+// message "withdrawn", pending/resume/wait stop offering it, and a held review question is let through.
+commands.question = async () => {
+  const sub = argv[0];
+  if (sub !== 'withdraw') die('usage: question withdraw [--topic t] <msg-id> [--note "why"]');
+  const f = flags(argv.slice(1), { topic: 'string', note: 'string' });
+  if (!f.topic) f.topic = (String(f._.find(x => /^[a-z0-9][a-z0-9-]*\/\d/.test(x)) || '').match(/^([a-z0-9-]+)\//) || [])[1];
+  const topic = topicOf(f, true);
+  const id = String(f._.find(x => /\d{4}-\d\d-\d\d\.\d+/.test(String(x))) || '').replace(/^(msg:|[a-z0-9-]+\/)/, '');
+  if (!id) die('usage: question withdraw [--topic t] <msg-id> [--note "why"]   (`bin/learn pending` lists the open ones)');
+  const J = S.readJournal(topic), e = J.find(x => x.id === id);
+  if (!e) die(`no entry ${id} in ${topic}`);
+  if (!(e.role === 'tutor' && e.kind === 'message' && e.question)) die(`${id} is not a question of yours (a tutor message with a :::question box)`);
+  if (S.withdrawn(J).has(id)) die(`${id} is already withdrawn`);
+  const t = S.trackOf(e), qs = S.queueState(J);
+  const open = S.pendingQuestion(J, S.tracksState(J).open ? t : null)?.id === id || qs.open.some(q => q.id === id) || qs.held.some(q => q.id === id);
+  if (!open) die(`${id} is not open: it was answered, graded or replaced already (bin/learn pending lists the open ones)`);
+  const entries = [{ role: 'tutor', kind: 'withdraw', target: id, ...(f.note ? { note: f.note } : {}), ...(e.track ? { track: e.track } : {}) }];
+  const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
+  const after = S.queueState(S.readJournal(topic)), shown = after.open.find(q => q.id !== id && !qs.open.some(x => x.id === q.id));
+  console.log(`withdrawn ${id} (${saved.id}): ${firstLine(questionTextOf(e), 80)}`);
+  console.log(shown ? `the next review question is on screen now: ${shown.id}` : 'Say so in your next message if the learner may still be thinking about it.');
+};
+const questionTextOf = e => S.questionText(e.text) || e.text || '';
 
 commands.pending = () => {
   const f = flags(argv, { topic: 'string' });

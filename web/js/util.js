@@ -1,7 +1,7 @@
 // Shared helpers: DOM, skills, derived journal data.
 export { h } from '../viz/core.js';
 import { h } from '../viz/core.js';
-import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf } from './journal.js';
+import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn } from './journal.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
@@ -94,5 +94,5 @@ export function derive(topic) {
   // where a revealed one stands in the conversation
   const queue = qs.open;
   const queueBy = { a: queue.filter(e => trackOf(e) === 'a'), b: queue.filter(e => trackOf(e) === 'b') };
-  return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs };
+  return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs, withdrawn: withdrawn(J) };
 }

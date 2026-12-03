@@ -60,6 +60,8 @@ followed by the text. Kinds:
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
   When an ask is really their answer to the pending question (it happens: the box was in Ask
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
+  A question that should no longer wait for an answer (passed over, overtaken by the lesson) is
+  closed with `bin/learn question withdraw <id> --note "why"`, without asking a new one.
   With `quote=<id>`, the learner selected text in that message (quoted in a `>` block) and asks
   about exactly that.
 - **action**: a button: `just tell me`, `skip`, `harder`, `easier`, `example`, `show progress`,

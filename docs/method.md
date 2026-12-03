@@ -378,8 +378,9 @@ be open together (you ask an ordinary question in b while a revealed review ques
 unanswered; the learner then chooses), so `resume` and `bin/learn pending` go on saying for each
 open question how long ago it was asked and how many answers went past it, and mark it PASSED
 OVER from three on. Then it is yours to settle: is it too big, unclear, or just buried? Ask it
-again as a new question (shorter if it was the size that put them off), or close it and say so;
-don't leave it standing.
+again as a new question (shorter if it was the size that put them off), or withdraw it
+(`bin/learn question withdraw <id> --note "why"`: the message is marked withdrawn, and review
+questions held behind it come through) and say so in your next message; don't leave it standing.
 
 Where the review questions come from matters (seen over a dozen of them, late Nov 2026): every
 one was drawn from a `review` note, and those get written when something fails. So the thread

@@ -376,6 +376,9 @@ export function messageNode(e, opts = {}) {
     // not drawn again when another question becomes open next to it.
     if (curTrack() && trackOf(e) === curTrack()) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
   }
+  const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
+  if (wd) art.classList.add('q-withdrawn');
+  if (wd) head.append(h('span', { class: 'badge badge-withdrawn', title: `The tutor withdrew this question at ${fmtTime(wd.ts)}: it no longer waits for an answer${wd.note ? '. ' + wd.note : ''}`, text: 'withdrawn' }));
   if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: `The tutor corrected this message at ${fmtTime(e.corrected.ts)}${e.corrected.note ? ': ' + e.corrected.note : ''}`, text: 'corrected' }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
     const s = skillById(app.topic.meta, sid);
@@ -509,7 +512,7 @@ export function onEntries(fresh) {
   thread.querySelector('.empty')?.remove();
   let corrected = null;   // a message that just changed in place
   for (const e of fresh) {
-    if (e.kind === 'grade') { redrawEntry(e.target); continue; }
+    if (e.kind === 'grade' || e.kind === 'withdraw') { redrawEntry(e.target); continue; }
     if (e.kind === 'correction') { shownVersion.delete(e.target); corrected = redrawEntry(e.target) || corrected; continue; }
     if (e.kind === 'tag') { retag(e.ids || []); continue; }
     // a queued review question was answered, skipped or graded: it is no longer "open"
