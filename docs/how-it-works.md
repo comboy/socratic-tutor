@@ -182,7 +182,12 @@ What keeps a message from getting lost, and where to look when one seems to:
   failure is shown next to the box, with the text still there.
 - One event stream per browser, however many tabs are open (a Web Lock picks the tab that holds
   it; the others get its events over a BroadcastChannel). A browser allows six connections to a
-  host, and one stream per tab used to use them all up, so sends just hung.
+  host, and one stream per tab used to use them all up, so sends just hung. Web Locks exist only
+  in a secure context, which the app reached from another machine over plain http is not: there a
+  tab closes its stream 5 s after it is hidden and reopens it, catching up, when shown, so only
+  the tabs in view hold one (a hidden tab then doesn't count new replies in its title). And every
+  request the learner waits on ends after about 20 s with "The server didn't answer. Too many
+  tabs…?" rather than hanging (`fetchT`, `postJSON` in `web/js/app.js`).
 - "Delivering…" shows only while the message is in `state/inbox/` (the status carries the queue),
   and "thinking" ends when the tutor listens again, so neither can stick.
 - A message `wait` takes from the queue is printed to the tutor or goes back in the queue: the

@@ -29,7 +29,23 @@ export const app = {
 const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system };
 
 // ---------------------------------------------------------------- data
-export async function getJSON(u) { const r = await fetch(u); if (!r.ok) throw new Error((await r.json()).error || r.status); return r.json(); }
+// Every request the learner may wait on has a deadline. A browser keeps at most 6 connections to
+// a host over plain http, and a request with none free waits for one without end and without an
+// error: the page just says "Sending…" or "Loading…" for ever (2026-12-03, several tabs open from
+// another machine). Better a clear message, and a way out, after a while.
+export const NO_ANSWER = 'The server didn’t answer. Too many tabs of this app open? Close the others and try again.';
+export async function fetchT(url, opts = {}, ms = 20e3) {
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
+  try { return await fetch(url, { ...opts, signal: ctl.signal }); }
+  catch (e) { throw e.name === 'AbortError' ? new Error(NO_ANSWER) : e; }
+  finally { clearTimeout(timer); }
+}
+export async function getJSON(u, ms) {
+  const r = await fetchT(u, {}, ms);
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  return j;
+}
 // A learner's message must never vanish. Each try has a deadline (a request can otherwise wait
 // forever, e.g. for a free connection), network failures are retried for a while (the server
 // restarts after code changes), and the client id lets the server recognise a retry of a message
@@ -40,11 +56,16 @@ export async function send(kind, text, extra = {}) {
   ingest([j]);
   return j;
 }
-export async function postJSON(url, body, { tries = 5, timeout = 8000 } = {}) {
+// (deadline: for all the tries together, so a request that waits for a free connection ends in
+// about 20 s with a message, not after five full timeouts)
+export async function postJSON(url, body, { tries = 5, timeout = 8000, deadline = Math.max(20e3, timeout) } = {}) {
   let last = null;
+  const t0 = Date.now();
   for (let i = 0; i < tries; i++) {
     if (i) await new Promise(r => setTimeout(r, Math.min(4000, 600 * 2 ** (i - 1))));
-    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), timeout);
+    const left = deadline - (Date.now() - t0);
+    if (i && left < 1000) break;
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), Math.min(timeout, left));
     try {
       const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: ctl.signal });
       const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
@@ -55,11 +76,19 @@ export async function postJSON(url, body, { tries = 5, timeout = 8000 } = {}) {
       last = e;
     } finally { clearTimeout(timer); }
   }
-  throw new Error(`the learn server didn't answer (${last?.name === 'AbortError' ? 'no reply in time' : last?.message || 'unreachable'}). Is bin/learn still running in its terminal?`);
+  throw new Error(last?.name === 'AbortError' ? NO_ANSWER : `the learn server didn't answer (${last?.message || 'unreachable'}). Is bin/learn still running in its terminal?`);
 }
-async function loadTopic(slug, keepJournal = false) {
-  const t = await getJSON('/api/topic/' + slug);
-  if (keepJournal && app.topic?.slug === slug) t.journal = app.topic.journal;
+async function loadTopic(slug, keepJournal = false) { showTopic(await getJSON('/api/topic/' + slug), keepJournal); }
+// what the topic's files said when last shown (all but the journal), to tell after a gap in the
+// live updates which of them changed meanwhile: the same 'topic' events, by file, that the gap missed
+let shownSig = {};
+const PART = { meta: 'topic.json', nativeLanguage: 'topic.json', glossary: 'glossary.md', tags: 'tags.json', media: 'media', map: 'map.json',
+  notes: 'notes.json', progress: 'progress.md', cheatsheet: 'cheatsheet.md', log: 'log.md', pages: 'pages', termPages: 'terms' };
+const topicSig = t => Object.fromEntries(Object.keys(t).filter(k => k !== 'journal').map(k => [k, JSON.stringify(t[k])]));
+const changedParts = t => { const now = topicSig(t); return [...new Set(Object.keys({ ...now, ...shownSig }).filter(k => now[k] !== shownSig[k]).map(k => PART[k] || k))]; };
+function showTopic(t, keepJournal = false) {
+  shownSig = topicSig(t);
+  if (keepJournal && app.topic?.slug === t.slug) t.journal = app.topic.journal;
   app.topic = t;
   app.d = derive(t);
   configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t) });
@@ -98,25 +127,51 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && ap
 
 // ---------------------------------------------------------------- live updates
 // One event stream per browser, not one per tab. A browser keeps at most 6 connections to a host
-// and each open stream holds one, so with enough tabs of the app open (every `bin/learn` used to
-// open one) a send waited forever for a free connection: the message never left the page. So the
-// tabs elect one (a Web Lock, released when that tab closes) to hold the stream and relay its
-// events to the others (BroadcastChannel).
+// over plain http and each open stream holds one, so with enough tabs of the app open a send
+// waited for ever for a free connection: the message never left the page. So the tabs elect one
+// (a Web Lock, released when that tab closes) to hold the stream and relay its events to the
+// others (BroadcastChannel); every tab, hidden or not, stays live.
+// Web Locks exist only in a secure context (https, or this machine's own localhost), and the app
+// reached from another machine over plain http is not one: there each open tab held its own
+// stream, and 6 tabs hung the page (2026-12-03). There, a tab gives up its stream a little while
+// after it is hidden and opens it again, catching up on what it missed, when it is shown: only the
+// tabs in view hold one. (A hidden tab then no longer counts new replies in its title; a
+// BroadcastChannel election without locks would keep that, but hidden tabs' timers are throttled
+// to once a minute, which makes a heartbeat unreliable.)
+const HIDDEN_GRACE_MS = 5000;
+let stale = false;   // live updates were interrupted: the next 'up' fetches everything again
 function connect() {
-  const bus = typeof BroadcastChannel === 'function' && navigator.locks ? new BroadcastChannel('learn-events') : null;
-  if (!bus) { openStream(onEvent); return; }
-  bus.onmessage = ev => onEvent(ev.data);
-  navigator.locks.request('learn-events', () => new Promise(() => openStream(m => { bus.postMessage(m); onEvent(m); })));
-}
-function openStream(deliver) {
-  const es = new EventSource('/api/events');
-  es.onmessage = ev => deliver(JSON.parse(ev.data));
-  es.onopen = () => deliver({ type: 'up' });
-  es.onerror = () => {
-    deliver({ type: 'down' });
-    // the browser retries by itself, except after some failures: then start over
-    if (es.readyState === EventSource.CLOSED) setTimeout(() => openStream(deliver), 2000);
+  if (typeof BroadcastChannel === 'function' && navigator.locks) {
+    const bus = new BroadcastChannel('learn-events');
+    bus.onmessage = ev => onEvent(ev.data);
+    navigator.locks.request('learn-events', () => new Promise(() => openStream(m => { bus.postMessage(m); onEvent(m); })));
+    return;
+  }
+  let stop = null, timer = null;
+  const sync = () => {
+    clearTimeout(timer);
+    if (!document.hidden) { if (!stop) stop = openStream(onEvent); }
+    else if (stop) timer = setTimeout(() => { stop(); stop = null; stale = true; }, HIDDEN_GRACE_MS);
   };
+  document.addEventListener('visibilitychange', sync);
+  if (document.hidden) stale = true;   // (opened in the background: whenever it is first shown, it catches up)
+  sync();
+}
+// -> a function that closes the stream for good
+function openStream(deliver) {
+  let es = null, retry = null, closed = false;
+  const start = () => {
+    es = new EventSource('/api/events');
+    es.onmessage = ev => deliver(JSON.parse(ev.data));
+    es.onopen = () => deliver({ type: 'up' });
+    es.onerror = () => {
+      deliver({ type: 'down' });
+      // the browser retries by itself, except after some failures: then start over
+      if (es.readyState === EventSource.CLOSED && !closed) retry = setTimeout(start, 2000);
+    };
+  };
+  start();
+  return () => { closed = true; clearTimeout(retry); es.close(); };
 }
 async function onEvent(m) {
   if (m.type === 'status') { app.status = m; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
@@ -128,9 +183,21 @@ async function onEvent(m) {
   else if (m.type === 'needs') loadNeeds();
   else if (m.type === 'update') loadUpdate();
   else if (m.type === 'reload-ui') uiChanged(m.file);
-  else if (m.type === 'down') { app.status = { offline: true }; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
-  // (re)connected: fetch what was missed while the stream was down
-  else if (m.type === 'up') { loadNeeds(); loadUpdate(); if (!app.topic) return; const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null); if (t) ingest(t.journal); }
+  else if (m.type === 'down') { stale = true; app.status = { offline: true }; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
+  // (re)connected: fetch what was missed while the stream was down (or closed in a hidden tab):
+  // the new entries always; after a gap, also the topic list, the jobs, the learner's files, and
+  // the topic's own files if they changed (a redraw only then: it would restart the drawings)
+  else if (m.type === 'up') {
+    const gap = stale; stale = false;
+    loadNeeds(); loadUpdate();
+    if (gap) { onEvent({ type: 'topics' }).catch(() => {}); onEvent({ type: 'learner' }); }
+    if (!app.topic) return;
+    const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null);
+    if (!t || t.slug !== app.topic.slug) return;
+    ingest(t.journal);
+    const parts = gap ? changedParts(t) : [];
+    if (parts.length) { showTopic(t, true); renderLeft(); for (const part of parts) VIEWS[app.view]?.onTopic?.(part); renderDock(); }
+  }
 }
 
 // ---------------------------------------------------------------- routing

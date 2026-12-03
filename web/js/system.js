@@ -15,7 +15,7 @@
 //    updates; the gear and the tab carry a dot (no number: it is news, not a problem).
 import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
 import { icon } from './icons.js';
-import { app, go, getJSON, postJSON, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
+import { app, go, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, needsSeen, setNeeds, loadNeeds, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
@@ -190,9 +190,9 @@ async function doUpdate() {
   drawUpdate();
   // the server restarts into the new code (when it changed): reload once it answers again
   if (r.restart) {
-    const pid = await fetch('/api/ping').then(x => x.json()).then(j => j.pid, () => null);
+    const pid = await fetchT('/api/ping', {}, 3000).then(x => x.json()).then(j => j.pid, () => null);
     await new Promise(res => setTimeout(res, 1000));
-    for (let i = 0; i < 80; i++) { if (await fetch('/api/ping').then(x => x.ok && x.json(), () => null).then(j => j && j.pid !== pid)) break; await new Promise(res => setTimeout(res, 500)); }
+    for (let i = 0; i < 80; i++) { if (await fetchT('/api/ping', {}, 3000).then(x => x.ok && x.json(), () => null).then(j => j && j.pid !== pid)) break; await new Promise(res => setTimeout(res, 500)); }
   }
   reloadKeepingPlace();
 }

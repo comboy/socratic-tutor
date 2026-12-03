@@ -6,7 +6,7 @@
 // tooltip and the popover give the reason ("Context 310k of 400k").
 import { h, $ } from './util.js';
 import { icon } from './icons.js';
-import { app } from './app.js';
+import { app, fetchT } from './app.js';
 
 const PHASES = {
   listening: ['on', 'Tutor ready', 'The tutor is listening for your next message.'],
@@ -78,8 +78,8 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) close
 
 export async function handoff(force) {
   try {
-    const r = await fetch('/api/handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: app.topic?.slug, force }) });
-    const j = await r.json();
+    const r = await fetchT('/api/handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: app.topic?.slug, force }) });
+    const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok) throw new Error(j.error);
     note = j.mode === 'now' ? 'Restarting the tutor now.' : 'Asked the tutor to save its notes and hand off. Takes about a minute.';
   } catch (e) { note = 'Could not switch: ' + e.message; if (!pop) alert(note); }

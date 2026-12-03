@@ -3,7 +3,7 @@
 // and starts a short diagnostic (docs/bootstrap.md).
 import { h, $, store, MOD } from './util.js';
 import { icon } from './icons.js';
-import { app, refreshTopics } from './app.js';
+import { app, refreshTopics, fetchT } from './app.js';
 
 const EXAMPLES = ['How the immune system tells friend from foe', 'Linear algebra, enough for machine learning papers',
   'Cell biology: what actually happens inside a cell', 'How compilers turn code into machine instructions', 'Music theory for reading jazz charts'];
@@ -24,7 +24,7 @@ export function renderNewTopic(center, goal0 = '') {
     if (goal.value.trim().length < 3) { goal.focus(); note.className = 'nt-note pop-warn'; note.textContent = 'Say what you want to learn, in your own words.'; return; }
     btn.disabled = true; note.className = 'nt-note'; note.textContent = 'Creating the topic…';
     try {
-      const r = await fetch('/api/topics/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ goal: goal.value, why: why.value, know: know.value }) });
+      const r = await fetchT('/api/topics/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ goal: goal.value, why: why.value, know: know.value }) });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error || r.status);
       store.set('draft:newtopic', {});

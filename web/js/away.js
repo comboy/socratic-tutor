@@ -6,10 +6,10 @@
 // so the learner doesn't. Server side: app/jobs.js, docs/jobs/*.md (maintain.md, open.md).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { icon } from './icons.js';
-import { app, getJSON } from './app.js';
+import { app, getJSON, fetchT } from './app.js';
 import { openDock } from './panels.js';
 
-let pop = null, st = null, note = '';
+let pop = null, st = null, note = '', loadErr = '';   // (loadErr: why the jobs could not be read, shown instead of 'Loading…')
 // what's waiting, shown before going away (the session sees more: app/jobs.js snapshot())
 const WAITING = [
   [c => c.feedback, n => `open feedback item${n > 1 ? 's' : ''}`],
@@ -20,7 +20,7 @@ const seen = () => store.get('reportsSeen', '');
 const unseen = () => (st?.reports || []).filter(r => r.file > seen());
 
 export async function onJobs() {
-  try { st = await getJSON('/api/jobs'); } catch { st = null; }
+  try { st = await getJSON('/api/jobs'); loadErr = ''; } catch (e) { st = null; loadErr = e.message; }
   renderAwayBtn();
   if (pop) fill();
 }
@@ -54,8 +54,8 @@ export async function toggleAway() {
 }
 
 async function post(url, body) {
-  const r = await fetch(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
-  const j = await r.json();
+  const r = await fetchT(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body || {}) });
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
   if (!r.ok) throw new Error(j.error || r.status);
   return j;
 }
@@ -64,7 +64,7 @@ function fill() {
   if (!pop) return;
   const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? 'Working while you’re away' : 'While you’re away' }), h('span', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: 'Close  Esc', onclick: close }, icon('close')));
-  if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, h('p', { class: 'pop-hint', text: 'Loading…' }))); return; }
+  if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, loadErr ? h('div', { class: 'pop-note pop-warn', text: loadErr }) : h('p', { class: 'pop-hint', text: 'Loading…' }))); return; }
   const body = h('div', { class: 'pop-b' });
   let foot = null;
   const title = name => st.available.find(j => j.name === name)?.title || name;

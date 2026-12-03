@@ -6,7 +6,7 @@ import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm } from './ter
 import { plain, md, previewSource } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
-import { app, go, renderLeft } from './app.js';
+import { app, go, renderLeft, getJSON } from './app.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
 
@@ -359,8 +359,8 @@ const DOCK = {
   report: (b, file) => {
     const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: 'Loading…' }));
     b.append(h('div', { class: 'report' }, box));
-    fetch('/api/report/' + encodeURIComponent(file)).then(r => r.json()).then(j => {
-      box.replaceChildren(j.text != null ? rich(j.text, 'hl-scope report-md') : h('div', { class: 'error', text: j.error || 'not found' }));
+    getJSON('/api/report/' + encodeURIComponent(file)).then(j => {
+      box.replaceChildren(rich(j.text, 'hl-scope report-md'));
     }).catch(e => box.replaceChildren(h('div', { class: 'error', text: e.message })));
   },
   term: (b, id) => termPanel(b, id),

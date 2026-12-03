@@ -43,7 +43,10 @@ export function reapOrphans() {
   return n;
 }
 
-export async function launch({ headed = false, width = 1400, height = 900, outDir } = {}) {
+// hosts: names the browser resolves to this machine (MAP name 127.0.0.1): a page served from here
+// under a name that is not localhost is not a secure context, as the app is when reached from
+// another machine over plain http (no Web Locks, among others)
+export async function launch({ headed = false, width = 1400, height = 900, outDir, hosts = [] } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('Chrome not found (set CHROME=/path/to/chrome)');
   if (typeof WebSocket === 'undefined') throw new Error('needs Node 22+ (global WebSocket)');
@@ -56,7 +59,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
   for (const extra of [[], ['--no-sandbox']]) {
     let gone = false;
     proc = spawn(bin, [...(headed ? [] : ['--headless=new']), ...extra, '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-      '--no-default-browser-check', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+      '--no-default-browser-check', ...(hosts.length ? [`--host-resolver-rules=${hosts.map(n => `MAP ${n} 127.0.0.1`).join(', ')}`] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
     proc.on('exit', () => { gone = true; });
     for (let i = 0; i < 100 && !targets && !gone; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
     if (targets) { if (extra.length) console.log('(Chrome could not use its sandbox on this machine: running it with --no-sandbox, for these local test pages only)'); break; }
@@ -180,6 +183,8 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     },
     // every tab of the browser: [{ id, url, title }]
     async tabs() { return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter(t => t.type === 'page').map(({ id, url, title }) => ({ id, url, title })); },
+    // the driven tab becomes the one in view again (opening tabs hides it, as in a real browser)
+    async front() { await send('Page.bringToFront'); },
     async closeTabs(ids) { for (const t of ids) await fetch(`http://127.0.0.1:${port}/json/close/${t}`).catch(() => {}); },
     get dead() { return dead; },
     pid: proc.pid,

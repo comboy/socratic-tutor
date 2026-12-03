@@ -856,7 +856,7 @@ async function main() {
   });
 
   if (!chromePath()) { console.log('\n(Chrome not found: skipping UI tests. Set CHROME=…)'); return; }
-  page = await launch({ headed: opt.headed, outDir: OUT });
+  page = await launch({ headed: opt.headed, outDir: OUT, hosts: ['learn.test'] });   // (learn.test: another machine's view, over plain http)
   await page.dark(true);
 
   // The learner, on another machine, was asked for the token again in a new tab of a browser that
@@ -1837,6 +1837,55 @@ async function main() {
       execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, stdio: 'pipe', input: 'Relayed to every tab', encoding: 'utf8' });
       await page.waitFor(`[...document.querySelectorAll('.thread .msg')].some(m => m.innerText.includes('Relayed to every tab'))`, { timeout: 5000 });
     } finally { await page.closeTabs(tabs); }
+  });
+  // 2026-12-03: the app reached from another machine over plain http is no secure context, so it
+  // has no Web Locks to elect one tab for the stream: every tab held its own, and with 6 open a
+  // send and the away popup waited for ever. learn.test resolves to this machine, as such a name would.
+  await test('from another machine over plain http (no Web Locks): only the tab in view holds an event stream, a send with 8 more tabs open goes through, a tab shown again catches up, a request with no answer ends in a message', async () => {
+    const rhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-remote-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(rhome, 'topics'), { recursive: true });
+    const rport = String(Number(PORT) + 152), RB = `http://learn.test:${rport}`, renv = { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' };
+    const srv = spawn(process.execPath, [BIN, 'serve'], { env: renv, stdio: 'ignore' });
+    const shows = text => `[...document.querySelectorAll('.thread .msg')].some(m => m.innerText.includes(${JSON.stringify(text)}))`;
+    let tabs = [];
+    try {
+      await until(() => fetch(`http://localhost:${rport}/api/ping`).then(r => r.status === 401).catch(() => false), 'remote server');
+      const tok = fs.readFileSync(path.join(rhome, '.access-token'), 'utf8').trim();
+      const streams = async () => (await (await fetch(`http://localhost:${rport}/api/status`, { headers: { authorization: 'Bearer ' + tok } })).json()).clients;
+      await page.nav(`${RB}/?token=${tok}#/demo/learn`, 600);
+      await page.waitFor(`/· learn$/.test(document.title) && !!document.querySelector('.thread .msg')`);
+      assert(await page.eval('!isSecureContext && !navigator.locks'), 'learn.test is a secure context here: the test would not test the case');
+      tabs = await page.openTabs(RB + '/#/demo/learn', 8);
+      await sleep(1500);
+      await page.front();
+      await until(async () => (await streams()) === 1, 'only the tab in view keeps a stream', 15000);
+      await page.click('#answerBox'); await page.type('sent over plain http with nine tabs open FAKE-NOREPLY');
+      const t0 = Date.now();
+      await page.key('Enter', { meta: true });
+      await page.waitFor(`document.querySelector('#answerBox').value === '' && ${shows('sent over plain http with nine tabs open')}`, { timeout: 8000 });
+      assert(Date.now() - t0 < 3000, 'slow send: ' + (Date.now() - t0) + 'ms');
+      const post = text => execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: renv, stdio: 'pipe', input: text, encoding: 'utf8' });
+      post('Live in the tab in view');
+      await page.waitFor(shows('Live in the tab in view'), { timeout: 5000 });
+      // hidden long enough to give up its stream, a reply meanwhile: shown again, the tab has it
+      const more = await page.openTabs(RB + '/#/demo/learn', 1);
+      tabs.push(...more);
+      await sleep(7000);
+      assert(await page.eval('document.hidden'), 'the driven tab is still in view');
+      post('Missed while hidden');
+      await sleep(500);
+      assert(!(await page.eval(shows('Missed while hidden'))), 'a hidden tab kept its stream');
+      await page.front();
+      await page.waitFor(shows('Missed while hidden'), { timeout: 5000 });
+      // a request that gets no answer (no free connection) ends, with a message saying what to do
+      const msg = await page.eval(`(async () => {
+        const { getJSON } = await import('/js/app.js');
+        const real = window.fetch;
+        window.fetch = (u, o) => new Promise((_, rej) => o.signal.addEventListener('abort', () => rej(new DOMException('aborted', 'AbortError'))));
+        try { await getJSON('/api/jobs', 300); return 'answered'; } catch (e) { return e.message; } finally { window.fetch = real; }
+      })()`);
+      assert(/didn.t answer.*Too many tabs/.test(msg), 'no-answer message: ' + msg);
+    } finally { await page.closeTabs(tabs); srv.kill(); fs.rmSync(rhome, { recursive: true, force: true }); await page.nav('about:blank', 100); }
   });
   await test('a send that fails keeps the text, says why next to the box, and works when retried', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
