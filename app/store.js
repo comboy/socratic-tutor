@@ -753,8 +753,9 @@ function addQuestion(text, by = 'cli', { item = null } = {}) {
 // -> { q, item } (item: the feedback item noted, if any), or null when it isn't open.
 function answerQuestion(n, how, note = '', by = 'learner') {
   if (!['yes', 'no', 'later'].includes(how)) throw new Error('answer: yes, no or later');
-  // (no '→' in their line: it separates the closing from the text, in this file and on the feedback item)
-  note = String(note || '').replace(/\s+/g, ' ').replace(/→/g, '->').trim().slice(0, 4000);   // web/js/waiting.js ANSWER_MAX
+  // one line (a line break they typed becomes ' / '), and no '→' in it: it separates the closing
+  // from the text, in this file and on the feedback item
+  note = String(note || '').replace(/\s*\n\s*/g, ' / ').replace(/\s+/g, ' ').replace(/→/g, '->').trim().slice(0, 4000);   // web/js/waiting.js ANSWER_MAX
   const q = withLock(QUESTIONS, () => {
     const q = openQuestions().find(x => x.n === Number(n));
     if (!q) return null;

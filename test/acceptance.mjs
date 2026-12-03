@@ -3773,11 +3773,11 @@ async function main() {
     await page.click(`.wt-ask[data-n="${printN}"] .wt-yes`);
     await page.waitFor(`document.querySelectorAll('.wt-ask').length === 1 && document.querySelector('#waitMark')?.textContent === '3'`, { timeout: 4000 });
     const qs = fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8');
-    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): The skill tree gets .* → \d{4}-\d\d-\d\d yes \(learner\): only for the tree( and more){80}$/m.test(qs), qs);
+    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): The skill tree gets .* → \d{4}-\d\d-\d\d yes \(learner\): only for the tree \/( and more){80}$/m.test(qs), qs);
     const fl = fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8').split('\n')[item - 1];
-    assert(new RegExp(`^- \\[ \\] .*Synthetic: the skill tree could be printed → learner, \\d{4}-\\d\\d-\\d\\d: yes: only for the tree( and more){80} \\(decision ${printN}\\)$`).test(fl), 'on the feedback item: ' + fl);
+    assert(new RegExp(`^- \\[ \\] .*Synthetic: the skill tree could be printed → learner, \\d{4}-\\d\\d-\\d\\d: yes: only for the tree /( and more){80} \\(decision ${printN}\\)$`).test(fl), 'on the feedback item: ' + fl);
     const snap = learn('away', '--snapshot');
-    assert(new RegExp(`- ${printN}\\. answered YES [\\d-]+: "only for the tree( and more){80}" \\(about feedback #${item}\\)`).test(snap), 'the next run is told: ' + snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 600));
+    assert(new RegExp(`- ${printN}\\. answered YES [\\d-]+: "only for the tree /( and more){80}" \\(about feedback #${item}\\)`).test(snap), 'the next run is told: ' + snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 600));
     // Not now: still open (and on the page, put off), out of the count
     await page.click(`.wt-ask[data-n="${recapN}"] .wt-later`);
     await page.waitFor(`document.querySelector('#waitMark')?.textContent === '2' && document.querySelector('.wt-ask.later') && /put off until/.test(document.querySelector('.wt-ask.later').innerText) && !document.querySelector('.wt-ask.later .wt-later')`, { timeout: 4000 });

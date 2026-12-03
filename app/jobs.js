@@ -152,7 +152,7 @@ function snapshot({ needs = true } = {}) {
   for (const f of fb) {
     const t = `${f.date} (${f.source}): ${f.text.replace(/\s+/g, ' ')}`;
     const ans = t.length > 230 && t.match(/→ learner, \d{4}-\d\d-\d\d: (?:(?!→).)*$/);   // (the learner's answer is at the end: not cut off)
-    out.push(`- #${f.n}${waits.has(f.n) ? ` [WAITING ON THE LEARNER: decision ${waits.get(f.n).join(', ')}; don't redo it]` : ''} ` + (t.length > 230 ? t.slice(0, 220) + '…' : t) + (ans ? ' ' + ans[0].slice(0, 300) : ''));
+    out.push(`- #${f.n}${waits.has(f.n) ? ` [WAITING ON THE LEARNER: decision ${waits.get(f.n).join(', ')}; don't redo it]` : ''} ` + (t.length > 230 ? t.slice(0, 220) + '…' : t) + (ans ? ' ' + ans[0] : ''));
   }
   out.push('', '## Each kind of work: when it was last done (as a job of its own, or by a maintenance run: `bin/learn away did`)');
   for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)}${r.via ? ` (by ${r.via}: ${r.what || ''})` : ''}${r.report ? ` (reports/${r.report})` : ''}` : 'never'}`); }
