@@ -165,7 +165,7 @@ Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`
 `:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` callouts ·
 `$…$` and `$$…$$` KaTeX with `\k{key}{tex}` highlight keys · `{{text|key}}` linked highlighting
 (everything sharing a key lights up together, so connect prose ↔ formula ↔ matrix rows) ·
-`[text](msg:2026-11-13.42)`, `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·
+`[text](msg:2026-11-13.42)` (`msg:<topic>/<id>` for another topic's), `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·
 `![caption](media:file.png)` images downloaded with `bin/learn image` (offline, credited) ·
 `![caption](visual:name?step=2)` a prepared, checked drawing or animation (`bin/learn visuals`; below) ·
 ```` ```viz matrix|vector|bars|tokens|flow|plot|steps|residual|figure|js ```` blocks (`figure`: a real

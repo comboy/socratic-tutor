@@ -32,7 +32,7 @@
   body { background: #fff; }
 
   /* ---- only the content: no toolbar, sidebars, input, tabs, floating things */
-  .toolbar, .left, .dock, .rz, #composer, .view-bar, .sheet > .actions, .newpill, .track-note, .selacts, .popover, .hovercard,
+  .toolbar, .left, .dock, .rz, #composer, .view-bar, .sheet > .actions, .newpill, .track-note, .came-from, .selacts, .popover, .hovercard,
   .tc-pop, .search-overlay, .lightbox, .earlier, .typing, .head-actions, .msg-id, .visual-print, .viz-ph { display: none !important; }
   .layout { grid-template-columns: 0 0 minmax(0, 1fr) 0 0 !important; }
 

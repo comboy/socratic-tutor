@@ -46,14 +46,21 @@ function linkChecker(slug) {
       const [, type, raw] = m;
       let id = raw.trim(); try { id = decodeURIComponent(id); } catch {}
       let why = null;
+      const written = id;
       if (type === 'msg') {
         // msg:ID#table2-row3 names a block of the message; msg:#table one of the text the link stands in
         let block = null; [id, block] = id.split('#').map(s => s.trim());
-        const e = id ? byId.get(id) || S.findEntry(id, slug) : null, bm = block != null ? block.match(/^(table|fig)(\d*)(?:-row(\d+))?$/) : null;
+        // msg:<topic>/<id> is a message of another topic (the UI shows it with its topic's name and
+        // opens that topic at it); a bare id is this topic's only: the UI looks for it nowhere else
+        const xt = id.match(/^([a-z0-9][a-z0-9-]*)\/(.+)$/), other = xt && xt[1] !== slug ? xt[1] : null;
+        if (xt) id = xt[2];
+        if (other && !S.listTopics().includes(other)) { out.push({ type, id: written, why: `no topic "${other}" (topics: ${S.listTopics().join(', ')})`, error: true }); continue; }
+        const e = !id ? null : other ? S.findEntry(`${other}/${id}`) : byId.get(id) || S.findEntry(`${slug}/${id}`), bm = block != null ? block.match(/^(table|fig)(\d*)(?:-row(\d+))?$/) : null;
         const tables = t => (String(t || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ').match(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm) || []).filter(l => l.includes('|')).length;
         if (block != null && !bm) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2)`;
         else if (!id && block == null) why = 'no such message';
-        else if (id && !e) why = 'no such message';
+        else if (id && !e && other) why = `no such message in ${other}`;
+        else if (id && !e) { const t = S.listTopics().find(t => t !== slug && S.findEntry(`${t}/${id}`)); why = t ? `no such message in this topic; ${t} has one: if that is the one, write msg:${t}/${id}` : 'no such message'; }
         else if (bm && bm[1] === 'table' && tables(id ? e.text : text) < (+bm[2] || 1)) why = `${id || 'this text'} has ${tables(id ? e.text : text) || 'no'} table${tables(id ? e.text : text) === 1 ? '' : 's'}, the link wants table ${+bm[2] || 1}`;
         else if (!id) why = null;
         else if (!TEXT_KINDS.has(e.kind)) why = `${id} is a ${e.kind} entry, not a message${e.kind === 'grade' ? ` (it grades ${e.target})` : ''}`;
@@ -61,7 +68,7 @@ function linkChecker(slug) {
       else if (type === 'skill') { if (!skills.has(id)) why = 'no such skill'; }
       else if (type === 'map') { if (!nodes.has(id)) why = 'no such map node'; }
       else if (!WIKI_PAGES.test(id) || (id.startsWith('session/') && !days.has(id.slice(8))) || (id.startsWith('page/') && !pageNames.has(id.slice(5)))) why = 'no such wiki page';
-      if (why) out.push({ type, id, why, error: type === 'msg' || type === 'skill' });
+      if (why) out.push({ type, id: type === 'msg' ? written : id, why, error: type === 'msg' || type === 'skill' });
     }
     return out;
   };

@@ -2591,6 +2591,46 @@ async function main() {
     await page.click('#zz-own', 500);
     assert(await page.eval(`(() => { const t = document.querySelectorAll('[id="m-${src}"] table')[1]; return t.classList.contains('block-flash') && t.querySelector('tr.block-flash')?.textContent.includes('nitrogen') && !document.querySelector('.hovercard'); })()`), 'own table shown in place');
   });
+  await test('a link to another topic\'s message: msg:<topic>/<id> shows it in a card with its topic\'s name (a block too), a click opens that topic at it with a way back; post refuses an unknown topic, a missing message, and a bare id only another topic has', async () => {
+    const refuse = text => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: text }); return r.status !== 0 ? r.stdout + r.stderr : null; };
+    let out = refuse('See [this](msg:nosuch/2026-01-05.2).');
+    assert(out && /no topic "nosuch"/.test(out), 'an unknown topic: ' + out);
+    out = refuse('See [this](msg:demo/2026-01-05.999).');
+    assert(out && /no such message in demo/.test(out), 'a message the other topic does not have: ' + out);
+    out = refuse('See [this](msg:2026-01-05.2).');
+    assert(out && /demo has one: if that is the one, write msg:demo\/2026-01-05\.2/.test(out), 'a bare id is this topic\'s; the other topic\'s is named: ' + out);
+    post('cells', 'As in the other course: [the welcome](msg:demo/2026-01-05.2), [its picture](msg:demo/2026-01-05.2#fig).');
+    const src = lastTutor('cells').id, sel = `[id="m-${src}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .ref-other').length === 2`, { timeout: 4000 });
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-other')].forEach((b, i) => b.id = 'zz-x' + i)`);
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { topic: c.querySelector('.hc-topic')?.textContent, kind: c.querySelector('.hc-kind')?.textContent || '',
+      text: c.querySelector('.hc-body')?.innerText.slice(0, 40), foot: c.querySelector('.hc-foot')?.textContent, viz: !!c.querySelector('.hc-body .viz') }; })()`, { timeout: 3000 });
+    await page.hover('#zz-x0', 900);
+    let c = await card();
+    assert(c.topic === 'How LLMs work (demo)' && /Welcome to/.test(c.text) && /Click to open How LLMs work \(demo\) at this message/.test(c.foot), 'the card, with the topic: ' + JSON.stringify(c));
+    await page.shot('cross-topic-card-dark');
+    await page.dark(false); await sleep(250); await page.shot('cross-topic-card-light'); await page.dark(true);
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    await page.hover('#zz-x1', 900); c = await card();
+    assert(c.topic === 'How LLMs work (demo)' && c.kind === 'figure' && c.viz, 'a block of the other topic\'s message: ' + JSON.stringify(c));
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    await page.click('#zz-x0', 1200);
+    const there = await page.waitFor(`(() => { const m = document.querySelector('[id="m-2026-01-05.2"]'); const b = document.querySelector('.came-from'); return m && b && { hash: location.hash, sel: document.querySelector('#topicSel').value, flash: m.classList.contains('flash'), back: b.innerText.replace(/\\s+/g, ' ').trim() }; })()`, { timeout: 4000 });
+    assert(there.hash === '#/demo/learn/m/2026-01-05.2' && there.sel === 'demo' && there.flash && /Back to Cell biology \(demo\)/.test(there.back), 'that topic, at the message, a way back: ' + JSON.stringify(there));
+    await page.shot('cross-topic-opened-dark');
+    await page.dark(false); await sleep(250); await page.shot('cross-topic-opened-light'); await page.dark(true);
+    await page.click('.came-from .came-back', 1200);
+    const back = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${src}"]'); return m && document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }; })()`, { timeout: 4000 });
+    assert(back.hash === `#/cells/learn/m/${src}` && !back.bar, 'back at the message the link was in: ' + JSON.stringify(back));
+    // the browser's Back does the same; a block link opens the other topic at its block
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-other')].forEach((b, i) => b.id = 'zz-x' + i)`);
+    await page.click('#zz-x1', 1200);
+    await page.waitFor(`document.querySelector('#topicSel').value === 'demo' && document.querySelector('[id="m-2026-01-05.2"] .block-flash')`, { timeout: 4000 });
+    await page.eval('history.back()'); await sleep(1200);
+    const b2 = await page.waitFor(`document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }`, { timeout: 4000 });
+    assert(b2.hash === `#/cells/learn/m/${src}` && !b2.bar, 'browser Back: ' + JSON.stringify(b2));
+  });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });

@@ -440,6 +440,14 @@ async function handle(req, res) {
     if (m && req.method === 'GET') return send(res, 200, topicPayload(m[1]));
     const pm = p.match(/^\/api\/pill\/([a-z0-9-]+)$/);
     if (pm && req.method === 'GET') return S.listTopics().includes(pm[1]) ? send(res, 200, { topic: pm[1], text: require('./pill').pill(pm[1]) }) : send(res, 404, { error: 'no such topic' });
+    // one message of a topic, for a msg:<topic>/<id> link in another one (its hover card): the
+    // entry as corrected, with its topic's title and images (a media: picture in it is that topic's)
+    const mg = p.match(/^\/api\/msg\/([a-z0-9][a-z0-9-]*)\/(\d{4}-\d{2}-\d{2}\.\d+)$/);
+    if (mg && req.method === 'GET') {
+      if (!S.listTopics().includes(mg[1])) return send(res, 404, { error: `no topic ${mg[1]}` });
+      const e = S.findEntry(`${mg[1]}/${mg[2]}`);
+      return e ? send(res, 200, { topic: mg[1], title: S.loadTopicMeta(mg[1]).title, media: S.readMedia(mg[1]), entry: e }) : send(res, 404, { error: `no message ${mg[2]} in ${mg[1]}` });
+    }
     const rp = p.match(/^\/api\/report\/([\w.-]+\.md)$/);
     if (rp && req.method === 'GET') { const t = J.readReport(rp[1]); return t == null ? send(res, 404, { error: 'no such report' }) : send(res, 200, { file: rp[1], text: t }); }
     const r = routes[`${req.method} ${p}`];

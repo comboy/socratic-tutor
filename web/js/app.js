@@ -4,7 +4,7 @@ import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLe
 import { configure, linkTerms } from './rich.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot } from './panels.js';
+import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs } from './away.js';
@@ -227,6 +227,7 @@ async function route() {
   // and the tutor's [..](wiki:questions) go on working
   if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
+  if (switched && app.cameFrom?.to !== slug) app.cameFrom = null;   // (moved on: the way back is no longer theirs to want)
   if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); }
   const prev = app.view;
   app.view = view; app.args = args;
@@ -236,6 +237,26 @@ async function route() {
   if (switched || prev !== view || !$('#center').firstChild || VIEWS[view].routeAlways) VIEWS[view].render($('#center'), app, args);
   else VIEWS[view].update?.(args);
   if (prev === 'new') renderTopicSel();
+}
+// A msg:<topic>/<id> link: open that topic's conversation at the message. Where the learner was is
+// kept twice: the browser's Back comes to the message the link stood in (not the end of the
+// conversation), and the learn view there shows a "Back to <topic>" button (app.cameFrom) until
+// they go back or move on to another topic.
+function openElsewhere(slug, id, el) {
+  if (!app.topics.some(t => t.slug === slug)) return;
+  const at = app.view === 'learn' && el?.closest('.msg[id^="m-"]')?.id.slice(2);
+  const here = at && app.d.byId.has(at) ? `#/${app.topic.slug}/learn/m/${at}` : location.hash || `#/${app.topic.slug}/${app.view}`;
+  if (here !== location.hash) history.replaceState(null, '', here);
+  app.cameFrom = { slug: app.topic.slug, title: app.topic.meta.title, hash: here, to: slug };
+  app.revealBlock = el?.dataset.block ? { id, block: el.dataset.block } : null;
+  history.pushState({ from: here }, '', `#/${slug}/learn/m/${id}`);
+  route();
+}
+// the "Back to <topic>" button: the browser's own Back when that leads there (no extra history entry)
+export function goBack() {
+  const c = app.cameFrom;
+  if (!c) return;
+  if (history.state?.from === c.hash) history.back(); else location.hash = c.hash;
 }
 export async function refreshTopics() { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
 export async function learner() { if (!app.learner) app.learner = await getJSON('/api/learner'); return app.learner; }
@@ -445,6 +466,12 @@ async function boot() {
       if (type === 'wiki') { go('wiki', ...String(id).split('/')); return; }
       // a link to a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
       if (type === 'skill' && (app.topic?.meta.foundations || []).some(f => f.id === id)) { go('tree', id); return; }
+      if (type === 'msg') {
+        // a message of another topic: that topic, at the message (and its block); the way back is a button there
+        const r = msgRef(id);
+        if (r.slug) { openElsewhere(r.slug, r.id, el); return; }
+        id = r.id;
+      }
       // msg:#table (a block of the message the link stands in): go to it where it is; msg:ID#table: the message in the side panel, at the block
       if (type === 'msg' && el?.dataset.block) {
         if (!id) { showBlock(blockRoot(el), el.dataset.block); return; }

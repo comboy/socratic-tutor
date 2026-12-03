@@ -5,8 +5,8 @@ import { MOD, h, $, $$, store, skillById, levelOf, lvClass, fmtDate, fmtTime, sh
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
-import { app, send, go } from './app.js';
-import { openDock, togglePin, isPinned, renderDock } from './panels.js';
+import { app, send, go, goBack } from './app.js';
+import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
 import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
@@ -229,7 +229,7 @@ export function render(center) {
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
   closeTracksPop();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
-  center.replaceChildren(h('div', { class: 'learn' }, noteEl, h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
+  center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
   anchor = null;
   // a link to a message in the other thread opens that thread
   const target0 = app.args[0] === 'm' && app.d.byId.get(app.args[1]);
@@ -243,7 +243,14 @@ export function render(center) {
   drawComposer();
   markSeen();
   const target = app.args[0] === 'm' && app.args[1];
-  requestAnimationFrame(() => (back ? putBack(back) : target ? reveal(target) : scrollBottom()));
+  // (from a msg:<topic>/<id>#table link in another topic: the block too)
+  const blk = target && app.revealBlock?.id === target ? app.revealBlock.block : null; app.revealBlock = null;
+  requestAnimationFrame(() => {
+    if (back) return putBack(back);
+    if (!target) return scrollBottom();
+    reveal(target);
+    if (blk) showBlock(thread.querySelector(`[id="m-${CSS.escape(target)}"]`), blk);
+  });
   const sc = $('#threadScroll');
   sc.addEventListener('scroll', onScroll);
   // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
@@ -255,6 +262,17 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) { if (args[0] === 'm' && args[1]) reveal(args[1]); }
+// Opened from a msg: link in another topic (app.js openElsewhere): the way back, until they take it,
+// dismiss it or go on to a third topic. A button where the eye already is, because the topic menu
+// and the browser's Back are not where a reader looks for "back to my lesson".
+function cameFromBar() {
+  const c = app.cameFrom;
+  if (!c || c.to !== app.topic.slug) return null;
+  const bar = h('div', { class: 'came-from', role: 'navigation' },
+    h('button', { class: 'btn btn-small came-back', title: `Back to the message in ${c.title} the link was in`, onclick: goBack }, icon('back'), 'Back to ', h('b', { text: c.title })),
+    h('button', { class: 'icon-btn came-close', title: 'Stay here (hide this button)', onclick: () => { app.cameFrom = null; bar.remove(); } }, icon('close')));
+  return bar;
+}
 
 const shown = e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'level', 'session'].includes(e.kind);
 // with two threads open, the conversation shows the current one (app talk and dividers in both)
