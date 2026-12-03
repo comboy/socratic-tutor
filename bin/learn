@@ -105,9 +105,11 @@ commands.help = () => {
                                          -c continues the last agent session instead of a fresh one
                                          --host 0.0.0.0 (all addresses) or one IP: reachable from other machines, with an
                                          access token (bin/learn status prints the link; docs/setup.md, "Running on a server")
-bin/learn ask-learner "question + your recommendation"   a job's question for the learner: the tutor asks it in the conversation (--done <n> "answer")
+bin/learn ask-learner "what changes, your recommendation and why" [--item n]   a decision for the learner: on their
+                                         "Waiting on you" page (the away button) with Yes / No / Not now; n: the feedback item it
+                                         decides (the answer is written on it). No text: list · --done <n> "why": close it unanswered
 bin/learn needs-you "what's wrong, what it holds up, what to do"   something only the learner can fix (a login, a permission,
-                                         an install): shown under the app's gear button. No text: list · --done <n> "what you saw": it's fixed
+                                         an install): on the same page. No text: list · --done <n> "what you saw": it's fixed
 bin/learn allow [code] [--list]          let in the browser from another machine that is waiting (with several: the code on its page); you type this, never an agent
 bin/learn doctor                         check this machine has what's needed (Node, git, the agent and its login, Chrome)
 bin/learn update [--check]               a newer version of the app on its git remote: --check fetches and lists it; plain
@@ -159,6 +161,8 @@ bin/learn tree [t]                       print the skill tree as an outline · t
 bin/learn legend [t] [set <key> <#color> "label" [--term name] | rm <key>]   colours for recurring things in diagrams
 bin/learn log [t] "what happened"        append to today's entry in log.md
 bin/learn feedback "remark"              a note for the builder about the app or the process (not the lesson)
+bin/learn feedback [--all] [--full] · feedback show <n> · feedback done <n> "what changed (commit)"   the queue by number
+                                         (#n: the item on line n of feedback.md); whoever finishes an item ticks it with done
 bin/learn pending [t] · recent [n] [--topic t] [--full|--raw] · msgs [t] --skill id · status · grep [-i|--case] <regex> [--topic t]
 bin/learn show [--topic t] <id> [--raw] [--previous] · show <topic>/<id>   a message in the reading view (drawings folded to a line); --raw: its exact source (for post --corrects). Ids repeat across topics
                                          (msgs and grep leave out app talk; --all includes it)
@@ -178,7 +182,7 @@ bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,behind,stale,nofog] [
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
                                          tutor don't commit each other's files; then pushed in the background when the repo has a remote
-bin/learn push                           push the learning data to its remote now (a failure goes under the app's gear button)
+bin/learn push                           push the learning data to its remote now (a failure goes on the app's "Waiting on you" page)
 bin/learn handoff [--topic t] [--reason s]   end this tutor session; a fresh one takes over
 bin/learn new <slug> "Title"             create an empty topic (the learner usually does this in the browser)
 bin/learn import <transcript.jsonl>... --topic t   import old terminal sessions
@@ -302,11 +306,6 @@ commands.resume = () => {
   out.push(`Last activity: ${last ? `${last.ts.slice(0, 16).replace('T', ' ')} (${ago(gapMs)})` : 'none'}${lastUser ? ` · last learner message ${lastUser.id}` : ''}`);
   out.push(`→ ${advice}`);
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
-  // (everything else in resume is about this topic; these are about the app, and wait in every topic
-  // until asked. One that has waited a day or more comes first: where it stood among the notes it was
-  // printed by every resume for four days and never asked)
-  const asks = S.openQuestions();
-  if (asksOld(asks)) askSection(sec, asks);
 
   const prof = S.readText(path.join(S.LEARNER, 'profile.md'), '');
   const know = S.readText(path.join(S.LEARNER, 'knowledge.md'), '');
@@ -369,7 +368,6 @@ commands.resume = () => {
   const fids = new Set((meta.foundations || []).map(x => x.id));
   const fmt = n => `  ${n.id}${n.skill ? ` [${fids.has(n.skill) ? '@' : ''}${n.skill}]` : ''} ${n.text}${n.due ? ` (due ${n.due}${n.due <= today ? ', DUE' : ''})` : ''}${n.ref ? ` (msg:${n.ref})` : ''}`;
   const byKind = k => open.filter(n => n.kind === k).sort((a, b) => (a.due || '9') < (b.due || '9') ? -1 : 1).map(fmt).join('\n');
-  if (!asksOld(asks)) askSection(sec, asks);
   sec('Notes: spaced review (re-test; close with `bin/learn note done <id> "outcome"`)', byKind('review'));
   // Skills going stale: checked on one day only and not since. Review questions are drawn from review
   // notes, and those exist only where something went wrong; a skill that passed its first check never
@@ -435,6 +433,10 @@ commands.resume = () => {
   try { sec('Prepared visuals: checked drawings and animations, one line to embed (on its own line; works in term and wiki pages too)', require('../app/visuals').resumeSection(slug, meta)); } catch (e) { sec('Prepared visuals', `(could not be listed: ${e.message})`); }
   const fb = S.openFeedback().length;
   if (fb) out.push(`\n(${fb} open feedback item(s) in data/feedback.md for the builder: not your job mid-lesson)`);
+  // the agents' decisions for the learner wait on a page of their own in the app (the away
+  // button's count), not in the lesson; one line, so a remark about that count can be placed
+  const dq = S.openQuestions().length + S.openNeeds().length;
+  if (dq) out.push(`(${dq} decision(s) or fix(es) wait for the learner on the app's "Waiting on you" page, behind the away button: theirs to answer there, not yours to ask)`);
 
   // the lesson only: app talk (META messages, replies posted with --meta, tagged entries) is left out
   const n = Number(f.messages) || 6;
@@ -653,9 +655,6 @@ commands.wait = async () => {
   // what other agents finished since this session last looked (a visual made ready, a job's report)
   const news = extra(() => T.newsSince(mine, mineSess?.topic || msgs[0]?.topic)) || [];
   if (news.length) out(`── NEW SINCE YOU LAST LOOKED ── Other agents finished this while your session ran; what \`resume\` printed is older:\n${news.map(l => '  - ' + l).join('\n')}\n`);
-  // a job's question that has waited a day or more: said with every message until it is asked or ticked
-  const owed = extra(() => S.openQuestions().filter(q => askAge(q) >= 1)) || [];
-  if (owed.length) out(`── ${owed.length > 1 ? `${owed.length} QUESTIONS` : 'A QUESTION'} FOR THE LEARNER FROM THE BACKGROUND JOBS, WAITING ${asksOld(owed)} DAY${asksOld(owed) > 1 ? 'S' : ''} ── Reply to the above first. Then, for each, ${ASK_HOW}:\n${owed.map(q => '  ' + askLine(q)).join('\n')}\n`);
   const ctx = extra(() => mine && T.contextTokens(mine));
   const turns = !ctx && mineSess ? S.readJournal(mineSess.topic || msgs[0].topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.ts > mineSess.startedAt).length : 0;
   if (after) out(`── TOPIC SWITCH AFTER REPLY ── The learner also wrote in topic "${after.topic}"${after.kind === 'start' ? ' (a NEW topic)' : ''} (${elsewhere.map(m => m.id).join(', ')}; not shown here). Reply to the above first. Then, instead of re-arming wait:
@@ -1197,51 +1196,91 @@ commands.log = () => {
   console.log(`logged to ${topic}/log.md`);
 };
 
+// A command that takes free text must not file an option as the text: `feedback --help` once became
+// item #133 whose whole text was "--help". Positionals that are all option-like: usage, not text.
+function textOrUsage(f, usage) {
+  if (!f._.length || !f._.every(a => /^--?[a-z][\w-]*$/i.test(a))) return f._.join(' ').trim();
+  if (f._.some(a => /^(--help|-h)$/.test(a))) { console.log('usage: ' + usage); process.exit(0); }
+  die(`not saved: "${f._.join(' ')}" looks like an option, not text\nusage: ${usage}`);
+}
+// The feedback queue (data/feedback.md). An item's number is the line it starts on (#105: line
+// 105), the number the learner and the tutors use; `done` ticks it in place (app/store.js).
+const FEEDBACK_USAGE = `feedback "remark"                 a note for the builder about the app or the process
+       feedback [--all] [--full]         the open items (all: done ones too), each with its number (the line it starts on)
+       feedback show <n>                 item n in full
+       feedback done <n> "what changed (commit)"   tick item n: any session that finishes an item closes it this way`;
+const fbAbout = () => { const m = new Map(); for (const q of S.openQuestions()) if (q.item) m.set(q.item, [...(m.get(q.item) || []), q.n]); return m; };
+const fbLine = (it, full, waits) => `#${it.n} ${it.open ? '' : '[done] '}${it.date} (${it.source}): ${full ? it.text.replace(/\n/g, '\n    ') : (t => t.length > 200 ? t.slice(0, 199) + '…' : t)(it.text.replace(/\s+/g, ' '))}`
+  + (waits ? `\n    [waiting on the learner: decision ${waits.join(', ')} on their page]` : '');
 commands.feedback = () => {
-  const f = flags(argv, { topic: 'string' });
-  const text = f._.join(' ').trim();
+  const f = flags(argv, { topic: 'string', all: 'bool', full: 'bool' });
+  const [sub, n] = f._;
+  if ((sub === 'done' || sub === 'show') && /^\d+$/.test(n || '')) {
+    const it = S.feedbackItems().find(x => x.n === Number(n));
+    if (!it) die(`no item starts on line ${n} of ${S.shown(S.FEEDBACK)} (bin/learn feedback lists them with their numbers)`);
+    if (sub === 'show') { console.log(fbLine(it, true, fbAbout().get(it.n))); return; }
+    const note = f._.slice(2).join(' ').replace(/^\s*(→\s*)?(done:\s*)?/i, '').trim();
+    if (!note) die('usage: feedback done <n> "what changed (commit)"');
+    if (!it.open) die(`#${n} is done already: ${it.text.replace(/\s+/g, ' ').slice(0, 160)}`);
+    S.noteFeedback(it.n, `→ done: ${note}`, { tick: true });
+    console.log(`ticked #${it.n}: ${it.text.replace(/\s+/g, ' ').slice(0, 160)}`);
+    // a decision the learner was to make about it is moot now: off their page
+    for (const q of S.openQuestions().filter(q => q.item === it.n)) {
+      S.doneQuestion(q.n, `no longer needed: feedback #${it.n} was done (${note})`);
+      console.log(`closed decision ${q.n} about it (no longer needed): ${q.text.slice(0, 120)}`);
+    }
+    console.log(`commit it: bin/learn commit "feedback: #${it.n} done" -- feedback.md questions.md`);
+    return;
+  }
+  if (sub === 'done' || sub === 'show') die('usage: ' + FEEDBACK_USAGE);
+  const text = textOrUsage(f, FEEDBACK_USAGE);
+  if (!text) {
+    const L = S.feedbackItems().filter(x => f.all || x.open), about = fbAbout();
+    console.log(L.length ? L.map(it => fbLine(it, f.full, about.get(it.n))).join('\n') : `no ${f.all ? '' : 'open '}feedback items`);
+    return;
+  }
   const topic = f.topic || defaultTopic();
   const r = S.appendFeedback(text, topic || '', process.env.LEARN_SESSION ? 'tutor' : 'cli');
-  console.log(`added to ${r.file}`);
+  console.log(`added to ${r.file} as #${r.n}`);
 };
 
-// A question only the learner can answer, from a background job (app/store.js, questions.md): the
-// tutor sees the open ones in `resume` and asks them in the conversation.
-// How long each has waited is said wherever they are listed. "At a pause, not on top of an open lesson
-// question" was the advice once, and with a learner who wants a lesson question open at all times
-// there is no pause: the question was never asked. So the advice is a moment that always comes (right
-// after the next lesson reply, as a message of its own), and once a day has passed `resume` puts
-// them first and every `wait` repeats it.
+// A decision only the learner can make (their goals, their taste, a change to a habit), from any
+// agent (app/store.js, questions.md). It reaches them in the app: the away button carries a count,
+// and its page shows each with Yes / No / Not now and a line of text. Not in the lesson (asked there
+// as app talk they waited days and put the app into lessons; 2026-12-03 the owner: "I explicitly
+// asked for something in the GUI") and not in a report (they don't read reports).
 const askAge = q => Math.max(0, Math.round((Date.parse(S.localDate()) - Date.parse(q.date)) / 86400e3)) || 0;
 const askWaited = q => { const d = askAge(q); return d ? `waiting ${d} day${d > 1 ? 's' : ''}` : 'new today'; };
-const askLine = q => `${q.n}. (${q.by}, ${q.date}, ${askWaited(q)}) ${q.text}`;
-const asksOld = qs => Math.max(0, ...qs.map(askAge));
-const ASK_HOW = 'post it as a message of its own with `post --meta`, right after your next lesson reply: it is app talk, so the lesson question you just asked stays open under it and nothing is graded or closed. Don\'t wait for a pause: with a lesson question always open there is none. Short, with the job\'s recommendation; then `bin/learn ask-learner --done <n> "what they said"`, or, when you asked and they did not answer, --done <n> "asked in <message id>, no answer": asking once is enough, the job reads that and decides for itself';
-function askSection(sec, qs) {
-  const d = asksOld(qs);
-  sec(`Questions for the learner from the background jobs${d ? `: WAITING ${d} DAY${d > 1 ? 'S' : ''}, ask with your next reply` : ''} (they are not read in reports. For each, ${ASK_HOW})`,
-    qs.map(q => '  ' + askLine(q)).join('\n'));
-}
+const askLine = q => `${q.n}. (${q.by}, ${q.date}, ${askWaited(q)}${S.isLater(q) ? `, put off by the learner until ${S.laterUntil(q)}` : ''}${q.item ? `, about feedback #${q.item}` : ''}) ${q.text}`;
+const ASK_USAGE = `ask-learner "what changes for them, your recommendation and why" [--item <n>]   (n: the feedback item it decides)
+       ask-learner                       the open ones
+       ask-learner --done <n> "why"      close one without their answer (no longer needed, decided another way)`;
 commands['ask-learner'] = () => {
-  const f = flags(argv, { done: 'string' });
-  const text = f._.join(' ').trim();
+  const f = flags(argv, { done: 'string', item: 'string' });
+  const text = textOrUsage(f, ASK_USAGE);
   if (f.done) {
-    if (!text) die('usage: ask-learner --done <n> "what they said (or: asked, no answer yet)"');
+    if (!text) die('usage: ask-learner --done <n> "why it is closed"');
     const q = S.doneQuestion(f.done, text);
-    if (!q) die(`no open question ${f.done} (bin/learn ask-learner lists them)`);
-    console.log(`ticked: ${q.text}\nIf the answer settles work for the builder, pass it on: bin/learn feedback "…"`);
+    if (!q) die(`no open decision ${f.done} (bin/learn ask-learner lists them)`);
+    console.log(`closed: ${q.text}`);
     return;
   }
   if (!text) {
     const qs = S.openQuestions();
-    console.log(qs.length ? qs.map(askLine).join('\n') : 'no open questions for the learner');
+    console.log(qs.length ? qs.map(askLine).join('\n') : 'no open decisions for the learner');
     return;
   }
-  console.log(`for the tutor to ask in the conversation: ${S.addQuestion(text, process.env.LEARN_JOB || (process.env.LEARN_SESSION ? 'tutor' : 'cli'))}`);
+  if (f.item != null && !/^\d+$/.test(f.item)) die('--item: the number of a feedback item (the line it starts on; bin/learn feedback lists them)');
+  let r;
+  try { r = S.addQuestion(text, process.env.LEARN_JOB || (process.env.LEARN_SESSION ? 'tutor' : 'cli'), { item: f.item != null ? Number(f.item) : null }); }
+  catch (e) { die(e.message); }
+  if (!r.added) { console.log(`already open as decision ${r.n} (since ${r.date}): not added again`); return; }
+  console.log(`shown to the learner on their "Waiting on you" page, behind the away button (decision ${r.n}${r.item ? `, about feedback #${r.item}` : ''}). `
+    + `Their answer is written to ${S.shown(S.QUESTIONS)}${r.item ? ` and on feedback #${r.item}` : ''}; the next maintenance run is told. Leave the item open meanwhile; don't ask it in a lesson.`);
 };
 
 // Something only the learner can fix (app/store.js, needs-you.md): the app shows the open ones on
-// the System page (Status) and marks the gear button. For any agent: a job, the tutor, a developer.
+// its "Waiting on you" page, with the decisions, and counts them on the away button. For any agent: a job, the tutor, a developer.
 commands['needs-you'] = () => {
   const f = flags(argv, { done: 'string', all: 'bool' });
   const text = f._.join(' ').trim();
@@ -1259,7 +1298,7 @@ commands['needs-you'] = () => {
     return;
   }
   const r = S.addNeed(text, by);
-  console.log(r.added ? `shown to the learner under the gear button (item ${r.n}). When it's fixed: bin/learn needs-you --done ${r.n} "what you saw"`
+  console.log(r.added ? `shown to the learner on their "Waiting on you" page, behind the away button (item ${r.n}). When it's fixed: bin/learn needs-you --done ${r.n} "what you saw"`
     : r.open ? `already open as item ${r.n} (since ${r.date}): not added again`
     : `the learner dismissed this on ${r.closed.date} (item ${r.n}): not shown again. Work around it.`);
 };
@@ -1306,7 +1345,7 @@ commands.commit = () => {
   const said = S.commitData(msg || `Update learning data ${S.localDate()}`, paths);
   console.log(said);
   // a private backup (the learner said yes, 2026-12-01): pushed in the background, so the tutor
-  // doesn't wait for the network; a failure lands under the app's gear button (store.js pushData)
+  // doesn't wait for the network; a failure lands on the app's "Waiting on you" page (store.js pushData)
   if (/^committed /m.test(said) && S.hasRemote()) {
     const { spawn } = require('child_process');
     spawn(process.execPath, [__filename, 'push', '--background'], { detached: true, stdio: 'ignore', env: process.env }).unref();
@@ -1334,7 +1373,7 @@ commands.push = () => {
       const r = S.pushData({ by: bg ? 'commit' : 'push' });
       if (!bg) {
         if (!r.length) console.log(process.env.LEARN_NO_GIT ? 'not pushed (LEARN_NO_GIT)' : 'the data home is not a git repo');
-        for (const x of r) console.log(x.state === 'pushed' ? `pushed${x.n ? ` ${x.n} commit(s)` : ''}: ${x.repo}` : x.state === 'current' ? `up to date: ${x.repo}` : x.state === 'no-remote' ? `no remote, nothing to push: ${x.repo}` : `push failed: ${x.repo}: ${x.error} (under the gear button now)`);
+        for (const x of r) console.log(x.state === 'pushed' ? `pushed${x.n ? ` ${x.n} commit(s)` : ''}: ${x.repo}` : x.state === 'current' ? `up to date: ${x.repo}` : x.state === 'no-remote' ? `no remote, nothing to push: ${x.repo}` : `push failed: ${x.repo}: ${x.error} (on the learner's "Waiting on you" page now)`);
         if (r.some(x => x.state === 'failed')) process.exitCode = 1;
       }
       if (!fs.existsSync(again)) break;
@@ -1529,7 +1568,7 @@ commands.status = async () => {
   // the code's version, from git alone (no fetch: bin/learn update --check does that)
   try { const U = require('../app/update'); console.log(`code: ${U.line(await U.info())}`); } catch {}
   const inbox = fs.existsSync(S.INBOX) ? fs.readdirSync(S.INBOX).filter(f => f.endsWith('.json')) : [];
-  console.log(`inbox: ${inbox.length} pending · feedback: ${S.openFeedback().length} open${S.openNeeds().length ? ` · needs the learner: ${S.openNeeds().length} open (bin/learn needs-you)` : ''}`);
+  console.log(`inbox: ${inbox.length} pending · feedback: ${S.openFeedback().length} open${S.openNeeds().length ? ` · needs the learner: ${S.openNeeds().length} open (bin/learn needs-you)` : ''}${S.openQuestions().length ? ` · decisions for the learner: ${S.openQuestions().length} open (bin/learn ask-learner)` : ''}`);
   for (const slug of S.listTopics()) {
     const m = S.loadTopicMeta(slug);
     const j = S.readJournal(slug);

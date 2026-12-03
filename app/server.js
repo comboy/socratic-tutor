@@ -182,6 +182,17 @@ function needsPayload() {
   const all = S.needs();
   return { open: all.filter(x => x.open), closed: all.filter(x => !x.open).slice(-5).reverse() };
 }
+// What waits for the learner, for the page behind the away button (web/js/decide.js): the agents'
+// decisions (questions.md; later: put off with "Not now", out of the count until `until`), what
+// only they can fix (needs-you.md), and the last few of each that were settled.
+// about: the feedback item a decision is about, so the page can show what it was asked for.
+function waitingPayload() {
+  const all = S.questions(), today = S.localDate();
+  let items = []; try { items = S.feedbackItems(); } catch {}
+  const about = q => { const it = q.item && items.find(x => x.n === q.item); return it ? { date: it.date, mine: /^learner\b/.test(it.source), text: it.text.slice(0, 1500) } : null; };
+  const ask = q => ({ n: q.n, date: q.date, by: q.by, text: q.text, later: S.isLater(q, today) ? S.laterUntil(q) : null, about: about(q), answer: q.answer });
+  return { asks: { open: all.filter(q => q.open).map(ask), answered: all.filter(q => !q.open).slice(-5).reverse().map(ask) }, needs: needsPayload() };
+}
 function safe(fn) { try { return fn(); } catch (e) { return { error: e.message }; } }
 
 // ---------- http ----------
@@ -229,20 +240,34 @@ const routes = {
     announce(slug, [saved]);
     return { slug, title, entry: saved };
   },
-  // "Needs you" (app/store.js, needs-you.md): what only the learner can fix, shown on the System
-  // page's Status tab and counted on the gear button; they close an item there as done or dismissed.
+  // What waits for the learner (waitingPayload above): the page behind the away button, and its count.
+  // "Needs you" (needs-you.md): what only they can fix; they close an item as done or dismissed.
+  'GET /api/waiting': () => waitingPayload(),
   'GET /api/needs': () => needsPayload(),
   'POST /api/needs/close': async (req) => {
     const b = await readBody(req);
     if (!['done', 'dismissed'].includes(b.how)) throw new Error('how: done or dismissed');
     const q = S.closeNeed(b.n, b.how, 'learner');
     // the browser repeats a send whose answer it didn't get: closed that way already is not an error
-    if (!q && S.needs().some(x => x.n === Number(b.n) && !x.open && x.closed.how === b.how && x.closed.by === 'learner')) return needsPayload();
+    if (!q && S.needs().some(x => x.n === Number(b.n) && !x.open && x.closed.how === b.how && x.closed.by === 'learner')) return waitingPayload();
     if (!q) throw new Error('that item is not open any more');
     log(`needs-you: item ${q.n} ${b.how} by the learner`);
     try { S.commitData(`Needs you: item ${q.n} ${b.how} in the UI`, [S.NEEDS]); } catch (e) { log('needs-you commit: ' + e.message); }
     broadcast({ type: 'needs' });
-    return needsPayload();
+    return waitingPayload();
+  },
+  // A decision (questions.md): yes / no close it (and note it on the feedback item it is about, so
+  // the next run sees it there); later ("Not now") keeps it open, out of the count for a few days.
+  'POST /api/asks/answer': async (req) => {
+    const b = await readBody(req);
+    if (!['yes', 'no', 'later'].includes(b.how)) throw new Error('how: yes, no or later');
+    const r = S.answerQuestion(b.n, b.how, b.text || '', 'learner');
+    if (!r && S.questions().some(x => x.n === Number(b.n) && !x.open && x.answer?.how === b.how && x.answer.by === 'learner')) return waitingPayload();
+    if (!r) throw new Error('that question is not open any more');
+    log(`decision ${r.q.n}: ${b.how} by the learner${r.item ? ` (noted on feedback #${r.item.n})` : ''}`);
+    try { S.commitData(`Decision ${r.q.n}: ${b.how === 'later' ? 'not now' : b.how} in the UI${r.item ? `, noted on feedback #${r.item.n}` : ''}`, [S.QUESTIONS, ...(r.item ? [S.FEEDBACK] : [])]); } catch (e) { log('decision commit: ' + e.message); }
+    broadcast({ type: 'needs' });
+    return waitingPayload();
   },
   'GET /api/jobs': () => J.status(),
   'POST /api/away': async (req) => { const b = await readBody(req); const st = J.start(b.jobs); broadcast({ type: 'jobs' }); return st; },
@@ -533,9 +558,9 @@ function watch() {
     else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => broadcast({ type: 'topic', topic: slug, part: parts[1] }));
   });
   // learner files, feedback, reports, job state: tell browsers (the Away popover, the "You" page)
-  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'state', path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
+  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'questions.md', 'state', path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
     if (rel === path.join('state', 'jobs.json')) debounce('jobs', () => broadcast({ type: 'jobs' }), 150);
-    else if (rel === 'needs-you.md') debounce('needs', () => broadcast({ type: 'needs' }), 150);
+    else if (rel === 'needs-you.md' || rel === 'questions.md') debounce('needs', () => broadcast({ type: 'needs' }), 150);
     else if (rel === path.join('state', 'update.json')) debounce('update', () => broadcast({ type: 'update' }), 150);
     else if (rel.startsWith('learner') || rel === 'feedback.md' || rel.startsWith('reports')) debounce('learner', () => broadcast({ type: 'learner' }), 200);
   });

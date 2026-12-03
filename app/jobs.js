@@ -138,9 +138,18 @@ function snapshot({ needs = true } = {}) {
   const od = openDue(st);
   if (running(st) && st.current?.name === OPEN) out.push('- open runs: this run is one');
   else out.push(`- open runs: ${od.every > 0 ? `the last: ${od.last ? ago(od.last) : 'never'}; one is ${od.due ? 'due: the next away run is one' : `due about every ${od.every} days`}` : 'off (config "openEvery": 0)'}`);
-  const fb = S.openFeedback();
-  out.push('', `## Feedback queue: ${fb.length} open item${fb.length === 1 ? '' : 's'} (${path.relative(S.CODE, S.FEEDBACK)})`);
-  for (const f of fb) out.push('- ' + f.replace(/^- \[ \] /, '').replace(/\s+/g, ' ').slice(0, 220) + (f.length > 230 ? '…' : ''));
+  // the learner's answers come first: an answer is what unblocks an item, and the reason they answer
+  // in the app at all is that the next run acts on it without anything more from them
+  const qb = S.questionsBrief(S.localDate(new Date(since)));
+  if (qb) out.push('', '## Decisions: open on the learner\'s page, and answered since the last run (questions.md; an answer is also on its feedback item)', qb);
+  const fb = S.feedbackItems().filter(x => x.open), waits = new Map();
+  for (const q of S.openQuestions()) if (q.item) waits.set(q.item, [...(waits.get(q.item) || []), q.n]);
+  out.push('', `## Feedback queue: ${fb.length} open item${fb.length === 1 ? '' : 's'} (${path.relative(S.CODE, S.FEEDBACK)}; #n is the line the item starts on: \`bin/learn feedback show <n>\`, \`feedback done <n> "…"\`)`);
+  for (const f of fb) {
+    const t = `${f.date} (${f.source}): ${f.text.replace(/\s+/g, ' ')}`;
+    const ans = t.length > 230 && t.match(/→ learner, \d{4}-\d\d-\d\d: (?:(?!→).)*$/);   // (the learner's answer is at the end: not cut off)
+    out.push(`- #${f.n}${waits.has(f.n) ? ` [WAITING ON THE LEARNER: decision ${waits.get(f.n).join(', ')}; don't redo it]` : ''} ` + (t.length > 230 ? t.slice(0, 220) + '…' : t) + (ans ? ' ' + ans[0].slice(0, 300) : ''));
+  }
   out.push('', '## Each kind of work: when it was last done (as a job of its own, or by a maintenance run: `bin/learn away did`)');
   for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)}${r.via ? ` (by ${r.via}: ${r.what || ''})` : ''}${r.report ? ` (reports/${r.report})` : ''}` : 'never'}`); }
   const failed = st.history.filter(h => h.exit !== 0).slice(-3);
@@ -181,7 +190,7 @@ function snapshot({ needs = true } = {}) {
   const stray = strayWork();
   if (stray.length) out.push('', '## Code: work not on the current branch (a run that stopped early leaves it here: review, test and merge it, or drop it)', ...stray);
   const nb = needs && S.needsBrief();
-  if (nb) out.push('', '## Waiting on the learner (needs-you.md: shown to them under the gear button)', nb);
+  if (nb) out.push('', '## Waiting on the learner (needs-you.md: on their "Waiting on you" page, behind the away button)', nb);
   const reps = reports(6);
   if (reps.length) out.push('', '## Latest reports (read the relevant ones: they say what was skipped or left open)', ...reps.map(r => `- reports/${r.file}: ${r.title}`));
   return out.join('\n');
@@ -218,14 +227,15 @@ function promptFor(name, reportFile) {
   const guides = available().filter(j => !SESSIONS.includes(j.name)).map(j => `- docs/jobs/${j.name}.md: ${j.desc}`).join('\n');
   const extra = name === MAINTAIN ? `\n## Guides you can hand a subagent (or follow yourself)\n\n${guides}\n\n## Snapshot\n\n${snapshot({ needs: false })}\n`
     : name === OPEN ? `\n## If you want them\n\nWhat is waiting and what the system cost lately: \`bin/learn away --snapshot\`. The job guides: ${available().filter(j => !SESSIONS.includes(j.name)).map(j => `docs/jobs/${j.name}.md`).join(', ')}.\n` : '';
-  return `You are running as a background job ("${name}") for the learning workspace in ${S.CODE}. The learner said they're away (the "I'm going away" button or \`bin/learn away\`): they aren't using the app for a while. The system is built so agents make the decisions and manage things while the learner focuses on learning (AGENTS.md, "Working here"). Nobody will answer questions during this run, so decide. What truly needs them (their goals, their taste between two good designs): \`bin/learn ask-learner "the question, with your recommendation"\`, one call per question; the tutor then asks it in the conversation, because a question that only sits in a report gets missed (it happened). Mention it in your final message too.
-- When you hit something only the learner can fix at their computer (a login that expired, a push or a download that is refused, a permission you weren't given, a tool to install, a quota), first try what you can with the access you have; if it still stands, \`bin/learn needs-you "what's wrong, what it holds up, and exactly what to do (the command to type)"\`. The app shows it under the gear button with a mark on the button, so it isn't found days later (it happened: a push without credentials, 57 commits). Only what they can act on: a bug, a failing test or a design doubt is yours to solve or to leave for the next run in feedback.md. One short line they can read between two lessons, no jargon. Then go on with the work that doesn't depend on it.
+  return `You are running as a background job ("${name}") for the learning workspace in ${S.CODE}. The learner said they're away (the "I'm going away" button or \`bin/learn away\`): they aren't using the app for a while. The system is built so agents make the decisions and manage things while the learner focuses on learning (AGENTS.md, "Working here"). Nobody will answer questions during this run, so decide. What truly needs their OK (their goals, their taste between two good designs, a change to a habit): \`bin/learn ask-learner "what changes for them, your recommendation and why" --item <n>\` (n: the feedback item it decides; one call per decision), and build what doesn't depend on it. The question appears on the learner's "Waiting on you" page in the app (a count on the away button), answered with Yes / No / Not now and a line of text; the answer is written on the item and the next run is told. Write it for a yes or a no, in a few plain lines, no jargon: they read it between two lessons. Not in your report (they don't read reports) and not in a lesson.
+- When you hit something only the learner can fix at their computer (a login that expired, a push or a download that is refused, a permission you weren't given, a tool to install, a quota), first try what you can with the access you have; if it still stands, \`bin/learn needs-you "what's wrong, what it holds up, and exactly what to do (the command to type)"\`. The app shows it on the same page, counted on the away button, so it isn't found days later (it happened: a push without credentials, 57 commits). Only what they can act on: a bug, a failing test or a design doubt is yours to solve or to leave for the next run in feedback.md. One short line they can read between two lessons, no jargon. Then go on with the work that doesn't depend on it.
 - Code (shareable, no personal data): ${S.CODE}. Commit code changes there with git, in small commits, so each one can be read and reverted on its own. It's meant to be shared with others who learn their own topics, so personal data (topics, names, notes) never goes there, not even in commit messages.
 - Learner data (personal, versioned apart from the code): ${rel(S.ROOT)}/${S.LEARNER_OUTSIDE ? `; the learner folder (profile.md, knowledge.md, pills/) is ${rel(S.LEARNER)}/` : ''}. Commit with \`bin/learn commit "…" -- <the files you changed>\`: naming your files keeps another agent's half-written ones out of your commit.
 - They're away, so the server restarting itself after code changes is fine. A tutor process may still be alive, idle in \`bin/learn wait\`: ${rel(S.STATE)}/ is its live queue and session state, so leave it and other processes alone, don't post to the learner (they'd find a lesson message from a job), and run the UI only through \`bin/learn test\` / \`bin/learn demo\` (throwaway copies on other ports).
 - AGENTS.md has the layout of the repo and the docs for each role.
 - This run ends when your turn ends, and nothing brings you back: a headless run has no later turn in which a background agent's result could arrive. So an agent you start must be waited for: start subagents in the foreground (several started in one message still run in parallel), and finish, merge and clean up what they did (their branches and worktrees) before your last message. Twice a job's whole report was "waiting for my agents": its tested commits sat on a branch for a day, and another agent's work sat uncommitted in a worktree. The same goes for a command left running in the background.
-- Your final message is saved verbatim as the report the learner reads when they're back (${rel(reportFile)}). Start it with a "# " title line, then keep it short and concrete: what you did (with commit hashes or file names), what you skipped and why, anything that needs their decision.
+- Your final message is saved verbatim as the report the learner reads when they're back (${rel(reportFile)}). Start it with a "# " title line, then keep it short and concrete: what you did (with commit hashes or file names), what you skipped and why, the decisions you left on their page (\`ask-learner\`).
+- A feedback item you finished: \`bin/learn feedback done <n> "what changed (commit)"\` (n: the line it starts on, as \`bin/learn feedback\` lists them). What you leave of it: one new item per piece (\`bin/learn feedback "…"\`), since an item with several parts never gets closed.
 ${needsNote()}
 ${body}${extra}`;
 }
