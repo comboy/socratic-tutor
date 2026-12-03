@@ -5,8 +5,8 @@ import { MOD, h, $, $$, store, skillById, levelOf, lvClass, fmtDate, fmtTime, sh
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
-import { app, send, go } from './app.js';
-import { openDock, togglePin, isPinned, renderDock } from './panels.js';
+import { app, send, go, goBack } from './app.js';
+import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
 import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
@@ -55,12 +55,19 @@ function openQs(t = curTrack()) { return t ? [app.d.pendingBy[t], ...app.d.queue
 // own pick, or by the first character typed (auto: it goes when the text does), with id '' when
 // they began with no question open. Whatever arrives meanwhile, the half-written answer goes to
 // the question it was begun for (docs/design.md, "While the learner is typing").
-const pickKey = t => `qpick:${app.topic.slug}:${t}`;
+const pickKey = t => `qpick:${app.topic.slug}:${t || 'a'}`;   // (one thread: the main thread's, as its draft is)
 const pinOf = t => { const p = store.get(pickKey(t), null); return typeof p === 'string' ? (p ? { id: p } : null) : p; };
 function curPending() {
   const t = curTrack(), qs = openQs(t);
-  if (!t) return qs[0] || null;
   const pin = pinOf(t);
+  // begun for a question the tutor has withdrawn since: the draft stays with it, marked withdrawn
+  // (drawComposer), and goes to it if sent. A half-written answer never moves to another question
+  // by itself; the learner can send it there with one click.
+  if (pin?.id && app.d.withdrawn?.has(pin.id) && store.get(draftKey('answer', t), '').trim()) {
+    const q = app.d.byId.get(pin.id);
+    if (q && (!t || trackOf(q) === t)) return q;
+  }
+  if (!t) return qs[0] || null;
   if (pin) {
     const q = qs.find(q => q.id === pin.id);
     if (q) return q;
@@ -75,8 +82,10 @@ function curPending() {
   const O = qs.length > 1 ? ordered() : null;
   return qs.length > 1 ? qs.reduce((a, b) => (O.indexOf(b) > O.indexOf(a) ? b : a)) : qs[0] || null;
 }
+// of the open questions, the one shown last (curPending without a pin)
+const curOpen = qs => (qs.length > 1 ? qs.reduce((a, b) => (ordered().indexOf(b) > ordered().indexOf(a) ? b : a)) : qs[0]);
 function pickQuestion(id, focus = true) {
-  const t = curTrack(); if (!t) return;
+  const t = curTrack();
   store.set(pickKey(t), { id, auto: false });
   markPending();
   if (focus) openComposer('answer'); else drawComposer(true);
@@ -229,7 +238,7 @@ export function render(center) {
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
   closeTracksPop();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
-  center.replaceChildren(h('div', { class: 'learn' }, noteEl, h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
+  center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
   anchor = null;
   // a link to a message in the other thread opens that thread
   const target0 = app.args[0] === 'm' && app.d.byId.get(app.args[1]);
@@ -243,7 +252,14 @@ export function render(center) {
   drawComposer();
   markSeen();
   const target = app.args[0] === 'm' && app.args[1];
-  requestAnimationFrame(() => (back ? putBack(back) : target ? reveal(target) : scrollBottom()));
+  // (from a msg:<topic>/<id>#table link in another topic: the block too)
+  const blk = target && app.revealBlock?.id === target ? app.revealBlock.block : null; app.revealBlock = null;
+  requestAnimationFrame(() => {
+    if (back) return putBack(back);
+    if (!target) return scrollBottom();
+    reveal(target);
+    if (blk) showBlock(thread.querySelector(`[id="m-${CSS.escape(target)}"]`), blk);
+  });
   const sc = $('#threadScroll');
   sc.addEventListener('scroll', onScroll);
   // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
@@ -255,6 +271,17 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) { if (args[0] === 'm' && args[1]) reveal(args[1]); }
+// Opened from a msg: link in another topic (app.js openElsewhere): the way back, until they take it,
+// dismiss it or go on to a third topic. A button where the eye already is, because the topic menu
+// and the browser's Back are not where a reader looks for "back to my lesson".
+function cameFromBar() {
+  const c = app.cameFrom;
+  if (!c || c.to !== app.topic.slug) return null;
+  const bar = h('div', { class: 'came-from', role: 'navigation' },
+    h('button', { class: 'btn btn-small came-back', title: `Back to the message in ${c.title} the link was in`, onclick: goBack }, icon('back'), 'Back to ', h('b', { text: c.title })),
+    h('button', { class: 'icon-btn came-close', title: 'Stay here (hide this button)', onclick: () => { app.cameFrom = null; bar.remove(); } }, icon('close')));
+  return bar;
+}
 
 const shown = e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'level', 'session'].includes(e.kind);
 // with two threads open, the conversation shows the current one (app talk and dividers in both)
@@ -739,7 +766,7 @@ function setMode(m) { mode = m; store.set('composerMode', m); }
 // goes when the text does). Typed, or put there by "Quote in my answer" (jot).
 function pinAnswer(text, pend) {
   const t = curTrack();
-  if (mode !== 'answer' || !t) return;
+  if (mode !== 'answer') return;   // (with one thread the pin only keeps a draft on a question withdrawn meanwhile: curPending)
   const p = pinOf(t);
   if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true }); }
   else if (p?.auto) store.set(pickKey(t), null);
@@ -775,6 +802,7 @@ function drawComposer(keepFocus) {
   if (hidden) { composer.replaceChildren(h('div', { class: 'composer-corner' }, welcomeBack(), h('div', { class: 'corner-row' }, trackBar, cornerButtons(pend)))); return; }
 
   const qtext = pend ? questionText(pend.text) : null;
+  const wd = pend && app.d.withdrawn?.get(pend.id);   // the draft's question was withdrawn after it was begun (curPending)
   // One draft per thread and mode, whatever question the box points at: the text in the box never
   // changes because the target did. (It used to be kept per review question, so a question
   // arriving emptied the box under the learner. A draft stored that way is taken over once.)
@@ -867,7 +895,7 @@ function drawComposer(keepFocus) {
         modeBtn('answer', pend ? 'Answer' : 'Reply', 'send', 'Answer the open question: it closes it and the tutor grades it  (a)'),
         modeBtn('ask', 'Ask', 'ask', 'A side question or "tell me more": the open question stays open  (q)')),
       trackBar,
-      h('span', { class: 'sub', text: mode === 'ask' ? (pend ? 'the question stays open' : '') : pend ? 'closes the question; the tutor grades it' : '' }),
+      h('span', { class: 'sub', text: mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question' : pend ? 'closes the question; the tutor grades it' : '' }),
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
@@ -877,6 +905,10 @@ function drawComposer(keepFocus) {
     // the question is shown only while answering it: an Ask is about something else, and the
     // question text would take the room its writer needs (it stays one click away: Go to question)
     mode === 'answer' ? strip : null,
+    mode === 'answer' && wd ? h('div', { class: 'q-withdrawn-note', role: 'status' },
+      h('span', { class: 'badge badge-withdrawn', text: 'withdrawn' }),
+      h('span', { class: 'qw-text', text: `The tutor withdrew this question after you began your answer${wd.note ? ` (${wd.note})` : ''}. Sent, it still goes to this question.` }),
+      qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: 'Your text stays; it then answers the question that is open now', onclick: () => pickQuestion(curOpen(qs).id, false) }, 'Answer the open question instead') : null) : null,
     pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q' },
       h('button', { class: 'q-jump', id: 'qJump', title: 'Scroll the conversation back to the message that asked this', onclick: () => revealQuestion(pend.id) }, icon('up'), h('span', { text: 'in the conversation' })),
       qBody) : null,
@@ -912,6 +944,7 @@ function drawComposer(keepFocus) {
 }
 // the hidden input: two buttons in the corner, saying whether a question waits or a draft is kept
 function cornerButtons(pend) {
+  if (pend && app.d.withdrawn?.has(pend.id)) pend = null;   // (a draft kept on a withdrawn question: nothing waits)
   // (a quote just jotted from the conversation shows on the button it went to: jot, below)
   const draftTag = m => store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
   setTimeout(() => { jotted = null; }, 0);
@@ -986,7 +1019,7 @@ async function doSend(kind, text, extra, box, key) {
   }
   sending = null;
   store.set(key, '');
-  if (kind === 'answer' && t) { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
+  if (kind === 'answer') { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
   drawComposer(true);
   afterSend(t);
   return true;

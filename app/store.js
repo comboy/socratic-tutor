@@ -451,10 +451,12 @@ function addTermUnlocked(slug, { term, short, body, ...meta }) {
 //                  short   the short answer given meanwhile, one line; answers: [msg ids] of it
 //                  remark  one line of the tutor's about how it will be answered
 //                  by      the message that carried the full answer (set when it is closed)
+//                  own     true: the learner added it on the Questions page, not in a message;
+//                  told    true once a tutor was shown it (`wait`, `resume`), so it is said once
 // "parked" used to hold both; old parked notes stay as they are (`note update <id> --kind question`
 // turns one into a kept question).
 const NOTE_KINDS = ['review', 'hole', 'parked', 'misconception', 'question'];
-const QUESTION_FIELDS = ['needs', 'refs', 'short', 'answers', 'remark', 'by'];
+const QUESTION_FIELDS = ['needs', 'refs', 'short', 'answers', 'remark', 'by', 'own', 'told'];
 function notesPath(slug) { return path.join(topicDir(slug), 'notes.json'); }
 function readNotes(slug) {
   const n = readJSON(notesPath(slug), null) || { next: 1, items: [] };

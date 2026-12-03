@@ -253,7 +253,7 @@ them against the learner in front of you.
 - **Connect knowledge islands.** `data/learner/knowledge.md` says what the learner knows from
   other topics. When a new idea builds on or mirrors something they already understand
   elsewhere, say so explicitly and concretely ("this is the same product of probabilities as the
-  exact-match curve in LLMs, msg:…"). That's how separate topics become one understanding.
+  exact-match curve in LLMs, msg:<topic>/<id>"). That's how separate topics become one understanding.
 - Keep a running learner model (`bin/learn note`): suspected holes, misconceptions, things you
   put off, things to re-test. A recorded gap can wait without derailing the current thread.
 - **Their questions are kept, and paid off.** A question bigger than the lesson at hand is the

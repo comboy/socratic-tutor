@@ -9,6 +9,7 @@
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
 //   [plain words](more:real name | optional detail) the actual name and more behind a simplified phrase
 //   [x](msg:ID#table2) one block of a message (table, fig; -row3 marks a row); msg:#table is this message's own
+//   [x](msg:topic/ID) a message of another topic (its card says which; a click opens that topic at it)
 //   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
 /* global marked, katex */
@@ -78,6 +79,15 @@ export function setMedia(slug, index = {}) {
   }
   media = { slug, index: index || {}, lookup };
 }
+// Render another topic's text (a msg:<topic>/<id> card): its media: pictures are that topic's.
+// A bare msg:ID in it is that topic's message too, so its link gets the topic's name.
+let foreign = null;   // { slug: the topic whose text is being drawn, home: the topic on screen }
+export function withMedia(slug, index, fn) {
+  const keep = media, keepF = foreign;
+  if (slug !== keep.slug) foreign = { slug, home: keepF?.home || keep.slug };
+  setMedia(slug, index);
+  try { return fn(); } finally { media = keep; foreign = keepF; }
+}
 // media:<file>, or a hotlinked Commons URL whose file was downloaded -> { src, info }
 export function mediaImage(href) { return localImage(String(href || '')); }
 function localImage(href) {
@@ -142,8 +152,13 @@ function makeRenderer() {
     if (m && m[1] === 'more') return `<span class="moreref" data-more="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
     if (m && m[1] === 'msg') {
       // msg:ID#table2-row3 names one block of the message; msg:#table one of the message it stands in
-      const [id, block = ''] = decodeURIComponentSafe(m[2]).split('#');
-      return `<button type="button" class="ref ref-msg${block ? ' ref-block' : ''}" data-ref="msg" data-id="${esc(id.trim())}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</button>`;
+      // msg:topic/ID: another topic's message (marked: a click leaves this topic)
+      let [id, block = ''] = decodeURIComponentSafe(m[2]).split('#');
+      id = id.trim();
+      if (foreign && id && !id.includes('/')) id = foreign.slug + '/' + id;
+      const away = (id.match(/^([a-z0-9][a-z0-9-]*)\//) || [])[1], home = foreign ? foreign.home : media.slug;
+      const other = away && away !== home;
+      return `<button type="button" class="ref ref-msg${block ? ' ref-block' : ''}${other ? ' ref-other' : ''}" data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</button>`;
     }
     if (m && m[1] === 'tip') return `<span class="tipref" data-tip="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
     if (m) return `<button type="button" class="ref ref-${m[1]}" data-ref="${m[1]}" data-id="${esc(decodeURIComponentSafe(m[2]))}">${text}</button>`;

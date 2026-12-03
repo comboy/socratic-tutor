@@ -280,9 +280,11 @@ const levelOf = el => { const c = el.closest?.('.hovercard'); return c ? +c.data
 function closeFrom(level) { while (cards.length > level) cards.pop().el.remove(); }
 function scheduleHide(level) { clearTimeout(hideT); hideT = setTimeout(() => closeFrom(level), 240); }
 function closeAll() { clearTimeout(showT); clearTimeout(hideT); closeFrom(0); }
-function showCardFor(target, level) {
+function showCardFor(target, level, content = cfg.hoverCard?.(target)) {
   if (!target.isConnected) return;
-  const content = cfg.hoverCard?.(target);
+  // a card that needs a request first (a message of another topic): shown when it comes, if the
+  // pointer is still on its link (or the link was clicked meanwhile: then nothing)
+  if (typeof content?.then === 'function') { content.then(c => { if (target.matches(':hover') && cards[level]?.for !== target) showCardFor(target, level, c); }); return; }
   closeFrom(level);
   if (!content) return;
   const c = document.createElement('div');

@@ -1987,6 +1987,58 @@ async function main() {
     await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
     await page.waitFor(`/No questions kept yet/.test(document.querySelector('.view-body')?.innerText || '') && document.querySelectorAll('.aq-row').length >= 5`, { timeout: 4000 });
   });
+  await test('a question of their own, added on the Questions page: on the list at once (not a message, nothing queued); a repeat is kept once; the tutor is shown it once, after its next message (wait) or in resume, as low priority', async () => {
+    const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
+    const inbox = () => { try { return fs.readdirSync(path.join(HOME, 'state/inbox')).length; } catch { return 0; } };
+    const j0 = journal().length, q0 = inbox();
+    try {
+      await page.nav(`${BASE}/#/demo/questions`, 900);
+      await page.waitFor(`document.querySelector('#qAdd')`, { timeout: 4000 });
+      await page.click('#qAdd'); await page.type('Could a model learn its own tokenizer?');
+      await page.key('Enter');
+      const got = await page.waitFor(`(() => { const c = [...document.querySelectorAll('.q-card')].find(c => /learn its own tokenizer/.test(c.innerText)); return c && { id: c.dataset.id, text: c.innerText,
+        said: document.querySelector('.q-add-said')?.textContent, box: document.querySelector('#qAdd').value }; })()`, { timeout: 4000 });
+      assert(/added here/.test(got.text) && /new: the tutor sees it with your next message/.test(got.text) && /^Kept\./.test(got.said) && got.box === '', 'on the list: ' + JSON.stringify(got));
+      const n = JSON.parse(fs.readFileSync(nf, 'utf8')).items.find(x => x.id === got.id);
+      assert(n && n.kind === 'question' && n.own === true && !n.told && n.status === 'open' && !n.ref, 'a noted question of their own: ' + JSON.stringify(n));
+      assert(journal().length === j0 && inbox() === q0, 'not a message: nothing journaled or queued');
+      await page.shot('questions-add-dark');
+      await page.dark(false); await sleep(250); await page.shot('questions-add-light'); await page.dark(true);
+      // the browser retrying the same question: kept once; an empty one is refused
+      const again = await api('/api/question', { topic: 'demo', text: 'Could a model learn its own tokenizer?' });
+      assert(again.again && again.note.id === got.id && JSON.parse(fs.readFileSync(nf, 'utf8')).items.filter(x => x.own).length === 1, 'kept twice: ' + JSON.stringify(again));
+      await api('/api/question', { topic: 'demo', text: ' ' }).then(() => assert(false, 'an empty question was kept'), e => assert(/Write the question first/.test(e.message), e.message));
+      // resume outside a tutor session shows it and leaves it for the tutor
+      let r = learn('resume', 'demo');
+      assert(new RegExp(`## New: a question the learner added on the Questions page \\(low priority[^\\n]*\\n  ${got.id} "Could a model learn its own tokenizer\\?"`).test(r) && /take each up when the lesson reaches it or in a pause/.test(r), 'resume: ' + r.slice(0, 3000));
+      assert(new RegExp(`${got.id} \\[needs not named\\] Could a model[^\\n]*\\(added on the Questions page\\)`).test(r), 'in the list of questions: ' + r);
+      assert(!JSON.parse(fs.readFileSync(nf, 'utf8')).items.find(x => x.id === got.id).told, 'resume outside the tutor session marked it told');
+      // the tutor's next wait: the message first, then the question, once
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-ownq-'));
+      fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+      const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: 'ownq-session' };
+      const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+        JSON.stringify({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
+      const wait = () => spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+      try {
+        fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'ownq-session', topic: 'demo', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+        enqueue('ownq-1', 'a lesson message');
+        r = wait();
+        assert(r.status === 0 && /── A QUESTION THE LEARNER ADDED ON THE QUESTIONS PAGE \(low priority: reply to the above first; no need to answer now\) ──/.test(r.stdout) && r.stdout.includes(`${got.id} "Could a model learn its own tokenizer?"`)
+          && r.stdout.indexOf('a lesson message') < r.stdout.indexOf('THE LEARNER ADDED'), 'wait: ' + r.stdout + r.stderr);
+        assert(JSON.parse(fs.readFileSync(path.join(copy, 'topics/demo/notes.json'), 'utf8')).items.find(x => x.id === got.id).told === true, 'told is recorded');
+        enqueue('ownq-2', 'another one');
+        r = wait();
+        assert(/another one/.test(r.stdout) && !/THE LEARNER ADDED/.test(r.stdout), 'said twice: ' + r.stdout);
+        const r2 = spawnSync(process.execPath, [BIN, 'resume', 'demo'], { env: cenv, encoding: 'utf8' }).stdout;
+        assert(!/## New: a question the learner added/.test(r2) && /\(added on the Questions page\)/.test(r2), 'resume after it was told: ' + r2.slice(0, 2000));
+      } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+      // once told, the card no longer says "new"
+      const nn = JSON.parse(fs.readFileSync(nf, 'utf8')); nn.items.find(x => x.id === got.id).told = true; fs.writeFileSync(nf, JSON.stringify(nn, null, 2));
+      await page.waitFor(`(() => { const c = document.querySelector('.q-card[data-id="${got.id}"]'); return c && /what it needs first isn.t named yet/.test(c.innerText) && !/new: the tutor/.test(c.innerText); })()`, { timeout: 5000 });
+    } finally { fs.writeFileSync(nf, notes0); }
+  });
   await test('wiki You: the knowledge pill shows and copies', async () => {
     await page.nav(`${BASE}/#/demo/wiki/you`, 900);
     await page.waitFor(`document.querySelector('#pillShow')`, { timeout: 4000 });
@@ -2583,6 +2635,46 @@ async function main() {
     assert(c.kind === 'table 2, row 3' && c.marked === 'nitrogen both', 'its own table: ' + JSON.stringify(c));
     await page.click('#zz-own', 500);
     assert(await page.eval(`(() => { const t = document.querySelectorAll('[id="m-${src}"] table')[1]; return t.classList.contains('block-flash') && t.querySelector('tr.block-flash')?.textContent.includes('nitrogen') && !document.querySelector('.hovercard'); })()`), 'own table shown in place');
+  });
+  await test('a link to another topic\'s message: msg:<topic>/<id> shows it in a card with its topic\'s name (a block too), a click opens that topic at it with a way back; post refuses an unknown topic, a missing message, and a bare id only another topic has', async () => {
+    const refuse = text => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: text }); return r.status !== 0 ? r.stdout + r.stderr : null; };
+    let out = refuse('See [this](msg:nosuch/2026-01-05.2).');
+    assert(out && /no topic "nosuch"/.test(out), 'an unknown topic: ' + out);
+    out = refuse('See [this](msg:demo/2026-01-05.999).');
+    assert(out && /no such message in demo/.test(out), 'a message the other topic does not have: ' + out);
+    out = refuse('See [this](msg:2026-01-05.2).');
+    assert(out && /demo has one: if that is the one, write msg:demo\/2026-01-05\.2/.test(out), 'a bare id is this topic\'s; the other topic\'s is named: ' + out);
+    post('cells', 'As in the other course: [the welcome](msg:demo/2026-01-05.2), [its picture](msg:demo/2026-01-05.2#fig).');
+    const src = lastTutor('cells').id, sel = `[id="m-${src}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .ref-other').length === 2`, { timeout: 4000 });
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-other')].forEach((b, i) => b.id = 'zz-x' + i)`);
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { topic: c.querySelector('.hc-topic')?.textContent, kind: c.querySelector('.hc-kind')?.textContent || '',
+      text: c.querySelector('.hc-body')?.innerText.slice(0, 40), foot: c.querySelector('.hc-foot')?.textContent, viz: !!c.querySelector('.hc-body .viz') }; })()`, { timeout: 3000 });
+    await page.hover('#zz-x0', 900);
+    let c = await card();
+    assert(c.topic === 'How LLMs work (demo)' && /Welcome to/.test(c.text) && /Click to open How LLMs work \(demo\) at this message/.test(c.foot), 'the card, with the topic: ' + JSON.stringify(c));
+    await page.shot('cross-topic-card-dark');
+    await page.dark(false); await sleep(250); await page.shot('cross-topic-card-light'); await page.dark(true);
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    await page.hover('#zz-x1', 900); c = await card();
+    assert(c.topic === 'How LLMs work (demo)' && c.kind === 'figure' && c.viz, 'a block of the other topic\'s message: ' + JSON.stringify(c));
+    await page.mouse('mouseMoved', 5, 5); await sleep(500);
+    await page.click('#zz-x0', 1200);
+    const there = await page.waitFor(`(() => { const m = document.querySelector('[id="m-2026-01-05.2"]'); const b = document.querySelector('.came-from'); return m && b && { hash: location.hash, sel: document.querySelector('#topicSel').value, flash: m.classList.contains('flash'), back: b.innerText.replace(/\\s+/g, ' ').trim() }; })()`, { timeout: 4000 });
+    assert(there.hash === '#/demo/learn/m/2026-01-05.2' && there.sel === 'demo' && there.flash && /Back to Cell biology \(demo\)/.test(there.back), 'that topic, at the message, a way back: ' + JSON.stringify(there));
+    await page.shot('cross-topic-opened-dark');
+    await page.dark(false); await sleep(250); await page.shot('cross-topic-opened-light'); await page.dark(true);
+    await page.click('.came-from .came-back', 1200);
+    const back = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${src}"]'); return m && document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }; })()`, { timeout: 4000 });
+    assert(back.hash === `#/cells/learn/m/${src}` && !back.bar, 'back at the message the link was in: ' + JSON.stringify(back));
+    // the browser's Back does the same; a block link opens the other topic at its block
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-other')].forEach((b, i) => b.id = 'zz-x' + i)`);
+    await page.click('#zz-x1', 1200);
+    await page.waitFor(`document.querySelector('#topicSel').value === 'demo' && document.querySelector('[id="m-2026-01-05.2"] .block-flash')`, { timeout: 4000 });
+    await page.eval('history.back()'); await sleep(1200);
+    const b2 = await page.waitFor(`document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }`, { timeout: 4000 });
+    assert(b2.hash === `#/cells/learn/m/${src}` && !b2.bar, 'browser Back: ' + JSON.stringify(b2));
   });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
@@ -4163,6 +4255,54 @@ async function main() {
         const J = [T, q1, h1, h2, { id: 'w.4', kind: 'withdraw', target: 'w.2', track: 'b' }, { id: 'w.5', kind: 'withdraw', target: 'w.1', track: 'b' }]; const s = S.queueState(J);
         console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
       assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
+    } finally { learn('track', 'cells', 'close'); }
+  });
+  await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
+    const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const J = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    learn('track', 'cells', 'open', 'Draft lesson', 'Draft review');
+    try {
+      postB('Draft probe.\n\n:::question\nWD-DRAFT-Q: what does a lysosome hold?\n:::');
+      const q = lastTutor('cells').id;
+      postB('Held.\n\n:::question\nWD-HELD: name a membrane-bound organelle.\n:::', '--queue', '--expect', 'any one');
+      const held = lastTutor('cells').id;
+      await page.nav(`${BASE}/#/cells/learn/m/${q}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('[id="m-${q}"].pending-q') && document.querySelector('#answerBox')`, { timeout: 4000 });
+      await page.click('#answerBox'); await page.type('enzymes, half an answer');
+      learn('question', 'withdraw', 'cells', q, '--note', 'moved on');
+      const box = await page.waitFor(`(() => { const n = document.querySelector('#composer .q-withdrawn-note'); return n && document.querySelector('[id="m-${held}"]') && { note: n.innerText, q: document.querySelector('#composer .box-q')?.innerText || '',
+        text: document.querySelector('#answerBox').value, focus: document.activeElement?.id, move: !!document.querySelector('#qwMove') }; })()`, { timeout: 5000 });
+      assert(/withdrawn/.test(box.note) && /moved on/.test(box.note) && /WD-DRAFT-Q/.test(box.q) && !/WD-HELD/.test(box.q) && box.text === 'enzymes, half an answer' && box.focus === 'answerBox' && box.move, 'the draft stays with the withdrawn question: ' + JSON.stringify(box));
+      await page.shot('draft-withdrawn-dark');
+      await page.dark(false); await sleep(250); await page.shot('draft-withdrawn-light'); await page.dark(true);
+      const n0 = J().length;
+      await page.click('#composer .send-btn', 800);
+      const sent = await until(() => J().slice(n0).find(e => e.role === 'user' && e.kind === 'answer'), 'the answer saved');
+      assert(sent.replyTo === q && sent.text === 'enzymes, half an answer', 'sent to the withdrawn question: ' + JSON.stringify(sent));
+      assert(/WD-HELD/.test(learn('pending', 'cells')), 'the open review question is still open: ' + learn('pending', 'cells'));
+      // what the tutor's wait says about it (on a copy, so the running fake tutor is not involved)
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wd-'));
+      try {
+        fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343), LEARN_SESSION: 'wd-session' };
+        fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'wd-session', topic: 'cells', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+        execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...sent, topic: 'cells' })], { env: cenv });
+        const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+        assert(new RegExp(`answers ${q.replace('.', '\\.')}, a question you withdrew`).test(w.stdout), 'wait: ' + w.stdout + w.stderr);
+      } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+      // again, and this time the learner moves the draft to the open question
+      postB('Another.\n\n:::question\nWD-SECOND: and a peroxisome?\n:::');
+      const q2 = lastTutor('cells').id;
+      await page.waitFor(`document.querySelector('[id="m-${q2}"]')`, { timeout: 5000 });
+      await page.eval(`(() => { const b = [...document.querySelectorAll('#composer .q-pick')].find(x => x.dataset.q === '${q2}'); if (b) b.click(); })()`);
+      await page.click('#answerBox'); await page.type('second draft');
+      learn('question', 'withdraw', 'cells', q2);
+      await page.waitFor(`document.querySelector('#composer .q-withdrawn-note') && /WD-SECOND/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      await page.click('#qwMove', 500);
+      const moved = await page.waitFor(`!document.querySelector('#composer .q-withdrawn-note') && { q: document.querySelector('#composer .box-q')?.innerText || '', text: document.querySelector('#answerBox').value }`, { timeout: 3000 });
+      assert(/WD-HELD/.test(moved.q) && moved.text === 'second draft', 'moved to the open question, text kept: ' + JSON.stringify(moved));
+      await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
     } finally { learn('track', 'cells', 'close'); }
   });
   await test('viz-check: draws a message\'s viz blocks headless in both themes, reports hidden, overlapping, cut-off, unreadable and tiny text, saves PNGs; post reminds', async () => {

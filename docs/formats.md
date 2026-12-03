@@ -89,6 +89,10 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   message (or wiki page) the link stands in: use it whenever you say "the table", "the second
   row", "the figure": the learner said such a reference sent them "on a hunt" for which table
   was meant. `post` checks that the message has that many tables.
+  **Another topic's message**: `[the carriers lesson](msg:<topic>/2026-11-13.42)` (with `#table`
+  too). Its card shows the message with that topic's name; a click opens that topic at it, with a
+  "Back to …" button. A bare id is always this topic's: `post` refuses one that only another topic
+  has and says which `msg:<topic>/<id>` to write.
 - `[text](term:softmax)`: glossary entry (spaces are fine: `[lr](term:learning rate)`).
   Glossary terms in your text are linked automatically (every occurrence, see glossary.md
   below), so you rarely need this.

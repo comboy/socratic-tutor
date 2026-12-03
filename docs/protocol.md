@@ -165,7 +165,7 @@ Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`
 `:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` callouts ·
 `$…$` and `$$…$$` KaTeX with `\k{key}{tex}` highlight keys · `{{text|key}}` linked highlighting
 (everything sharing a key lights up together, so connect prose ↔ formula ↔ matrix rows) ·
-`[text](msg:2026-11-13.42)`, `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·
+`[text](msg:2026-11-13.42)` (`msg:<topic>/<id>` for another topic's), `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·
 `![caption](media:file.png)` images downloaded with `bin/learn image` (offline, credited) ·
 `![caption](visual:name?step=2)` a prepared, checked drawing or animation (`bin/learn visuals`; below) ·
 ```` ```viz matrix|vector|bars|tokens|flow|plot|steps|residual|figure|js ```` blocks (`figure`: a real
@@ -335,6 +335,10 @@ with each chapter"). A block counts as in place at level 2. When the last one ge
 tells you at once and `resume` puts the question on top of its list: that is the moment the
 learner was promised, so give the full answer at the next fitting point, say that it is the
 answer to what they asked back then, and close it with `note done <id> --by <that message> "…"`.
+The learner can also add a question themselves on that page (a note with `own: true`, no
+`--ref`): it is not a message, so it doesn't interrupt; `wait` shows it once under your next
+message as a low-priority block (and `resume` under "New: …"). Take it up when the lesson reaches
+it or in a pause, name its `--needs`, and treat it from then on like the ones you noted.
 
 ## Topic switch and handoff
 

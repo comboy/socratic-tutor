@@ -327,6 +327,9 @@ button.badge { cursor: pointer; }
 .queue-tag { background: var(--well); color: var(--muted); border: 1px solid var(--line); }
 .queue-tag.open { background: var(--answer-soft); color: var(--answer); border-color: transparent; }
 /* two open questions in one thread (its own and a revealed review question): pick which one the box answers */
+/* the draft's question was withdrawn after it was begun (learn.js curPending) */
+.q-withdrawn-note { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); background: var(--band); border-bottom: 1px solid var(--line-soft); }
+.q-withdrawn-note .qw-text { flex: 1; min-width: 0; }
 .q-strip { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; padding: 5px 14px; border-bottom: 1px solid var(--line-soft); font-size: 12px; color: var(--muted); }
 .q-strip-l { margin-right: 4px; }
 .q-pick { display: inline-flex; align-items: center; gap: 4px; height: 22px; padding: 0 9px; border-radius: 11px; border: 1px solid var(--line); background: var(--card); color: var(--fg); font: 600 12px var(--sans); cursor: pointer; }
@@ -459,6 +462,10 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 @keyframes ready-glow { 50% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); } }
 .track-tab.st-turn .track-st { color: var(--answer); }
 /* the switch note: a small toast under the bar, so the tabs keep their width */
+/* opened from a link in another topic: the way back (learn.js cameFromBar) */
+.came-from { display: flex; align-items: center; gap: 6px; padding: 5px 12px; background: var(--band); border-bottom: 1px solid var(--line); flex: none; }
+.came-from .came-back { max-width: calc(100% - 40px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.came-from .came-back b { margin-left: -2px; }
 .track-note[hidden] { display: none; }
 .track-note { position: absolute; z-index: 4; top: 8px; left: 50%; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 5px 12px; font-size: 12.5px; color: var(--fg); background: var(--card); border: 1px solid var(--accent-line); border-radius: 7px; box-shadow: var(--shadow-pop); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
 .track-chip { display: inline-flex; align-items: center; height: 18px; padding: 0 6px; border-radius: 4px; font: 700 10.5px var(--mono); background: var(--well); color: var(--muted); border: 1px solid var(--line); white-space: nowrap; }
@@ -555,6 +562,8 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 .hc-more .hc-body { color: var(--fg); font-size: 13.5px; }
 /* a msg: link to one table or figure: the card holds the whole block, with the row it names marked */
 .ref-msg.ref-block::before { content: "▦ "; }
+.ref-msg.ref-other::before { content: "↗ "; }   /* another topic's message: a click leaves this one */
+.hc-topic { font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--well); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 .hc-block { max-height: min(70vh, 560px); overflow: auto; }
 .hc-block table { margin: 4px 0; }
 .hc-row > td { background: var(--accent-soft); }
@@ -1258,6 +1267,12 @@ button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hov
 .q-sec .gl-letter { display: flex; align-items: baseline; gap: 6px; font: 700 11.5px var(--sans); text-transform: uppercase; letter-spacing: .04em; padding: 5px 14px; }
 .q-sec .gl-letter .count { color: var(--faint); }
 .q-sec-note { margin-left: auto; font-weight: 500; text-transform: none; letter-spacing: 0; color: var(--muted); }
+/* a question of the learner's own, added on the page (questions.js addBox) */
+.q-add { border-bottom: 1px solid var(--line-soft); }
+.q-add-row { display: flex; gap: 8px; align-items: center; }
+.q-add-row .input { flex: 1; min-width: 0; }
+.q-add-said { margin-top: 5px; color: var(--muted); } .q-add-said:empty { display: none; } .q-add-said.error { color: var(--bad); }
+.q-card.flash { animation: flash 1.6s ease-out; }
 .q-card { display: flex; flex-direction: column; gap: 7px; padding: 12px 16px 13px; border-bottom: 1px solid var(--line-soft); border-left: 3px solid var(--ask); }
 .q-card.qs-ready { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 6%, var(--card)); }
 .q-card.qs-answered { border-left-color: var(--line); }

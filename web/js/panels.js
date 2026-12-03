@@ -3,7 +3,7 @@
 import { h, $, store, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm } from './terms.js';
-import { plain, md, previewSource } from './md.js';
+import { plain, md, previewSource, withMedia } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
 import { app, go, renderLeft, getJSON } from './app.js';
@@ -376,6 +376,23 @@ const DOCK = {
   },
 };
 
+// ---------------------------------------------------------------- messages of other topics
+// msg:<topic>/<id> links to a message of another topic (a course that builds on an earlier one);
+// a bare id, or one with this topic's name, is this topic's. -> { slug: null | other topic, id }
+export function msgRef(raw) {
+  const m = String(raw || '').match(/^([a-z0-9][a-z0-9-]*)\/(.*)$/);
+  return m && m[1] !== app.topic?.slug ? { slug: m[1], id: m[2] } : { slug: null, id: m ? m[2] : String(raw || '') };
+}
+// -> Promise of { topic, title, media, entry }, kept a minute (a card shown again needs no request)
+const others = new Map();
+export function otherMsg(slug, id) {
+  const k = slug + '/' + id, c = others.get(k);
+  if (c && Date.now() - c.at < 60e3) return c.p;
+  const p = getJSON(`/api/msg/${encodeURIComponent(slug)}/${encodeURIComponent(id)}`).catch(err => { others.delete(k); throw err; });
+  others.set(k, { p, at: Date.now() });
+  return p;
+}
+
 // ---------------------------------------------------------------- hover cards
 // One block of a rendered message, by the name a link gives it (msg:ID#table2-row3): the second
 // table, its third body row marked. Kinds: table, fig (drawings and images, in reading order).
@@ -441,27 +458,11 @@ export function hoverCard(t) {
       h('div', { class: 'hc-foot', text: `Explained in ${occ.length} message${occ.length === 1 ? '' : 's'}${termPage(e) ? ' · has its own page' : ''} · click for details` }));
   }
   if (t.dataset.ref === 'msg') {
-    const e = app.d.byId.get(t.dataset.id);
-    if (t.dataset.block) {
-      // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
-      // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
-      const e0 = t.dataset.id ? app.d.byId.get(t.dataset.id) : null, here = t.dataset.id ? null : blockRoot(t);
-      const full = e0 ? rich(/^table/.test(t.dataset.block) ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
-      const b = findBlock(e0 ? full : here, t.dataset.block);
-      if (b) {
-        const el = e0 ? b.el : b.el.cloneNode(true);
-        (e0 ? b.row : b.row && el.querySelectorAll('tbody tr')[[...b.el.querySelectorAll('tbody tr')].indexOf(b.row)])?.classList.add('hc-row');
-        for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
-        full.replaceChildren(el);
-        return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? (e0.role === 'tutor' ? 'Tutor' : 'You') : 'Here' }),
-          e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
-          full, h('div', { class: 'hc-foot', text: e0 ? 'Click to open the message at this place' : 'Click to go to it' }));
-      }
-    }
-    if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !t.dataset.id ? 'Not found in this message' : 'Message not found' });
-    return h('div', {}, h('div', { class: 'hc-head' }, h('b', { text: e.role === 'tutor' ? 'Tutor' : 'You' }), h('span', { class: 'muted small', text: shortId(e.id) })),
-      rich(previewSource(e.text), 'hc-body hc-msg hl-scope', { terms: false }),
-      h('div', { class: 'hc-foot', text: 'Click to open in the side panel' }));
+    // a message of another topic: fetched (a promise; rich.js shows the card when it is there), drawn with that topic's images
+    const r = msgRef(t.dataset.id);
+    if (r.slug) return otherMsg(r.slug, r.id).then(x => withMedia(x.topic, x.media, () => msgCard(t, x.entry, x)),
+      err => h('div', { class: 'hc-body muted', text: err.message }));
+    return msgCard(t, r.id ? app.d.byId.get(r.id) : null, null);
   }
   if (t.dataset.ref === 'skill') {
     const fd = (app.topic.meta.foundations || []).find(f => f.id === t.dataset.id);
@@ -473,4 +474,31 @@ export function hoverCard(t) {
       s.summary ? rich(s.summary, 'hc-body', { terms: false }) : h('div', { class: 'hc-body muted', text: 'No summary yet' }));
   }
   return null;
+}
+
+// The card of a msg: link. e: the message (null: not found, or msg:#table, a block of the text the
+// link stands in); from: { topic, title } when it is another topic's.
+function msgCard(t, e, from) {
+  const who = e => (e.role === 'tutor' ? 'Tutor' : 'You');
+  const topicTag = from ? h('span', { class: 'hc-topic', title: `A message of another topic: ${from.title}`, text: from.title }) : null;
+  if (t.dataset.block) {
+    // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
+    // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
+    const e0 = e, here = msgRef(t.dataset.id).id ? null : blockRoot(t);
+    const full = e0 ? rich(/^table/.test(t.dataset.block) ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
+    const b = findBlock(e0 ? full : here, t.dataset.block);
+    if (b) {
+      const el = e0 ? b.el : b.el.cloneNode(true);
+      (e0 ? b.row : b.row && el.querySelectorAll('tbody tr')[[...b.el.querySelectorAll('tbody tr')].indexOf(b.row)])?.classList.add('hc-row');
+      for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
+      full.replaceChildren(el);
+      return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? who(e0) : 'Here' }),
+        topicTag, e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
+        full, h('div', { class: 'hc-foot', text: !e0 ? 'Click to go to it' : from ? `Click to open ${from.title} at this place` : 'Click to open the message at this place' }));
+    }
+  }
+  if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !msgRef(t.dataset.id).id ? 'Not found in this message' : 'Message not found' });
+  return h('div', {}, h('div', { class: 'hc-head' }, h('b', { text: who(e) }), topicTag, h('span', { class: 'muted small', text: shortId(e.id) })),
+    rich(previewSource(e.text), 'hc-body hc-msg hl-scope', { terms: false }),
+    h('div', { class: 'hc-foot', text: from ? `Click to open ${from.title} at this message` : 'Click to open in the side panel' }));
 }
