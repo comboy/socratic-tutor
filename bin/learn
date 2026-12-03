@@ -122,6 +122,7 @@ bin/learn share check [--history] [--terms] · share export <dir>   personal tra
 bin/learn away [jobs…] | --list | --snapshot   learner is away: one maintenance session looks at everything and decides
                                          (about weekly an open one instead); or run these jobs: maintain, open, builder, reviewer, wiki, visuals, janitor, task
 bin/learn away did <job> "what"          (the maintenance session) a kind of work done without a run of its own, e.g. a review
+bin/learn away log [--as <role>] "what"  (a background job) a line of your own in the run's progress log, which the learner sees live
 
 Tutor commands (docs/protocol.md). [t] = optional topic, defaults to the current one:
 bin/learn resume [t]                     everything needed to pick up a topic, in one compact print

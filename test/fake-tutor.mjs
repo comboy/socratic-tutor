@@ -15,7 +15,10 @@
 //     automatic handoff can be tested (CLAUDE_CONFIG_DIR must point somewhere disposable)
 //   - when `wait` prints a HANDOFF block: replies if needed, then runs `bin/learn handoff`;
 //     on a TOPIC SWITCH block it hands off to the new topic without replying
-//   - `-p <prompt>` (a background job): prints a fake report and exits
+//   - `-p <prompt>` (a background job): prints a fake report and exits; with `--output-format
+//     stream-json` (how app/agent.js runs Claude Code headless) as events like Claude Code's: a few
+//     steps (one in a subagent, one Bash command with a secret in it that must not reach the
+//     progress log), a line of its own (`away log`), and the report as the `result` event
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,7 +34,25 @@ if (process.argv[2] === '-p') {
   // state/fake-job-did ("<job> <what>"): record a kind of work as done the way a maintenance session does (`away did`)
   if (process.env.LEARN_HOME) try { const d = fs.readFileSync(path.join(process.env.LEARN_HOME, 'state', 'fake-job-did'), 'utf8').trim().split(' '); execFileSync(process.execPath, [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn'), 'away', 'did', ...d], { env: process.env }); } catch {}
   // FAKE_JOB_REPORT: the job's last message, as given (a run whose turn ended early)
-  setTimeout(() => { console.log(process.env.FAKE_JOB_REPORT || `# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.`); process.exit(0); }, secs * 1000);
+  const report = process.env.FAKE_JOB_REPORT || `# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.`;
+  if (process.argv.includes('stream-json')) {
+    const ev = o => process.stdout.write(JSON.stringify({ session_id: 'fake', ...o }) + '\n');
+    const said = (content, parent = null) => ev({ type: 'assistant', parent_tool_use_id: parent, message: { role: 'assistant', content } });
+    ev({ type: 'system', subtype: 'init', model: 'fake-model', cwd: process.cwd(), tools: [] });
+    said([{ type: 'thinking', thinking: 'hidden' }, { type: 'text', text: 'Looking at what is waiting.\nSecond line, not logged.' }]);
+    said([{ type: 'tool_use', id: 'tu1', name: 'Bash', input: { command: 'curl -H "Authorization: SECRET-TOKEN-123" x', description: 'Check the feedback queue' } }]);
+    ev({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu1', content: 'SECRET-TOKEN-123 output' }] } });
+    said([{ type: 'tool_use', id: 'tu2', name: 'Agent', input: { description: 'builder: feedback items', subagent_type: 'general-purpose', prompt: 'do the work' } }]);
+    ev({ type: 'system', subtype: 'task_started', tool_use_id: 'tu2', description: 'builder: feedback items', is_backgrounded: false });
+    said([{ type: 'tool_use', id: 'tu3', name: 'Edit', input: { file_path: path.join(process.cwd(), 'app', 'jobs.js'), old_string: 'SECRET-TOKEN-123', new_string: 'x' } }], 'tu2');
+    try { execFileSync(process.execPath, [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn'), 'away', 'log', 'Merged the fake branch'], { env: process.env }); } catch {}
+    setTimeout(() => {
+      ev({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu2', content: [{ type: 'text', text: 'done' }] }] } });
+      said([{ type: 'text', text: report }]);
+      ev({ type: 'result', subtype: 'success', is_error: false, duration_ms: secs * 1000 + 300, num_turns: 5, result: report });
+      process.exit(0);
+    }, secs * 1000);
+  } else setTimeout(() => { console.log(report); process.exit(0); }, secs * 1000);
 } else {
 const BIN = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn');
 const HOME = process.env.LEARN_HOME;

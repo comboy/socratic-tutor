@@ -441,7 +441,10 @@ async function handle(req, res) {
     const pm = p.match(/^\/api\/pill\/([a-z0-9-]+)$/);
     if (pm && req.method === 'GET') return S.listTopics().includes(pm[1]) ? send(res, 200, { topic: pm[1], text: require('./pill').pill(pm[1]) }) : send(res, 404, { error: 'no such topic' });
     const rp = p.match(/^\/api\/report\/([\w.-]+\.md)$/);
-    if (rp && req.method === 'GET') { const t = J.readReport(rp[1]); return t == null ? send(res, 404, { error: 'no such report' }) : send(res, 200, { file: rp[1], text: t }); }
+    if (rp && req.method === 'GET') { const t = J.readReport(rp[1]); const l = J.tail(rp[1].replace(/\.md$/, '')); return t == null ? send(res, 404, { error: 'no such report' }) : send(res, 200, { file: rp[1], text: t, ...(l?.size ? { log: l.id } : {}) }); }
+    // a background run's progress log, from byte ?from= on (the log view follows a running one)
+    const lp = p.match(/^\/api\/jobs\/log\/([\w.-]+)$/);
+    if (lp && req.method === 'GET') { const l = J.readLog(lp[1], url.searchParams.get('from')); return l ? send(res, 200, l) : send(res, 404, { error: 'no such log' }); }
     const r = routes[`${req.method} ${p}`];
     if (r) return send(res, 200, await r(req, url));
     // a topic's downloaded images (bin/learn image)
@@ -524,6 +527,8 @@ function walk(root, depth, skip = () => false, rel = '', out = []) {
 function watch() {
   const timers = new Map();
   const debounce = (key, fn, ms = 120) => { clearTimeout(timers.get(key)); timers.set(key, setTimeout(fn, ms)); };
+  // (a progress log grows a line every few seconds for an hour: a debounce could wait for ever; this runs at most every `ms`, and once after the last change)
+  const throttle = (key, fn, ms) => { if (!timers.has(key)) timers.set(key, setTimeout(() => { timers.delete(key); fn(); }, ms)); };
   // topics/<slug>/<file> and one folder level below (journal/, media/, terms/, pages/)
   watchTree(S.TOPICS, () => walk(S.TOPICS, 3), rel => {
     const parts = rel.split(path.sep);
@@ -535,6 +540,7 @@ function watch() {
   // learner files, feedback, reports, job state: tell browsers (the Away popover, the "You" page)
   watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'state', path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
     if (rel === path.join('state', 'jobs.json')) debounce('jobs', () => broadcast({ type: 'jobs' }), 150);
+    else if (/^state[\\/]jobs[\\/][\w.-]+\.log$/.test(rel) && !/runner\.log$/.test(rel)) throttle('log:' + rel, () => { const t = J.tail(path.basename(rel, '.log')); if (t) broadcast({ type: 'joblog', ...t }); }, 400);
     else if (rel === 'needs-you.md') debounce('needs', () => broadcast({ type: 'needs' }), 150);
     else if (rel === path.join('state', 'update.json')) debounce('update', () => broadcast({ type: 'update' }), 150);
     else if (rel.startsWith('learner') || rel === 'feedback.md' || rel.startsWith('reports')) debounce('learner', () => broadcast({ type: 'learner' }), 200);
