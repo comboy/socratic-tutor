@@ -25,6 +25,8 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-test-'));
 fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(HOME, 'topics'), { recursive: true });
 fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(HOME, 'learner'), { recursive: true });
+// (as on a real install, where an earlier run made it: a log written there must still reach the page live)
+fs.mkdirSync(path.join(HOME, 'state', 'jobs'), { recursive: true });
 const REAL_FEEDBACK = path.join(CODE, 'data', 'feedback.md');
 const realFeedback = () => { try { return fs.readFileSync(REAL_FEEDBACK, 'utf8'); } catch { return null; } };
 // config.json of the test home. redeliverSeconds: a message the fake tutor leaves unanswered

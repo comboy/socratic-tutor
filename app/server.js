@@ -589,7 +589,7 @@ function watch() {
     else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => broadcast({ type: 'topic', topic: slug, part: parts[1] }));
   });
   // learner files, feedback, reports, job state: tell browsers (the Away popover, the "You" page)
-  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'questions.md', 'state', path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
+  watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'questions.md', 'state', path.join('state', 'jobs'), path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {
     if (rel === path.join('state', 'jobs.json')) debounce('jobs', () => broadcast({ type: 'jobs' }), 150);
     else if (/^state[\\/]jobs[\\/][\w.-]+\.log$/.test(rel) && !/runner\.log$/.test(rel)) throttle('log:' + rel, () => { const t = J.tail(path.basename(rel, '.log')); if (t) broadcast({ type: 'joblog', ...t }); }, 400);
     else if (rel === 'needs-you.md' || rel === 'questions.md') debounce('needs', () => broadcast({ type: 'needs' }), 150);

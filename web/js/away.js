@@ -77,11 +77,12 @@ function close() { pop?.remove(); pop = null; clearInterval(ticker); ticker = nu
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#awayBtn')) close(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) close(); });
 
-// While something waits for them, the button opens that page first (there is reading and a click
+// While something waits for them and nothing runs, the button opens that page first (there is reading and a click
 // to do, which a popover is too small for); on the page, the button opens the popover as usual.
 export async function toggleAway() {
   if (pop) { close(); return; }
-  if (waitingCount() && app.view !== 'waiting' && app.topic) { go('waiting'); return; }
+  // (not while a run goes: then the popover is where its progress shows, with a line to the page)
+  if (waitingCount() && !st?.running && app.view !== 'waiting' && app.topic) { go('waiting'); return; }
   pop = h('div', { class: 'popover away-pop' });
   document.body.append(pop);
   const r = $('#awayBtn').getBoundingClientRect();
@@ -129,8 +130,8 @@ function fill() {
       h('button', { class: 'btn btn-small btn-quiet', onclick: async () => { try { st = await post('/api/jobs/stop'); } catch (e) { note = e.message; } fill(); renderAwayBtn(); } }, 'Stop'));
   } else {
     const waiting = WAITING.map(([n, label]) => [n(st.counts) || 0, label]).filter(([n]) => n);
-    const go = h('button', { class: 'btn btn-primary btn-small', id: 'awayGo', onclick: async () => {
-      go.disabled = true;
+    const goBtn = h('button', { class: 'btn btn-primary btn-small', id: 'awayGo', onclick: async () => {
+      goBtn.disabled = true;
       try { st = await post('/api/away', {}); note = ''; }
       catch (e) { note = 'Could not start: ' + e.message; }
       fill(); renderAwayBtn();
@@ -141,7 +142,7 @@ function fill() {
         waiting.length ? h('div', {}, ...waiting.map(([n, label]) => h('div', { class: 'away-wait' }, h('span', { class: 'away-count', text: String(n) }), h('span', { text: label(n) }))))
           : h('div', { class: 'pop-hint', text: 'Nothing obvious; they may still tidy up or find something.' })),
       h('p', { class: 'pop-hint', text: 'Code changes are tested and committed; your data is committed to its own repo. Restarts are fine while you’re away.' }));
-    foot = h('div', { class: 'pop-f' }, h('span', { class: 'pop-hint', text: 'Uses your agent’s quota.' }), h('span', { class: 'spacer' }), go);
+    foot = h('div', { class: 'pop-f' }, h('span', { class: 'pop-hint', text: 'Uses your agent’s quota.' }), h('span', { class: 'spacer' }), goBtn);
   }
   if (note) body.append(h('div', { class: 'pop-note pop-warn', text: note }));
   const reps = st.reports || [];

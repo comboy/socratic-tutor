@@ -164,7 +164,9 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
       if (!l.trim()) continue;
       let d = null; if (l.startsWith('{')) try { d = JSON.parse(l); } catch {}
       if (d && typeof d === 'object' && d.type) { try { out.push(...event(d)); } catch {} }
-      else { plain += l + '\n'; out.push({ role: null, text: l }); }
+      // (a line that starts like an event and doesn't parse: one cut off mid-write, possibly the whole report so far)
+      else if (l.startsWith('{')) out.push({ role: null, text: '(an incomplete event)' });
+      else { plain += l + '\n'; out.push({ role: null, text: clip(l, 300) }); }
     }
     return out;
   }

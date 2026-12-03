@@ -221,6 +221,7 @@ function readReport(file) {
 const logId = id => { if (!/^[\w.-]+$/.test(String(id)) || /^\.|^runner$/.test(id)) throw new Error('bad log name'); return path.join(LOGS, id + '.log'); };
 const hms = (d = new Date()) => d.toTimeString().slice(0, 8);
 function logLine(file, role, text) {
+  role = String(role || '').replace(/[[\]]+/g, ' ').trim();   // ([role] is how a line is read back)
   try { fs.appendFileSync(file, (role ? `${hms()} [${role}] ${text}` : String(text)).replace(/\n*$/, '\n')); } catch {}
 }
 // the last line of a log and when it was written -> { id, line, at, size } | null
@@ -236,7 +237,7 @@ function tail(id) {
 }
 // a log from byte `from` on (the viewer asks for what is new); a long one from its last 512 KB
 function readLog(id, from = 0) {
-  const f = logId(id);
+  let f; try { f = logId(id); } catch { return null; }
   let size; try { size = fs.statSync(f).size; } catch { return null; }
   from = Math.max(0, Math.min(Number(from) || 0, size));
   const cut = size - from > 512 * 1024;
