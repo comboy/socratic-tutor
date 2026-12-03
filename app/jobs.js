@@ -259,13 +259,14 @@ async function runAll(names) {
     for (let k = 2; fs.existsSync(path.join(S.REPORTS, id + '.md')) || fs.existsSync(path.join(LOGS, id + '.log')); k++) id = `${stamp()}-${name}-${k}`;
     const reportFile = path.join(S.REPORTS, id + '.md'), logFile = path.join(LOGS, id + '.log');
     // (a session id of our choosing, so its transcript tells which model ran and what it used)
-    const A0 = agent(), sid = A0.sessions ? require('crypto').randomUUID() : null, asked = A0.sessions ? modelFor('job') : null;
+    let A0 = null; try { A0 = agent(); } catch {}   // (a bad "agent" in config.json: the start below fails and says so in the report)
+    const sid = A0?.sessions ? require('crypto').randomUUID() : null, asked = A0?.sessions ? modelFor('job') : null;
     s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), ...(step.why ? { why: step.why } : {}), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}) };
     writeState(s);
     S.ensureDir(LOGS); S.ensureDir(S.REPORTS);
     let exit = 1, out = '';
     try {
-      const A = A0;
+      const A = A0 || agent();
       const log = fs.openSync(logFile, 'a');
       const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile, step), id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name }), stdio: ['ignore', 'pipe', log] });
       child.stdout.on('data', d => { out += d; fs.appendFileSync(logFile, d); });

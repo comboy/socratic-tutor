@@ -1316,7 +1316,9 @@ commands.push = () => {
   try { fs.writeFileSync(lock, String(process.pid), { flag: 'wx' }); }
   catch {
     const pid = Number(fs.readFileSync(lock, 'utf8')) || 0;
-    if (pid && T.alive(pid)) { fs.writeFileSync(again, ''); if (!bg) console.log('a push is running; it pushes this commit too when it is done'); return; }
+    // (a lock older than a push can take is left over: its pid may belong to another process by now)
+    let age = Infinity; try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch {}
+    if (pid && T.alive(pid) && age < 10 * 60e3) { fs.writeFileSync(again, ''); if (!bg) console.log('a push is running; it pushes this commit too when it is done'); return; }
     fs.writeFileSync(lock, String(process.pid));
   }
   try {

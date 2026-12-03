@@ -228,7 +228,9 @@ function pushData({ by = 'push' } = {}) {
   if (process.env.LEARN_NO_GIT) return [];
   const out = [];
   for (const repo of dataRepos()) {
-    const git = (a, o = {}) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90e3, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' }, ...o });
+    // (no prompt of any kind: GIT_TERMINAL_PROMPT for https, BatchMode for ssh's passphrase and host-key questions)
+    const git = (a, o = {}) => execFileSync('git', a, { cwd: repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 90e3,
+      env: { ...process.env, GIT_TERMINAL_PROMPT: '0', GIT_SSH_COMMAND: process.env.GIT_SSH_COMMAND || 'ssh -o BatchMode=yes' }, ...o });
     const remotes = git(['remote']).trim().split('\n').filter(Boolean);
     if (!remotes.length) { out.push({ repo, state: 'no-remote' }); continue; }
     let up = null; try { up = git(['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}']).trim(); } catch {}
@@ -241,15 +243,21 @@ function pushData({ by = 'push' } = {}) {
       git([...helper, 'push', '-q', ...(up ? [] : ['-u', remote, 'HEAD'])]);
       out.push({ repo, state: 'pushed', n });
     } catch (e) {
-      const why = String(e.stderr || e.message).split('\n').map(l => l.trim()).filter(l => l && !/^hint:/.test(l)).slice(-2).join(' ').slice(0, 220);
-      out.push({ repo, state: 'failed', n, error: why });
+      const raw = String(e.stderr || e.message);
+      // (never a credential in the message: it goes into needs-you.md, which is committed and pushed)
+      const why = raw.split('\n').map(l => l.trim()).filter(l => l && !/^hint:/.test(l)).slice(-2).join(' ').replace(/\/\/[^@\s/]*@/g, '//').replace(/\b(gh[pousr]_|github_pat_)\w+/g, '***').slice(0, 220);
+      // rejected because the remote has commits this machine lacks (pushed from another machine)
+      const behind = /\[rejected\]|non-fast-forward|fetch first/.test(raw);
+      out.push({ repo, state: 'failed', n, error: why, behind });
     }
   }
   const failed = out.filter(r => r.state === 'failed');
   try {
     if (failed.length) {
       const r = failed[0], url = (() => { try { return execFileSync('git', ['remote', 'get-url', 'origin'], { cwd: r.repo, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim().replace(/\/\/[^@/]*@/, '//'); } catch { return 'its remote'; } })();
-      addNeed(`${PUSH_LIKE}: pushing it to ${url} failed (${r.error || 'no reason given'}). Nothing is lost, it is all committed on this machine; only the copy there falls behind. If your login expired: in a terminal, \`gh auth login\`, then \`bin/learn push\`.`, by, { like: PUSH_LIKE });
+      addNeed(r.behind
+        ? `${PUSH_LIKE}: ${url} has commits this machine doesn't (pushed from another machine?), so the push was refused. Nothing is lost. In a terminal: \`git -C ${shown(r.repo)} pull --rebase\`, then \`bin/learn push\`.`
+        : `${PUSH_LIKE}: pushing it to ${url} failed (${r.error || 'no reason given'}). Nothing is lost, it is all committed on this machine; only the copy there falls behind. If your login expired: in a terminal, \`gh auth login\`, then \`bin/learn push\`.`, by, { like: PUSH_LIKE });
     } else if (out.some(r => r.state === 'pushed' || r.state === 'current')) {
       for (const x of openNeeds().filter(x => x.text.startsWith(PUSH_LIKE))) closeNeed(x.n, 'resolved', by, 'a later push went through');
     }
