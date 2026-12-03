@@ -86,8 +86,9 @@ is what lets you judge the whole; reading everything yourself spends it.
   arriving a day later.
 - The full `bin/learn test` once before you finish, after everything is merged, and a look at the
   screenshots in `test/out/` for visual changes. It takes over ten minutes, longer than a
-  foreground shell call may run: start it in the background with its output in a file, and wait
-  for it before your last message (`--only "<part of a name>"` while working). The running app
+  foreground shell call may run: start it in the background with its output in a file and a
+  limit of 40 minutes (a background command's default limit, 10, stopped one at 150 of 155 tests
+  on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
   picks up what you commit.
 - Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
   `bin/learn commit "…" -- <paths>`. Feedback items done are marked in `data/feedback.md` with what
