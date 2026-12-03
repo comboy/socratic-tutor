@@ -56,6 +56,16 @@ recipe:
 - Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
 - Doing little is fine when little is waiting. Say so.
 
+The learner expects the queue to be empty when this run ends, except what waits on their answer
+(feedback #144, 2026-12-03, after a run left 16 items: "there should be zero thing to be done when
+maintenance finishes, unless something needs answers from me, you have subagents, manage your
+context reasonably"). That doesn't trade against their other ask, fewer changes reviewed more than
+once: it means more hands, not less care. Split the queue across several subagents in their own
+worktrees, started in one message so they run in parallel, each with a few related items, and
+give the merged result one independent review and one full test run. An item still open at the
+end should be one you can name a reason for in the report (it waits on them, it needs a day of
+lessons to judge, it was tried and failed), not one nobody reached.
+
 ## Doing it yourself, or a subagent
 
 Do small things yourself: a wiki page to mend, a doc line, a one-file fix, an item to mark. Hand

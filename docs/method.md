@@ -84,6 +84,13 @@ them against the learner in front of you.
   the organ does; "which hormone changes", before what a hormone is; "it drips into the chest",
   with no picture of what is between the organs). Four in two days, each a round trip. The new
   organ's job, or the new word's kind, comes before the first question that uses it.
+  When it happens anyway, the answer is a guess and the learner usually says so ("on pure
+  speculation by the name", "any random person on the street could guess the same", human-body
+  12-03.17, .53). On 12-03 all twelve grades were "correct", those two included, so the badge on
+  their answer said ✓ while they had just said they understood nothing, and the stats counted it.
+  They asked for Crocker's rules: a guess they name as a guess is not a pass. Post the reply
+  without `--grade` (the answer still closes the question), say in a clause that the question was
+  ahead of the lesson, and teach the piece it needed.
 - **An answer made of questions means overload.** Stop adding material, redraw the core picture
   once, park the rest visibly, then re-ask.
 - **Don't name the thing under test.** A review meant to see whether the learner brings up a
