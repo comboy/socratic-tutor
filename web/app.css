@@ -637,12 +637,17 @@ svg text { -webkit-user-select: none; user-select: none; }
 .fig-badge { fill: var(--kc, var(--k0)); stroke: #fff; stroke-width: 1.5px; vector-effect: non-scaling-stroke; }
 /* the numbers: dark on a light key colour, white on a dark one, whatever the theme (a lime key had
    white numbers nobody could read, 2026-12-03); var(--lv-text) where relative colours aren't known */
-.fig-badge-n { fill: var(--lv-text); fill: oklch(from var(--kc, var(--k0)) clamp(0.16, (0.7 - l) * 1000, 1) 0 0); font-family: var(--sans); font-weight: 700; }
+.fig-badge-n { fill: var(--lv-text); font-family: var(--sans); font-weight: 700; }
 .fig-arrow-label { font-family: var(--sans); font-weight: 650; paint-order: stroke; stroke: #fff; stroke-linejoin: round; }
 .fig-list { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 3px; font-size: 13px; line-height: 1.4; }
 .fig-list li { display: flex; gap: 8px; align-items: baseline; padding: 2px 6px; border-radius: 4px; }
 .fig-n { flex: none; min-width: 1.5em; height: 1.5em; line-height: 1.5em; border-radius: 50%; text-align: center; font-size: 11.5px; font-weight: 700; color: var(--lv-text); background: var(--kc, var(--k0)); }
-.fig-n { color: oklch(from var(--kc, var(--k0)) clamp(0.16, (0.7 - l) * 1000, 1) 0 0); }
+/* (a declaration with var() is never dropped at parse time: without @supports a browser that
+   doesn't know relative colours would get no colour at all, not the fallback above) */
+@supports (color: oklch(from red l c h)) {
+  .fig-badge-n { fill: oklch(from var(--kc, var(--k0)) clamp(0.16, (0.7 - l) * 1000, 1) 0 0); }
+  .fig-n { color: oklch(from var(--kc, var(--k0)) clamp(0.16, (0.7 - l) * 1000, 1) 0 0); }
+}
 .fig-cap { margin-top: 4px; }
 .lightbox .fig-big { cursor: zoom-out; width: min(94vw, calc((100vh - 220px) * var(--ar))); max-width: none; }
 .lightbox .fig-big img { width: 100%; max-width: none; max-height: none; padding: 0; border-radius: 0; box-shadow: none; }
