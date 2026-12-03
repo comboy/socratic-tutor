@@ -130,9 +130,25 @@ and write of your data asks first. (`LEARN_HOME=/path` and `"learner": "../somew
 
 ## Updating
 
-`git pull` in this checkout. The builder job commits its own app changes here too, so a pull may
-merge; your data is in `data/` and never touched by it. The command is `bin/learn` for historical
-reasons (the repo is socratic-tutor, the UI says "learn").
+The app looks for a newer version by itself: about once a day the server runs a plain `git fetch`
+of the branch's upstream (nothing personal is sent; no login prompt can appear; a failure is only
+"couldn't check", noted on the System page). When the remote has commits this checkout doesn't,
+the gear button gets a small blue dot, and System → Status lists them with an "Update now" button
+(`app/update.js`; `bin/learn update` is the same from a terminal, `bin/learn update --check`
+fetches and lists, `bin/learn status` and `doctor` show the version).
+
+Updating is a fast-forward (`git merge --ff-only`) and nothing else. It is refused, with the
+reason, when the checkout has uncommitted changes in tracked files (an agent at work), or commits
+of its own that the remote lacks (the builder job and the developers commit here: ahead or
+diverged is theirs to push or rebase, and a diverged checkout gets no dot, since the learner can't
+act on it). It also waits while the tutor writes a reply, a tutor starts, a message is on its way
+or background jobs run. After it, the server restarts into the new code, the browsers reload the
+pages (at the same place), and the running tutor is told at its next message what came in and which
+guides changed. The launcher in the terminal keeps the code it started with until `bin/learn` is
+next started. `state/update.json` keeps when it last checked and what the last update brought; no
+remote, no upstream branch, a detached HEAD or not a git checkout all just make it "not
+available". Your data is in `data/`, its own repo, and an update never touches it. The command is
+`bin/learn` for historical reasons (the repo is socratic-tutor, the UI says "learn").
 
 ## Setup and troubleshooting
 

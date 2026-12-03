@@ -110,6 +110,8 @@ bin/learn needs-you "what's wrong, what it holds up, what to do"   something onl
                                          an install): shown under the app's gear button. No text: list · --done <n> "what you saw": it's fixed
 bin/learn allow [code] [--list]          let in the browser from another machine that is waiting (with several: the code on its page); you type this, never an agent
 bin/learn doctor                         check this machine has what's needed (Node, git, the agent and its login, Chrome)
+bin/learn update [--check]               a newer version of the app on its git remote: --check fetches and lists it; plain
+                                         fast-forwards a clean checkout when the tutor is idle (the System page's button)
 bin/learn serve [--host ip]              web server only (http://localhost:${S.PORT})
 bin/learn demo [--empty|--real] [--port n] [--no-open] [--keep]   the UI on a throwaway copy of the demo data
                                          (--empty: the first-run screen; --real: your topics), with a fake tutor
@@ -200,7 +202,7 @@ commands.demo = () => {
   if (!f.empty && fs.existsSync(learner)) fs.cpSync(learner, path.join(home, 'learner'), { recursive: true });
   const port = f.port || '4748';
   console.log(`demo data: ${home}${f.keep ? ' (kept)' : ' (deleted on exit)'}\nfake tutor: type anything, it echoes. Ctrl+C to stop.`);
-  const env = { ...process.env, LEARN_HOME: home, LEARN_PORT: port, LEARN_CLAUDE: path.join(S.CODE, 'test', 'fake-tutor.mjs'), LEARN_NO_GIT: '1',
+  const env = { ...process.env, LEARN_HOME: home, LEARN_PORT: port, LEARN_CLAUDE: path.join(S.CODE, 'test', 'fake-tutor.mjs'), LEARN_NO_GIT: '1', LEARN_UPDATE: 'off',
     CLAUDE_CONFIG_DIR: path.join(home, 'claude'), LEARN_HANDOFF_TOKENS: process.env.LEARN_HANDOFF_TOKENS || '400000', LEARN_PARENT_PID: String(process.pid) };
   const topic = f._[0] || (f.empty ? null : f.real ? defaultTopic() : 'demo');
   const child = spawn(process.execPath, [__filename, 'start', ...(topic ? [topic] : []), ...(f['no-open'] ? ['--no-open'] : [])], { stdio: 'inherit', env });
@@ -229,6 +231,7 @@ commands.pill = () => {
   if (f.write) console.log(`wrote ${rel(P.write(t))}`); else process.stdout.write(P.pill(t));
 };
 commands.doctor = () => require('../app/doctor').cli();
+commands.update = () => require('../app/update').cli(argv);
 commands.share = () => { try { require('../app/share').cli(argv); } catch (e) { die(e.message); } };
 
 // `bin/learn` is the only command the learner needs, and running it again is harmless: if the
@@ -1523,6 +1526,8 @@ commands.status = async () => {
     const w = (await require('../app/client').api('GET', '/api/access/waiting')).waiting;
     if (w.length) console.log(`${w.length} browser${w.length > 1 ? 's' : ''} waiting to be let in (${w.map(x => `${x.code}: ${x.browser} at ${x.addr}`).join('; ')}): if that is you, type \`bin/learn allow\` in a terminal`);
   } catch {}
+  // the code's version, from git alone (no fetch: bin/learn update --check does that)
+  try { const U = require('../app/update'); console.log(`code: ${U.line(await U.info())}`); } catch {}
   const inbox = fs.existsSync(S.INBOX) ? fs.readdirSync(S.INBOX).filter(f => f.endsWith('.json')) : [];
   console.log(`inbox: ${inbox.length} pending · feedback: ${S.openFeedback().length} open${S.openNeeds().length ? ` · needs the learner: ${S.openNeeds().length} open (bin/learn needs-you)` : ''}`);
   for (const slug of S.listTopics()) {

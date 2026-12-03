@@ -65,6 +65,8 @@ async function ready() {
 
 async function cli() {
   const list = await checks({ tests: true });
+  // the version: informational (an old or unknown one doesn't stop anything)
+  try { const U = require('./update'); list.push({ name: 'version', ok: true, detail: U.line(await U.info()) }); } catch {}
   console.log(report(list));
   const bad = list.filter(c => !c.ok && !c.optional);
   console.log(bad.length ? `\n${HANDOFF}` : `\nAll set${list.some(c => !c.ok) ? ' (the · line only matters for `bin/learn test`)' : ''}. Run bin/learn.`);

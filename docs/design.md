@@ -92,7 +92,11 @@ a minimalist "modern web" page.
   used last again, so an item left open for days doesn't take the feedback box away. Two ways to
   close one, because the agents act differently on each: "Done" (they check it works and carry
   on) and "Dismiss" (they stop asking and work around it). The bar for an item is "the learner
-  can act on it": a bug or a design doubt is the agents' own to solve.
+  can act on it": a bug or a design doubt is the agents' own to solve. A newer version of the app on its remote
+  (`app/update.js`) is news, not a problem: a small blue dot on the gear and the Status tab
+  instead of a number (the owner asked for "maybe a dot on settings, then a button there",
+  2026-12-02); it opens Status once, where the incoming changes are listed above "Update now".
+  The count wins when both are there, and a checkout the learner can't update (diverged) gets no dot.
 - **Show only what is measured.** The Status tab is what trust in the delivery rests on ("25
   messages sent, all picked up, none had to be delivered again"), so every number on it comes from
   a file that records it (the journal, the agent's transcript, `state/server.log`,

@@ -115,6 +115,11 @@ function newsSince(sessionId, topic) {
       out.push(`report of the ${r.name} job: ${rel(path.join(S.REPORTS, r.file))}: ${String(r.title).slice(0, 140)}  (it may have changed progress.md, the notes, the glossary or the app: read it when it touches what you are teaching)`);
     }
   } catch {}
+  // the app was updated from its remote (app/update.js) while this tutor ran: the guides it read may have changed
+  try {
+    const a = S.readJSON(require('./update').FILE, {})?.applied;
+    if (a && Date.parse(a.at) > since) out.push(`the app was updated (${a.from} → ${a.to}, ${a.n} commit${a.n > 1 ? 's' : ''}: ${a.subjects.slice(0, 3).join('; ').slice(0, 200)}${a.n > 3 ? '; …' : ''})${a.docs?.length ? `. Changed guides: ${a.docs.join(', ')}: re-read what concerns you before your next reply` : ''}`);
+  } catch {}
   markNewsSeen(sessionId, now);
   return out;
 }

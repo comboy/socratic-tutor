@@ -66,9 +66,10 @@ Code and personal data are kept apart so the code can be shared:
   agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
-  the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), access from other
-  machines (`access.js`), personal traces before sharing (`share.js`), the commands' client to
-  the local server (`client.js`). No dependencies.
+  the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
+  app from its remote (`update.js`), access from other machines (`access.js`), personal traces
+  before sharing (`share.js`), the commands' client to the local server (`client.js`). No
+  dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
   visuals prepared ahead per topic, `app/visuals.js`, `docs/visuals.md`).

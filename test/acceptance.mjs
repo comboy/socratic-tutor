@@ -38,8 +38,30 @@ const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
 delete process.env.LEARN_HOST;
+// The code checkout `bin/learn update` and the System page look at (app/update.js): a throwaway
+// clone of a throwaway bare repo, never this checkout and its real remote (no test fetches anything).
+// gitRepo(dir) -> { g(...args), commit(subject, files) } with a fixed identity and branch main.
+const GIT_ID = { GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@example.com', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@example.com' };
+function gitRepo(dir) {
+  const g = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], env: { ...process.env, ...GIT_ID } });
+  const commit = (subject, files) => { for (const [f, t] of Object.entries(files)) { fs.mkdirSync(path.dirname(path.join(dir, f)), { recursive: true }); fs.writeFileSync(path.join(dir, f), t); } g('add', '-A'); g('commit', '-qm', subject); return g('rev-parse', '--short', 'HEAD').trim(); };
+  return { dir, g, commit };
+}
+// -> { bare, upstream (a clone that pushes), code (the checkout under test) }
+function codeRepos(root) {
+  fs.mkdirSync(root, { recursive: true });
+  const bare = path.join(root, 'remote.git');
+  execFileSync('git', ['init', '-q', '--bare', '-b', 'main', bare]);
+  const up = gitRepo(path.join(root, 'upstream'));
+  fs.mkdirSync(up.dir); up.g('init', '-q', '-b', 'main'); up.commit('first version', { 'README.md': 'v1\n' }); up.g('remote', 'add', 'origin', bare); up.g('push', '-q', '-u', 'origin', 'main');
+  execFileSync('git', ['clone', '-q', bare, path.join(root, 'code')], { stdio: 'ignore' });
+  return { bare, upstream: up, code: gitRepo(path.join(root, 'code')) };
+}
+const UPD = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-code-'));
+const CODE_REPOS = codeRepos(UPD);
 const ENV = { ...process.env, LEARN_HOME: HOME, LEARN_NO_GIT: '1', LEARN_PORT: PORT, LEARN_CLAUDE: path.join(CODE, 'test', 'fake-tutor.mjs'),
-  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000' };
+  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir };
+delete ENV.LEARN_UPDATE;
 // stderr is captured (it is in the error when the command fails): a refusal a test expects must not read as a failure
 const learn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 const api = async (p, body) => {
@@ -406,6 +428,76 @@ async function main() {
       assert(/up to date/.test(run('push').stdout), 'nothing left to push');
       assert(!g(home, 'config', '--list', '--local').includes('credential'), 'the credential helper is per command, never written into the config');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  });
+  await test('self-update: bin/learn update --check lists what is new on the remote; update fast-forwards only a clean checkout with nothing of its own (local changes, diverged, ahead are left alone and said); a failed fetch is only "couldn\'t check"; the tutor hears of it at its next wait', async () => {
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-upd-')), home = path.join(root, 'home');
+    const R = codeRepos(path.join(root, 'repos')), code = R.code, up = R.upstream;
+    // no server on this port: the command decides by itself (with a server it asks the server, which knows whether the tutor is mid-reply)
+    const uenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 342), LEARN_UPDATE_REPO: code.dir, LEARN_SESSION: 'upd-session' };
+    const run = (args, extra = {}) => spawnSync(process.execPath, [BIN, ...args], { env: { ...uenv, ...extra }, encoding: 'utf8', timeout: 60000 });
+    const head = () => code.g('rev-parse', '--short', 'HEAD').trim();
+    const state = () => JSON.parse(fs.readFileSync(path.join(home, 'state/update.json'), 'utf8'));
+    try {
+      let r = run(['update', '--check']);
+      assert(r.status === 0 && /^code: \w{7} \(\d{4}-\d\d-\d\d\) on main · up to date with origin\/main \(checked just now\)$/m.test(r.stdout), 'current: ' + r.stdout + r.stderr);
+      assert(state().checkedAt && !state().checkError, 'the check is recorded: ' + JSON.stringify(state()));
+      // two commits on the remote, one touching the server's code and a guide
+      up.commit('Faster search in the wiki', { 'app/search.js': '// new\n', 'docs/method.md': 'teach well\n' });
+      const top = up.commit('Fix the theme button', { 'README.md': 'v2\n' }); up.g('push', '-q');
+      const was = head();
+      r = run(['update', '--check']);
+      assert(/2 behind origin\/main: bin\/learn update/.test(r.stdout) && new RegExp(`new on origin/main:\\n  ${top} Fix the theme button\\n  \\w+ Faster search in the wiki`).test(r.stdout) && head() === was, 'behind: ' + r.stdout);
+      assert(/^code: .*2 behind origin\/main/m.test(run(['status']).stdout), 'status shows the version: ' + run(['status']).stdout);
+      assert(/✓ version: .*2 behind origin\/main/.test(run(['doctor']).stdout), 'doctor shows it');
+      // uncommitted changes in a tracked file: not touched
+      fs.writeFileSync(path.join(code.dir, 'README.md'), 'edited here\n');
+      r = run(['update']);
+      assert(r.status === 1 && /not updated: 1 file changed here and not committed yet/.test(r.stdout) && head() === was && fs.readFileSync(path.join(code.dir, 'README.md'), 'utf8') === 'edited here\n', 'local changes: ' + r.stdout + r.stderr);
+      code.g('checkout', '-q', 'README.md');
+      // a commit of its own (an agent's, not pushed): diverged, left alone
+      code.commit('a local fix', { 'local.txt': 'x\n' });
+      r = run(['update']);
+      assert(r.status === 1 && /diverged, so they need merging by hand/.test(r.stdout) && /1 commit of its own/.test(r.stdout), 'diverged: ' + r.stdout);
+      assert(/diverged from origin\/main \(1 here, 2 there\)/.test(run(['update', '--check']).stdout), 'diverged in --check');
+      code.g('reset', '-q', '--hard', 'HEAD~1');
+      // clean and behind: a fast-forward, and what it brought
+      fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+      fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ id: 'upd-session', topic: null, kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+      r = run(['update']);
+      assert(r.status === 0 && new RegExp(`^updated ${was} → ${top} \\(2 commits\\):\\n  Fix the theme button\\n  Faster search in the wiki\\n.*server restarts.*changed docs: docs/method\\.md`, 'm').test(r.stdout), 'applied: ' + r.stdout + r.stderr);
+      assert(head() === top && fs.readFileSync(path.join(code.dir, 'README.md'), 'utf8') === 'v2\n', 'the checkout is at the new version');
+      const a = state().applied;
+      assert(a.from === was && a.to === top && a.n === 2 && a.restart && !a.relaunch && a.docs.join() === 'docs/method.md', 'recorded: ' + JSON.stringify(a));
+      assert(/not updated: already up to date with origin\/main/.test((r = run(['update'])).stdout) && r.status === 0, 'nothing to do: ' + r.stdout);
+      // the running tutor hears of it with its next message, once
+      fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(home, 'topics'), { recursive: true });
+      const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+        JSON.stringify({ id, topic: 'cells', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: uenv });
+      enqueue('upd-1', 'after the update');
+      r = run(['wait']);
+      assert(/── NEW SINCE YOU LAST LOOKED ──[^]*- the app was updated \(\w+ → \w+, 2 commits: Fix the theme button; Faster search in the wiki\)\. Changed guides: docs\/method\.md: re-read/.test(r.stdout), 'the tutor is told: ' + r.stdout + r.stderr);
+      enqueue('upd-2', 'once');
+      assert(!/the app was updated/.test(run(['wait']).stdout), 'told twice');
+      // ahead only: nothing to take, nothing said wrong
+      code.commit('not pushed yet', { 'local.txt': 'y\n' });
+      r = run(['update', '--check']);
+      assert(/1 ahead of origin\/main \(not pushed\)/.test(r.stdout), 'ahead: ' + r.stdout);
+      assert(/not updated: nothing new on origin\/main \(this checkout is 1 commit ahead of it\)/.test((r = run(['update'])).stdout) && r.status === 0, 'ahead, update: ' + r.stdout);
+      // the remote can't be reached: "couldn't check", recorded, never a needs-you item, no prompt
+      code.g('remote', 'set-url', 'origin', path.join(root, 'nowhere.git'));
+      r = run(['update', '--check']);
+      assert(r.status === 0 && /the last check failed: .*nowhere\.git/.test(r.stdout) && /^couldn't check/.test(state().checkError), 'failed fetch: ' + r.stdout + r.stderr);
+      assert(!fs.existsSync(path.join(home, 'needs-you.md')), 'a failed check became a needs-you item');
+      // not available: a detached HEAD, no remote, not a checkout, turned off (the demo)
+      code.g('checkout', '-q', '--detach');
+      assert(/updates: not available \(detached HEAD/.test(run(['update', '--check']).stdout), 'detached');
+      code.g('checkout', '-q', 'main'); code.g('remote', 'remove', 'origin');
+      assert(/updates: not available \(no git remote\)/.test(run(['update', '--check']).stdout), 'no remote');
+      const plain = path.join(root, 'plain'); fs.mkdirSync(plain);
+      assert(/updates: not available \(not a git checkout\)/.test(run(['update', '--check'], { LEARN_UPDATE_REPO: plain }).stdout), 'not a checkout');
+      r = run(['update'], { LEARN_UPDATE: 'off' });
+      assert(r.status === 1 && /not updated: not available: turned off/.test(r.stdout), 'off: ' + r.stdout);
+    } finally { fs.rmSync(root, { recursive: true, force: true }); }
   });
   await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next maintenance run, until that job has a whole run; a short whole report is not; the preamble says why; when an open run is due', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-early-'));
@@ -4420,6 +4512,38 @@ async function main() {
     assert(await card() === 'nucleus', 'card over a figure\'s arrow label');
     await away();
   });
+  await test('a newer version of the app: a dot on the gear (not a number) and on the Status tab, which lists what changed; the button waits while the tutor writes a reply (the server refuses too), then updates and the page shows what came in', async () => {
+    const { upstream: up, code } = CODE_REPOS, head = () => code.g('rev-parse', '--short', 'HEAD').trim();
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    assert(await page.eval(`!document.querySelector('#updateMark') && !document.querySelector('#needsMark')`), 'a mark while nothing is new');
+    up.commit('Wiki pages print on one sheet', { 'docs/visuals.md': 'x\n' });
+    const top = up.commit('Glossary suggestions skip finished words', { 'README.md': 'v2\n' }); up.g('push', '-q');
+    learn('update', '--check');
+    await page.waitFor(`!!document.querySelector('#updateMark') && /A newer version of the app is out \\(2 changes\\)/.test(document.querySelector('#systemBtn').title)`, { timeout: 6000 });
+    await page.shot('update-toolbar');
+    // a new version opens Status once, like something that needs them
+    await page.click('#systemBtn');
+    await page.waitFor(`location.hash === '#/demo/system/status/new' && document.querySelector('#sysUpdate .upd-c') && document.querySelector('#tellTab-status .tab-dot')`, { timeout: 6000 });
+    const list = await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`);
+    assert(list === 'Glossary suggestions skip finished words | Wiki pages print on one sheet', 'the list: ' + list);
+    assert(await page.eval(`(() => { const a = document.querySelector('#sysUpdate').getBoundingClientRect(), b = document.querySelector('#sysLight')?.getBoundingClientRect(); return !b || a.bottom <= b.top; })()`), 'above the numbers');
+    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 4000 });
+    await page.shot('update-offered');
+    // the tutor is writing a reply: the button waits and says why, and the server refuses as well
+    await api('/api/send', { topic: 'demo', kind: 'ask', text: 'a slow question FAKE-DELAY-4000' });
+    await page.waitFor(`document.querySelector('#updateBtn')?.disabled && /writing a reply/.test(document.querySelector('#updateWhy').textContent)`, { timeout: 8000 });
+    const refused = await api('/api/update/apply', {});
+    assert(!refused.updated && refused.busy && /writing a reply/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
+    await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 15000 });
+    await page.click('#updateBtn');
+    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('.tab-dot')`, { timeout: 15000 });
+    assert(head() === top, 'the checkout was not updated: ' + head());
+    assert(await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`) === list, 'what came in');
+    await page.waitFor(`/up to date with origin\\/main/.test(document.querySelector('#updateState')?.textContent || '')`, { timeout: 6000 });
+    await page.shot('update-done');
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
   await test('light theme', async () => {
     if (!String(await page.eval('location.href').catch(() => '')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 300);   // (run alone: no page of the app yet, so no localStorage)
     await page.eval(`localStorage['learn:theme'] = '"light"'`);
@@ -4468,6 +4592,7 @@ async function finish(code) {
   // (not this process: a keep-alive fetch to the server shows up in lsof too)
   try { execFileSync('sh', ['-c', `lsof -ti tcp:${PORT} | grep -vx ${process.pid} | xargs kill 2>/dev/null`]); } catch {}
   if (!opt.keep) fs.rmSync(HOME, { recursive: true, force: true }); else console.log('kept ' + HOME);
+  fs.rmSync(UPD, { recursive: true, force: true });
   const bad = results.filter(r => !r.ok);
   console.log(`\n${results.length - bad.length}/${results.length} passed${bad.length ? `, ${bad.length} failed` : ''} · screenshots in test/out/`);
   process.exit(code ?? (bad.length ? 1 : 0));
