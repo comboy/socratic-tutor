@@ -47,6 +47,16 @@ worth keeping, roughly in order of how soon they'd pay off.
   reason, and lists them in its report so the learner can object.
 - Measure what helps: time to level-up per skill, review failure rate, which message styles
   (viz vs prose, length) precede correct answers.
+- **The method grows by a paragraph per finding** (open run, 2026-12-03). A tutor's start reads
+  `docs/method.md` (39 KB), `docs/protocol.md` (34 KB) and the profile (33 KB) before the topic's
+  own 80–135 KB. Each finding is well argued, but a rule already written down keeps being missed:
+  replies of 400–600 words after "dense, not long" and the profile's line 1 (reviewer 12-03), and
+  questions that ask for what wasn't taught yet (12-01 and again 12-03). One reading: at writing
+  time a tutor recalls the few points that stand out, and a hundred equal paragraphs make none
+  stand out. What the profile did ("If you read only ten lines", ranked by what changes a reply
+  today) may be what method.md needs too: a short ranked head, the evidence kept below or in git
+  history, and an observation retired once it has held for a week and become how tutors work.
+  Measure before and after with `bin/learn signals` (misses per learner message, reply lengths).
 
 ## Reliability of the message path
 
