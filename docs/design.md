@@ -37,7 +37,9 @@ a minimalist "modern web" page.
   arriving in the second thread retargeted the box and took the text out of it, 2026-12-01, and
   the learner's tutor stopped using the feature). So: one draft per thread and mode, never per
   question; the first character pins the answer to the question on screen then, and it stays
-  there while that question is open, whatever arrives (`learn.js`, `curPending`); a reply that
+  there while that question is open, whatever arrives (`learn.js`, `curPending`), and if the tutor
+  withdraws it, the draft stays with it, marked "withdrawn", until the learner sends it there or
+  moves it with one click to the open question; a reply that
   arrives while the box has the focus and text in it is offered by the "New message" pill
   instead of scrolling to it; threads opening or closing redraw in place and keep the focus.
   Only the learner's own acts (sending, a tab, a pick) move things. A new live update that

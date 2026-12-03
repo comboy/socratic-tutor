@@ -612,6 +612,8 @@ commands.wait = async () => {
     if (m.quote) bits.push(`quote=${m.quote}`);
     const J = extra(() => m.topic ? S.readJournal(m.topic) : null) || [];
     if (m.kind !== 'meta' && extra(() => S.tracksState(J).open)) bits.push(`track=${S.trackOf(m)}`);
+    // begun before the tutor withdrew its question: the UI kept the draft on it (learn.js curPending)
+    if (m.replyTo && m.kind === 'answer' && extra(() => S.withdrawn(J).has(m.replyTo))) bits.push(`(answers ${m.replyTo}, a question you withdrew: the learner had begun this answer before. It is their answer to that question, not to the one open now; a short reply is enough, grade it if it helps)`);
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
     if (m.redelivered) bits.push('(DELIVERED AGAIN: you were given this message a while ago and it had no reply when this was printed. If you never saw it, answer it now and tell the learner it got lost on the way. If you saw it and left it, answer it now: a line is enough. If your reply went out in the meantime, or it is a button press that needs none, carry on)');
     // lines the learner began with ">" (journal.js splitToTutor): said to the tutor, under their

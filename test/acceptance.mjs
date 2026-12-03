@@ -4214,6 +4214,54 @@ async function main() {
       assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
     } finally { learn('track', 'cells', 'close'); }
   });
+  await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
+    const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const J = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    learn('track', 'cells', 'open', 'Draft lesson', 'Draft review');
+    try {
+      postB('Draft probe.\n\n:::question\nWD-DRAFT-Q: what does a lysosome hold?\n:::');
+      const q = lastTutor('cells').id;
+      postB('Held.\n\n:::question\nWD-HELD: name a membrane-bound organelle.\n:::', '--queue', '--expect', 'any one');
+      const held = lastTutor('cells').id;
+      await page.nav(`${BASE}/#/cells/learn/m/${q}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('[id="m-${q}"].pending-q') && document.querySelector('#answerBox')`, { timeout: 4000 });
+      await page.click('#answerBox'); await page.type('enzymes, half an answer');
+      learn('question', 'withdraw', 'cells', q, '--note', 'moved on');
+      const box = await page.waitFor(`(() => { const n = document.querySelector('#composer .q-withdrawn-note'); return n && document.querySelector('[id="m-${held}"]') && { note: n.innerText, q: document.querySelector('#composer .box-q')?.innerText || '',
+        text: document.querySelector('#answerBox').value, focus: document.activeElement?.id, move: !!document.querySelector('#qwMove') }; })()`, { timeout: 5000 });
+      assert(/withdrawn/.test(box.note) && /moved on/.test(box.note) && /WD-DRAFT-Q/.test(box.q) && !/WD-HELD/.test(box.q) && box.text === 'enzymes, half an answer' && box.focus === 'answerBox' && box.move, 'the draft stays with the withdrawn question: ' + JSON.stringify(box));
+      await page.shot('draft-withdrawn-dark');
+      await page.dark(false); await sleep(250); await page.shot('draft-withdrawn-light'); await page.dark(true);
+      const n0 = J().length;
+      await page.click('#composer .send-btn', 800);
+      const sent = await until(() => J().slice(n0).find(e => e.role === 'user' && e.kind === 'answer'), 'the answer saved');
+      assert(sent.replyTo === q && sent.text === 'enzymes, half an answer', 'sent to the withdrawn question: ' + JSON.stringify(sent));
+      assert(/WD-HELD/.test(learn('pending', 'cells')), 'the open review question is still open: ' + learn('pending', 'cells'));
+      // what the tutor's wait says about it (on a copy, so the running fake tutor is not involved)
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wd-'));
+      try {
+        fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343), LEARN_SESSION: 'wd-session' };
+        fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'wd-session', topic: 'cells', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
+        execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...sent, topic: 'cells' })], { env: cenv });
+        const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+        assert(new RegExp(`answers ${q.replace('.', '\\.')}, a question you withdrew`).test(w.stdout), 'wait: ' + w.stdout + w.stderr);
+      } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+      // again, and this time the learner moves the draft to the open question
+      postB('Another.\n\n:::question\nWD-SECOND: and a peroxisome?\n:::');
+      const q2 = lastTutor('cells').id;
+      await page.waitFor(`document.querySelector('[id="m-${q2}"]')`, { timeout: 5000 });
+      await page.eval(`(() => { const b = [...document.querySelectorAll('#composer .q-pick')].find(x => x.dataset.q === '${q2}'); if (b) b.click(); })()`);
+      await page.click('#answerBox'); await page.type('second draft');
+      learn('question', 'withdraw', 'cells', q2);
+      await page.waitFor(`document.querySelector('#composer .q-withdrawn-note') && /WD-SECOND/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      await page.click('#qwMove', 500);
+      const moved = await page.waitFor(`!document.querySelector('#composer .q-withdrawn-note') && { q: document.querySelector('#composer .box-q')?.innerText || '', text: document.querySelector('#answerBox').value }`, { timeout: 3000 });
+      assert(/WD-HELD/.test(moved.q) && moved.text === 'second draft', 'moved to the open question, text kept: ' + JSON.stringify(moved));
+      await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+    } finally { learn('track', 'cells', 'close'); }
+  });
   await test('viz-check: draws a message\'s viz blocks headless in both themes, reports hidden, overlapping, cut-off, unreadable and tiny text, saves PNGs; post reminds', async () => {
     const vc = (...a) => spawnSync(process.execPath, [BIN, 'viz-check', ...a], { env: ENV, encoding: 'utf8' });
     const bad = path.join(HOME, 'bad-drawing.md');
