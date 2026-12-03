@@ -550,9 +550,12 @@ export function onEntries(fresh) {
   const mine = fresh.some(e => e.role === 'user' && visible(e));
   const reply = (mine && released[0]) || fresh.find(e => e.role === 'tutor' && e.kind === 'message' && visible(e)) || released[0];
   const awaited = !!reply && !mine && !writing && expecting?.slug === app.topic.slug && expecting.track === curTrack();
-  if (reply && (mine || awaited)) { scrollToStart(reply.id, true); if (awaited) expecting = null; }
+  if (reply && (mine || awaited)) scrollToStart(reply.id, true);
   else if (mine) scrollBottom(true);
   else if (reply) showNewPill(reply.id);
+  // the tutor's reply came (shown or offered by the pill; a review question released by the
+  // learner's own answer is not it): a later message no longer counts as awaited
+  if (expecting?.slug === app.topic.slug && expecting.track === curTrack() && fresh.some(e => e.role === 'tutor' && e.kind === 'message' && visible(e))) expecting = null;
   // a correction never moves the view: the message flashes where it is, and when it's out of sight
   // a pill says so and leads there
   if (corrected) {
@@ -628,7 +631,8 @@ function putBack(p) {
   if (p.bottom || !p.id) return scrollBottom();
   const id = p.id.slice(2);
   let n = document.getElementById(p.id);
-  while (!n && shownFrom > 0 && app.d.byId.has(id)) { showEarlier(); n = document.getElementById(p.id); }
+  const e = app.d.byId.get(id);
+  if (!n && e && visible(e)) while (!n && shownFrom > 0) { showEarlier(); n = document.getElementById(p.id); }
   if (!n) return scrollBottom();
   const apply = () => {
     const inner = p.el >= 0 ? n.querySelectorAll(':scope > .msg-body > *')[p.el] : null, k = inner || n;
@@ -972,14 +976,15 @@ async function doSend(kind, text, extra, box, key) {
   const t = curTrack();
   sending = key; sendError = '';
   drawComposer(true);
+  expectReply(t);   // (before the await: the reply may come before the send's own answer does)
   try { await send(kind, text, { ...extra, ...(t ? { track: t } : {}) }); }
   catch (e) {
+    expecting = null;
     sending = null; sendError = `Not sent: ${e.message} Your text is still here; send it again when the server is back.`;
     drawComposer(true);
     return false;
   }
   sending = null;
-  expectReply(t);
   store.set(key, '');
   if (kind === 'answer' && t) { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
   drawComposer(true);
@@ -1002,8 +1007,9 @@ function afterSend(t) {
 }
 export async function quickAction(text) {
   const t = curTrack(), pend = curPending();
-  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(t ? { track: t } : {}) }); sendError = ''; expectReply(t); }
-  catch (e) { sendError = `Not sent (“${text.slice(0, 60)}”): ${e.message}`; }
+  expectReply(t);
+  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(t ? { track: t } : {}) }); sendError = ''; }
+  catch (e) { expecting = null; sendError = `Not sent (“${text.slice(0, 60)}”): ${e.message}`; }
   drawComposer(true);
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
 }

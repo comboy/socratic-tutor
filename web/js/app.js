@@ -415,8 +415,8 @@ function savedPlace() {
 }
 function restorePlace() {
   const p = app.restore;
+  app.restore = null;   // (once: a later visit to the learn view must not come back here)
   if (!p || p.learn) return;   // (the learn view put itself back)
-  app.restore = null;
   if (p.bottom) return;
   const apply = () => { const sc = $('#threadScroll') || $('.view-body'); if (sc) sc.scrollTop = p.top; };
   requestAnimationFrame(() => { apply(); setTimeout(apply, 150); });
