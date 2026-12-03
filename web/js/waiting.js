@@ -60,16 +60,25 @@ function draw() {
   const wasOpen = !!root.querySelector('.wt-done[open]');
   root.replaceChildren(page);
   if (wasOpen) root.querySelector('.wt-done')?.setAttribute('open', '');
+  for (const i of root.querySelectorAll('.wt-line')) if (i.value) grow(i);
   if (focusN) { const i = root.querySelector(`.wt-ask[data-n="${focusN}"] .wt-line`); if (i) { i.focus(); if (caret != null) i.setSelectionRange(caret, caret); } }
 }
+const ANSWER_MAX = 4000;   // app/store.js answerQuestion keeps the same
+// grow the box with its text, up to about ten lines, then it scrolls
+const grow = t => { t.style.height = 'auto'; t.style.height = Math.min(t.scrollHeight + 2, 220) + 'px'; };
 const plain = t => String(t).replace(/[`*_]/g, '').replace(/\s+/g, ' ').trim().slice(0, 220);
 const panel = (title, sub, ...kids) => h('section', { class: 'sys-panel wt-panel' },
   h('div', { class: 'sys-h' }, h('b', { text: title }), sub ? h('span', { class: 'sys-note', text: sub }) : null), ...kids);
 
 function askRow(q) {
   const key = String(q.n);
-  const line = h('input', { class: 'wt-line', type: 'text', maxlength: '600', placeholder: 'A line for the agents (optional)', value: drafts.get(key) || '',
-    oninput: e => drafts.set(key, e.target.value) });
+  // A box that grows with what is typed, not a one-line field: the answer is often more than a
+  // line (2026-12-03, a learner's answer stopped at the old 600-character cap: "can't type more,
+  // limit (why?!)"). It is stored on one line (questions.md and the feedback item), so line breaks
+  // become spaces; the cap only guards against a paste gone wrong.
+  const line = h('textarea', { class: 'wt-line', rows: '1', maxlength: String(ANSWER_MAX), placeholder: 'Anything to add for the agents (optional, as long as you like)',
+    oninput: e => { drafts.set(key, e.target.value); grow(e.target); } });
+  line.value = drafts.get(key) || '';
   const answer = how => async e => {
     e.currentTarget.closest('.wt-acts').querySelectorAll('button').forEach(b => { b.disabled = true; });
     try { setWaiting(await postJSON('/api/asks/answer', { n: q.n, how, text: how === 'later' ? '' : line.value })); note = ''; if (how !== 'later') drafts.delete(key); }

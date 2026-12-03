@@ -3764,15 +3764,20 @@ async function main() {
     execFileSync(process.execPath, [BIN, 'needs-you', 'A second synthetic thing to fix.'], { env: ENV, encoding: 'utf8' });
     await page.waitFor(`document.querySelectorAll('.wt-need').length === 2 && document.querySelector('#waitMark')?.textContent === '4'`, { timeout: 4000 });
     assert(await page.eval(`document.activeElement?.classList.contains('wt-line') && document.activeElement.value === 'only for the tree'`), 'the line and the focus were kept');
+    // an answer longer than a line: the box grows with it and all of it is kept (a learner's answer
+    // stopped at the old 600-character cap, 2026-12-03)
+    const h0 = await page.eval(`document.activeElement.offsetHeight`);
+    await page.eval(`(() => { const t = document.activeElement; t.value += '\\n' + ' and more'.repeat(80); t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    assert(await page.eval(`document.activeElement.offsetHeight`) > h0 + 20, 'the answer box grows with a long answer');
     // Yes with the line: closed in questions.md, written on the feedback item, gone from the count
     await page.click(`.wt-ask[data-n="${printN}"] .wt-yes`);
     await page.waitFor(`document.querySelectorAll('.wt-ask').length === 1 && document.querySelector('#waitMark')?.textContent === '3'`, { timeout: 4000 });
     const qs = fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8');
-    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): The skill tree gets .* → \d{4}-\d\d-\d\d yes \(learner\): only for the tree$/m.test(qs), qs);
+    assert(/^- \[x\] \d{4}-\d\d-\d\d \(builder, #\d+\): The skill tree gets .* → \d{4}-\d\d-\d\d yes \(learner\): only for the tree( and more){80}$/m.test(qs), qs);
     const fl = fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8').split('\n')[item - 1];
-    assert(new RegExp(`^- \\[ \\] .*Synthetic: the skill tree could be printed → learner, \\d{4}-\\d\\d-\\d\\d: yes: only for the tree \\(decision ${printN}\\)$`).test(fl), 'on the feedback item: ' + fl);
+    assert(new RegExp(`^- \\[ \\] .*Synthetic: the skill tree could be printed → learner, \\d{4}-\\d\\d-\\d\\d: yes: only for the tree( and more){80} \\(decision ${printN}\\)$`).test(fl), 'on the feedback item: ' + fl);
     const snap = learn('away', '--snapshot');
-    assert(new RegExp(`- ${printN}\\. answered YES [\\d-]+: "only for the tree" \\(about feedback #${item}\\)`).test(snap), 'the next run is told: ' + snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 600));
+    assert(new RegExp(`- ${printN}\\. answered YES [\\d-]+: "only for the tree( and more){80}" \\(about feedback #${item}\\)`).test(snap), 'the next run is told: ' + snap.slice(snap.indexOf('## Decisions'), snap.indexOf('## Decisions') + 600));
     // Not now: still open (and on the page, put off), out of the count
     await page.click(`.wt-ask[data-n="${recapN}"] .wt-later`);
     await page.waitFor(`document.querySelector('#waitMark')?.textContent === '2' && document.querySelector('.wt-ask.later') && /put off until/.test(document.querySelector('.wt-ask.later').innerText) && !document.querySelector('.wt-ask.later .wt-later')`, { timeout: 4000 });
