@@ -2304,27 +2304,6 @@ async function main() {
     assert(head === 'DNA polymerase', 'card for a repeat: ' + head);
     await page.mouse('mouseMoved', 5, 5); await sleep(500);
   });
-  await test('a tip\'s words carry its note everywhere in the topic: a later message, an earlier one (live), the learner\'s own lower-case words; a glossary term keeps its own card', async () => {
-    post('cells', 'Before any note: the cristae fold the inner membrane, and the matrix space sits inside them.');
-    const early = lastTutor('cells').id;
-    await page.nav(`${BASE}/#/cells/learn`, 1200);
-    post('cells', 'The [matrix space](tip:the inside of a mitochondrion, within its inner membrane) holds the enzymes. An [organelle](tip:a one-off note on a glossary word) is a compartment.');
-    const tipMsg = lastTutor('cells').id;
-    post('cells', 'Later: the Matrix Space again, and organelle again.');
-    const later = lastTutor('cells').id;
-    await api('/api/send', { topic: 'cells', kind: 'ask', text: 'so the matrix space is inside? FAKE-NOREPLY' });
-    const got = await page.waitFor(`(() => { const q = id => document.querySelector('[id="m-' + id + '"] .msg-body'), mine = [...document.querySelectorAll('.msg-user .msg-body')].find(b => /so the matrix space is inside/.test(b.textContent));
-      if (!q('${later}') || !mine) return null;
-      const t = b => [...b.querySelectorAll('.tipref.tip-again')].map(x => x.textContent + '=' + x.dataset.from);
-      return { early: t(q('${early}')), later: t(q('${later}')), mine: t(mine), term: !!q('${later}').querySelector('.term[data-term="organelle"]'), orig: q('${tipMsg}').querySelectorAll('.tipref:not(.tip-again)').length }; })()`, { timeout: 6000 });
-    assert(got.early.join() === `matrix space=${tipMsg}` && got.later.join() === `Matrix Space=${tipMsg}` && got.mine.join() === `matrix space=${tipMsg}`, 'the note on the same words: ' + JSON.stringify(got));
-    assert(got.term && got.orig === 2, 'a glossary word keeps its card; the tips where they were written stay: ' + JSON.stringify(got));
-    await page.eval(`document.querySelector('[id="m-${later}"] .tip-again').id = 'zz-tipagain'`);
-    await page.hover('#zz-tipagain', 500);
-    const card = await page.waitFor(`document.querySelector('.hovercard.on')?.innerText`, { timeout: 3000 });
-    assert(/inside of a mitochondrion/.test(card) && card.includes('note from #' + tipMsg.split('.')[1]), 'card: ' + card);
-    await page.mouse('mouseMoved', 5, 5);
-  });
   await test('tips: [text](tip:…) reads as plain text and shows its note in a hover card', async () => {
     const sel = `[id="m-${termsMsg}"] .msg-body`;
     const r = await page.eval(`(() => { const b = document.querySelector('${sel}'), t = b.querySelector('.tipref');
@@ -2346,6 +2325,27 @@ async function main() {
     learn('term', 'add', 'cells', 'helicase', '--short', 'Unzips DNA.', '--skill', '1.2');
     assert(/every bold phrase in the last tutor message is a glossary term or alias/.test(learn('terms-missing', 'cells')), 'after adding it');
     assert(!/glossary:/.test(post('cells', 'Now **helicases** are known.')), 'plural of a known term reported');
+  });
+  await test('a tip\'s words carry its note everywhere in the topic: a later message, an earlier one (live), the learner\'s own lower-case words; a glossary term keeps its own card', async () => {
+    post('cells', 'Before any note: the cristae fold the inner membrane, and the matrix space sits inside them.');
+    const early = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    post('cells', 'The [matrix space](tip:the inside of a mitochondrion, within its inner membrane) holds the enzymes. An [organelle](tip:a one-off note on a glossary word) is a compartment.');
+    const tipMsg = lastTutor('cells').id;
+    post('cells', 'Later: the Matrix Space again, and organelle again.');
+    const later = lastTutor('cells').id;
+    await api('/api/send', { topic: 'cells', kind: 'ask', text: 'so the matrix space is inside? FAKE-NOREPLY' });
+    const got = await page.waitFor(`(() => { const q = id => document.querySelector('[id="m-' + id + '"] .msg-body'), mine = [...document.querySelectorAll('.msg-user .msg-body')].find(b => /so the matrix space is inside/.test(b.textContent));
+      if (!q('${later}') || !mine) return null;
+      const t = b => [...b.querySelectorAll('.tipref.tip-again')].map(x => x.textContent + '=' + x.dataset.from);
+      return { early: t(q('${early}')), later: t(q('${later}')), mine: t(mine), term: !!q('${later}').querySelector('.term[data-term="organelle"]'), orig: q('${tipMsg}').querySelectorAll('.tipref:not(.tip-again)').length }; })()`, { timeout: 6000 });
+    assert(got.early.join() === `matrix space=${tipMsg}` && got.later.join() === `Matrix Space=${tipMsg}` && got.mine.join() === `matrix space=${tipMsg}`, 'the note on the same words: ' + JSON.stringify(got));
+    assert(got.term && got.orig === 2, 'a glossary word keeps its card; the tips where they were written stay: ' + JSON.stringify(got));
+    await page.eval(`document.querySelector('[id="m-${later}"] .tip-again').id = 'zz-tipagain'`);
+    await page.hover('#zz-tipagain', 500);
+    const card = await page.waitFor(`document.querySelector('.hovercard.on')?.innerText`, { timeout: 3000 });
+    assert(/inside of a mitochondrion/.test(card) && card.includes('note from #' + tipMsg.split('.')[1]), 'card: ' + card);
+    await page.mouse('mouseMoved', 5, 5);
   });
   await test('more: [plain words](more:real name | detail) looks unlike a glossary term in the text and in its card, works in a table, and bin/learn names lists it', async () => {
     for (const [t, d] of [['helicase', 'Unzips DNA.'], ['nucleus', 'The compartment holding the DNA.']]) try { learn('term', 'add', 'cells', t, '--short', d, '--skill', '1.2'); } catch {}   // (there already in a full run)
@@ -2962,7 +2962,9 @@ async function main() {
     learn('level', 'demo', '4.2', '1', 'scroll test');
     learn('note', 'review', '--topic', 'demo', '--skill', '4.2', 'scroll test note');
     learn('term', 'add', 'demo', 'scroll probe', '--short', 'A term added by the scroll test.');
-    execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--grade', 'partial', '--note', 'scroll test'], { env: ENV, encoding: 'utf8' });
+    // (the latest answer, named: the learner's asks of an earlier test came after it)
+    const lastAnswer = journal().filter(e => e.role === 'user' && e.kind === 'answer').at(-1).id;
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--grade', 'partial', '--grade-of', lastAnswer, '--note', 'scroll test'], { env: ENV, encoding: 'utf8' });
     await page.waitFor(`[...document.querySelectorAll('#thread .sysline')].some(x => /scroll test/.test(x.textContent))`);
     await sleep(1200);   // the topic-file broadcasts arrive and settle
     const b = await place(a.id);
@@ -3467,76 +3469,6 @@ async function main() {
     await page.waitFor(`document.querySelector('#askBox')?.value === 'half-typed' && document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
     await page.eval(`document.querySelector('#askBox').value = ''; localStorage['learn:draft:ask:demo'] = '""'`);
   });
-  await test('a reload into new UI code comes back to the paragraph being read, in the thread being read, not to an old message link in the address; another tab switching threads does not move this one', async () => {
-    const postT = (track, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
-    learn('track', 'cells', 'open', 'Reload lesson', 'Reload side');
-    try {
-      postT('b', 'A short message in the second thread.');
-      const inB = lastTutor('cells').id;
-      for (const n of [1, 2, 3]) postT('a', [`Lesson part ${n}.`, ...Array.from({ length: 40 }, (_, i) => `\nPart ${n}, paragraph ${i + 1}.`)].join('\n'));
-      // the address holds a link to the message in B (a click on it, earlier); the learner then went to A
-      await page.nav(`${BASE}/#/cells/learn/m/${inB}`, 1500);
-      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 4000 });
-      await page.click('.track-tab:not(.on)');
-      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
-      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => /Part 2, paragraph 17\./.test(p.textContent)); sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - 30; })()`);
-      await sleep(400);
-      const where = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), t = sc.getBoundingClientRect().top;
-        const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => p.getBoundingClientRect().bottom > t + 1); return p && { text: p.textContent, off: Math.round(p.getBoundingClientRect().top - t) }; })()`);
-      const before = await where();
-      assert(/Part 2, paragraph 1[5-8]\./.test(before?.text), "not placed: " + JSON.stringify(before));
-      // another tab of the app switches to B (it writes the shared store): this page stays in A
-      await page.eval(`localStorage['learn:track:cells'] = '"b"'`);
-      postT('a', 'A short note in A.');   // (any redraw)
-      await sleep(800);
-      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'another tab switched this one');
-      await page.eval(`localStorage['learn:track:cells'] = '"a"'`);
-      const b0 = await where();
-      const css = path.join(CODE, 'web', 'tree.css');
-      fs.appendFileSync(css, '\n');
-      await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
-      fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace(/\n$/, ''));
-      await page.eval(`window.__notReloaded = 1`);
-      await page.click('#reloadBtn');
-      await page.waitFor(`!window.__notReloaded && document.querySelector('.track-tab.on') && document.querySelector('#thread .msg')`, { timeout: 5000 });
-      await sleep(900);
-      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'the reload switched to the thread of the link in the address');
-      const after = await where();
-      assert(after?.text === b0.text && Math.abs(after.off - b0.off) <= 2, 'not the same place after the reload: ' + JSON.stringify([b0, after]));
-    } finally { learn('track', 'cells', 'close'); }
-  });
-  await test('question withdraw: an open question nobody will answer is closed without a new one; the review question held behind it comes through; the message says "withdrawn"; one that is not open is refused', async () => {
-    const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
-    learn('track', 'cells', 'open', 'Withdraw lesson', 'Withdraw review');
-    try {
-      postB('Withdraw probe intro.\n\n:::question\nWITHDRAW-ME: what does a ribosome read?\n:::');
-      const q = lastTutor('cells').id;
-      postB('Held intro.\n\n:::question\nHELD-REVIEW: name one organelle with its own DNA.\n:::', '--queue', '--expect', 'mitochondria');
-      const held = lastTutor('cells').id;
-      assert(/HELD-REVIEW[\s\S]*held/.test(learn('pending', 'cells')) || /held/.test(learn('pending', 'cells')), 'the review question is held behind the open one: ' + learn('pending', 'cells'));
-      await page.nav(`${BASE}/#/cells/learn/m/${q}`, 1500);
-      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('[id="m-${q}"].pending-q') && !document.querySelector('[id="m-${held}"]')`, { timeout: 4000 });
-      const out = learn('question', 'withdraw', 'cells', q, '--note', 'passed over for two days');
-      assert(new RegExp(`withdrawn ${q.replace('.', '\\.')}`).test(out) && new RegExp(`next review question is on screen now: ${held.replace('.', '\\.')}`).test(out), out);
-      const pend = learn('pending', 'cells');
-      assert(!pend.includes('WITHDRAW-ME') && /shown to the learner now[\s\S]*HELD-REVIEW/.test(pend), 'pending after the withdrawal: ' + pend);
-      await page.waitFor(`document.querySelector('[id="m-${q}"] .badge-withdrawn') && !document.querySelector('[id="m-${q}"].pending-q') && document.querySelector('[id="m-${held}"]')`, { timeout: 5000 });
-      assert(/passed over for two days/.test(await page.eval(`document.querySelector('[id="m-${q}"] .badge-withdrawn').title`)), 'the note is on the mark');
-      await page.shot('question-withdrawn');
-      // not open any more, not a question, or already withdrawn: refused
-      const again = spawnSync(process.execPath, [BIN, 'question', 'withdraw', 'cells', q], { env: ENV, encoding: 'utf8' });
-      assert(again.status !== 0 && /already withdrawn/.test(again.stderr), again.stderr);
-      postB('Not a question.');
-      const plain = spawnSync(process.execPath, [BIN, 'question', 'withdraw', '--topic', 'cells', lastTutor('cells').id], { env: ENV, encoding: 'utf8' });
-      assert(plain.status !== 0 && /not a question/.test(plain.stderr), plain.stderr);
-      // the replay: a withdrawn ordinary question is not pending; a withdrawn held one is never shown
-      const r = execFileSync(process.execPath, ['-e', `const S = require('./app/store'); const T = { id: 'w.0', kind: 'tracks', open: true };
-        const q1 = { id: 'w.1', role: 'tutor', kind: 'message', question: true, track: 'b' }, h1 = { id: 'w.2', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' }, h2 = { id: 'w.3', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' };
-        const J = [T, q1, h1, h2, { id: 'w.4', kind: 'withdraw', target: 'w.2', track: 'b' }, { id: 'w.5', kind: 'withdraw', target: 'w.1', track: 'b' }]; const s = S.queueState(J);
-        console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
-      assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
-    } finally { learn('track', 'cells', 'close'); }
-  });
   await test('needs you: the gear button shows a number when an agent left something only the learner can fix; it opens Status once, where the item can be marked done; the tab used last stays', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
@@ -3933,6 +3865,76 @@ async function main() {
       await page.eval(`for (const k of Object.keys(localStorage)) if (/^learn:(track|trackStay|draft|qpick)/.test(k) && k.includes('cells')) localStorage.removeItem(k);`);
     }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
+  });
+  await test('a reload into new UI code comes back to the paragraph being read, in the thread being read, not to an old message link in the address; another tab switching threads does not move this one', async () => {
+    const postT = (track, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    learn('track', 'cells', 'open', 'Reload lesson', 'Reload side');
+    try {
+      postT('b', 'A short message in the second thread.');
+      const inB = lastTutor('cells').id;
+      for (const n of [1, 2, 3]) postT('a', [`Lesson part ${n}.`, ...Array.from({ length: 40 }, (_, i) => `\nPart ${n}, paragraph ${i + 1}.`)].join('\n'));
+      // the address holds a link to the message in B (a click on it, earlier); the learner then went to A
+      await page.nav(`${BASE}/#/cells/learn/m/${inB}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 4000 });
+      await page.click('.track-tab:not(.on)');
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => /Part 2, paragraph 17\./.test(p.textContent)); sc.scrollTop += p.getBoundingClientRect().top - sc.getBoundingClientRect().top - 30; })()`);
+      await sleep(400);
+      const where = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), t = sc.getBoundingClientRect().top;
+        const p = [...document.querySelectorAll('#thread .msg-body > p')].find(p => p.getBoundingClientRect().bottom > t + 1); return p && { text: p.textContent, off: Math.round(p.getBoundingClientRect().top - t) }; })()`);
+      const before = await where();
+      assert(/Part 2, paragraph 1[5-8]\./.test(before?.text), "not placed: " + JSON.stringify(before));
+      // another tab of the app switches to B (it writes the shared store): this page stays in A
+      await page.eval(`localStorage['learn:track:cells'] = '"b"'`);
+      postT('a', 'A short note in A.');   // (any redraw)
+      await sleep(800);
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'another tab switched this one');
+      await page.eval(`localStorage['learn:track:cells'] = '"a"'`);
+      const b0 = await where();
+      const css = path.join(CODE, 'web', 'tree.css');
+      fs.appendFileSync(css, '\n');
+      await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
+      fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace(/\n$/, ''));
+      await page.eval(`window.__notReloaded = 1`);
+      await page.click('#reloadBtn');
+      await page.waitFor(`!window.__notReloaded && document.querySelector('.track-tab.on') && document.querySelector('#thread .msg')`, { timeout: 5000 });
+      await sleep(900);
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'the reload switched to the thread of the link in the address');
+      const after = await where();
+      assert(after?.text === b0.text && Math.abs(after.off - b0.off) <= 2, 'not the same place after the reload: ' + JSON.stringify([b0, after]));
+    } finally { learn('track', 'cells', 'close'); }
+  });
+  await test('question withdraw: an open question nobody will answer is closed without a new one; the review question held behind it comes through; the message says "withdrawn"; one that is not open is refused', async () => {
+    const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    learn('track', 'cells', 'open', 'Withdraw lesson', 'Withdraw review');
+    try {
+      postB('Withdraw probe intro.\n\n:::question\nWITHDRAW-ME: what does a ribosome read?\n:::');
+      const q = lastTutor('cells').id;
+      postB('Held intro.\n\n:::question\nHELD-REVIEW: name one organelle with its own DNA.\n:::', '--queue', '--expect', 'mitochondria');
+      const held = lastTutor('cells').id;
+      assert(/HELD-REVIEW[\s\S]*held/.test(learn('pending', 'cells')) || /held/.test(learn('pending', 'cells')), 'the review question is held behind the open one: ' + learn('pending', 'cells'));
+      await page.nav(`${BASE}/#/cells/learn/m/${q}`, 1500);
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('[id="m-${q}"].pending-q') && !document.querySelector('[id="m-${held}"]')`, { timeout: 4000 });
+      const out = learn('question', 'withdraw', 'cells', q, '--note', 'passed over for two days');
+      assert(new RegExp(`withdrawn ${q.replace('.', '\\.')}`).test(out) && new RegExp(`next review question is on screen now: ${held.replace('.', '\\.')}`).test(out), out);
+      const pend = learn('pending', 'cells');
+      assert(!pend.includes('WITHDRAW-ME') && /shown to the learner now[\s\S]*HELD-REVIEW/.test(pend), 'pending after the withdrawal: ' + pend);
+      await page.waitFor(`document.querySelector('[id="m-${q}"] .badge-withdrawn') && !document.querySelector('[id="m-${q}"].pending-q') && document.querySelector('[id="m-${held}"]')`, { timeout: 5000 });
+      assert(/passed over for two days/.test(await page.eval(`document.querySelector('[id="m-${q}"] .badge-withdrawn').title`)), 'the note is on the mark');
+      await page.shot('question-withdrawn');
+      // not open any more, not a question, or already withdrawn: refused
+      const again = spawnSync(process.execPath, [BIN, 'question', 'withdraw', 'cells', q], { env: ENV, encoding: 'utf8' });
+      assert(again.status !== 0 && /already withdrawn/.test(again.stderr), again.stderr);
+      postB('Not a question.');
+      const plain = spawnSync(process.execPath, [BIN, 'question', 'withdraw', '--topic', 'cells', lastTutor('cells').id], { env: ENV, encoding: 'utf8' });
+      assert(plain.status !== 0 && /not a question/.test(plain.stderr), plain.stderr);
+      // the replay: a withdrawn ordinary question is not pending; a withdrawn held one is never shown
+      const r = execFileSync(process.execPath, ['-e', `const S = require('./app/store'); const T = { id: 'w.0', kind: 'tracks', open: true };
+        const q1 = { id: 'w.1', role: 'tutor', kind: 'message', question: true, track: 'b' }, h1 = { id: 'w.2', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' }, h2 = { id: 'w.3', role: 'tutor', kind: 'message', question: true, queue: true, track: 'b' };
+        const J = [T, q1, h1, h2, { id: 'w.4', kind: 'withdraw', target: 'w.2', track: 'b' }, { id: 'w.5', kind: 'withdraw', target: 'w.1', track: 'b' }]; const s = S.queueState(J);
+        console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
+      assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
+    } finally { learn('track', 'cells', 'close'); }
   });
   await test('viz-check: draws a message\'s viz blocks headless in both themes, reports hidden, overlapping, cut-off, unreadable and tiny text, saves PNGs; post reminds', async () => {
     const vc = (...a) => spawnSync(process.execPath, [BIN, 'viz-check', ...a], { env: ENV, encoding: 'utf8' });
