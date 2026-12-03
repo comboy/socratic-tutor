@@ -6,17 +6,17 @@
 // answered from impressions, and a reviewer once read 157 KB of journal by hand to find six replies
 // where the learner said they were lost and to count reply lengths (2026-12-03). These are cheap
 // heuristics, not verdicts: a "miss" is a learner line that reads like one (false positives are
-// cheap to skim), word counts are prose only (drawing code folded to a line).
+// cheap to skim), word counts leave drawing code out (folded to a line); tables and code still count.
 'use strict';
 const S = require('./store');
 const { readingView } = require('./reading');
 
 // A learner line that says something didn't land, or asks what a question pointed at.
 const MISS = new RegExp([
-  String.raw`\b(?:don'?t|do not|didn'?t|did not|can'?t|cannot) (?:understand|get it|follow|see what)`,
+  String.raw`\b(?:don['’]?t|do not|didn['’]?t|did not|can['’]?t|cannot) (?:understand|get it|follow|see what)`,
   String.raw`\bnot (?:clear|sure what you mean)`, String.raw`\bunclear\b`, String.raw`\bzero understanding\b`,
-  String.raw`\b(?:no|not a) (?:clue|idea what)\b`, String.raw`\b(?:you )?(?:did not|didn'?t|never) (?:tell|explain|mention|say)\b`,
-  String.raw`\bi'?m (?:lost|confused)\b`, String.raw`\bconfus(?:ed|ing)\b`, String.raw`\bwhat do you mean\b`,
+  String.raw`\b(?:no|not a) (?:clue|idea what)\b`, String.raw`\b(?:you )?(?:did not|didn['’]?t|never) (?:tell|explain|mention|say)\b`,
+  String.raw`\bi['’]?m (?:lost|confused)\b`, String.raw`\bconfus(?:ed|ing)\b`, String.raw`\bwhat do you mean\b`,
   String.raw`\bwhich (?:one|ones|table|rule|two|of (?:the|them)|question|picture|drawing)\b[^?\n]{0,40}\?`,
   String.raw`\brepeat the question\b`, String.raw`\bfull context\b`, String.raw`\blost me\b`,
 ].join('|'), 'i');
@@ -61,9 +61,9 @@ function snapshotLines(since = 0) {
     if (!x.learner && !x.replies) continue;
     const parts = [`${x.learner} learner message(s), ${x.replies} tutor repl${x.replies === 1 ? 'y' : 'ies'}`];
     if (x.waits.n) parts.push(`waited median ${r(x.waits.median)} s, p75 ${r(x.waits.p75)} s${x.waits.hidden ? ` (${x.waits.hidden === x.waits.n ? 'all' : x.waits.hidden} hidden by the other thread${x.waits.hidden < x.waits.n ? `; felt median ${r(x.waits.feltMedian)} s` : ''})` : ''}`);
-    if (x.replies) parts.push(`replies median ${r(x.words.median)} words, p75 ${r(x.words.p75)}${x.words.over400 ? `, ${x.words.over400} over 400` : ''} (prose)`);
+    if (x.replies) parts.push(`replies median ${r(x.words.median)} words, p75 ${r(x.words.p75)}${x.words.over400 ? `, ${x.words.over400} over 400` : ''} (drawings folded)`);
     if (x.handoffs) parts.push(`${x.handoffs} tutor handoff(s)`);
-    parts.push(x.misses.length ? `${x.misses.length} learner message(s) read like a miss (${x.misses.slice(0, 8).map(m => m.id).join(', ')}${x.misses.length > 8 ? ', …' : ''}): \`bin/learn signals ${slug} --since ${new Date(since).toISOString().slice(0, 10)}\`` : 'no learner message reads like a miss');
+    parts.push(x.misses.length ? `${x.misses.length} learner message(s) read like a miss (${x.misses.slice(0, 8).map(m => m.id).join(', ')}${x.misses.length > 8 ? ', …' : ''}): \`bin/learn signals ${slug} --since ${S.localDate(new Date(since))}\`` : 'no learner message reads like a miss');
     out.push(`- ${slug}: ${parts.join('; ')}`);
   }
   return out;
@@ -78,11 +78,15 @@ function cli(argv, { flags, topicOf }) {
     const m = String(f.since).match(/^(\d{4}-\d\d-\d\d)(?:\.\d+)?$/);
     if (!m) { console.error('learn: --since takes a date (2026-12-01) or a message id (2026-12-01.40)'); process.exit(1); }
     since = Date.parse(m[1] + 'T00:00:00');
-    if (f.since.includes('.')) for (const t of topics) { const e = S.readJournal(t).find(x => x.id === f.since); if (e) since = Date.parse(e.ts); }
+    if (f.since.includes('.')) {
+      const e = topics.map(t => S.readJournal(t).find(x => x.id === f.since)).find(Boolean);
+      if (!e) { console.error(`learn: no message ${f.since} in ${topics.join(', ')}`); process.exit(1); }
+      since = Date.parse(e.ts);
+    }
   }
   for (const t of topics) {
     const x = topicSignals(t, since);
-    console.log(`${t} since ${new Date(since).toISOString().slice(0, 16).replace('T', ' ')}: ${x.learner} learner messages, ${x.replies} tutor replies (median ${x.words.median ?? '-'} words, p75 ${x.words.p75 ?? '-'}, ${x.words.over400} over 400; prose only)`);
+    console.log(`${t} since ${new Date(since).toISOString().slice(0, 16).replace('T', ' ')}: ${x.learner} learner messages, ${x.replies} tutor replies (median ${x.words.median ?? '-'} words, p75 ${x.words.p75 ?? '-'}, ${x.words.over400} over 400; drawings folded to a line)`);
     if (!x.misses.length) { console.log('  no learner message reads like a miss'); continue; }
     for (const m of x.misses) console.log(`  ${m.id}  "${m.line}"${m.to ? `\n      answers ${m.to.id} (${m.to.words} words${m.to.question ? ', with a question box' : ''})` : ''}`);
   }

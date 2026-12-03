@@ -459,6 +459,10 @@ async function main() {
       fs.writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ openEvery: 2 }));
       setHist([{ name: 'open', endedAt: day(3), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'openEvery 2');
       fs.rmSync(path.join(copy, 'config.json'));
+      // many recorded pieces of work don't push the last open run (or the last review) out of the 50 kept
+      setHist([{ name: 'open', endedAt: day(3), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }, ...Array.from({ length: 60 }, () => ({ name: 'wiki', via: 'maintain', endedAt: day(0.5), exit: 0 }))]);
+      assert(run(['away', 'did', 'reviewer', 'x']).status === 0 && next() === 'maintain', 'the open run fell out: ' + hist().length);
+      assert(hist().length === 52 && hist()[0].name === 'open' && hist().at(-1).name === 'reviewer' && !/reports\/undefined/.test(run(['away', '--snapshot']).stdout), JSON.stringify(hist().slice(0, 2)));
       // the open run's prompt points at the snapshot and the guides, without putting them in front of it
       r = run(['away', '--run', 'open']);
       const op = fs.readFileSync(path.join(copy, 'state/fake-job-open.txt'), 'utf8');
@@ -3539,6 +3543,7 @@ async function main() {
     assert(/## Snapshot\n\nNow: [^\n]*\n\n## What the system cost since [^\n]*\n[^\n]*\n- demo: [^\n]*1 learner message\(s\) read like a miss \([\d.-]+\): `bin\/learn signals demo --since [\d-]+`[\s\S]*- a tutor's start: `bin\/learn resume` prints [^\n]*demo \d+ KB[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo/.test(prompt), prompt.slice(prompt.indexOf('## Snapshot'), prompt.indexOf('## Snapshot') + 1500));
     const st = await api('/api/jobs');
     assert(!st.running && st.history[0].name === 'maintain' && st.history[0].exit === 0, JSON.stringify(st.history.slice(0, 2)));
+    assert(!sessions().filter(x => x.args[0] === '-p').length, 'headless job was logged as a tutor session');
     // the delegated review was recorded as one: in the history (by whom, which report) and the next snapshot; not as a run of its own on the System page
     const did = st.history.find(h => h.name === 'reviewer' && h.via);
     assert(did && did.via === 'maintain' && did.report === rep && did.what === 'demo sessions read by a subagent', JSON.stringify(st.history.slice(0, 3)));

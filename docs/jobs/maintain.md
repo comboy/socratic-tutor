@@ -61,8 +61,9 @@ is what lets you judge the whole; reading everything yourself spends it.
 
 - Brief it as a peer: "Your guide is `docs/jobs/<name>.md`" (the list is below), then what you saw
   and why this work, its scope, and what it must not do. Tell it that it is a subagent: it starts no
-  agents of its own (you do the independent review), it doesn't push, and it ends with a report of
-  what it did (commit hashes, files) and what it left.
+  agents of its own (where its guide suggests one, such as a reviewer or a helper per visual, it
+  does that work itself or leaves it to you; you do the independent review), it doesn't push, and
+  it ends with a report of what it did (commit hashes, files) and what it left.
 - Code changes from more than one agent at once: give each its own worktree (the Agent tool's
   `isolation: "worktree"`) so they don't write over each other; then merge each branch, and
   remove the worktree and the branch.
@@ -70,8 +71,9 @@ is what lets you judge the whole; reading everything yourself spends it.
   your turn, and an agent still running then is work lost (it happened twice, preamble above).
 - Read what comes back critically: look at the diff, run the tests it touched. It is your work now.
 - When a kind of work that used to be a job of its own is done (a review of the sessions, a wiki
-  pass, visuals, a builder pass, a cleanup), record it: `bin/learn away did reviewer "human-body
-  12-01 to 12-03"`. The next snapshot's "last done" and "since the last review" counts read it.
+  pass, visuals, a builder pass, a cleanup), record it yourself once it is merged: `bin/learn away
+  did reviewer "<topic>, the sessions of the last three days"`. The next snapshot's "last done" and
+  "since the last review" counts read it, and the reviewer guide scopes its reading by it.
 - If your agent cannot start subagents, do the most valuable piece yourself and leave the rest in
   the report for the next run.
 
@@ -82,9 +84,11 @@ is what lets you judge the whole; reading everything yourself spends it.
   it finds is fixed with tests. The learner asked for fewer changes reviewed more than once over
   more changes (2026-11-27): a regression they notice mid-lesson costs them more than a feature
   arriving a day later.
-- The full `bin/learn test` once before you finish, after everything is merged (it takes over ten
-  minutes: run it with a long limit; `--only "<part of a name>"` while working), and a look at the
-  screenshots in `test/out/` for visual changes. The running app picks up what you commit.
+- The full `bin/learn test` once before you finish, after everything is merged, and a look at the
+  screenshots in `test/out/` for visual changes. It takes over ten minutes, longer than a
+  foreground shell call may run: start it in the background with its output in a file, and wait
+  for it before your last message (`--only "<part of a name>"` while working). The running app
+  picks up what you commit.
 - Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
   `bin/learn commit "…" -- <paths>`. Feedback items done are marked in `data/feedback.md` with what
   changed and the commit.

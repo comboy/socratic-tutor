@@ -52,7 +52,7 @@ function available() {
 // run has ended well since the last one (so two open runs never follow each other, and the first
 // run after this was built is an ordinary one). -> { due, last, every }
 function openDue(st = readState()) {
-  const every = Number(S.config().openEvery ?? 7), ok = st.history.filter(h => h.exit === 0 && !h.via);
+  const n = Number(S.config().openEvery ?? 7), every = Number.isFinite(n) ? n : 7, ok = st.history.filter(h => h.exit === 0 && !h.via);
   const last = ok.filter(h => h.name === OPEN).pop() || null;
   const maintSince = ok.some(h => h.name === MAINTAIN && (!last || h.endedAt > last.endedAt));
   const due = every > 0 && maintSince && (!last || Date.now() - Date.parse(last.endedAt) >= every * 86400e3);
@@ -60,6 +60,14 @@ function openDue(st = readState()) {
 }
 function defaultRun(st) { return S.config().awayJobs || [openDue(st).due ? OPEN : MAINTAIN]; }
 
+// The history keeps the last 50 entries, and the last of each job besides: "when was it last done"
+// and openDue() read it, and `away did` entries would otherwise push a week-old run out.
+function trimHistory(h) {
+  const keep = new Set(h.slice(-50));
+  const last = new Map(); for (const x of h) if (x.exit === 0) last.set(x.name + (x.via ? '' : ':run'), x);
+  for (const x of last.values()) keep.add(x);
+  return h.filter(x => keep.has(x));
+}
 function readState() { try { return JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')); } catch { return { runner: null, current: null, queue: [], history: [] }; } }
 function writeState(st) { S.ensureDir(S.STATE); S.writeJSON(STATE_FILE, st); }
 // The runner's pid alone isn't proof: after a reboot or a crash that pid can belong to anything,
@@ -105,7 +113,7 @@ function processSignals(st, since) {
   const env = { ...process.env }; delete env.LEARN_SESSION;   // (resume marks nothing seen without a session)
   const sizes = [];
   for (const slug of S.listTopics()) {
-    try { const n = execFileSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }).length; sizes.push(`${slug} ${Math.round(n / 1024)} KB (~${Math.round(n / 4000)}k tokens)`); } catch {}
+    try { const txt = execFileSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }); const n = Buffer.byteLength(txt); sizes.push(`${slug} ${Math.round(n / 1024)} KB (~${Math.round(n / 4000)}k tokens)`); } catch {}
   }
   if (sizes.length) out.push(`- a tutor's start: \`bin/learn resume\` prints ${sizes.join(', ')}`);
   try {
@@ -117,7 +125,7 @@ function processSignals(st, since) {
 
 // What's waiting, for the maintenance session (and `bin/learn away --snapshot`): cheap facts it would
 // otherwise spend its run collecting. It can look further itself.
-function snapshot() {
+function snapshot({ needs = true } = {}) {
   const st = readState(), now = Date.now();
   const ago = t => { if (!t) return 'never'; const h = (now - Date.parse(t)) / 36e5; return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
   const lastRun = n => st.history.filter(h => h.name === n && h.exit === 0).pop();
@@ -128,12 +136,13 @@ function snapshot() {
   out.push('', `## What the system cost since ${lastWhole ? `the last ${lastWhole.name} run (${ago(since)})` : ago(since)}`,
     '(measured from the journals; a "miss" is a learner line that reads like one: skim them with the command shown)', ...processSignals(st, since));
   const od = openDue(st);
-  out.push(`- open runs: ${od.every > 0 ? `the last: ${od.last ? ago(od.last) : 'never'}; one is ${od.due ? 'due: the next away run is one' : `due about every ${od.every} days`}` : 'off (config "openEvery": 0)'}`);
+  if (running(st) && st.current?.name === OPEN) out.push('- open runs: this run is one');
+  else out.push(`- open runs: ${od.every > 0 ? `the last: ${od.last ? ago(od.last) : 'never'}; one is ${od.due ? 'due: the next away run is one' : `due about every ${od.every} days`}` : 'off (config "openEvery": 0)'}`);
   const fb = S.openFeedback();
   out.push('', `## Feedback queue: ${fb.length} open item${fb.length === 1 ? '' : 's'} (${path.relative(S.CODE, S.FEEDBACK)})`);
   for (const f of fb) out.push('- ' + f.replace(/^- \[ \] /, '').replace(/\s+/g, ' ').slice(0, 220) + (f.length > 230 ? '…' : ''));
   out.push('', '## Each kind of work: when it was last done (as a job of its own, or by a maintenance run: `bin/learn away did`)');
-  for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)}${r.via ? ` (by ${r.via}: ${r.what || ''})` : ''} (reports/${r.report})` : 'never'}`); }
+  for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)}${r.via ? ` (by ${r.via}: ${r.what || ''})` : ''}${r.report ? ` (reports/${r.report})` : ''}` : 'never'}`); }
   const failed = st.history.filter(h => h.exit !== 0).slice(-3);
   if (failed.length) out.push(`- recent failures: ${failed.map(h => `${h.name} (${h.exit}, ${ago(h.endedAt)})`).join(', ')}`);
   // a run that looks cut short, unless that job has had a whole run since
@@ -171,7 +180,7 @@ function snapshot() {
   } catch {}
   const stray = strayWork();
   if (stray.length) out.push('', '## Code: work not on the current branch (a run that stopped early leaves it here: review, test and merge it, or drop it)', ...stray);
-  const nb = S.needsBrief();
+  const nb = needs && S.needsBrief();
   if (nb) out.push('', '## Waiting on the learner (needs-you.md: shown to them under the gear button)', nb);
   const reps = reports(6);
   if (reps.length) out.push('', '## Latest reports (read the relevant ones: they say what was skipped or left open)', ...reps.map(r => `- reports/${r.file}: ${r.title}`));
@@ -207,7 +216,7 @@ function promptFor(name, reportFile) {
   // the maintenance session gets the snapshot and the guides it can hand out; the open run only
   // where to find them (a work list in front of it is what it is meant to be free of)
   const guides = available().filter(j => !SESSIONS.includes(j.name)).map(j => `- docs/jobs/${j.name}.md: ${j.desc}`).join('\n');
-  const extra = name === MAINTAIN ? `\n## Guides you can hand a subagent (or follow yourself)\n\n${guides}\n\n## Snapshot\n\n${snapshot()}\n`
+  const extra = name === MAINTAIN ? `\n## Guides you can hand a subagent (or follow yourself)\n\n${guides}\n\n## Snapshot\n\n${snapshot({ needs: false })}\n`
     : name === OPEN ? `\n## If you want them\n\nWhat is waiting and what the system cost lately: \`bin/learn away --snapshot\`. The job guides: ${available().filter(j => !SESSIONS.includes(j.name)).map(j => `docs/jobs/${j.name}.md`).join(', ')}.\n` : '';
   return `You are running as a background job ("${name}") for the learning workspace in ${S.CODE}. The learner said they're away (the "I'm going away" button or \`bin/learn away\`): they aren't using the app for a while. The system is built so agents make the decisions and manage things while the learner focuses on learning (AGENTS.md, "Working here"). Nobody will answer questions during this run, so decide. What truly needs them (their goals, their taste between two good designs): \`bin/learn ask-learner "the question, with your recommendation"\`, one call per question; the tutor then asks it in the conversation, because a question that only sits in a report gets missed (it happened). Mention it in your final message too.
 - When you hit something only the learner can fix at their computer (a login that expired, a push or a download that is refused, a permission you weren't given, a tool to install, a quota), first try what you can with the access you have; if it still stands, \`bin/learn needs-you "what's wrong, what it holds up, and exactly what to do (the command to type)"\`. The app shows it under the gear button with a mark on the button, so it isn't found days later (it happened: a push without credentials, 57 commits). Only what they can act on: a bug, a failing test or a design doubt is yours to solve or to leave for the next run in feedback.md. One short line they can read between two lessons, no jargon. Then go on with the work that doesn't depend on it.
@@ -298,7 +307,7 @@ async function runAll(names) {
     try {
       const A = A0 || agent();
       const log = fs.openSync(logFile, 'a');
-      const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile), id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name }), stdio: ['ignore', 'pipe', log] });
+      const child = spawn(A.cmd(), A.headless({ prompt: promptFor(name, reportFile), id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name, LEARN_HOME: S.ROOT }), stdio: ['ignore', 'pipe', log] });
       child.stdout.on('data', d => { out += d; fs.appendFileSync(logFile, d); });
       exit = await new Promise(res => { child.on('exit', c => res(c ?? 1)); child.on('error', e => { fs.appendFileSync(logFile, String(e)); res(1); }); });
     } catch (e) { out = `# ${name}: could not start\n\n${e.message}`; }
@@ -316,7 +325,7 @@ async function runAll(names) {
     s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), ...(early ? { early } : {}),
       ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
       ...(asked && ran && !modelMatches(asked, ran) ? { modelDiffers: true } : {}) });
-    s2.history = s2.history.slice(-50);
+    s2.history = trimHistory(s2.history);
     noteOutcome(name, exit);
     s2.current = null;
     writeState(s2);
@@ -334,7 +343,7 @@ function start(names) {
   if (running()) throw new Error('jobs are already running');
   const known = new Set(available().map(j => j.name));
   // no names: the learner only said they're away; one session decides what's worth doing
-  names = (names && names.length ? names : defaultRun()).filter(Boolean);
+  names = (names && names.length ? names : defaultRun()).filter(Boolean).map(n => n === 'plan' ? MAINTAIN : n);   // (plan: the planner this replaced)
   for (const n of names) if (!known.has(n)) throw new Error(`unknown job ${n} (have: ${[...known].join(', ')})`);
   S.ensureDir(LOGS);
   const out = fs.openSync(path.join(LOGS, 'runner.log'), 'a');
@@ -353,15 +362,17 @@ function stop() {
   return status();
 }
 
-// `away did <job> "what"`: the maintenance session (or a subagent of it) did a kind of work that used
+// `away did <job> "what"`: the maintenance session did (itself or through a subagent) a kind of work that used
 // to be a job of its own, e.g. a review of the sessions. Recorded in the history like a run of that job
 // (via: the session that did it), so "since the last review" and the like stay true.
 function did(name, what) {
   if (!available().some(j => j.name === name) || SESSIONS.includes(name)) throw new Error(`usage: away did <${available().filter(j => !SESSIONS.includes(j.name)).map(j => j.name).join('|')}> "what was done"`);
+  S.withLock(STATE_FILE, () => {
   const st = readState(), cur = running(st) ? st.current : null, at = new Date().toISOString();
   st.history.push({ name, startedAt: at, endedAt: at, exit: 0, via: cur?.name || process.env.LEARN_JOB || 'hand', what: String(what || '').replace(/\s+/g, ' ').slice(0, 200), ...(cur?.report ? { report: cur.report } : {}) });
-  st.history = st.history.slice(-50);
+  st.history = trimHistory(st.history);
   writeState(st);
+  });
 }
 
 function cli(argv) {

@@ -119,6 +119,7 @@ bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one p
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
 bin/learn away [jobs…] | --list | --snapshot   learner is away: one maintenance session looks at everything and decides
                                          (about weekly an open one instead); or run these jobs: maintain, open, builder, reviewer, wiki, visuals, janitor, task
+bin/learn away did <job> "what"          (the maintenance session) a kind of work done without a run of its own, e.g. a review
 
 Tutor commands (docs/protocol.md). [t] = optional topic, defaults to the current one:
 bin/learn resume [t]                     everything needed to pick up a topic, in one compact print

@@ -6,8 +6,9 @@ model; doesn't teach.
 
 ## What to read
 
-- `bin/learn status`, then for each topic with sessions since the last review (see the previous
-  reviewer report in `data/reports/`, else the last ~3 days): `bin/learn resume <topic>`,
+- `bin/learn status`, then for each topic with sessions since the last review (`bin/learn away
+  --snapshot` says when one was last done, also when a maintenance run did it and wrote no
+  reviewer report of its own; else the last ~3 days): `bin/learn resume <topic>`,
   `bin/learn recent 80 --topic <topic>` (use `show <id>` for full messages), `log.md`.
 - `data/learner/profile.md` and `data/learner/knowledge.md`.
 
