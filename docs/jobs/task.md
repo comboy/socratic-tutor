@@ -1,13 +1,13 @@
 # Open task
 
-A piece of work the planner judged worth doing that none of the other jobs covers; the brief above
-says what and why.
+A piece of work worth doing that none of the other guides covers; the brief you were given says
+what and why.
 
 ## How to approach it
 
-The planner saw only a snapshot and wrote the brief in a few minutes, so treat it as a peer's
-suggestion: if you find the real problem is different, or a better way to reach the goal, do that
-and say why in the report.
+Whoever wrote the brief (a maintenance run, or a person running `bin/learn away task`) saw less
+than you will, so treat it as a peer's suggestion: if you find the real problem is different, or a
+better way to reach the goal, do that and say why in the report.
 
 Read `AGENTS.md` for the layout and the docs for whatever part you touch (`docs/design.md` for the
 UI, `docs/formats.md` for data files, `docs/protocol.md` for how tutors work). Changes to `app/`,

@@ -44,9 +44,11 @@ in order, improving the app, deciding what to do next) is the agents' job, done 
 - **Tutor** (started by `bin/learn` with a prompt pointing here): `docs/protocol.md` (the loop:
   `bin/learn resume / wait / post`), `docs/method.md` (how to teach), `docs/bootstrap.md` (new
   topics), `docs/formats.md` (file formats and the markdown the UI renders, read on demand).
-- **Background job** (`bin/learn away` or the UI's "I'm going away" button, run headless): your
-  prompt is `docs/jobs/<name>.md` (builder, reviewer, wiki, visuals, janitor, task). A planner run
-  (`docs/jobs/plan.md`) goes first and decides which jobs run and why; its brief is in your prompt.
+- **Background job** (`bin/learn away` or the UI's "I'm going away" button, run headless): one
+  maintenance session (`docs/jobs/maintain.md`) looks at the whole system and what's waiting,
+  does small things itself and hands larger work to subagents briefed with the other guides
+  (`docs/jobs/<name>.md`: builder, reviewer, wiki, visuals, janitor, task); about weekly an open
+  run (`docs/jobs/open.md`) takes its place. `bin/learn away <job>…` runs a guide directly.
 - **Developer** (changing the app): this file, `docs/design.md` (UI principles), `web/viz/README.md`
   (visualization components), and the code. Run `bin/learn test` after any change to `app/`,
   `bin/` or `web/`; it uses fixture data, a fake tutor and headless Chrome, and never touches real
@@ -61,7 +63,7 @@ Code and personal data are kept apart so the code can be shared:
 
 - `bin/learn`: the CLI (start, serve, demo, test, away, and the tutor's commands; `bin/learn help`).
 - `app/`: Node server, storage (`store.js`), launcher and handoff (`launcher.js`, `session.js`),
-  agent adapter (`agent.js`), background jobs (`jobs.js`), topic checker (`check.js`), drawing
+  agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
   the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), access from other

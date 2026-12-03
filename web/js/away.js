@@ -1,15 +1,16 @@
-// "I'm away" (toolbar): one button that tells the agents the learner is stepping away. A planner agent
-// looks at what's waiting and decides which background jobs to run (build the feedback queue, review
-// sessions, edit the wiki, tidy the code, an open task) and why; the popover shows that plan as it
-// runs, and the reports afterwards. Nothing to choose: the agents manage themselves, so the learner doesn't.
-// Server side: app/jobs.js, docs/jobs/*.md (plan.md is the planner).
+// "I'm away" (toolbar): one button that tells the agents the learner is stepping away. One maintenance
+// session looks at the whole system and what's waiting, decides what's worth doing, does the small
+// things and hands larger work to helper agents (build the feedback queue, review sessions, edit the
+// wiki, visuals, tidy the code); about weekly an open run looks at the whole with no work list. The
+// popover shows what runs, and the reports afterwards. Nothing to choose: the agents manage themselves,
+// so the learner doesn't. Server side: app/jobs.js, docs/jobs/*.md (maintain.md, open.md).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { icon } from './icons.js';
 import { app, getJSON } from './app.js';
 import { openDock } from './panels.js';
 
 let pop = null, st = null, note = '';
-// what's waiting, shown before going away (the planner sees more: app/jobs.js snapshot())
+// what's waiting, shown before going away (the session sees more: app/jobs.js snapshot())
 const WAITING = [
   [c => c.feedback, n => `open feedback item${n > 1 ? 's' : ''}`],
   [c => c.sessionsSinceReview, n => `session${n > 1 ? 's' : ''} since the last review`],
@@ -66,24 +67,16 @@ function fill() {
   if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, h('p', { class: 'pop-hint', text: 'Loading…' }))); return; }
   const body = h('div', { class: 'pop-b' });
   let foot = null;
-  const title = name => st.available.find(j => j.name === name)?.title || (name === 'plan' ? 'Planning' : name);
+  const title = name => st.available.find(j => j.name === name)?.title || name;
+  // what each kind of run is doing, in a line (the two that look at the whole; a guide run directly has its title)
+  const doing = { maintain: 'Looking at what cost you time since the last run and at what’s waiting; doing the small things, handing larger work to helper agents, reviewing and testing it all.',
+    open: 'An open look, about once a week: your goals and real conversations read end to end, and what would teach better. No work list this time.' };
   if (st.running) {
     const cur = st.current;
-    const planning = !st.plan;
-    if (planning) body.append(h('div', { class: 'away-run' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
-      h('div', {}, h('b', { text: cur ? (cur.name === 'plan' ? 'Deciding what’s worth doing' : title(cur.name)) : 'Starting…' }),
-        h('div', { class: 'pop-hint', text: (cur ? `since ${fmtTime(cur.startedAt)}` : '') + (cur?.why ? ` · ${cur.why}` : '') }))));
-    if (st.plan) {
-      const steps = st.plan.steps || [];
-      const left = st.queue.length + (cur && cur.name !== 'plan' ? 1 : 0), done = steps.length - left;
-      body.append(h('div', { class: 'pop-label' }, h('span', { text: 'Plan' }), h('span', { class: 'spacer' }),
-        st.plan.report ? h('button', { class: 'linkish small', text: 'why', title: 'The planner’s report', onclick: () => { close(); openDock('report', st.plan.report); } }) : null),
-        steps.length ? h('div', { class: 'away-plan' }, ...steps.map((x, i) => h('div', { class: 'away-step ' + (i < done ? 'done' : i === done && cur ? 'now' : 'next') },
-          h('span', { class: 'away-step-st' }, i < done ? icon('check') : i === done && cur ? h('span', { class: 'dots' }, h('i'), h('i'), h('i')) : String(i + 1)),
-          h('div', { class: 'away-step-b' }, h('b', { text: title(x.job) }), i === done && cur ? h('span', { class: 'away-since', text: `since ${fmtTime(cur.startedAt)}` }) : null,
-            x.why ? h('div', { class: 'pop-hint', text: x.why }) : null))))
-          : h('p', { class: 'pop-hint', text: 'Nothing worth a run right now.' }));
-    } else if (cur?.name === 'plan') body.append(h('p', { class: 'pop-hint', text: 'An agent is looking at what’s waiting and deciding which jobs to run.' }));
+    body.append(h('div', { class: 'away-run' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
+      h('div', {}, h('b', { text: cur ? title(cur.name) : 'Starting…' }),
+        h('div', { class: 'pop-hint', text: (cur ? `since ${fmtTime(cur.startedAt)}` : '') + (st.queue?.length ? ` · then ${st.queue.map(title).join(', ')}` : '') }))));
+    if (cur && doing[cur.name]) body.append(h('p', { class: 'pop-hint away-doing', text: doing[cur.name] }));
     body.append(h('p', { class: 'pop-hint', text: 'You can keep learning meanwhile. New features appear after a reload, which happens by itself when you’re idle.' }));
     foot = h('div', { class: 'pop-f' }, h('span', { class: 'spacer' }),
       h('button', { class: 'btn btn-small btn-quiet', onclick: async () => { try { st = await post('/api/jobs/stop'); } catch (e) { note = e.message; } fill(); renderAwayBtn(); } }, 'Stop'));
@@ -95,7 +88,8 @@ function fill() {
       catch (e) { note = 'Could not start: ' + e.message; }
       fill(); renderAwayBtn();
     } }, icon('away'), 'I’m going away');
-    body.append(h('p', { class: 'pop-desc' }, 'Step away and the agents (', h('code', { text: st.agent }), ') take it from here: one looks at what’s waiting and decides what’s worth doing, then they do it, one job after another, and leave a report here.'),
+    body.append(h('p', { class: 'pop-desc' }, 'Step away and the agents (', h('code', { text: st.agent }), ') take it from here: one session looks at what cost you time lately and at what’s waiting, decides what’s worth doing, does it with helper agents where it’s big, and leaves a report here.'),
+      st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: 'This time: the open look (about once a week). No work list: your goals and real conversations, read end to end, and what would teach better. Your feedback waits for the next run.' }) : null,
       h('div', { class: 'pop-sec away-waiting' }, h('div', { class: 'pop-label', text: 'Waiting' }),
         waiting.length ? h('div', {}, ...waiting.map(([n, label]) => h('div', { class: 'away-wait' }, h('span', { class: 'away-count', text: String(n) }), h('span', { text: label(n) }))))
           : h('div', { class: 'pop-hint', text: 'Nothing obvious; they may still tidy up or find something.' })),

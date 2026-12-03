@@ -117,7 +117,8 @@ bin/learn test [--only text] [--headed] [--keep] [--real]   acceptance tests (fi
                                          headless Chrome; --real also renders your topics, read-only)
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
-bin/learn away [jobs…] | --list | --snapshot   learner is away: a planner picks the jobs (or run these: builder, reviewer, wiki, visuals, janitor, task)
+bin/learn away [jobs…] | --list | --snapshot   learner is away: one maintenance session looks at everything and decides
+                                         (about weekly an open one instead); or run these jobs: maintain, open, builder, reviewer, wiki, visuals, janitor, task
 
 Tutor commands (docs/protocol.md). [t] = optional topic, defaults to the current one:
 bin/learn resume [t]                     everything needed to pick up a topic, in one compact print

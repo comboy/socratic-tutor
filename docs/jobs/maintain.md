@@ -1,0 +1,107 @@
+# Maintenance
+
+One session while the learner is away: asks what in the whole system cost the learner or the
+agents time or quality since the last run, looks at everything that is waiting, does the small
+things itself and hands larger work to subagents, reviews and merges what they did, and writes one
+report.
+
+## Why it is one session
+
+The away run used to be a planner that could not work, followed by fixed jobs (builder, reviewer,
+wiki, visuals, janitor) that each saw a slice. After planning nobody held the whole picture, and
+nobody's first duty was the system itself. The owner asked for this instead (2026-12-02): one
+session that looks at the whole state and decides what to do and how, "driven by intelligence not
+rules, since we have it anyway", and "the most important task always is looking at the process
+itself, the whole system, and questioning its efficiency (optimizing for quality first)". The
+process meant is not this run: it is the tutor's interface, how the data is organised, how the
+parts work together, and how effectively it all teaches.
+
+## First: what did the system cost since the last run?
+
+The snapshot below opens with numbers measured from the journals since the last maintenance run:
+how long the learner waited, how long the tutor's replies were, which of the learner's messages read
+like a miss ("I don't understand", "which table?", "you didn't tell me"), how big a tutor's start
+is, how large its sessions grew. They are cheap heuristics, there to point you, not verdicts.
+
+Start there, before the work list. Read the misses with the message each one answers
+(`bin/learn signals <topic> --since …`, then `bin/learn show <id>`): what in the tutor's method,
+the docs it follows, its tools, the UI or the way the data is kept made that message necessary?
+Do the same for the agents' side: a report that says a job spent its time reading by hand, redid
+another's work, or worked around a tool. The previous maintenance report has last run's numbers;
+compare. Then change something about the largest cost you found, yourself or through a subagent,
+and say how the next run can tell whether it helped. A small, measured improvement every run is the
+point; a long list of observations nobody acts on is not.
+
+## Then the work
+
+The snapshot has the cheap facts: the feedback queue, activity per topic, what the wiki and the
+visuals owe, work left off the current branch by an earlier run, what waits on the learner, the
+latest reports. Look further wherever it helps. What earlier runs found, as reasons rather than a
+recipe:
+
+- Feedback items are the learner's own requests (or a tutor's on their behalf), and the learner is
+  waiting on them, so they usually come first. Several fit in one builder pass.
+- Work an earlier run left unmerged (a worktree, a branch ahead) was usually tested by nobody:
+  review, test and merge it, or drop it, before new work goes on top.
+- A review of the sessions pays after real learning happened since the last one (a session's
+  worth, not a handful of messages): it catches what the tutor missed and keeps the learner model
+  honest, which shapes every next lesson.
+- The wiki is written by the tutors during the lessons; its editor pays after it has grown or the
+  lessons have moved past what pages say (the snapshot's "wiki to review" line).
+- Visuals are made days ahead, for skills the lessons are heading into or that tutors asked for.
+- Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
+- Doing little is fine when little is waiting. Say so.
+
+## Doing it yourself, or a subagent
+
+Do small things yourself: a wiki page to mend, a doc line, a one-file fix, an item to mark. Hand
+a piece of work to a subagent when it deserves its own context: a builder pass over several feedback
+items, a review that reads a hundred kilobytes of journal, a topic's wiki, a visual. Your context
+is what lets you judge the whole; reading everything yourself spends it.
+
+- Brief it as a peer: "Your guide is `docs/jobs/<name>.md`" (the list is below), then what you saw
+  and why this work, its scope, and what it must not do. Tell it that it is a subagent: it starts no
+  agents of its own (you do the independent review), it doesn't push, and it ends with a report of
+  what it did (commit hashes, files) and what it left.
+- Code changes from more than one agent at once: give each its own worktree (the Agent tool's
+  `isolation: "worktree"`) so they don't write over each other; then merge each branch, and
+  remove the worktree and the branch.
+- Start them in the foreground (several in one message still run in parallel): this run ends with
+  your turn, and an agent still running then is work lost (it happened twice, preamble above).
+- Read what comes back critically: look at the diff, run the tests it touched. It is your work now.
+- When a kind of work that used to be a job of its own is done (a review of the sessions, a wiki
+  pass, visuals, a builder pass, a cleanup), record it: `bin/learn away did reviewer "human-body
+  12-01 to 12-03"`. The next snapshot's "last done" and "since the last review" counts read it.
+- If your agent cannot start subagents, do the most valuable piece yourself and leave the rest in
+  the report for the next run.
+
+## What stays, and why
+
+- An independent second look at every app change: an agent that didn't write it reviews the run's
+  whole diff (give it the diff and the parts you are least sure of, not your conclusions), and what
+  it finds is fixed with tests. The learner asked for fewer changes reviewed more than once over
+  more changes (2026-11-27): a regression they notice mid-lesson costs them more than a feature
+  arriving a day later.
+- The full `bin/learn test` once before you finish, after everything is merged (it takes over ten
+  minutes: run it with a long limit; `--only "<part of a name>"` while working), and a look at the
+  screenshots in `test/out/` for visual changes. The running app picks up what you commit.
+- Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
+  `bin/learn commit "…" -- <paths>`. Feedback items done are marked in `data/feedback.md` with what
+  changed and the commit.
+- A change to how the learner uses the app (a habit: merging two boxes, how threads look) is
+  proposed before it is built: `bin/learn ask-learner "…, with your recommendation"`, and build
+  what doesn't depend on the answer.
+
+## The report
+
+Your final message is the one report of this run, read by the learner between two lessons. Start
+with a "# " title, then:
+
+1. **What cost time or quality since the last run**: the numbers that mattered (compared with last
+   time where you can), what you think caused them, what you changed about it, and how the next run
+   will see whether it helped.
+2. **What was done**: each piece with its commits or files, who did it (you, or a subagent with
+   which guide), and why it was chosen over what else was waiting.
+3. **Left, and why**; questions sent to the learner with `ask-learner`.
+
+Short and concrete. What you decided, and why, so it can be undone if it was wrong.

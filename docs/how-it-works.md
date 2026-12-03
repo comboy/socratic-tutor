@@ -37,12 +37,19 @@ humans.
   arrives moves the view, your text or the question it answers.
 - A message the tutor put right afterwards changes where it stands, marked **corrected**, with
   the earlier version one click away.
-- **I'm going away** (coffee-cup button): one click, nothing to choose. A planner agent looks at
-  what's waiting and decides which background jobs are worth running, and why: the builder
+- **I'm going away** (coffee-cup button): one click, nothing to choose. One maintenance session
+  (`docs/jobs/maintain.md`) starts by asking what in the whole system cost you or the agents time
+  or quality since its last run, measured from the journals (how long you waited, how long the
+  replies were, which of your messages said something didn't land, how big a tutor's start is),
+  and changes something about it. Then it looks at what's waiting and decides: small things it
+  does itself; larger work goes to helper agents briefed with the job guides: the builder
   (implements your feedback, with tests), the reviewer (reads recent sessions with fresh eyes:
   gaps, links between topics, process ideas), the wiki editor (the tutor writes the pages as it
-  teaches; the editor splits, merges and tidies them as they grow), the janitor (code tidying), or an
-  open task. The popover shows the plan as it runs; the reports appear there too.
+  teaches; the editor splits, merges and tidies them as they grow), visuals, the janitor (code
+  tidying). It waits for them, has an independent agent review every app change, runs the whole
+  test suite, and leaves one report. About once a week the run is an open one instead
+  (`docs/jobs/open.md`): no work list, a fresh look at your goals and real conversations, and
+  what would teach better. `bin/learn away builder wiki` still runs chosen jobs directly.
 - **When something needs you:** an agent that runs into what only you can fix (a login that
   expired, a permission, a tool to install) leaves a line, and the gear button shows a number;
   the item is on the System page's Status tab, where you mark it done or dismiss it. Everything

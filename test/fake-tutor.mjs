@@ -15,7 +15,7 @@
 //     automatic handoff can be tested (CLAUDE_CONFIG_DIR must point somewhere disposable)
 //   - when `wait` prints a HANDOFF block: replies if needed, then runs `bin/learn handoff`;
 //     on a TOPIC SWITCH block it hands off to the new topic without replying
-//   - `-p <prompt>` (a background job): prints a fake report and exits (the planner: a plan with one wiki run)
+//   - `-p <prompt>` (a background job): prints a fake report and exits
 import { spawn, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -28,10 +28,10 @@ if (process.argv[2] === '-p') {
   try { secs = Number(fs.readFileSync(path.join(process.env.LEARN_HOME, 'state', 'fake-job-seconds'), 'utf8')) || secs; } catch {}
   if (process.env.LEARN_HOME) try { fs.writeFileSync(path.join(process.env.LEARN_HOME, 'state', `fake-job-${name}.txt`), process.argv[3]); } catch {}
   if (process.env.LEARN_HOME) try { fs.writeFileSync(path.join(process.env.LEARN_HOME, 'state', `fake-job-${name}.args.json`), JSON.stringify(process.argv.slice(4))); } catch {}
-  // the planner: plans one wiki run (FAKE_PLAN: a JSON plan list instead)
-  const plan = name === 'plan' ? '\n\n```json\n' + JSON.stringify({ plan: JSON.parse(process.env.FAKE_PLAN || '[{"job":"wiki","why":"fake: terms without pages","brief":"FAKE-BRIEF write the focus terms"}]') }) + '\n```' : '';
+  // state/fake-job-did ("<job> <what>"): record a kind of work as done the way a maintenance session does (`away did`)
+  if (process.env.LEARN_HOME) try { const d = fs.readFileSync(path.join(process.env.LEARN_HOME, 'state', 'fake-job-did'), 'utf8').trim().split(' '); execFileSync(process.execPath, [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn'), 'away', 'did', ...d], { env: process.env }); } catch {}
   // FAKE_JOB_REPORT: the job's last message, as given (a run whose turn ended early)
-  setTimeout(() => { console.log(process.env.FAKE_JOB_REPORT || `# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.${plan}`); process.exit(0); }, secs * 1000);
+  setTimeout(() => { console.log(process.env.FAKE_JOB_REPORT || `# Fake ${name} report\n\nThe fake agent ran the ${name} job and changed nothing.`); process.exit(0); }, secs * 1000);
 } else {
 const BIN = path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn');
 const HOME = process.env.LEARN_HOME;

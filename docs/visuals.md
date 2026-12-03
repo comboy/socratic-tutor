@@ -297,5 +297,5 @@ Tutors see only ready visuals in `resume`. Changing the kit makes every check st
 `requests.md` in the topic is what tutors asked for (`visuals want`). The `visuals` background
 job (`docs/jobs/visuals.md`) works through it and also looks ahead on its own: the path in
 "Resume here", the skills after the focus, the reviews that keep failing, misconceptions a
-picture would fix. The planner's snapshot shows, per topic, how many are ready, wanted and which
+picture would fix. The maintenance run's snapshot shows, per topic, how many are ready, wanted and which
 upcoming skills have none.

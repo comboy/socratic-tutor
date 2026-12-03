@@ -50,4 +50,10 @@ visible).
    your access allows first, then `bin/learn needs-you "…"`, which puts it under the app's gear
    button, and go on with what doesn't depend on it.
 
-If the queue is empty, say so in one line and stop: the planner runs other jobs for other work.
+If the queue is empty, say so in one line and stop.
+
+When you are a subagent of a maintenance run (`docs/jobs/maintain.md`; its brief says so), the
+session that started you holds the parts of this guide that need an agent of your own or the whole
+run: it has your changes reviewed by an independent agent, runs the full suite after merging, and
+pushes. Run the tests your changes touch, commit on your branch, and report what you did and what
+you are least sure of.

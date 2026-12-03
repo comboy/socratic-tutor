@@ -443,8 +443,10 @@ A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. The builder job 
   it isn't the one asked for.
 - `handoffTokens`: context size at which the tutor hands over to a fresh session (Claude only).
   `handoffMessages`: the same, by tutor message count, for agents without a context meter.
-- `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of letting
-  the planner (`docs/jobs/plan.md`) choose. Unset by default: the planner decides.
+- `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of the one
+  maintenance session (`docs/jobs/maintain.md`) that decides. Unset by default.
+- `openEvery`: days between open runs (`docs/jobs/open.md`: no work list, a look at the whole
+  system), which take the place of a maintenance run when due. Default 7; `0` turns them off.
 - `agentMcp`: `true` keeps the agent's MCP servers in tutor sessions (off by default: they cost
   context and the tutor doesn't use them).
 - `tutorPermissions`: the tutor runs in a terminal nobody watches and jobs run headless, so by

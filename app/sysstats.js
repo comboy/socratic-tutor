@@ -279,7 +279,8 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
   // ----- background jobs (state/jobs.json keeps the last 50 runs)
   // (read here rather than through jobs.status(), which also counts what's waiting in every journal)
   let jst = {}; try { jst = JSON.parse(fs.readFileSync(path.join(S.STATE, 'jobs.json'), 'utf8')) || {}; } catch {}
-  const hist = jst.history || [], jobsRunning = !!jst.runner && T.alive(jst.runner.pid);
+  // (an entry with `via` is work a maintenance run recorded doing, `bin/learn away did`: not a run of its own)
+  const hist = (jst.history || []).filter(h => !h.via), jobsRunning = !!jst.runner && T.alive(jst.runner.pid);
   const js = { running: jobsRunning, current: jobsRunning ? jst.current : null, queue: jobsRunning ? jst.queue || [] : [] };
   const mins = h => h.startedAt && h.endedAt ? Math.max(0, (Date.parse(h.endedAt) - Date.parse(h.startedAt)) / 60e3) : 0;
   const wk = hist.filter(h => Date.parse(h.endedAt) >= weekAgo);

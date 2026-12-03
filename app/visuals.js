@@ -213,7 +213,7 @@ function resumeSection(slug, meta) {
   if (style && style.trim()) out.push('', 'How things are drawn in this topic (visuals/STYLE.md; your own `viz js` drawings follow it too):', style.trim());
   return out.join('\n');
 }
-// for the planner: what there is, what is asked for, where the lesson is going without one
+// for the maintenance run's snapshot: what there is, what is asked for, where the lesson is going without one
 function snapshotLine(slug, meta) {
   const all = list(slug), reqs = requests(slug);
   if (!all.length && !reqs.length && !fs.existsSync(dir(slug))) return null;

@@ -313,7 +313,7 @@ async function main() {
       assert(/## Questions for the learner from the background jobs \(/.test(r) && at('## Questions for the learner') > at('## Pending question'), 'only the new one is left, back among the notes');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
-  await test('needs-you: an agent records what only the learner can fix, once; --done closes it as resolved; the planner sees it; a failed job is recorded by the runner and closed by its next good run', async () => {
+  await test('needs-you: an agent records what only the learner can fix, once; --done closes it as resolved; the maintenance run sees it; a failed job is recorded by the runner and closed by its next good run', async () => {
     const as = (job, ...a) => execFileSync(process.execPath, [BIN, 'needs-you', ...a], { env: { ...ENV, LEARN_JOB: job }, encoding: 'utf8' });
     assert(/nothing open/.test(learn('needs-you')), 'empty at first');
     const added = as('builder', 'The code is not being pushed: `git push` asks for a login. In a terminal: `gh auth login`.');
@@ -407,7 +407,7 @@ async function main() {
       assert(!g(home, 'config', '--list', '--local').includes('credential'), 'the credential helper is per command, never written into the config');
     } finally { fs.rmSync(dir, { recursive: true, force: true }); }
   });
-  await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next planner, until that job has a whole run; a short whole report is not; the preamble says why', async () => {
+  await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next maintenance run, until that job has a whole run; a short whole report is not; the preamble says why; when an open run is due', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-early-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
     const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 339) };
@@ -446,6 +446,23 @@ async function main() {
       for (const t of ['# Builder\n\nFixed the `wait` exit code (abc1234). Tests pass.', '# R\n\nTwo items wait for your decision: x, y.', '## Report\n\nThe work in progress was merged.', '# Janitor\n\nNothing to do.'])
         assert(ee(t) === 'null', `flagged a whole report: ${t} -> ${ee(t)}`);
       assert(/waiting/.test(ee('# Visuals\n\nStill working: waiting on the reviewers.')), 'a short report about waiting');
+      // when the open run is due: a week after the last one, and only after a maintenance run since it; config openEvery (0: never)
+      const day = n => new Date(Date.now() - n * 86400e3).toISOString();
+      const setHist = h => { const j = JSON.parse(fs.readFileSync(path.join(copy, 'state/jobs.json'), 'utf8')); j.history = h; fs.writeFileSync(path.join(copy, 'state/jobs.json'), JSON.stringify(j)); };
+      const next = () => (run(['away', '--list']).stdout.match(/the next away run: (\w+)/) || [])[1];
+      setHist([]); assert(next() === 'maintain', 'the first run is a maintenance one');
+      setHist([{ name: 'open', endedAt: day(3), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'maintain', 'open 3 days ago');
+      setHist([{ name: 'open', endedAt: day(8), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'open 8 days ago');
+      setHist([{ name: 'maintain', endedAt: day(9), exit: 0 }, { name: 'open', endedAt: day(8), exit: 0 }, { name: 'reviewer', via: 'open', endedAt: day(1), exit: 0 }]); assert(next() === 'maintain', 'no maintenance run since the last open one');
+      setHist([{ name: 'open', endedAt: day(8), exit: 1 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'a failed open run is not one');
+      fs.writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ openEvery: 0 })); assert(next() === 'maintain', 'openEvery 0');
+      fs.writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ openEvery: 2 }));
+      setHist([{ name: 'open', endedAt: day(3), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'openEvery 2');
+      fs.rmSync(path.join(copy, 'config.json'));
+      // the open run's prompt points at the snapshot and the guides, without putting them in front of it
+      r = run(['away', '--run', 'open']);
+      const op = fs.readFileSync(path.join(copy, 'state/fake-job-open.txt'), 'utf8');
+      assert(r.status === 0 && /^# An open look/m.test(op) && /`bin\/learn away --snapshot`/.test(op) && !/## Snapshot|## Feedback queue/.test(op), op.slice(-1500));
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('commit -- paths commits only those files (a job and a tutor writing at once); a pathless commit warns while a job runs', async () => {
@@ -3494,38 +3511,51 @@ async function main() {
     await api('/api/needs/close', { n: 99, how: 'done' }).then(() => assert(false, 'closed an item that is not there'), e => assert(/not open/.test(e.message), e.message));
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
-  await test("I'm going away: one button; a planner decides the jobs and briefs them; the plan shows while it runs, then the reports", async () => {
+  await test("I'm going away: one button starts one maintenance session, shown while it runs, then its report; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
     await api('/api/feedback', { text: 'something for the builder', topic: 'demo', view: 'learn' });
+    // a learner line that reads like a miss: the signals and the session's snapshot name it, with the message it answers
+    const miss = await api('/api/send', { topic: 'demo', kind: 'ask', text: "sorry, I don't understand which table you mean?" });
+    await until(() => learn('recent', '3', '--topic', 'demo').includes('fake'), 'the fake tutor replied', 8000).catch(() => {});
+    const sig = learn('signals', 'demo', '--days', '1');
+    assert(new RegExp(`${miss.id.replace('.', '\\.')}  "sorry, I don't understand which table you mean\\?"\\n      answers [\\d.-]+ \\(\\d+ words`).test(sig), sig);
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.click('#awayBtn');
     await page.waitFor(`document.querySelector('#awayGo') && document.querySelector('.away-waiting')`, { timeout: 3000 });
-    assert(await page.eval(`!document.querySelector('.away-pop input[type=checkbox]')`), 'no job checkboxes');
+    assert(await page.eval(`!document.querySelector('.away-pop input[type=checkbox]') && !document.querySelector('.away-next')`), 'no job checkboxes, and no open run due yet');
     assert(/open feedback item/.test(await page.eval(`document.querySelector('.away-waiting').innerText`)), 'shows what is waiting');
     await page.shot('away-popover');
     fs.writeFileSync(path.join(HOME, 'state/fake-job-seconds'), '2');
+    fs.writeFileSync(path.join(HOME, 'state/fake-job-did'), 'reviewer demo sessions read by a subagent');
     await page.click('#awayGo');
-    await page.waitFor(`document.querySelector('.away-step.now') && /Write wiki pages|Wiki/i.test(document.querySelector('.away-step.now').innerText)`, { timeout: 12000 });
-    assert(/fake: terms without pages/.test(await page.eval(`document.querySelector('.away-plan').innerText`)), 'the plan shows why');
+    await page.waitFor(`/Maintenance/.test(document.querySelector('.away-run')?.innerText || '') && document.querySelector('.away-doing')`, { timeout: 12000 });
     await page.shot('away-running');
     fs.rmSync(path.join(HOME, 'state/fake-job-seconds'));
-    await until(() => { try { return fs.readdirSync(path.join(HOME, 'reports')).some(f => f.endsWith('-wiki.md')); } catch { return false; } }, 'report written', 20000);
-    const reps = fs.readdirSync(path.join(HOME, 'reports')).sort();
-    assert(reps.some(f => f.endsWith('-plan.md')) && /# Fake wiki report/.test(fs.readFileSync(path.join(HOME, 'reports', reps.find(f => f.endsWith('-wiki.md'))), 'utf8')), reps.join());
-    const planPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-plan.txt'), 'utf8'), wikiPrompt = fs.readFileSync(path.join(HOME, 'state/fake-job-wiki.txt'), 'utf8');
-    assert(/## Snapshot[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo[\s\S]*## Jobs you can schedule[\s\S]*- task: /.test(planPrompt), planPrompt.slice(-1500));
-    assert(/## Why this run[\s\S]*Why: fake: terms without pages\nBrief: FAKE-BRIEF/.test(wikiPrompt) && /^# Wiki editor/m.test(wikiPrompt), wikiPrompt.slice(0, 2500));
+    await until(() => { try { return fs.readdirSync(path.join(HOME, 'reports')).some(f => f.endsWith('-maintain.md')); } catch { return false; } }, 'report written', 20000);
+    fs.rmSync(path.join(HOME, 'state/fake-job-did'));
+    const reps = fs.readdirSync(path.join(HOME, 'reports')).sort(), rep = reps.find(f => f.endsWith('-maintain.md'));
+    assert(/# Fake maintain report/.test(fs.readFileSync(path.join(HOME, 'reports', rep), 'utf8')) && !reps.some(f => f.endsWith('-plan.md')), reps.join());
+    const prompt = fs.readFileSync(path.join(HOME, 'state/fake-job-maintain.txt'), 'utf8');
+    assert(/^# Maintenance/m.test(prompt) && /## Guides you can hand a subagent[^\n]*\n\n- docs\/jobs\/builder\.md: [\s\S]*- docs\/jobs\/task\.md: /.test(prompt) && !/docs\/jobs\/(maintain|open)\.md: /.test(prompt), prompt.slice(-3000));
+    assert(/## Snapshot\n\nNow: [^\n]*\n\n## What the system cost since [^\n]*\n[^\n]*\n- demo: [^\n]*1 learner message\(s\) read like a miss \([\d.-]+\): `bin\/learn signals demo --since [\d-]+`[\s\S]*- a tutor's start: `bin\/learn resume` prints [^\n]*demo \d+ KB[\s\S]*## Feedback queue: \d+ open[\s\S]*## Topic demo/.test(prompt), prompt.slice(prompt.indexOf('## Snapshot'), prompt.indexOf('## Snapshot') + 1500));
+    const st = await api('/api/jobs');
+    assert(!st.running && st.history[0].name === 'maintain' && st.history[0].exit === 0, JSON.stringify(st.history.slice(0, 2)));
+    // the delegated review was recorded as one: in the history (by whom, which report) and the next snapshot; not as a run of its own on the System page
+    const did = st.history.find(h => h.name === 'reviewer' && h.via);
+    assert(did && did.via === 'maintain' && did.report === rep && did.what === 'demo sessions read by a subagent', JSON.stringify(st.history.slice(0, 3)));
+    assert(/- reviewer: [^\n]*\(by maintain: demo sessions read by a subagent\) \(reports\/[\w-]+-maintain\.md\)/.test(learn('away', '--snapshot')), 'the snapshot knows the review was done');
+    assert(!(await api('/api/system')).jobs.history.some(h => h.name === 'reviewer'), 'a recorded piece of work is not a run on the System page');
+    assert(/usage: away did/.test(spawnSync(process.execPath, [BIN, 'away', 'did', 'maintain', 'x'], { env: ENV, encoding: 'utf8' }).stderr), 'did takes a guide, not a session');
+    // the report opens from the popover
     await page.waitFor(`document.querySelector('#awayBtn .badge-n') || document.querySelector('.away-rep.new')`, { timeout: 6000 });
     await page.eval(`document.querySelector('.away-rep.new')?.click() || (document.querySelector('#awayBtn').click(), 0)`);
     await page.waitFor(`document.querySelector('.away-rep.new')?.click() ?? true`, { timeout: 2000 }).catch(() => {});
-    await page.waitFor(`/Fake (wiki|plan) report/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 4000 });
+    await page.waitFor(`/Fake maintain report/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 4000 });
     await page.key('Escape');
-    const st = await api('/api/jobs');
-    assert(!st.running && st.history[0].name === 'wiki' && st.history[0].exit === 0 && st.history[1].name === 'plan', JSON.stringify(st.history.slice(0, 2)));
-    assert(!sessions().filter(x => x.args[0] === '-p').length, 'headless job was logged as a tutor session');
-    // the CLI still runs named jobs without planning; a plan the runner can't read falls back to the obvious work
-    const parse = t => execFileSync(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app/jobs.js'))}).parsePlan(${JSON.stringify(t)})))`], { env: ENV, encoding: 'utf8' });
-    assert(parse('# x\n```json\n{"plan":[{"job":"builder","why":"w"},{"job":"nope"}]}\n```') === '[{"job":"builder","why":"w","brief":""}]', 'parsePlan keeps known jobs');
-    assert(parse('no plan') === 'null' && parse('```json\n{bad\n```') === 'null', 'unreadable plan');
+    // a maintenance run has ended well and no open run ever did: the next away run is the open one, and the popover says so
+    assert((await api('/api/jobs')).next === 'open', 'next: ' + (await api('/api/jobs')).next);
+    await page.click('#awayBtn');
+    await page.waitFor(`/open look/.test(document.querySelector('.away-next')?.innerText || '')`, { timeout: 4000 });
+    await page.key('Escape');
   });
   await test('new topic from the browser: START queued, topic-switch handoff, fresh tutor answers', async () => {
     const before = sessions().length;
