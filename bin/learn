@@ -1234,7 +1234,7 @@ const fbLine = (it, full, waits) => `#${it.n} ${it.open ? '' : '[done] '}${it.da
   + (waits ? `\n    [waiting on the learner: decision ${waits.join(', ')} on their page]` : '');
 commands.feedback = () => {
   const f = flags(argv, { topic: 'string', all: 'bool', full: 'bool' });
-  const [sub, n] = f._;
+  const [sub, n0] = f._, n = String(n0 || '').replace(/^#/, '');   // (#105 as the snapshot prints it)
   if ((sub === 'done' || sub === 'show') && /^\d+$/.test(n || '')) {
     const it = S.feedbackItems().find(x => x.n === Number(n));
     if (!it) die(`no item starts on line ${n} of ${S.shown(S.FEEDBACK)} (bin/learn feedback lists them with their numbers)`);
@@ -1242,7 +1242,7 @@ commands.feedback = () => {
     const note = f._.slice(2).join(' ').replace(/^\s*(→\s*)?(done:\s*)?/i, '').trim();
     if (!note) die('usage: feedback done <n> "what changed (commit)"');
     if (!it.open) die(`#${n} is done already: ${it.text.replace(/\s+/g, ' ').slice(0, 160)}`);
-    S.noteFeedback(it.n, `→ done: ${note}`, { tick: true });
+    if (!S.noteFeedback(it.n, `→ done: ${note}`, { tick: true })) die(`#${n} changed meanwhile (done by someone else?): bin/learn feedback show ${n}`);
     console.log(`ticked #${it.n}: ${it.text.replace(/\s+/g, ' ').slice(0, 160)}`);
     // a decision the learner was to make about it is moot now: off their page
     for (const q of S.openQuestions().filter(q => q.item === it.n)) {
@@ -1285,11 +1285,13 @@ commands['ask-learner'] = () => {
     console.log(`closed: ${q.text}`);
     return;
   }
+  if (!text && f.item != null) die('usage: ' + ASK_USAGE);
   if (!text) {
     const qs = S.openQuestions();
     console.log(qs.length ? qs.map(askLine).join('\n') : 'no open decisions for the learner');
     return;
   }
+  if (f.item != null) f.item = String(f.item).replace(/^#/, '');
   if (f.item != null && !/^\d+$/.test(f.item)) die('--item: the number of a feedback item (the line it starts on; bin/learn feedback lists them)');
   let r;
   try { r = S.addQuestion(text, process.env.LEARN_JOB || (process.env.LEARN_SESSION ? 'tutor' : 'cli'), { item: f.item != null ? Number(f.item) : null }); }

@@ -632,7 +632,8 @@ function inboxIds() {
 // and the tutors name items, so nothing here ever inserts or removes a line; a note is appended to
 // the item's last line, under the lock (the UI, the tutor and the jobs all write this file).
 function appendFeedback(text, context, source = 'learner') {
-  const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n').map(l => l.trimEnd());
+  // (no blank lines: an item is its first line and the indented lines under it, so a blank one would end it)
+  const lines = String(text || '').replace(/\r\n?/g, '\n').trim().split('\n').map(l => l.trimEnd()).filter(l => l.trim());
   if (!lines.join('').trim()) throw new Error('empty');
   if (lines.join('\n').length > 4000) throw new Error('too long (4000 characters max)');
   const ctx = String(context || '').replace(/[\s()]+/g, ' ').trim().slice(0, 80);
@@ -655,6 +656,8 @@ number is the line it starts on, so lines are never inserted or removed: \`bin/l
 <n> "what changed (commit)"\` ticks one.
 
 `;
+// a whole file at once (another process never reads it half-written)
+function writeText(p, t) { fs.writeFileSync(p + '.tmp', t); fs.renameSync(p + '.tmp', p); }
 // -> [{ n, open, date, source, text, first, last }]: n is the 1-based line the item starts on,
 // first/last the 0-based lines it spans (continuation lines are indented).
 function feedbackItems(t = readText(FEEDBACK, '')) {
@@ -682,7 +685,7 @@ function noteFeedback(n, note, { tick = false } = {}) {
     const L = t.split('\n');
     if (tick) L[it.first] = L[it.first].replace('- [ ]', '- [x]');
     L[it.last] = L[it.last].replace(/\r$/, '').replace(/\s+$/, '') + ' ' + note;
-    fs.writeFileSync(FEEDBACK, L.join('\n'));
+    writeText(FEEDBACK, L.join('\n'));
     return it;
   });
 }
@@ -750,7 +753,8 @@ function addQuestion(text, by = 'cli', { item = null } = {}) {
 // -> { q, item } (item: the feedback item noted, if any), or null when it isn't open.
 function answerQuestion(n, how, note = '', by = 'learner') {
   if (!['yes', 'no', 'later'].includes(how)) throw new Error('answer: yes, no or later');
-  note = String(note || '').replace(/\s+/g, ' ').trim().slice(0, 600);
+  // (no '→' in their line: it separates the closing from the text, in this file and on the feedback item)
+  note = String(note || '').replace(/\s+/g, ' ').replace(/→/g, '->').trim().slice(0, 600);
   const q = withLock(QUESTIONS, () => {
     const q = openQuestions().find(x => x.n === Number(n));
     if (!q) return null;
@@ -758,7 +762,7 @@ function answerQuestion(n, how, note = '', by = 'learner') {
     const line = L[q.line].replace(/\r$/, '').replace(Q_LATER, '');
     L[q.line] = how === 'later' ? `${line} → ${localDate()} not now (learner)`
       : line.replace('- [ ]', '- [x]') + ` → ${localDate()} ${how} (${String(by).replace(/[()]/g, '')})${note ? ': ' + note : ''}`;
-    fs.writeFileSync(QUESTIONS, L.join('\n'));
+    writeText(QUESTIONS, L.join('\n'));
     return q;
   });
   if (!q) return null;
@@ -775,7 +779,7 @@ function doneQuestion(n, answer) {
     if (!q) return null;
     const L = readText(QUESTIONS, '').split('\n');
     L[q.line] = L[q.line].replace(/\r$/, '').replace(Q_LATER, '').replace('- [ ]', '- [x]') + ` → ${localDate()}: ${String(answer).replace(/\s+/g, ' ').trim()}`;
-    fs.writeFileSync(QUESTIONS, L.join('\n'));
+    writeText(QUESTIONS, L.join('\n'));
     return q;
   });
 }

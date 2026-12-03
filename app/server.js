@@ -182,7 +182,7 @@ function needsPayload() {
   const all = S.needs();
   return { open: all.filter(x => x.open), closed: all.filter(x => !x.open).slice(-5).reverse() };
 }
-// What waits for the learner, for the page behind the away button (web/js/decide.js): the agents'
+// What waits for the learner, for the page behind the away button (web/js/waiting.js): the agents'
 // decisions (questions.md; later: put off with "Not now", out of the count until `until`), what
 // only they can fix (needs-you.md), and the last few of each that were settled.
 // about: the feedback item a decision is about, so the page can show what it was asked for.

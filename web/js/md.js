@@ -161,6 +161,8 @@ function makeRenderer() {
       return `<button type="button" class="ref ref-msg${block ? ' ref-block' : ''}${other ? ' ref-other' : ''}" data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</button>`;
     }
     if (m && m[1] === 'tip') return `<span class="tipref" data-tip="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
+    // another topic's term/skill/wiki/map ids mean nothing here: its words, without a link to the wrong place
+    if (m && foreign && foreign.slug !== foreign.home) return `<span class="ref-foreign">${text}</span>`;
     if (m) return `<button type="button" class="ref ref-${m[1]}" data-ref="${m[1]}" data-id="${esc(decodeURIComponentSafe(m[2]))}">${text}</button>`;
     return `<a href="${esc(href)}" target="_blank" rel="noopener"${title ? ` title="${esc(title)}"` : ''}>${text}</a>`;
   };
