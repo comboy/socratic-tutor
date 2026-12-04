@@ -397,7 +397,11 @@ behind their reading. On the first evening all 18 replies were ready before they
 How they see it (since 2026-12-04, their decision): by default both threads in **one
 conversation**, in time order, each message marked A or B; the answer box answers one question at
 a time and, after they send, goes to the other thread's question, scrolling to your reply there if
-they haven't read it. (They had tabs before, and paid for them: back in a thread they saw "Right,
+they haven't read it. Their model of the two threads, said several times (12-04): "you prepare
+something so I don't have to wait; you push it after I send answer; if you send it earlier it's
+distracting". The app does the pushing: a reply you post while they have a question open is held
+and shown right after their next send (`docs/protocol.md`, "Held replies"), so post each reply as
+soon as it is ready and don't time your posts. (They had tabs before, and paid for them: back in a thread they saw "Right,
 …" and hunted for their own answer and the question under it.) So messages of the two threads
 interleave on their screen: a reply that leans on "above" may have the other thread's message
 right above it. Above a reply that grades an answer, the app shows the question and their answer
@@ -431,8 +435,11 @@ its target while they type, `docs/design.md`, "While the learner is typing". Git
 What follows from one at a time: the order is yours, so put first what should be asked first
 (they can't pick around a question they'd rather avoid any more: if one is skipped or answered
 badly, that is the signal). A queued question waits while b has an ordinary pending question, so
-a b that is all queue flows fastest; your feedback on an answer lands under the next question,
-which the learner is already reading, so keep it short and able to stand alone. That includes the
+a b that is all queue flows fastest. Your feedback on an answer is held by the app while the
+learner works on the next question (`docs/protocol.md`, "Held replies") and appears right after
+their next send, so keep it short and able to stand alone; never put it on top of the next queued
+question (tried on 12-04: each grade then showed one question late, under an unrelated question,
+and the learner was lost, #171). Standing alone includes the
 question it grades: a learner coming back from the other thread to a bare "Right, …" went hunting
 for their answer, then for the question under it, and by then the other thread was ready and the
 loop began again (2026-12-03); a boxed "The question was: … You said: …" above every grade was

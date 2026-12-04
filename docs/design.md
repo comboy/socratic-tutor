@@ -55,6 +55,12 @@ a minimalist "modern web" page.
   (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give
   a choice: shown all at once they read as a tangle ("don't show me all the questions"). Derived
   from the journal, so a reload or another device shows the same conversation.
+- **Replies arrive at the learner's send, not in the middle of their work.** With two threads,
+  a reply posted while they have a question open is held and shown right after their next send
+  (`journal.js`, "Held replies"; the learner, 2026-12-04: "you push it after I send answer; if
+  you send it earlier it's distracting and confusing"). A held reply is said in one quiet line
+  under the conversation, with "Show it now", so a ready reply never reads as a lost one. The
+  same test as above for anything new that appears on its own: does it land while they work?
 - **Two threads read as one conversation.** With tabs, the learner came back to a thread to
   "Right, …", hunted for their own answer, then for the question under it, and by then the other
   thread was ready again; looking something up meant scrolling two histories (2026-12-03). So
