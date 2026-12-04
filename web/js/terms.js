@@ -146,6 +146,59 @@ export function pageForTerm(entry, pages) {
   return null;
 }
 
+// ---------------------------------------------------------------- explained, or only mentioned
+// A glossary entry says what a word means; it doesn't say the learner was ever taught it. Words
+// went into the glossary in passing and lessons leaned on them for days ("pituitary, thyroid etc
+// … so that you know if something sitting in glossary is already explained or only mentioned",
+// the learner, 2026-12-04). So each term's status, derived from what is there, nothing for a tutor
+// to remember:
+//   explained  a lesson message gave it in bold (method.md: "define each new term on first use, in
+//              bold"; the same test as `post`'s "term pages" reminder, app/check.js taughtTerms),
+//              or it has its own page (terms/<name>.md is written from the lessons that taught it)
+//   mentioned  lessons use it (n messages), and none explained it
+//   unused     in the glossary, in no lesson yet
+// Not counted as explaining: a hover note or a more: note (link targets are not prose, "a hover
+// note isn't teaching"), and a skill's level (a term tagged with a skill taught to level 3 stood
+// only in a hover note of that skill's lessons). Where a term is used is the prose a learner
+// reads: no code, maths or link targets.
+const proseOf = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ')
+  .replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ').replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']')
+  .replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+const BOX = /^:::question[^\n]*\n([\s\S]*?)^:::\s*$/m;
+const boxOf = t => { const m = String(t || '').match(BOX); return m ? m[1] : ''; };
+// What one message does with the glossary, as sets of entries: used (anywhere in its prose), bold
+// (given in bold: what explains it), box (in its question box), outside (used outside the box).
+// m: termMatcher.
+export function termUse(text, m) {
+  const p = proseOf(text), used = new Set(m.find(p).map(h => h.entry)), bold = new Set();
+  for (const b of p.matchAll(/\*\*([^*\n]+?)\*\*|(?<![\w])__([^_\n]+?)__(?![\w])/g)) {
+    const s = (b[1] || b[2]).replace(/[[\]{}|]/g, ' ').trim().replace(/^["'“‘(]+|["'”’)]+$/g, '').replace(/[:,;.!?]+$/, '').trim().replace(/^(the|a|an)\s+/i, '');
+    const g = m.lookup(s) || m.lookup(s.replace(/\s*\([^()]*\)$/, ''));
+    if (g) bold.add(g);
+  }
+  const q = boxOf(text), rest = q ? proseOf(String(text).replace(BOX, ' ')) : p;
+  return { used, bold, box: new Set(q ? m.find(proseOf(q)).map(h => h.entry) : []), outside: new Set(m.find(rest).map(h => h.entry)) };
+}
+// entries: the glossary; lessons: [{ id, text }] the lesson messages, oldest first (no app talk);
+// pages: the term pages ([{ name }]). -> Map(term -> { status, by, page, n, first, boxes }):
+// by the message that explained it; n the lesson messages that use it; first the first of them;
+// boxes the question boxes it stood in before it was explained.
+export function termStatus(entries, lessons, { pages = [] } = {}) {
+  const m = termMatcher(entries), out = new Map();
+  for (const g of entries || []) out.set(g.term, { status: 'unused', by: null, page: !!pageForTerm(g, pages), n: 0, first: null, boxes: 0 });
+  for (const e of lessons || []) {
+    const u = termUse(e.text, m);
+    for (const g of new Set([...u.used, ...u.bold])) {
+      const s = out.get(g.term);
+      s.n++; s.first ??= e.id;
+      if (u.bold.has(g)) s.by ??= e.id;
+      else if (!s.by && u.box.has(g)) s.boxes++;
+    }
+  }
+  for (const s of out.values()) s.status = s.by || s.page ? 'explained' : s.n ? 'mentioned' : 'unused';
+  return out;
+}
+
 // ---------------------------------------------------------------- glossary filter
 // Ranks glossary entries for what the learner typed in a filter box. What they expect (their
 // words, 2026-11-26): the name from its beginning first, then inside the name, then the

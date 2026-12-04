@@ -201,7 +201,10 @@ learner one at a time (`post --queue`, below).
   fast lessons kept missing: `question box:` the box points at something outside it ("the table"
   in a message without one, "the rule", "of the two,") and is printed alone, as the learner reads
   it above the answer box; `words:` a word new to the topic is now in three of your last 30
-  messages and is no term (a card, if the learner needs it); `wiki:` eight lessons on this skill
+  messages and is no term (a card, if the learner needs it); `untaught:` the question box leans
+  on a glossary term no lesson has explained (never in bold, no page): explain it above the box,
+  the term in bold (`resume` lists the most-used such terms; `term show` gives a term's status,
+  and the learner's card says "mentioned, not explained yet"); `wiki:` eight lessons on this skill
   since its pages were last written (then every four), with the terms they used that have no
   page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
   by what is written on it (the visual's `parts:` line), its colour or panel.

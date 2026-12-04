@@ -428,7 +428,8 @@ commands.resume = () => {
   const G = S.readGlossary(slug), gl = G.map(g => g.term);
   const lang = S.nativeLanguage(slug), nat = G.filter(g => g.native).length;
   sec(`Glossary terms (${gl.length}; add with \`bin/learn term add\`, see one with \`term show\`)`, (gl.join(', ') || '(none yet)')
-    + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : ''));
+    + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : '')
+    + unexplainedLine(slug, J, G));
   // term pages: the learner's encyclopedia, written during the lesson (docs/protocol.md "Term pages")
   if (G.length) {
     const TP = S.readTermPages(slug), has = g => !!S.pageForTerm(g, TP);
@@ -994,6 +995,9 @@ function postNudges(topic, text, msg, question) {
   // words this lesson keeps using that are no term: listed once, by the message that makes it three
   const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
   if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\`; a word in passing, leave it.`);
+  // glossary terms the question box leans on that no lesson explained (app/check.js unexplainedUse)
+  const unexpl = C.unexplainedUse(topic, msg, { J });
+  if (unexpl.length) out.push(`untaught: the question box leans on ${unexpl.map(x => `"${x.term}"`).join(', ')}, which no lesson has explained (never given in bold, no page; used in ${unexpl.map(x => x.n).join(', ')} lesson message${unexpl.length === 1 && unexpl[0].n === 1 ? '' : 's'}): the learner has only seen ${unexpl.length > 1 ? 'them' : 'it'} in passing, and the card says "mentioned, not explained yet". If the answer needs ${unexpl.length > 1 ? 'them' : 'it'}, explain ${unexpl.length > 1 ? 'each' : 'it'} above the box in a line, the term in bold: \`bin/learn post --corrects ${id} --note "…"\`.`);
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
   const W = require('../app/wikireview');
   // (only a message that counts, so a run of review questions doesn't say the same number again)
@@ -1243,6 +1247,15 @@ commands.summary = () => {
   console.log(`${topic} ${id} summary: ${s.summary.split('\n').length} line(s)`);
 };
 
+// Glossary terms the lessons use and never explained (app/check.js termStatuses), most used first:
+// one line for `resume`, so a tutor knows which words it may not lean on. The learner sees the same
+// mark on the term's card ("mentioned, not explained yet").
+function unexplainedLine(slug, J, G) {
+  let st = [];
+  try { st = require('../app/check').termStatuses(slug, { J, G }).filter(x => x.status === 'mentioned' && !x.everyday).sort((a, b) => b.n - a.n); } catch { return ''; }
+  if (!st.length) return '';
+  return `\nUsed in lessons, never explained (no lesson gave it in bold, no page; the learner's card says "mentioned, not explained yet"), most used first: ${st.slice(0, 12).map(x => `${x.term} (${x.n})`).join(', ')}${st.length > 12 ? ` (+${st.length - 12})` : ''}. Before a message leans on one, explain it there in a line, with the term in bold.`;
+}
 // a path relative to the working directory when it's inside it (shorter to read), else absolute
 const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };
 commands.term = () => {
@@ -1256,6 +1269,10 @@ commands.term = () => {
     console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`,
       g.parts.length && `parts: ${g.parts.join(', ')}`, g.see.length && `see: ${g.see.join(', ')}`, g.refs.length && `refs: ${g.refs.join(', ')}`, g.short, g.body && '\n' + g.body].filter(Boolean).join('\n'));
     const pg = S.pageForTerm(g, S.readTermPages(topic));
+    const st = require('../app/check').termStatuses(topic).find(x => x.term === g.term);
+    if (st) console.log(`\nstatus: ${st.status === 'explained' ? (st.by ? `explained in ${st.by} (in bold)${st.n > 1 ? `, used in ${st.n} lesson messages` : ''}` : `explained on its page only, never in a lesson${st.n ? ` (used in ${st.n} lesson messages)` : ''}`)
+      : st.status === 'mentioned' ? `mentioned, not explained: used in ${st.n} lesson message${st.n === 1 ? '' : 's'} since ${st.first}, none gave it in bold, no page${st.everyday ? ' (an everyday word)' : ''}`
+      : 'not used in a lesson yet'}`);
     console.log(pg ? `\npage: ${rel(path.join(S.termPagesDir(topic), pg.name + '.md'))} (updated ${pg.mtime.slice(0, 10)}, ${pg.text.length} chars)\n\n${pg.text}`
       : `\npage: none yet (write it as ${rel(S.termPagePath(topic, g.term))}; docs/formats.md, "terms/")`);
   } else if (sub === 'pages') {

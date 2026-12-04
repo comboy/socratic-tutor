@@ -215,7 +215,7 @@ function staleNoteRefs(slug) {
 // Bold phrases are how a tutor marks a new term, so a bold phrase that names no glossary term or
 // alias is probably a term that was never added. Heuristic: 1–4 words, not a sentence or a label
 // like "**Correct:**". Matching is the UI's own (web/js/terms.js), plurals and case included.
-const { termMatcher } = require('../web/js/terms.js');
+const { termMatcher, termStatus, termUse } = require('../web/js/terms.js');
 const { plainNames } = require('../web/js/markup.js');
 // first words of emphasis rather than of a term; words that make a phrase a clause; last words of
 // a label ("**The error-rate answer:**")
@@ -439,6 +439,48 @@ function recurringWords(slug, { J, text = null, window = 30, min = 3, before = 1
   return cand.filter(([k]) => earlier.get(k) <= before).map(([, s]) => ({ word: s.word, n: s.n, ids: s.ids })).sort((a, b) => b.n - a.n || a.word.localeCompare(b.word));
 }
 
+// ---------------------------------------------------------------- terms used, never explained
+// Each glossary term's status (web/js/terms.js termStatus: explained / mentioned / unused), for
+// `resume`, `term show` and `post`. A term whose name is everyday English ("blood pressure",
+// "stomach": every word of five letters or more on common-words.txt) is marked `everyday`: it is
+// in the glossary for its card, and no one needs to be told it was never explained.
+const lessonsOf = J => { const meta = S.metaIds(J); return J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !meta.has(e.id) && !e.meta); };
+function everyday(g) {
+  const w = String(g.term).split(/[\s\u2010\u2011-]+/);
+  return g.term === g.term.toLowerCase() && w.some(x => x.length >= 5) && w.every(x => x.length < 5 || isCommon(x.toLowerCase()));
+}
+// -> [{ entry, term, status, by, page, n, first, boxes, everyday }] in glossary order
+function termStatuses(slug, { J, G } = {}) {
+  J ||= S.readJournal(slug); G ||= S.readGlossary(slug);
+  const st = termStatus(G, lessonsOf(J), { pages: S.readTermPages(slug) });
+  return G.map(g => ({ entry: g, term: g.term, ...st.get(g.term), everyday: everyday(g) }));
+}
+// The terms the question box of a message just posted leans on that no lesson ever explained: the
+// box is read alone, and a word there that was never taught is a question the learner can't
+// answer (method.md's checklist, point 1; human-body 2026-12-04: a box built on a gland the
+// lessons had only named, and the learner asked for a mark on what was explained). Said once a
+// term, by the first box it stands in; not when this message gives it in bold or uses it outside
+// the box too (where it may be explaining it), nor for everyday words. Measured on three real
+// topics (2026-12-04, 708 lesson messages), replayed message by message: said on 0-2% of posts
+// with today's term pages, 3-9% if every page had been written only when it was last changed (an
+// upper bound); it named the gland of that box, and three more terms the same session leaned on
+// untaught. Counting a term's third message as well (as "words" does) said it on a fifth
+// of posts: used-but-never-explained terms are listed by `resume` instead.
+// msg: the posted message (in J). -> [{ term, n }] (n: the lesson messages that use it, this one included)
+function unexplainedUse(slug, msg, { J } = {}) {
+  J ||= S.readJournal(slug);
+  const G = S.readGlossary(slug), lessons = lessonsOf(J), i = lessons.findIndex(e => e.id === msg.id);
+  if (i < 0) return [];
+  const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug) });
+  const u = termUse(lessons[i].text, termMatcher(G)), out = [];
+  for (const g of u.box) {
+    const s = before.get(g.term);
+    if (s.status === 'explained' || s.boxes || u.bold.has(g) || u.outside.has(g) || everyday(g)) continue;
+    out.push({ term: g.term, n: s.n + 1 });
+  }
+  return out;
+}
+
 // An alias that begins with an article ("the chain") links that phrase wherever it stands, in any
 // sense: the article makes it look specific and it is not.
 // Lower case only: "A site", "A band" and "The Golgi" are names, and a capital in a form must be
@@ -475,4 +517,4 @@ function vizProblems(text) {
   return out;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse };

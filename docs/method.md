@@ -200,7 +200,10 @@ them against the learner in front of you.
   definition; `resume` says when that applies). `post` lists bold phrases not yet in the
   glossary, so a word you never bold slips past it: a technical word used in five messages and a
   question box without ever being bolded got "doesn't have even a glossary". For a reminder that
-  only matters in one message, use a tip: `[template strand](tip:the one being read)`.
+  only matters in one message, use a tip: `[template strand](tip:the one being read)`. A term
+  counts as explained once a lesson gives it in bold (or it has its page): one added to the
+  glossary in passing, or only ever used, shows on the learner's card as "mentioned, not
+  explained yet", and `resume` lists the ones the lessons use most.
 - **Where you simplify, hang the real name on the phrase.** Plain words and analogies are the
   right way in ("the sensors", "the spot at the fork"), but a learner who wants the actual name
   or the mechanism behind the simplification had to ask, and said so: "asking is slow and is
