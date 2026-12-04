@@ -71,6 +71,7 @@ skills: 3.4, 2.2
 status: draft
 shows: one line: what the learner sees happen
 use: one line: the moment a tutor should reach for it (which confusion, which question)
+parts: the names a caption or a question can use for its parts, each one written in the drawing
 params: step=1..5 · upto=N · hl=lumen
 simplified: what it leaves out or distorts, in the learner's language (shown under the drawing)
 sources: where the numbers and shapes come from
@@ -160,6 +161,13 @@ What makes one good (from the first batch):
   states). Steps for a real sequence; motion only where motion is the point. A still used for a
   review wants a parameter that hides the verdict and keeps the evidence, and a new structure
   wants a labelled still (each label saying what kind of thing it is) before it shows up moving.
+- **Name the parts a question will point at, in the drawing and in `parts:`.** A tutor's shorthand
+  for a part ("the liver's arrow turns round") named no single arrow of a two-panel drawing, and a
+  lesson lost three round trips to it ("I still have no idea what you mean by liver's arrow"; the
+  shorthand came from the visual's own `use:` line). So write a label on whatever a caption or a
+  question is likely to point at (a pair of arrows that turn round gets a pair of words, "stored"
+  and "released"), and list those words in `parts:`, so the tutor's sentence uses the learner's
+  words on the screen. (The app doesn't print `parts:` yet: feedback #156.)
 - **One idea per visual**, the one a learner gets wrong. Three to six steps. Each caption says
   what just happened and why, in two or three sentences, with the field's real names.
 - **A busy picture is read slower than prose.** The learner, of a still with some 45 labels, side
