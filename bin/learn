@@ -1290,7 +1290,7 @@ commands.term = () => {
       g.parts.length && `parts: ${g.parts.join(', ')}`, g.see.length && `see: ${g.see.join(', ')}`, g.refs.length && `refs: ${g.refs.join(', ')}`, g.short, g.body && '\n' + g.body].filter(Boolean).join('\n'));
     const pg = S.pageForTerm(g, S.readTermPages(topic));
     const st = require('../app/check').termStatuses(topic).find(x => x.term === g.term);
-    if (st) console.log(`\nstatus: ${st.status === 'explained' ? (st.by ? `explained in ${st.by} (in bold)${st.n > 1 ? `, used in ${st.n} lesson messages` : ''}` : `explained on its page only, never in a lesson${st.n ? ` (used in ${st.n} lesson messages)` : ''}`)
+    if (st) console.log(`\nstatus: ${st.status === 'explained' ? (st.by ? `explained in ${st.by} (in bold)${st.n > 1 ? `, used in ${st.n} lesson messages` : ''}` : st.elsewhere && !st.page ? `taught in the course ${st.elsewhere} (it has its page there)${st.n ? `, used in ${st.n} lesson messages here` : ''}` : `explained on its page only, never in a lesson${st.n ? ` (used in ${st.n} lesson messages)` : ''}`)
       : st.status === 'mentioned' ? `mentioned, not explained: used in ${st.n} lesson message${st.n === 1 ? '' : 's'} since ${st.first}, none gave it in bold, no page${st.everyday ? ' (an everyday word)' : ''}`
       : 'not used in a lesson yet'}`);
     console.log(pg ? `\npage: ${rel(path.join(S.termPagesDir(topic), pg.name + '.md'))} (updated ${pg.mtime.slice(0, 10)}, ${pg.text.length} chars)\n\n${pg.text}`

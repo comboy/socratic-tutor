@@ -3286,6 +3286,12 @@ async function main() {
       // resume lists it among the terms used and never explained, most used first
       const r = run(['resume', 'cells']).stdout;
       assert(/^Used in lessons, never explained \(no lesson gave it in bold, no page; the learner's card says "mentioned, not explained yet"\), most used first: glimmer gland \(3\)[,.]/m.test(r) && !/never explained[^\n]*(flux body|zarn factor|mote cell)/.test(r), r.slice(r.indexOf('## Glossary'), r.indexOf('## Glossary') + 900));
+      // a word another course has a page for was taught there: not "never explained" here
+      assert(run(['term', 'add', 'demo', 'glimmer gland', '--short', 'The same made-up gland.']).status === 0);
+      fs.mkdirSync(path.join(copy, 'topics/demo/terms'), { recursive: true });
+      fs.writeFileSync(path.join(copy, 'topics/demo/terms/glimmer-gland.md'), 'What the glimmer gland does.');
+      assert(/^status: taught in the course .+ \(it has its page there\), used in 3 lesson messages here$/.test(status('glimmer gland')) && !/never explained[^\n]*glimmer gland/.test(run(['resume', 'cells']).stdout), status('glimmer gland'));
+      fs.rmSync(path.join(copy, 'topics/demo/terms/glimmer-gland.md'));
       // bold once in a lesson, and it is explained from then on
       post('The **glimmer gland** is a made-up gland at the base of the cell.');
       assert(/^status: explained in /.test(status('glimmer gland')) && !/never explained[^\n]*glimmer gland/.test(run(['resume', 'cells']).stdout), status('glimmer gland'));

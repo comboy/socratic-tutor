@@ -242,7 +242,7 @@ export function untaught(t) {
   const T = app.topic, key = [T.glossary, T.termPages, T.journal, T.journal.length];
   if (!statusAll.key || key.some((x, i) => x !== statusAll.key[i])) {
     const lessons = T.journal.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !e._meta && !e.meta && !e._held);
-    statusAll = { key, map: termStatus(T.glossary, lessons, { pages: T.termPages || [] }) };
+    statusAll = { key, map: termStatus(T.glossary, lessons, { pages: T.termPages || [], elsewhere: new Map(T.explainedElsewhere || []) }) };
   }
   return statusAll.map.get(t.term)?.status === 'mentioned';
 }

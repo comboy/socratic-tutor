@@ -183,7 +183,10 @@ export function termUse(text, m) {
 // pages: the term pages ([{ name }]). -> Map(term -> { status, by, page, n, first, boxes }):
 // by the message that explained it; n the lesson messages that use it; first the first of them;
 // boxes the question boxes it stood in before it was explained.
-export function termStatus(entries, lessons, { pages = [] } = {}) {
+// elsewhere: Map of lower-case name -> the title of another course where the word has its own
+// page (app/store.js explainedElsewhere): a word the learner was taught in one course isn't
+// "never explained" in the next (ATP, protein, the mitochondrion: the cell course taught them).
+export function termStatus(entries, lessons, { pages = [], elsewhere = null } = {}) {
   const m = termMatcher(entries), out = new Map();
   for (const g of entries || []) out.set(g.term, { status: 'unused', by: null, page: !!pageForTerm(g, pages), n: 0, first: null, boxes: 0 });
   for (const e of lessons || []) {
@@ -195,7 +198,11 @@ export function termStatus(entries, lessons, { pages = [] } = {}) {
       else if (!s.by && u.box.has(g)) s.boxes++;
     }
   }
-  for (const s of out.values()) s.status = s.by || s.page ? 'explained' : s.n ? 'mentioned' : 'unused';
+  for (const g of entries || []) {
+    const s = out.get(g.term);
+    if (!s.by && !s.page && elsewhere?.size) s.elsewhere = [g.term, ...(g.aliases || [])].map(x => elsewhere.get(String(x).toLowerCase())).find(Boolean) || null;
+    s.status = s.by || s.page || s.elsewhere ? 'explained' : s.n ? 'mentioned' : 'unused';
+  }
   return out;
 }
 

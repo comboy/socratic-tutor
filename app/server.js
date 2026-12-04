@@ -174,6 +174,7 @@ function topicPayload(slug) {
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
     pages: S.readPages(slug),
     termPages: S.readTermPages(slug),
+    explainedElsewhere: (() => { try { return [...S.explainedElsewhere(slug)]; } catch { return []; } })(),   // words another course has a page for (web/js/terms.js termStatus)
     media: S.readMedia(slug),
     notes: safe(() => S.readNotes(slug)),
     log: S.readText(path.join(d, 'log.md'), ''),

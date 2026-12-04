@@ -382,6 +382,23 @@ function readTermPages(slug) {
     return { name: f.slice(0, -3), text, mtime: fs.statSync(path.join(d, f)).mtime.toISOString() };
   });
 }
+// The words other courses have a page for (their names and aliases, lower case) -> that course's
+// title: what the learner was taught there, for the "explained or only mentioned" status
+// (web/js/terms.js termStatus). Only file names and glossaries are read.
+function explainedElsewhere(slug) {
+  const out = new Map();
+  for (const o of listTopics()) {
+    if (o === slug) continue;
+    let names; try { names = new Set(fs.readdirSync(termPagesDir(o)).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3).normalize('NFC'))); } catch { continue; }
+    if (!names.size) continue;
+    const title = (() => { try { return loadTopicMeta(o).title || o; } catch { return o; } })();
+    for (const g of readGlossary(o)) {
+      const all = [g.term, ...(g.aliases || [])];
+      if (all.some(x => names.has(termSlug(x)))) for (const x of all) if (!out.has(String(x).toLowerCase())) out.set(String(x).toLowerCase(), title);
+    }
+  }
+  return out;
+}
 function termPagePath(slug, term) { return path.join(termPagesDir(slug), termSlug(term) + '.md'); }
 
 // ---------- media/: downloaded images (bin/learn image, app/media.js) ----------
@@ -960,6 +977,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
 }
 
 module.exports = {
+  explainedElsewhere,
   RUBRIC_SPAN, hideRubrics, rubricIn,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,

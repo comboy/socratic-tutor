@@ -452,7 +452,7 @@ function everyday(g) {
 // -> [{ entry, term, status, by, page, n, first, boxes, everyday }] in glossary order
 function termStatuses(slug, { J, G } = {}) {
   J ||= S.readJournal(slug); G ||= S.readGlossary(slug);
-  const st = termStatus(G, lessonsOf(J), { pages: S.readTermPages(slug) });
+  const st = termStatus(G, lessonsOf(J), { pages: S.readTermPages(slug), elsewhere: S.explainedElsewhere(slug) });
   return G.map(g => ({ entry: g, term: g.term, ...st.get(g.term), everyday: everyday(g) }));
 }
 // The terms the question box of a message just posted leans on that no lesson ever explained: the
@@ -471,7 +471,7 @@ function unexplainedUse(slug, msg, { J } = {}) {
   J ||= S.readJournal(slug);
   const G = S.readGlossary(slug), lessons = lessonsOf(J), i = lessons.findIndex(e => e.id === msg.id);
   if (i < 0) return [];
-  const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug) });
+  const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug), elsewhere: S.explainedElsewhere(slug) });
   const u = termUse(lessons[i].text, termMatcher(G)), out = [];
   for (const g of u.box) {
     const s = before.get(g.term);
