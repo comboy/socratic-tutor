@@ -265,5 +265,23 @@ export function withdrawn(J) {
   for (const e of J) if (e.kind === 'withdraw' && e.target) out.set(e.target, e);
   return out;
 }
+// Grades as they stand: one per graded message. A grade can be changed (`bin/learn grade <id>
+// <verdict> --note why`, or `post --grade … --grade-of` on a message graded already): a later
+// grade entry on the same message replaces the verdict, its skill and its note, never the
+// moment of the check. A tutor graded an answer correct on reading a wrong phrase as a slip; the
+// learner said it wasn't, and the count had no way to follow (2026-12-04). So everything that
+// counts or shows grades reads these, not the raw entries, or a changed grade counts twice.
+// -> [grade entry of the first grade (its id, ts, questionId), with the latest `verdict`, `skill`,
+//     `note`, and `regraded: { from, ts, id, n }` when changed], in the order of the first grades
+export function finalGrades(J) {
+  const by = new Map();
+  for (const e of J) {
+    if (e.kind !== 'grade' || !e.target) continue;
+    const f = by.get(e.target);
+    if (!f) { by.set(e.target, e); continue; }
+    by.set(e.target, { ...f, verdict: e.verdict, skill: e.skill ?? f.skill, note: e.note || '', regraded: { from: f.regraded?.from || f.verdict, ts: e.ts, id: e.id, n: (f.regraded?.n || 0) + 1 } });
+  }
+  return [...by.values()];
+}
 // the queued questions the learner can see and hasn't answered yet
 export const openQueue = (J, meta = metaIds(J)) => queueState(J, meta).open;

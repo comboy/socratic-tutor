@@ -116,6 +116,11 @@ learner one at a time (`post --queue`, below).
   that question; a question the stray answer closed by mistake is open again. Without it, such a
   grade used to land silently on an older answer (2026-11-25), so `post --grade` now refuses when
   the latest answer is already graded and the learner has written since, and lists those messages.
+- A grade you gave turns out wrong (the learner says the phrase you took for a slip was what they
+  meant): `bin/learn grade <answer id> partial --note "why it changed"`. The journal keeps both; the
+  badge on their answer, the stats and `resume` show the new verdict, counted once. A grade of
+  `correct` whose note says part of the answer was wrong ("Wrong detail: …") is refused by `post`
+  and `grade` (`--force` if the note means something else): that answer is partial.
 - A message with a `:::question` block becomes the pending question, shown above the answer box.
   **One question per message, always inside `:::question`**: a question written as plain prose
   isn't tracked. Add `--expect` with the rubric, so any later session can grade the answer.

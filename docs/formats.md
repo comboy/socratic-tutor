@@ -557,7 +557,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   after the entry that closed the one before; `queueState` in `web/js/journal.js` replays which
   are shown, held or closed, and where each stands in the conversation)
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
-  closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`),
+  closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `regrades`:
+  the id of the grade it replaces, when the message was graded already (`bin/learn grade`). A later
+  grade on the same message replaces the verdict, skill and note but not the moment of the check:
+  whatever counts or shows grades reads `finalGrades` in `web/js/journal.js`, one per message),
   `level` (`skill`, `from`, `to`, `reason`),
   `session` (a divider; `handoff`)
 - `correction` (`target`, `newText`, `note`, `question`, optional `expect`): the tutor put a

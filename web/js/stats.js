@@ -21,7 +21,7 @@ export function render(center) {
   }
   const dayList = [...days.values()].sort((a, b) => a.d.localeCompare(b.d));
   const minutes = dayList.reduce((a, x) => a + x.minutes, 0);
-  const grades = J.filter(e => e.kind === 'grade');
+  const grades = [...app.d.grades.values()].filter(g => !g._meta);   // one per graded answer, as it stands (journal.js finalGrades)
   const answers = J.filter(e => e.role === 'user' && (e.kind === 'answer' || (e.imported && e.kind === 'message')));
   const asks = J.filter(e => e.role === 'user' && e.kind === 'ask');
   const correct = grades.filter(g => g.verdict === 'correct').length;

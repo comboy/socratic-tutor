@@ -241,7 +241,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       const x = dayOf(day(e.ts));
       if (e.role === 'user' && ['answer', 'ask', 'action', 'start', 'meta'].includes(e.kind)) x.sent++;
       else if (e.role === 'tutor' && e.kind === 'message') x.replies++;
-      else if (e.kind === 'grade') x.grades++;
+      else if (e.kind === 'grade' && !e.regrades) x.grades++;   // (a changed grade is no new one: bin/learn grade)
       else if (e.kind === 'session') { if (e.handoff) x.handoffs++; else x.sessions++; }
     }
     for (const r of replyWaits(J)) dayOf(day(r.at)).waits.push(r.s);

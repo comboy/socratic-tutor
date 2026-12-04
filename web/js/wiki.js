@@ -146,7 +146,7 @@ const P = {
     for (const [d, es] of [...days].reverse()) {
       const tutor = es.filter(e => e.role === 'tutor' && e.kind === 'message');
       const user = es.filter(e => e.role === 'user');
-      const grades = es.filter(e => e.kind === 'grade');
+      const grades = [...app.d.grades.values()].filter(g => g.ts.slice(0, 10) === d && !g._meta);   // as they stand: a changed grade counts once
       const lv = es.filter(e => e.kind === 'level');
       const heads = [...new Set(tutor.flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))];
       const skills = [...new Set(es.flatMap(e => e._skills || []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));

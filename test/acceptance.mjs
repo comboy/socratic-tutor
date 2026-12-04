@@ -3653,6 +3653,46 @@ async function main() {
     assert(terms.includes('DNA polymerase') && terms.includes('nucleus'), 'lower-case term in the learner\'s message: ' + terms);
     assert(run('Noted.').status === 0, 'reply, so no unanswered message is left behind in this topic');
   });
+  await test('a grade can be changed: bin/learn grade appends one that replaces it; the badge, resume and the stats show the new verdict, counted once; a correct grade whose note says wrong is refused', async () => {
+    const say = entry => JSON.parse(execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); console.log(JSON.stringify(S.appendJournal('cells', [JSON.parse(process.argv[1])])[0]))`, JSON.stringify({ role: 'user', ...entry })], { env: ENV, encoding: 'utf8' }));
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', ...a], { env: ENV, input, encoding: 'utf8' });
+    const grade = (...a) => spawnSync(process.execPath, [BIN, 'grade', '--topic', 'cells', ...a], { env: ENV, encoding: 'utf8' });
+    const jl = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const skill = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/cells/topic.json'), 'utf8')).skills.flatMap(function leaves(s) { return s.children?.length ? s.children.flatMap(leaves) : [s]; })[0].id;
+    assert(run('Where is it made?\n\n:::question\nWhere is the regrade protein made?\n:::', '--skill', skill).status === 0, 'question');
+    const q = jl().filter(e => e.question).at(-1);
+    const a = say({ kind: 'answer', text: 'in the nucleus, I mean the ribosome', replyTo: q.id });
+    // "correct" with a note that says part of it was wrong: refused (12-01: two such badges)
+    const bad = run('Right.', '--grade', 'correct', '--grade-skill', skill, '--note', 'Wrong detail: the nucleus');
+    assert(bad.status === 1 && /not posted: the grade is correct but its note says "Wrong"/.test(bad.stderr) && jl().at(-1).id === a.id, 'correct + wrong note: ' + bad.stderr);
+    assert(run('Right.', '--grade', 'correct', '--grade-skill', skill, '--note', 'nothing wrong: the nucleus was a slip').status === 0, 'a note that says nothing is wrong passes');
+    const g0 = jl().find(e => e.kind === 'grade' && e.target === a.id);
+    assert(g0 && !g0.regrades, 'first grade: ' + JSON.stringify(g0));
+    // the refusals
+    for (const [args, re] of [[[a.id, 'partial'], /--note is required/], [[a.id, 'meh', '--note', 'x'], /verdict is one of correct\|partial\|wrong\|skipped/], [[a.id, 'correct', '--note', 'x'], /graded correct already/],
+      [[q.id, 'partial', '--note', 'x'], /has no grade yet: grade it with post --grade partial --grade-of/], [[g0.id, 'partial', '--note', 'x'], /is a grade entry; name the answer/], [[a.id, 'correct', '--skill', skill, '--note', 'it was incorrect'], /graded correct already|its note says "incorrect"/], [[a.id, 'partial', '--bogus', '--note', 'x'], /unknown option --bogus/]]) {
+      const r = grade(...args);
+      assert(r.status === 1 && re.test(r.stderr), `grade ${args.join(' ')}: ${r.status} ${r.stderr}`);
+    }
+    const r = grade(a.id, 'partial', '--note', 'the learner said the nucleus was meant, not a slip');
+    const g1 = jl().at(-1);
+    assert(r.status === 0 && /grade of \S+ changed: correct → partial/.test(r.stdout) && g1.kind === 'grade' && g1.target === a.id && g1.regrades === g0.id && g1.verdict === 'partial' && g1.skill === skill && g1.questionId === q.id, r.stdout + r.stderr + JSON.stringify(g1));
+    // one grade per message, as it stands
+    const { finalGrades } = await import(path.join(CODE, 'web/js/journal.js'));
+    const fin = finalGrades(jl()), mine = fin.filter(g => g.target === a.id);
+    assert(mine.length === 1 && mine[0].verdict === 'partial' && mine[0].id === g0.id && mine[0].ts === g0.ts && mine[0].regraded?.from === 'correct', JSON.stringify(mine));
+    const res = learn('resume', 'cells');
+    assert(res.includes(`[grade changed] partial on ${a.id}`), 'resume: ' + res.slice(-1500));
+    assert(/no pending question/.test(learn('pending', 'cells')), 'the question stays closed');
+    // the UI: the badge on the answer, the stats' count, the skill panel's history
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const badge = await page.waitFor(`(() => { const b = document.querySelector('[id="m-${a.id}"] .badge[class*="verdict-"]'); return b && JSON.stringify({ cls: b.className, title: b.title }); })()`, { timeout: 6000 });
+    assert(/verdict-partial/.test(badge) && /Changed from ✓ Correct: the learner said/.test(badge), 'badge: ' + badge);
+    await page.nav(`${BASE}/#/cells/stats`, 1200);
+    const want = fin.filter(g => !g.meta), tileText = await page.waitFor(`[...document.querySelectorAll('.tile')].find(t => /Graded checks/i.test(t.textContent))?.querySelector('.tile-value span')?.textContent`, { timeout: 5000 });
+    assert(tileText === `${want.filter(g => g.verdict === 'correct').length}/${want.length}`, `stats tile ${tileText}, want ${want.length} grades`);
+    assert(run('Noted.').status === 0, 'reply, so no unanswered message is left behind in this topic');
+  });
   await test('terms in the learner\'s messages: capitals don\'t count where that is safe (names, plain acronyms), and do where a word would match', async () => {
     const { termMatcher } = await import(path.join(CODE, 'web/js/terms.js'));
     const G = ['DNA', 'Golgi apparatus', 'TIM', 'ZeRO', 'A site', 'W_K'].map(term => ({ term, aliases: term === 'Golgi apparatus' ? ['Golgi'] : [] }));
