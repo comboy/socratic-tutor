@@ -1102,10 +1102,12 @@ function drawComposer(keepFocus) {
   // scrolls; dragging its top edge is the learner's own way to a taller one.
   const fit = () => {
     if (composer.classList.contains('sized')) { ta.style.height = ''; return; }
+    const st = ta.scrollTop;   // (the box is kept across redraws: measuring must not scroll a long draft)
     ta.style.height = 'auto';
     const all = composer.parentNode?.clientHeight || 0, rest = composer.offsetHeight - ta.offsetHeight;
     const room = all ? all * (1 - READING_SHARE) - rest : 300;
     ta.style.height = Math.max(64, Math.min(300, room, ta.scrollHeight + 2)) + 'px';
+    ta.scrollTop = st;
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
