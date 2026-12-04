@@ -1804,6 +1804,21 @@ async function main() {
       const f = t => { const r = m.suggest(G, t); return r ? r.items.map(i => i.form).join(',') + '@' + r.from : null; };
       return [f('it uses dna pol'), f('the poly'), f('the'), f('a tok'), f('one token'), f('to'), f('thy'), f('pol i'), f('first line\\nGol'), f('xgol'), m.insertText('token', 'Tok'), m.insertText('DNA polymerase', 'dna')]; })`);
     assert(JSON.stringify(sug) === JSON.stringify(['DNA polymerase@8', 'DNA polymerase@4', null, 'token@2', null, null, 'thylakoid@0', 'Pol III@0', 'Golgi apparatus@11', null, 'Token', 'DNA polymerase']), 'suggest: ' + JSON.stringify(sug));
+    // an abbreviation typed in capitals shows what it stands for (#165): an alias with those
+    // letters, or a name they abbreviate; first, before the names they begin; not in lower case
+    const abv = await page.eval(`import('/js/complete.js').then(m => { const G = [{ term: 'grouped query attention', aliases: [], short: 'shares keys' }, { term: 'mixture of experts', aliases: ['MoE'], short: 'routes tokens' }, { term: 'GQA kernel', aliases: [], short: 'fast' }, { term: 'BPE', aliases: [], full: 'byte pair encoding', short: 'merges' }];
+      const f = t => { const r = m.suggest(G, t); return r ? r.items.map(i => i.form + (i.alias ? '=' + i.entry.term : '')).join(',') + '@' + r.from : null; };
+      return [f('we use GQA'), f('a MOE'), f('a gqa'), f('the BPE'), f('so GQX')]; })`);
+    assert(JSON.stringify(abv) === JSON.stringify(['grouped query attention,GQA kernel@7', 'MoE=mixture of experts@2', 'GQA kernel@2', null, null]), 'abbreviations: ' + JSON.stringify(abv));
+    // the letters of a name: every word gives its first letter, may give more of its own, small words may give none
+    { const { abbreviates, rankTerms } = await import(path.join(CODE, 'web/js/terms.js'));
+      const yes = [['kvc', 'key value cache'], ['lr', 'learning rate'], ['rope', 'rotary position embedding'], ['tpu', 'tensor processing unit'], ['ttft', 'time to first token'], ['tft', 'time to first token'], ['mqa', 'multi-query attention']];
+      const no = [['kv', 'key value cache'], ['cache', 'key value cache'], ['tok', 'token'], ['kvcx', 'key value cache'], ['vkc', 'key value cache'], ['abcdefg', 'a b c d e f g'], ['sofmax', 'soft-max'], ['tkvc', 'key value cache']];
+      for (const [q, n] of yes) assert(abbreviates(q, n), `${q} should abbreviate ${n}`);
+      for (const [q, n] of no) assert(!abbreviates(q, n), `${q} should not abbreviate ${n}`);
+      const G = [{ term: 'gradient clipping', aliases: [] }, { term: 'grouped query attention', aliases: [] }, { term: 'GQA kernel', aliases: [] }, { term: 'pair merge', aliases: [], full: 'byte pair encoding merge' }];
+      const r = q => rankTerms(G, q).map(x => x.t.term + ':' + x.tier).join();
+      assert(r('gqa') === 'GQA kernel:0,grouped query attention:0' && r('bpem') === 'pair merge:0', 'the filter: ' + r('gqa') + ' / ' + r('bpem')); }
     // typing a term's beginning opens the list at the word: names with a line of definition
     await clear(); await page.type('The model reads tok');
     await page.waitFor(pop, { timeout: 3000 });
@@ -2594,6 +2609,10 @@ async function main() {
     await page.type('softmax');
     const n = await page.waitFor(`document.querySelectorAll('.sr').length`);
     assert(n > 3, 'results ' + n);
+    // a term's letters find it (#165): "gd" -> gradient descent (no such alias)
+    await page.eval(`(() => { const i = document.activeElement; i.value = 'gd'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const firstHit = await page.waitFor(`(() => { const s = [...document.querySelectorAll('.sr')].find(s => /gradient descent/.test(s.textContent)); return s && s.textContent; })()`, { timeout: 3000 });
+    assert(firstHit, 'no term for its letters');
     await page.key('Escape');
   });
   await test('search finds something I asked, vaguely remembered: scopes with counts, my message matched together with its reply, other word forms and a typo below the words as typed, newest first; a result says who, when, which thread and how the reply begins; picking it shows the exchange in its thread; fast on a long journal; the Questions filter matches the same way', async () => {

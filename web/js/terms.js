@@ -151,6 +151,7 @@ export function pageForTerm(entry, pages) {
 // words, 2026-11-26): the name from its beginning first, then inside the name, then the
 // description; a typo should still find the term. So four tiers, in this order:
 //   0 a name (the term or an alias) starts with the query        "RNA" -> RNA, RNA polymerase
+//     or the query is its letters (abbreviates, below)           "ICF" -> intracellular fluid
 //   1 the query is inside a name or the expansion                "RNA" -> mRNA, tRNA
 //   2 every word of the query is somewhere in the description
 //   3 similar spelling of a name ("ribsome" -> ribosome), only when no name matched at all:
@@ -182,6 +183,29 @@ function near(q, s, lim) {
   }
   return false;
 }
+// Is q (one word, "icf") an abbreviation of a name of two words or more ("intracellular fluid")?
+// The learner checks an abbreviation by typing it (2026-12-04: "if I'm typing something like ICF
+// basically I want to ensure I remembered the correct letters"), and a glossary has the name, not
+// always the letters. Every word of the name gives its first letter, in order, and may give one
+// more from inside it (intra-C-ellular: ICF, inter-S-titial: ISF, ribo-N-ucleic acid: RNA);
+// small words ("loop of Henle") may give none. So "if" is plain initials, a one-word name never
+// matches, and a word typed without its hyphen ("sofmax" for soft-max) is a typo, not letters.
+const MINOR = new Set(['of', 'the', 'and', 'a', 'an', 'in', 'to', 'for', 'on', 'by', 'with', 'de', 'la']);
+export function abbreviates(q, name) {
+  q = fold(q).replace(/[^\p{L}\p{N}]/gu, '');
+  const words = fold(name).split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length < 2 || q.length < 2 || q.length > 6 || q.length < words.filter(w => !MINOR.has(w)).length) return false;
+  const go = (i, j) => {
+    if (j === words.length) return i === q.length;
+    const w = words[j];
+    if (MINOR.has(w) && go(i, j + 1)) return true;
+    if (q[i] !== w[0]) return false;
+    if (go(i + 1, j + 1)) return true;
+    // one more letter of this word, from inside it
+    return i + 1 < q.length && w.indexOf(q[i + 1], 1) > 0 && go(i + 2, j + 1);
+  };
+  return go(0, 0);
+}
 export function rankTerms(entries, query, desc = t => t.short || '') {
   const q = fold(query);
   if (!q) return (entries || []).map(t => ({ t, tier: -1 }));
@@ -199,6 +223,8 @@ export function rankTerms(entries, query, desc = t => t.short || '') {
       else if (at > 0) take(1, (wordStart(f, at) ? 0 : 2) + alias);
     });
     const full = fold(t.full).replace(/[*_`]/g, '');
+    // the letters of a name ("icf" -> intracellular fluid): with the names that start with it
+    if (tier > 0 && words.length === 1 && (forms.some(f => abbreviates(q, f)) || abbreviates(q, full))) take(0, 4);
     if (tier > 1 && (full.includes(q) || (words.length > 1 && words.every(w => forms.some(f => f.includes(w)) || full.includes(w))))) take(1, 4);
     if (tier > 2) { const d = fold(desc(t)) + ' ' + full + ' ' + forms.join(' '); if (words.every(w => d.includes(w))) take(2, 0); }
     if (tier < 9) scored.push({ t, tier, sub, order });
