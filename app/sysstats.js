@@ -20,17 +20,48 @@ const day = ts => S.localDate(new Date(ts));
 // How long the learner waited: for each lesson message of theirs, the time until the tutor's next
 // lesson message in the same thread; with two threads, whether the other thread had a reply ready
 // to read at that moment (the wait was hidden) or not (felt). -> [{ at, s, two, hidden }]
+// A review question prepared ahead (`post --queue`) is on the learner's screen only from when the
+// app reveals it (journal.js queueState: at its post, or at the entry that closed the one before),
+// and one still held never was. Counted at its post, a held question read as the reply to whatever
+// the learner had just sent and as "something to read" in the other thread, and the waits came out
+// shorter than they felt (#136), in the numbers the maintenance run judges the tutor by. So each
+// tutor message counts from when it could be seen; a held one doesn't count.
 function replyWaits(J, since = 0) {
   const meta = S.metaIds(J);
-  const lesson = J.filter(e => !meta.has(e.id) && !e.imported && (e.role === 'user' ? ['answer', 'ask', 'action'].includes(e.kind) : e.kind === 'message'));
+  const qs = J.some(e => e.queue) ? S.queueState(J, meta) : null;
+  const tsOf = qs && new Map(J.map(e => [e.id, e.ts]));
+  // when the learner could first see it: ISO time, or null for a queued question never shown
+  const seenAt = e => {
+    if (!e.queue || !qs) return e.ts;
+    if (qs.hidden.has(e.id)) return null;
+    const by = qs.after.has(e.id) && tsOf.get(qs.after.get(e.id));
+    return by && by > e.ts ? by : e.ts;
+  };
+  const lesson = J.filter(e => !meta.has(e.id) && !e.imported && (e.role === 'user' ? ['answer', 'ask', 'action'].includes(e.kind) : e.kind === 'message'))
+    .map(e => ({ e, at: e.role === 'tutor' ? seenAt(e) : e.ts })).filter(x => x.at);
+  // per thread, what was on screen when: entries that name their thread, by when they could be seen
+  const seen = { a: [], b: [] };
+  for (const x of lesson) if (x.e.track) seen[S.trackOf(x.e)]?.push(x);
+  for (const k in seen) seen[k].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
+  const lastBy = (list, ts) => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].at <= ts) lo = m + 1; else hi = m; } return list[lo - 1] || null; };
   const rows = [];
-  lesson.forEach((u, i) => {
+  lesson.forEach(({ e: u }, i) => {
     if (u.role !== 'user' || Date.parse(u.ts) < since) return;
-    const t = S.trackOf(u), reply = lesson.slice(i + 1).find(e => e.role === 'tutor' && S.trackOf(e) === t);
+    // the reply: the first tutor message of the thread posted after u, by when it could be seen
+    // (an ordinary one is seen as posted, so nothing posted after it can come sooner)
+    const t = S.trackOf(u);
+    let reply = null;
+    for (let j = i + 1; j < lesson.length; j++) {
+      const x = lesson[j];
+      if (x.e.role !== 'tutor' || S.trackOf(x.e) !== t) continue;
+      if (!reply || x.at < reply) reply = x.at;
+      if (!x.e.queue) break;
+    }
     if (!reply) return;
-    // two threads: did the other one have a tutor message waiting (its last entry before u)?
-    const other = lesson.slice(0, i).filter(e => S.trackOf(e) !== t && e.track).pop();
-    rows.push({ at: u.ts, s: (Date.parse(reply.ts) - Date.parse(u.ts)) / 1000, two: !!u.track, hidden: !!(u.track && other?.role === 'tutor') });
+    // two threads: did the other one have a tutor message waiting (the last entry the learner
+    // could see there when they sent u)?
+    const other = u.track ? lastBy(seen[t === 'a' ? 'b' : 'a'], u.ts) : null;
+    rows.push({ at: u.ts, s: (Date.parse(reply) - Date.parse(u.ts)) / 1000, two: !!u.track, hidden: !!(u.track && other?.e.role === 'tutor') });
   });
   return rows;
 }
@@ -241,7 +272,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       const x = dayOf(day(e.ts));
       if (e.role === 'user' && ['answer', 'ask', 'action', 'start', 'meta'].includes(e.kind)) x.sent++;
       else if (e.role === 'tutor' && e.kind === 'message') x.replies++;
-      else if (e.kind === 'grade') x.grades++;
+      else if (e.kind === 'grade' && !e.regrades) x.grades++;   // (a changed grade is no new one: bin/learn grade)
       else if (e.kind === 'session') { if (e.handoff) x.handoffs++; else x.sessions++; }
     }
     for (const r of replyWaits(J)) dayOf(day(r.at)).waits.push(r.s);

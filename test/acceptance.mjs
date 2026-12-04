@@ -1380,6 +1380,62 @@ async function main() {
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
     } finally { if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close'); }
   });
+  await test('reply waits count a held review question from when the learner could see it: not as the reply, not as something to read in the other thread', async () => {
+    const at = s => `2026-01-20T10:${s}.000Z`;
+    const J = [
+      { id: 'w.1', kind: 'tracks', open: true, titles: { a: 'A', b: 'B' }, ts: at('00:00') },
+      { id: 'w.2', role: 'tutor', kind: 'message', track: 'b', question: true, text: 'b asks', ts: at('00:10') },
+      { id: 'w.3', role: 'user', kind: 'ask', track: 'b', text: 'a question of mine in b', ts: at('20:00') },
+      { id: 'w.4', role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: 'held review', ts: at('20:20') },   // held: b's question is open
+      { id: 'w.5', role: 'user', kind: 'answer', track: 'a', text: 'in a', ts: at('21:00') },
+      { id: 'w.6', role: 'tutor', kind: 'message', track: 'a', text: 'reply in a', ts: at('22:00') },
+      { id: 'w.7', role: 'tutor', kind: 'message', track: 'b', text: 'reply in b', ts: at('25:00') },
+      { id: 'w.8', role: 'user', kind: 'answer', track: 'b', replyTo: 'w.2', text: 'answers b, the review shows now', ts: at('30:00') },
+      { id: 'w.9', role: 'tutor', kind: 'message', track: 'b', text: 'graded', ts: at('31:00') },
+    ];
+    const rows = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/sysstats').replyWaits(JSON.parse(process.argv[1]))))`, JSON.stringify(J)], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+    const by = Object.fromEntries(rows.map(r => [r.at.slice(14, 19), r]));
+    assert(by['20:00']?.s === 300 && !by['20:00'].hidden, 'the ask in b waited for the reply in b, not for the held review question: ' + JSON.stringify(by['20:00']));
+    assert(by['21:00']?.s === 60 && !by['21:00'].hidden, 'b had nothing new to read then (the review was held): ' + JSON.stringify(by['21:00']));
+    assert(by['30:00']?.s === 60, 'a review revealed by the answer is not its reply: ' + JSON.stringify(by['30:00']));
+  });
+  await test('wait says when a thread\'s question is not being answered: once per 8 answers that went past it, after an hour, with the reviews held behind it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-unvisited-'));
+    fs.cpSync(path.join(HOME, 'topics', 'cells'), path.join(home, 'topics', 'cells'), { recursive: true });
+    fs.rmSync(path.join(home, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 345) };
+    delete cenv.LEARN_SESSION;
+    const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
+    const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
+    const t0 = Date.now() - 3 * 3600e3, at = min => new Date(t0 + min * 60e3).toISOString();
+    const [, qa, qb] = append([
+      { role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' }, ts: at(0) },
+      { role: 'tutor', kind: 'message', track: 'a', question: true, text: 'Thread a asks', ts: at(1) },
+      { role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nThe question of thread b nobody gets to\n:::', ts: at(2) },
+      { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: ':::question\nA review held behind it\n:::', ts: at(3) },
+    ]);
+    // the learner answers in thread a, again and again; the tutor asks again there each time
+    const answerInA = n => { let last; for (let i = 0; i < n; i++) { const m = at(10 + i * 5); [last] = append([{ role: 'user', kind: 'answer', track: 'a', text: 'an answer in a', ts: m }, { role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: m }]); } return last; };
+    const waitFor = entry => {
+      execFileSync(process.execPath, ['-e', `${store} S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...entry, text: entry.text })], { env: cenv });
+      const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+      assert(w.status === 0 && w.stdout.includes(`id=${entry.id}`), `wait: ${w.status} ${w.stdout}${w.stderr}`);
+      return w.stdout;
+    };
+    try {
+      answerInA(6);
+      const seventh = append([{ role: 'user', kind: 'answer', track: 'a', text: 'the seventh', ts: at(60) }])[0];
+      assert(!/NOT BEING ANSWERED/.test(waitFor(seventh)), 'said after 7 answers');
+      const eighth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(61) }, { role: 'user', kind: 'answer', track: 'a', text: 'the eighth', ts: at(62) }])[1];
+      const out = waitFor(eighth);
+      const line = out.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
+      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers went past it \(8 in thread a\), and 1 review question is held behind it/.test(line)
+        && line.includes(`bin/learn question withdraw ${qb.id}`) && !line.includes(qa.id), 'the line: ' + out);
+      assert(out.indexOf('the eighth') < out.indexOf('NOT BEING ANSWERED'), 'after the message');
+      const ninth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(63) }, { role: 'user', kind: 'answer', track: 'a', text: 'the ninth', ts: at(64) }])[1];
+      assert(!/NOT BEING ANSWERED/.test(waitFor(ninth)), 'said again at 9: once per step');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);
@@ -1741,6 +1797,35 @@ async function main() {
       try { srv?.kill(); } catch {}
       fs.rmSync(copy, { recursive: true, force: true });
     }
+  });
+  await test('a wait that listens while the code changes hands on to a fresh wait on the new code (same stdout, one extra process however many changes); what it prints is the new code\'s', async () => {
+    // a copy of the code, so changing it touches nothing else that runs
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-newcode-')), code = path.join(root, 'code'), home = path.join(root, 'home');
+    for (const d of ['bin', 'app', 'web']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
+    fs.cpSync(path.join(HOME, 'topics'), path.join(home, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 344) };
+    delete cenv.LEARN_SESSION;
+    const bin = path.join(code, 'bin', 'learn'), listeners = () => { try { return fs.readdirSync(path.join(home, 'state/listeners')); } catch { return []; } };
+    const trail = () => { try { return fs.readFileSync(path.join(home, 'state/wait.log'), 'utf8'); } catch { return ''; } };
+    const mark = tag => fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace(/\(reply(?: \[[a-z ]+\])?: bin\/learn post/, `(reply [${tag}]: bin/learn post`));
+    const c = spawn(process.execPath, [bin, 'wait'], { env: cenv, stdio: ['ignore', 'pipe', 'pipe'] });
+    let o = '', e = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => e += d);
+    const done = new Promise(res => c.on('exit', status => res(status)));
+    try {
+      await until(() => listeners().includes(String(c.pid)), 'wait is listening');
+      mark('newer code');
+      await until(() => (trail().match(/a fresh wait takes over/g) || []).length === 1 && listeners().length === 1 && !listeners().includes(String(c.pid)), 'the first hand-on', 20000);
+      mark('newest code');
+      await until(() => (trail().match(/a fresh wait takes over/g) || []).length === 2 && listeners().length === 1, 'the second hand-on', 20000).catch(err => { throw new Error(err.message + '\n' + trail() + o + e + listeners()); });
+      const procs = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).split('\n').filter(l => l.includes(bin) && / wait$/.test(l.trim()));
+      assert(procs.length === 2, 'one wait listening and the first one waiting on it, no chain: ' + procs.join(' | '));
+      execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+        JSON.stringify({ id: 'newcode-1', topic: 'demo', role: 'user', kind: 'ask', text: 'arrived after two code changes', ts: new Date().toISOString() })], { env: cenv });
+      const status = await Promise.race([done, sleep(15000).then(() => 'timeout')]);
+      assert(status === 0 && o.includes('arrived after two code changes') && o.includes('(reply [newest code]: bin/learn post') && !e, `wait: ${status} ${o}${e}`);
+      assert(/ended code=0: handed on to a wait on the newer code/.test(trail()) && /ended code=75: handed on/.test(trail()), 'wait.log: ' + trail());
+      assert(!listeners().length, 'a listener left: ' + listeners());
+    } finally { for (const p of [c.pid, ...listeners()]) try { process.kill(Number(p), 'SIGKILL'); } catch {} fs.rmSync(root, { recursive: true, force: true }); }
   });
   await test('a running tutor learns from its next wait what other agents finished meanwhile: a visual made ready, a job report; once, and not what resume already showed', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-news-'));
@@ -3622,6 +3707,46 @@ async function main() {
     await page.nav(`${BASE}/#/cells/learn`, 1200);
     const terms = await page.waitFor(`(() => { const t = [...document.querySelectorAll('[id="m-${low.id}"] .term')].map(x => x.dataset.term); return t.length ? t : null; })()`, { timeout: 6000 });
     assert(terms.includes('DNA polymerase') && terms.includes('nucleus'), 'lower-case term in the learner\'s message: ' + terms);
+    assert(run('Noted.').status === 0, 'reply, so no unanswered message is left behind in this topic');
+  });
+  await test('a grade can be changed: bin/learn grade appends one that replaces it; the badge, resume and the stats show the new verdict, counted once; a correct grade whose note says wrong is refused', async () => {
+    const say = entry => JSON.parse(execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); console.log(JSON.stringify(S.appendJournal('cells', [JSON.parse(process.argv[1])])[0]))`, JSON.stringify({ role: 'user', ...entry })], { env: ENV, encoding: 'utf8' }));
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', ...a], { env: ENV, input, encoding: 'utf8' });
+    const grade = (...a) => spawnSync(process.execPath, [BIN, 'grade', '--topic', 'cells', ...a], { env: ENV, encoding: 'utf8' });
+    const jl = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const skill = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/cells/topic.json'), 'utf8')).skills.flatMap(function leaves(s) { return s.children?.length ? s.children.flatMap(leaves) : [s]; })[0].id;
+    assert(run('Where is it made?\n\n:::question\nWhere is the regrade protein made?\n:::', '--skill', skill).status === 0, 'question');
+    const q = jl().filter(e => e.question).at(-1);
+    const a = say({ kind: 'answer', text: 'in the nucleus, I mean the ribosome', replyTo: q.id });
+    // "correct" with a note that says part of it was wrong: refused (12-01: two such badges)
+    const bad = run('Right.', '--grade', 'correct', '--grade-skill', skill, '--note', 'Wrong detail: the nucleus');
+    assert(bad.status === 1 && /not posted: the grade is correct but its note says "Wrong"/.test(bad.stderr) && jl().at(-1).id === a.id, 'correct + wrong note: ' + bad.stderr);
+    assert(run('Right.', '--grade', 'correct', '--grade-skill', skill, '--note', 'nothing wrong: the nucleus was a slip').status === 0, 'a note that says nothing is wrong passes');
+    const g0 = jl().find(e => e.kind === 'grade' && e.target === a.id);
+    assert(g0 && !g0.regrades, 'first grade: ' + JSON.stringify(g0));
+    // the refusals
+    for (const [args, re] of [[[a.id, 'partial'], /--note is required/], [[a.id, 'meh', '--note', 'x'], /verdict is one of correct\|partial\|wrong\|skipped/], [[a.id, 'correct', '--note', 'x'], /graded correct already/],
+      [[q.id, 'partial', '--note', 'x'], /has no grade yet: grade it with post --grade partial --grade-of/], [[g0.id, 'partial', '--note', 'x'], /is a grade entry; name the answer/], [[a.id, 'correct', '--skill', skill, '--note', 'it was incorrect'], /graded correct already|its note says "incorrect"/], [[a.id, 'partial', '--bogus', '--note', 'x'], /unknown option --bogus/]]) {
+      const r = grade(...args);
+      assert(r.status === 1 && re.test(r.stderr), `grade ${args.join(' ')}: ${r.status} ${r.stderr}`);
+    }
+    const r = grade(a.id, 'partial', '--note', 'the learner said the nucleus was meant, not a slip');
+    const g1 = jl().at(-1);
+    assert(r.status === 0 && /grade of \S+ changed: correct → partial/.test(r.stdout) && g1.kind === 'grade' && g1.target === a.id && g1.regrades === g0.id && g1.verdict === 'partial' && g1.skill === skill && g1.questionId === q.id, r.stdout + r.stderr + JSON.stringify(g1));
+    // one grade per message, as it stands
+    const { finalGrades } = await import(path.join(CODE, 'web/js/journal.js'));
+    const fin = finalGrades(jl()), mine = fin.filter(g => g.target === a.id);
+    assert(mine.length === 1 && mine[0].verdict === 'partial' && mine[0].id === g0.id && mine[0].ts === g0.ts && mine[0].regraded?.from === 'correct', JSON.stringify(mine));
+    const res = learn('resume', 'cells');
+    assert(res.includes(`[grade changed] partial on ${a.id}`), 'resume: ' + res.slice(-1500));
+    assert(/no pending question/.test(learn('pending', 'cells')), 'the question stays closed');
+    // the UI: the badge on the answer, the stats' count, the skill panel's history
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const badge = await page.waitFor(`(() => { const b = document.querySelector('[id="m-${a.id}"] .badge[class*="verdict-"]'); return b && JSON.stringify({ cls: b.className, title: b.title }); })()`, { timeout: 6000 });
+    assert(/verdict-partial/.test(badge) && /Changed from ✓ Correct: the learner said/.test(badge), 'badge: ' + badge);
+    await page.nav(`${BASE}/#/cells/stats`, 1200);
+    const want = fin.filter(g => !g.meta), tileText = await page.waitFor(`[...document.querySelectorAll('.tile')].find(t => /Graded checks/i.test(t.textContent))?.querySelector('.tile-value span')?.textContent`, { timeout: 5000 });
+    assert(tileText === `${want.filter(g => g.verdict === 'correct').length}/${want.length}`, `stats tile ${tileText}, want ${want.length} grades`);
     assert(run('Noted.').status === 0, 'reply, so no unanswered message is left behind in this topic');
   });
   await test('terms in the learner\'s messages: capitals don\'t count where that is safe (names, plain acronyms), and do where a word would match', async () => {

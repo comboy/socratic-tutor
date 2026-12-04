@@ -391,7 +391,7 @@ export function messageNode(e, opts = {}) {
   if (e.imported) head.append(h('span', { class: 'imported-tag', title: 'Imported from a terminal session', text: 'terminal' }));
   if (e.track === 'b' && (compact || !curTrack())) head.append(h('span', { class: 'track-chip', title: 'From the second thread', text: 'thread B' }));
   const g = app.d.grades.get(e.id);
-  if (g) head.append(h('span', { class: `badge verdict-${g.verdict}`, title: g.note || '', text: VERDICT[g.verdict] || g.verdict }));
+  if (g) head.append(h('span', { class: `badge verdict-${g.verdict}`, title: (g.regraded ? `Changed from ${VERDICT[g.regraded.from] || g.regraded.from}${g.note ? ': ' : ''}` : '') + (g.note || ''), text: VERDICT[g.verdict] || g.verdict }));
   if (e.queue) {
     const open = !compact && app.d.queue.some(q => q.id === e.id);
     head.append(h('span', { class: 'kind-tag queue-tag' + (open ? ' open' : ''), title: 'A review question the tutor prepared ahead, so the next one is here as soon as you have answered: one at a time, each graded on its own' }, icon('quiz'), open ? 'Review question' : 'Review'));

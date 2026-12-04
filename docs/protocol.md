@@ -43,6 +43,10 @@ you need when you need it.
    learner once waited 50 minutes on a message whose `wait` printed nothing (2026-11-26). So that
    they never have to send something to unstick you: with a message waiting, no `wait` running
    and nothing from you for five minutes, the server replaces you with a fresh session.
+   A `wait` that is still listening when `bin/learn`, `app/` or `web/js/` changes hands on to a
+   fresh one on the new code by itself (same output, nothing for you to do): what it prints is
+   always today's code, not the code of the hour it started (one that listened overnight printed
+   an instruction removed the afternoon before, 2026-12-04).
 5. When `wait` output ends with a `── HANDOFF ──` or `── TOPIC SWITCH ──` block, follow it
    instead of re-arming the listener. (`── TOPIC SWITCH AFTER REPLY ──`: messages wait in another
    topic as well as yours; answer yours, then switch as it says.) An `── INSTRUCTIONS CHANGED ──` block means the learner
@@ -62,6 +66,10 @@ followed by the text. Kinds:
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
   A question that should no longer wait for an answer (passed over, overtaken by the lesson) is
   closed with `bin/learn question withdraw <id> --note "why"`, without asking a new one.
+  With two threads, `wait` adds `── THREAD b: ITS QUESTION IS NOT BEING ANSWERED ──` when a
+  thread's open question has stood an hour and 8 answers went past it (in either thread), and
+  again every 8 more: the reviews held behind it reach nobody (12-01: one stood all day while
+  thread a took 80 messages). Settle it as the line says.
   With `quote=<id>`, the learner selected text in that message (quoted in a `>` block) and asks
   about exactly that.
 - **action**: a button: `just tell me`, `skip`, `harder`, `easier`, `example`, `show progress`,
@@ -112,6 +120,11 @@ learner one at a time (`post --queue`, below).
   that question; a question the stray answer closed by mistake is open again. Without it, such a
   grade used to land silently on an older answer (2026-11-25), so `post --grade` now refuses when
   the latest answer is already graded and the learner has written since, and lists those messages.
+- A grade you gave turns out wrong (the learner says the phrase you took for a slip was what they
+  meant): `bin/learn grade <answer id> partial --note "why it changed"`. The journal keeps both; the
+  badge on their answer, the stats and `resume` show the new verdict, counted once. A grade of
+  `correct` whose note says part of the answer was wrong ("Wrong detail: …") is refused by `post`
+  and `grade` (`--force` if the note means something else): that answer is partial.
 - A message with a `:::question` block becomes the pending question, shown above the answer box.
   **One question per message, always inside `:::question`**: a question written as plain prose
   isn't tracked. Add `--expect` with the rubric, so any later session can grade the answer.

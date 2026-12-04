@@ -1,7 +1,7 @@
 // Shared helpers: DOM, skills, derived journal data.
 export { h } from '../viz/core.js';
 import { h } from '../viz/core.js';
-import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn } from './journal.js';
+import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn, finalGrades } from './journal.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
@@ -70,8 +70,6 @@ export function shortId(id) { const [d, n] = String(id).split('.'); return `${fm
 export function derive(topic) {
   const J = applyCorrections(topic.journal);   // corrected messages read as corrected (journal.js)
   const byId = new Map(J.map(e => [e.id, e]));
-  const grades = new Map();       // answer id -> grade entry
-  for (const e of J) if (e.kind === 'grade') grades.set(e.target, e);
   const tags = topic.tags || {};
   // _meta: app talk ("About the app", --meta replies, tagged entries, the tags themselves): shown
   // dimmed in the thread, left out of the learning record (wiki, sessions, stats, term mentions)
@@ -85,6 +83,10 @@ export function derive(topic) {
     e._skills = [...new Set([...(e.skills || []), ...(t || [])].map(String))];
     e._meta = meta.has(e.id);
   }
+  // answer id -> its grade as it stands (a changed grade: the latest verdict; journal.js finalGrades),
+  // in the order of the checks: every view that counts grades reads these (after _meta is set: a
+  // changed grade is a copy)
+  const grades = new Map(finalGrades(J).map(g => [g.target, g]));
   // the open question; with two threads open, each thread's own (journal.js)
   const pending = pendingQuestion(J, null, meta);
   const tracks = tracksState(J);

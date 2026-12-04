@@ -303,11 +303,12 @@ export function skillPanel(body, id, { full = false } = {}) {
   if (s.misconceptions?.length) body.append(group('Misconceptions seen', h('div', { class: 'group-b' }, h('ul', { class: 'plain-list' }, ...s.misconceptions.map(x => h('li', { html: md(x, { inline: true }) }))))));
   if (s.unknown?.length) body.append(group('Not covered yet', h('div', { class: 'group-b' }, h('ul', { class: 'plain-list fog-list' }, ...s.unknown.map(x => h('li', { html: md(x, { inline: true }) }))))));
   const ids = descendants(m, id), J = app.topic.journal;
-  const hist = J.filter(e => (e.kind === 'level' || e.kind === 'grade') && ids.has(String(e.skill)) && !e._meta);
+  const fin = new Map([...app.d.grades.values()].map(g => [g.id, g]));   // a changed grade: once, as it stands (journal.js finalGrades)
+  const hist = J.filter(e => (e.kind === 'level' || fin.has(e.id)) && !e._meta).map(e => fin.get(e.id) || e).filter(e => ids.has(String(e.skill)));
   if (hist.length) body.append(group('Checks & level changes', h('div', { class: 'hist' }, ...hist.slice().reverse().map(e => h('div', { class: 'hist-row' },
     h('span', { class: 'muted small', text: fmtDate(e.ts) }),
     e.kind === 'level' ? h('span', { class: 'chip', text: `${e.skill}: ${e.from} → ${e.to}` }) : h('button', { class: `badge verdict-${e.verdict}`, text: e.verdict, onclick: () => openDock('msg', e.target) }),
-    h('span', { class: 'small', text: e.reason || e.note || '' }))))));
+    h('span', { class: 'small', text: (e.regraded ? `changed from ${e.regraded.from}: ` : '') + (e.reason || e.note || '') }))))));
   const msgs = J.filter(e => e.role === 'tutor' && e.kind === 'message' && !e._meta && !e._held && e._skills.some(x => ids.has(x)));
   body.append(group(['Explanations', h('span', { class: 'count', text: String(msgs.length) })], h('div', { class: 'occ' }, ...msgs.slice(0, full ? 999 : 15).map(e => msgLine(e, null)),
     !full && msgs.length > 15 ? h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', text: `All ${msgs.length} in the wiki`, onclick: () => go('wiki', 'skill', id) })) : null,

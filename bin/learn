@@ -131,6 +131,7 @@ bin/learn resume [t]                     everything needed to pick up a topic, i
 bin/learn wait                           block until the learner sends something
 bin/learn post [--topic t] [--skill ids] [--grade v] [--grade-of msg-id] [--grade-skill id] [--note s] [--expect rubric] [--force]  < markdown
 bin/learn post --meta [--topic t]  < markdown   a reply about the app (to a META message), kept out of the lesson
+bin/learn grade [--topic t] <answer-id> <verdict> --note "why"   change a grade given already (append-only: the latest counts)
 bin/learn post --corrects <msg-id> --note "what changed"  < markdown   put right a message you posted, in place: the
                                          learner sees the new text there, marked "corrected", the earlier version one click away
 bin/learn post --track a|b …             with two threads open: the thread this message belongs to (required then)
@@ -376,7 +377,7 @@ commands.resume = () => {
   // days while twelve reviews went elsewhere). The journal has what is needed: grades per skill, dated.
   {
     const days = new Map();   // skill -> Map(local date -> number of grades)
-    for (const e of J) if (e.kind === 'grade' && e.skill) { const d = S.localDate(new Date(e.ts)), m = days.get(String(e.skill)) || days.set(String(e.skill), new Map()).get(String(e.skill)); m.set(d, (m.get(d) || 0) + 1); }
+    for (const e of S.finalGrades(J)) if (e.skill) { const d = S.localDate(new Date(e.ts)), m = days.get(String(e.skill)) || days.set(String(e.skill), new Map()).get(String(e.skill)); m.set(d, (m.get(d) || 0) + 1); }
     const noted = new Set(open.filter(n => n.kind === 'review' && n.skill).map(n => String(n.skill)));
     const ago = d => Math.round((Date.parse(today) - Date.parse(d)) / 86400e3);
     const stale = [];
@@ -459,13 +460,13 @@ commands.resume = () => {
   // The newest ones stand in the entries below, in their place in the conversation: not twice.
   {
     const OWN = 20, CAP = 8000, below = new Set(vis.map(e => e.id)), byId = new Map(J.map(e => [e.id, e]));
-    const grades = new Map(J.filter(e => e.kind === 'grade').map(g => [g.target, g]));
+    const grades = new Map(S.finalGrades(J).map(g => [g.target, g]));
     const own = J.filter(e => e.role === 'user' && ['answer', 'ask'].includes(e.kind) && lesson(e) && !e.imported).slice(-OWN);
     const words = (e, said) => {
       // what it was said to: the question it answers; for an ask, the message it quotes, else the tutor's last one in its thread
       const to = byId.get(e.replyTo) || byId.get(e.quote) || J.slice(0, J.indexOf(e)).reverse().find(x => x.role === 'tutor' && x.kind === 'message' && !appTalk.has(x.id) && S.trackOf(x) === S.trackOf(e));
       const g = grades.get(e.id);
-      const head = `${e.id} [${S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}${g ? ` graded ${g.verdict}${g.skill ? ` (${g.skill})` : ''}` : ''}${to ? `\n  ${e.replyTo ? 'to' : e.quote ? 'on' : 'after'} ${to.id}: ${said.has(to.id) ? '(the same)' : R.gist(to.text, 140)}` : ''}`;
+      const head = `${e.id} [${S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}${g ? ` graded ${g.verdict}${g.skill ? ` (${g.skill})` : ''}${g.regraded ? `, changed from ${g.regraded.from}` : ''}` : ''}${to ? `\n  ${e.replyTo ? 'to' : e.quote ? 'on' : 'after'} ${to.id}: ${said.has(to.id) ? '(the same)' : R.gist(to.text, 140)}` : ''}`;
       if (to) said.add(to.id);
       // one very long message (a pasted document) must not push every other one out of the section
       const LONG = 1500, t = e.text.length > LONG ? `${e.text.slice(0, 1000)}\n… ${e.text.length - 1400} chars left out here: bin/learn show ${e.id} …\n${e.text.slice(-400)}` : e.text;
@@ -480,7 +481,7 @@ commands.resume = () => {
   }
   const skipped = vis.length ? J.filter(e => shown(e) && !lesson(e) && e.ts >= vis[0].ts).length : 0;
   sec(`Last ${vis.length} journal entries (the tutor's in the reading view, shortened by block: \`bin/learn show <id>\` has the whole message; more: \`bin/learn recent 20\`)`, vis.map(e => {
-    if (e.kind === 'grade') return `${e.id} [grade] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`;
+    if (e.kind === 'grade') return `${e.id} [${e.regrades ? 'grade changed' : 'grade'}] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`;
     const text = e.role === 'tutor' ? R.shorten(R.readingView(e.text, { hint: `show ${e.id} --raw` }), 1200) : e.text;
     const head = `${e.id} [${e.role === 'tutor' ? 'tutor' : S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}`;
     return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`;
@@ -558,8 +559,10 @@ commands.wait = async () => {
   // (the trail stays small: the newer half is kept once it passes half a megabyte)
   try { if (fs.statSync(WAITLOG).size > 512 * 1024) fs.writeFileSync(WAITLOG, fs.readFileSync(WAITLOG, 'utf8').slice(-256 * 1024).replace(/^[^\n]*\n/, '')); } catch {}
   trace(`listening stdout=${at0.kind}${at0.name.startsWith('/') ? ':' + at0.name : ''}${at0.unlinked ? ' (no name)' : ''}`);
+  let handedOn = false;   // a fresh wait on newer code took over (below): its exit is this one's
   process.on('exit', code => {
     const back = putBack(); unregister();
+    if (handedOn) return trace(`ended code=${code}: handed on to a wait on the newer code`);
     // the one ending a tutor can't tell from "nothing happened": an error, whatever path led here
     if (!code && !printed) { code = process.exitCode = 1; err('wait ended without printing anything (a bug in bin/learn: state/wait.log has the trail). Any message it had taken is back in the queue; run `bin/learn wait` again.'); }
     trace(`ended code=${code} printed=${printed}b${back ? ` put back ${back}` : ''}`);
@@ -583,6 +586,36 @@ commands.wait = async () => {
   };
   const recover = () => { try { return T.recoverLost(); } catch (e) { return []; } };
   recover();
+  // A wait can listen for hours (one started at 15:56 on 12-03 got its message at 04:29 the next
+  // day) and it runs the code it started with: that one printed a block the code had dropped at
+  // 16:27, and the tutor got two instructions that disagreed (#147). So when bin/learn, app/ or
+  // web/js (the store reads the journal through web/js/journal.js) changed while it listens, with
+  // nothing claimed yet, a fresh wait on the new code takes over, on the same stdout, and this one
+  // ends with its exit code. Only once the files have been still for a few seconds: not halfway
+  // through an edit or a merge.
+  const codeStamp = () => {
+    let t = 0;
+    const dirs = ['app', 'web/js'].map(d => path.join(__dirname, '..', d));
+    for (const f of [__filename, ...dirs.flatMap(d => fs.readdirSync(d).filter(x => x.endsWith('.js')).map(x => path.join(d, x)))]) { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} }
+    return t;
+  };
+  let stamp0 = 0; try { stamp0 = codeStamp(); } catch {}
+  let lastCode = Date.now();
+  // (a wait started this way says so by exiting with HAND_ON; the first one starts the next, so
+  // a day of commits under one long wait is one extra process, not a chain of them)
+  const HAND_ON = 75;
+  const handOn = async () => {
+    handedOn = true; unregister();
+    trace('the code changed while it listened: a fresh wait takes over');
+    if (process.env.LEARN_WAIT_HANDED) process.exit(HAND_ON);
+    let child = null;
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) { process.removeAllListeners(sig); process.on(sig, () => { try { child?.kill(sig); } catch {} process.exit(130); }); }
+    for (;;) {
+      child = spawn(process.execPath, [__filename, 'wait', ...argv], { stdio: 'inherit', env: { ...process.env, LEARN_WAIT_HANDED: '1' } });
+      const code = await new Promise(res => { child.on('exit', n => res(n ?? 130)); child.on('error', () => res(1)); });
+      if (code !== HAND_ON) process.exit(code);
+    }
+  };
   let msgs = claim(), lastCheck = Date.now();
   while (!msgs.length) {
     await new Promise(res => {
@@ -593,6 +626,11 @@ commands.wait = async () => {
     if (stale()) { out('(this tutor session was replaced by a newer one; stop listening)'); return; }
     { const why = unreadable(); if (why) deaf(why); }   // right before claiming: nothing is in hand yet
     if (Date.now() - lastCheck > Math.min(10e3, T.redeliverMs() / 2)) { lastCheck = Date.now(); recover(); }
+    if (stamp0 && Date.now() - lastCode > 2000) {
+      lastCode = Date.now();
+      let s = 0; try { s = codeStamp(); } catch {}
+      if (s > stamp0 && Date.now() - s > 3000) return handOn();
+    }
     msgs = claim();
   }
   // which topic is this session for? A message for another topic means a topic switch.
@@ -671,6 +709,8 @@ commands.wait = async () => {
     out(`── ${added.length > 1 ? `${added.length} QUESTIONS` : 'A QUESTION'} THE LEARNER ADDED ON THE QUESTIONS PAGE (low priority: reply to the above first; no need to answer now) ──\n${added.map(n => `  ${n.id} "${quote(n.text, 300)}"`).join('\n')}\n${OWN_HOW}\n`);
     extra(() => markTold(qTopic, added));
   }
+  // a thread whose question the learner isn't getting to, said when it crosses a step (below)
+  for (const x of extra(() => qTopic ? unvisited(S.readJournal(qTopic), new Set(own.map(m => m.id))) : []) || []) out(x);
   const ctx = extra(() => mine && T.contextTokens(mine));
   const turns = !ctx && mineSess ? S.readJournal(mineSess.topic || msgs[0].topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.ts > mineSess.startedAt).length : 0;
   if (after) out(`── TOPIC SWITCH AFTER REPLY ── The learner also wrote in topic "${after.topic}"${after.kind === 'start' ? ' (a NEW topic)' : ''} (${elsewhere.map(m => m.id).join(', ')}; not shown here). Reply to the above first. Then, instead of re-arming wait:
@@ -686,6 +726,33 @@ commands.wait = async () => {
     out(`(reply: bin/learn post …${two ? ' --track <the message\'s track>' : ''} ; then re-run \`bin/learn wait\` in the background${ctx ? `; context ~${Math.round(ctx.tokens / 1000)}k tokens` : ''})`);
   }
 };
+// With two threads open, a thread's question can stand while the learner works in the other one:
+// on 12-01 thread b's question stood from the morning while thread a took about 80 messages, and
+// the review questions held behind it (and the due reviews) never reached the learner (#107).
+// `resume` says PASSED OVER, but only for answers in the question's own thread, and a tutor
+// mid-session lives in `wait`. So `wait` says it, once per UNVISITED.answers answers that went past
+// the question (in either thread) and only when it has stood an hour: on the journals of
+// 2026-11-26 to 12-04 that is about two lines a day, each about a question that was in fact left.
+// -> lines to print
+const UNVISITED = { answers: 8, minutes: 60 };
+function unvisited(J, fresh) {
+  if (!S.tracksState(J).open) return [];
+  const qs = S.queueState(J), out = [];
+  for (const t of ['a', 'b']) {
+    for (const q of [S.pendingQuestion(J, t), ...qs.open.filter(x => S.trackOf(x) === t)]) {
+      if (!q) continue;
+      // (a review question held by the app counts from the entry that released it)
+      const from = J.findIndex(e => e.id === ((q.queue && qs.after.get(q.id)) || q.id));
+      if (from < 0) continue;
+      const past = J.slice(from + 1).filter(e => e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo !== q.id);
+      const n = past.length, before = n - past.filter(e => fresh.has(e.id)).length, mins = (Date.now() - Date.parse(J[from].ts)) / 60e3;
+      if (n < UNVISITED.answers || mins < UNVISITED.minutes || Math.floor(n / UNVISITED.answers) === Math.floor(before / UNVISITED.answers)) continue;
+      const own = past.filter(e => S.trackOf(e) === t).length, held = qs.held.filter(x => S.trackOf(x) === t).length;
+      out.push(`── THREAD ${t.toUpperCase()}: ITS QUESTION IS NOT BEING ANSWERED ── ${q.id}${q.queue ? ' (a review question)' : ''} "${firstLine(S.questionText(q.text) || q.text, 90)}" has been open ${ago(Date.now() - Date.parse(J[from].ts)).replace(/ ago$/, '')}; ${n} answers went past it (${n - own} in thread ${t === 'a' ? 'b' : 'a'}${own ? `, ${own} in its own` : ''})${held ? `, and ${held} review question${held > 1 ? 's are' : ' is'} held behind it` : ''}. Reply to the above first. Then settle it: ask it again where the learner is, as a new question (smaller, if its size put them off), or withdraw it (\`bin/learn question withdraw ${q.id} --note "why"\`${held ? ', which lets the held ones through' : ''}), and say so in your next message (docs/method.md, "The review queue").\n`);
+    }
+  }
+  return out;
+}
 // a past instruction, as `resume`, `recent` and `show` print it under its message
 const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part of the answer] ${e.toTutor.replace(/\n/g, ' / ')}` : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
@@ -723,8 +790,8 @@ commands.post = async () => {
   if (f.meta && (f.grade || f.skill || f['grade-skill'] || f.expect)) die('--meta is a reply about the app, not the lesson: no --grade, --skill or --expect');
   const text = (f.file ? fs.readFileSync(f.file, 'utf8') : readStdin()).replace(/\s+$/, '');
   if (f.meta && !text) die('nothing to post (markdown on stdin)');
-  const verdicts = ['correct', 'partial', 'wrong', 'skipped'];
-  if (f.grade && !verdicts.includes(f.grade)) die(`--grade must be one of ${verdicts.join('|')}`);
+  if (f.grade && !VERDICTS.includes(f.grade)) die(`--grade must be one of ${VERDICTS.join('|')}`);
+  { const w = f.grade && !f.force && wrongInNote(f.grade, f.note); if (w) die(gradedWrongWhy(w)); }
   if (!text && !f.grade) die('nothing to post (markdown on stdin)');
   const topic = f.topic || defaultTopic();
   if (!topic) die('no topic; pass --topic');
@@ -803,11 +870,13 @@ commands.post = async () => {
       // of those messages. (Graded already and nothing since: the tutor is correcting its verdict.)
       const later = prior ? J.filter(e => e.role === 'user' && !e.imported && !e.meta && ['answer', 'ask'].includes(e.kind) && e.ts > target.ts).map(e => `${e.id} [${e.kind}${tracks.open ? ', thread ' + S.trackOf(e) : ''}]`) : [];
       if (later.length) die(`not posted: the latest answer${track ? ` in thread ${track}` : ''} (${target.id}) already has a grade (${prior.verdict}), and the learner has written since: ${later.slice(-4).join(', ')}. ` +
-        `If one of those is the answer (sent from the Ask box, or in the other thread), name it: --grade-of <id>. To grade ${target.id} again: --grade-of ${target.id}.`);
+        `If one of those is the answer (sent from the Ask box, or in the other thread), name it: --grade-of <id>. To change the grade of ${target.id}: bin/learn grade ${target.id} <verdict> --note "why".`);
       questionId = target.replyTo || null;
     }
+    // graded already: this one changes that grade (journal.js finalGrades), it is no second check
+    const before = J.filter(e => e.kind === 'grade' && e.target === target.id).pop();
     entries.push({ role: 'tutor', kind: 'grade', target: target.id, questionId,
-      verdict: f.grade, skill: f['grade-skill'] || skills[0] || null, note: f.note || '', ...(track ? { track } : {}) });
+      verdict: f.grade, skill: f['grade-skill'] || skills[0] || null, note: f.note || '', ...(track ? { track } : {}), ...(before ? { regrades: before.id } : {}) });
   }
   if (text) entries.push({ role: 'tutor', kind: 'message', text, skills, question,
     replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
@@ -880,6 +949,47 @@ async function postCorrection(f) {
   console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   vizReminder(text, id);
 }
+
+// The verdicts a grade can have. "correct" means all of it was right (protocol: strictly).
+const VERDICTS = ['correct', 'partial', 'wrong', 'skipped'];
+// A grade of correct whose note says part of the answer was wrong: two on 12-01 read "Wrong
+// detail: …" under a correct badge, and the counts said more than the learner knew (#107).
+const wrongInNote = (verdict, note) => verdict === 'correct' && (String(note || '').match(/(?<!\b(?:nothing|not|isn't|wasn't|n't) )\b(wrong|incorrect|mistaken|not quite)\b/i) || [])[0];
+const gradedWrongWhy = w => `the grade is correct but its note says "${w}": an answer with a wrong part is partial (graded strictly, docs/protocol.md). Grade it partial, or reword the note; --force if the note means something else.`;
+// Changing a grade given already (#151): the tutor graded an answer correct, reading a wrong
+// phrase as a slip; the learner then said it wasn't one, and there was no way to say so in the
+// record. The journal stays append-only: a grade entry with `regrades` (the grade it replaces) is
+// added, and everything that counts or shows grades reads the latest one (journal.js finalGrades).
+commands.grade = async () => {
+  const spec = { topic: 'string', note: 'string', skill: 'string', force: 'bool' };
+  const usage = `grade [--topic t] <answer-id> <${VERDICTS.join('|')}> --note "why it changed" [--skill id]`;
+  const f = noStrayFlags(flags(argv, spec), spec, usage);
+  const topic = topicOf(f, true);
+  const [raw, verdict] = f._;
+  if (!raw || !verdict) die('usage: ' + usage);
+  if (!VERDICTS.includes(verdict)) die(`the verdict is one of ${VERDICTS.join('|')}, not "${verdict}"\nusage: ${usage}`);
+  const note = String(f.note || '').trim();
+  if (!note) die('--note is required: why the grade changed (the learner reads it on the answer\'s badge, and the next tutor in the record)');
+  { const w = !f.force && wrongInNote(verdict, note); if (w) die(gradedWrongWhy(w)); }
+  const J = S.readJournal(topic), id = String(raw).replace(/^m?sg:|^#/, '');
+  const target = J.find(e => e.id === id);
+  if (!target) die(`no message ${id} in ${topic}`);
+  if (target.kind === 'grade') die(`${id} is a grade entry; name the answer it grades: bin/learn grade ${target.target} ${verdict} --note …`);
+  const prior = J.filter(e => e.kind === 'grade' && e.target === id).pop();
+  if (!prior) die(`${id} has no grade yet: grade it with post --grade ${verdict} --grade-of ${id} (which also closes the question it answered)`);
+  const now = S.finalGrades(J).find(g => g.target === id);
+  let skill = now.skill || null;
+  if (f.skill) {
+    const meta = S.loadTopicMeta(topic), fid = String(f.skill).replace(/^@/, '');
+    if ((meta.foundations || []).some(x => String(x.id) === fid)) skill = fid;
+    else if (S.findSkill(meta, f.skill)) skill = String(f.skill);
+    else die(`no skill or foundation ${f.skill} in ${topic}`);
+  }
+  if (now.verdict === verdict && skill === now.skill) die(`${id} is graded ${verdict} already${skill ? ` (${skill})` : ''}: nothing to change`);
+  const entry = { role: 'tutor', kind: 'grade', target: id, questionId: prior.questionId ?? null, verdict, skill, note, regrades: prior.id, ...(prior.track ? { track: prior.track } : {}) };
+  const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
+  console.log(`grade of ${id} changed: ${now.verdict} → ${verdict}${skill ? ` (${skill})` : ''} (${saved.id}). The badge on the learner's answer changes where it stands, with your note on hover; the stats count the new verdict once. If the change matters to them (a misconception you now see), say so in your next message, and write the note (\`bin/learn note\`).`);
+};
 
 // ---------------------------------------------------------------- state commands
 commands.level = async () => {
@@ -1564,7 +1674,7 @@ commands.recent = () => {
   for (const e of J) {
     if (e.kind === 'session') { console.log(`\n── ${e.text} · ${e.ts.slice(0, 16).replace('T', ' ')} ──`); continue; }
     if (e.kind === 'level') { console.log(`${e.id} [level] ${e.skill}: ${e.from} → ${e.to} ${e.reason || ''}`); continue; }
-    if (e.kind === 'grade') { console.log(`${e.id} [grade] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`); continue; }
+    if (e.kind === 'grade') { console.log(`${e.id} [${e.regrades ? 'grade changed' : 'grade'}] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`); continue; }
     if (e.kind === 'tag') { console.log(`${e.id} [tag ${e.tag}${e.off ? ' off' : ''}] ${(e.ids || []).join(', ')}`); continue; }
     if (e.kind === 'correction') { console.log(`${e.id} [correction] of ${e.target}: ${e.note || ''}`); continue; }
     if (e.kind === 'tracks') { console.log(`${e.id} [threads] ${e.open ? `two open: a = ${e.titles?.a || '-'}, b = ${e.titles?.b || '-'}` : 'back to one'}`); continue; }

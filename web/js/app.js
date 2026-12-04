@@ -387,7 +387,7 @@ export function renderLeft() {
 }
 export function lastChecks() {
   const out = new Map();
-  for (const e of app.topic.journal) if (e.kind === 'grade' && e.skill) out.set(String(e.skill), e.ts);
+  for (const e of app.d.grades.values()) if (e.skill) out.set(String(e.skill), e.ts);   // (a changed grade is no new check: journal.js finalGrades)
   return out;
 }
 
