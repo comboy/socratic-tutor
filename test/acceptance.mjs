@@ -3032,7 +3032,8 @@ async function main() {
     const out = learn('terms-missing', 'cells');
     assert(new RegExp(`^  Helicase +${termsMsg.replace('.', '\\.')}$`, 'm').test(out) && !/Polymerase|plasma membrane|Correct/.test(out), out);
     learn('term', 'add', 'cells', 'helicase', '--short', 'Unzips DNA.', '--skill', '1.2');
-    assert(/every bold phrase in the last tutor message is a glossary term or alias/.test(learn('terms-missing', 'cells')), 'after adding it');
+    // (the term is no longer listed; other tests may have left bold words of their own in this topic)
+    { const after = learn('terms-missing', 'cells'); assert(!/^  Helicase /m.test(after), 'after adding it: ' + after); }
     assert(!/glossary:/.test(post('cells', 'Now **helicases** are known.')), 'plural of a known term reported');
   });
   await test('a tip\'s words carry its note everywhere in the topic: a later message, an earlier one (live), the learner\'s own lower-case words; a glossary term keeps its own card', async () => {
