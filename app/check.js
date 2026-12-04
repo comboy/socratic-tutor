@@ -278,6 +278,52 @@ function taughtTerms(slug, text) {
   return out;
 }
 
+// ---------------------------------------------------------------- a question that points outside its box
+// The learner answers with the question box above the answer box, read on its own, often after the
+// message around it has scrolled away or another thread came between. A box that leans on
+// something outside it gets "which one?" back instead of an answer: in one session six did ("which
+// table?", "which rule in bold?", "this kind of … - which one?", "which two what two?",
+// "repeat the question with the full context"; reviewer, 2026-12-01). Phrases that point at
+// something, flagged only when the message doesn't hold that something: "the table" in a message
+// with no table, "the rule" in one that never says "rule" outside the box. Measured on the 360
+// question boxes of three real topics (2026-12-04): 10 flagged (2.8%), at least 5 of them answered
+// with "which one?" or "I'm missing some info"; it catches three of that session's six and one more.
+// Left out because they fired mostly on boxes that were clear: "above"/"below" (as often "above
+// 145"), "as before",
+// "earlier", and "the meal"-like references to the previous message (no way to tell from the words).
+// -> [{ phrase, why }]
+const TABLE_ROW = /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|/m;
+const DRAWN = /^ {0,3}(`{3,}|~{3,})[ \t]*viz\b|!\[[^\]\n]*\]\((?:visual|media):/m;
+function questionPointers(text) {
+  const q = S.questionText(text);
+  if (!q) return [];
+  const src = String(text), at = src.search(/^:::question\b/m);
+  const outside = (src.slice(0, at) + '\n' + src.slice(at).replace(/^:::question[^\n]*\n[\s\S]*?^:::\s*$/m, '')).toLowerCase();
+  const box = plainNames(q.replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']'));
+  const said = w => new RegExp(`\\b${w.replace(/(?<=.{3})(e?s)$/, '')}`, 'i').test(outside);
+  const out = [], seen = new Set(), add = (phrase, why) => { const k = phrase.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push({ phrase, why }); } };
+  for (const m of box.matchAll(/\b(?:the|this|that|these|those|your|my|our)\s+(tables?|maps?|charts?|graphs?|pictures?|drawings?|diagrams?|figures?|animations?|rules?|laws?|lists?|story|stories|examples?|analog(?:y|ies)|tricks?|experiments?|scenarios?)\b/gi)) {
+    const n = m[1].toLowerCase();
+    // "The rule: …" says it right here; "the rule you're using" is the learner's own
+    const after = box.slice(m.index + m[0].length);
+    if ((/^\s*:/.test(after) && /(^|[.!?:]\s+|\n)$/.test(box.slice(0, m.index))) || /^\s+(?:you|you're|you'd|you've)\b/i.test(after)) continue;
+    if (/^table/.test(n)) { if (!TABLE_ROW.test(src)) add(m[0], 'this message has no table'); }
+    else if (/^(map|chart|graph|picture|drawing|diagram|figure|animation)/.test(n)) { if (!DRAWN.test(src)) add(m[0], 'this message has no drawing or picture'); }
+    else if (!said(n)) add(m[0], `"${n}" is not in this message outside the box`);
+  }
+  // "this kind of failure": the kind has to be named where the box can be read
+  for (const m of box.matchAll(/\b(?:this|that|these|those|the same)\s+(?:kind|kinds|type|types|sort|sorts)\s+of\s+([\p{L}-]+)(?:\s+[\p{L}-]+)?/giu))
+    if (!said(m[1]) && !new RegExp(`\\b${m[1].replace(/(?<=.{3})(e?s)$/, '')}`, 'i').test(box.slice(0, m.index))) add(m[0], `"${m[1]}" is not in this message outside the box`);
+  for (const m of box.matchAll(/\b(as marked|as shown|as starred|as drawn|in bold)\b/gi)) add(m[0], 'what it marks is outside the box');
+  // "Of the two, A and B": two of what? "each of the two helices" says
+  const FN = words('of and or is are was were in on at to has have does do did which that goes go gets get will would could should can');
+  for (const m of box.matchAll(/\b(?:of|between)\s+the\s+(two|three|four)\b(?:\s+([\p{L}][\p{L}-]*))?/giu)) {
+    if (m[2] && !FN.has(m[2].toLowerCase())) continue;
+    if (!new RegExp(`\\b(${m[1]}|both|pair)\\s+[\\p{L}]`, 'iu').test(box.slice(0, m.index))) add(m[0].replace(/\s+\S+$/, m[2] ? '' : '$&'), `${m[1]} of what: the box doesn't name them before this`);
+  }
+  return out;
+}
+
 // Auto-links a reader may take the wrong way: a short form of a term's name ("chain" for "electron
 // transport chain", "polymerase" for "DNA polymerase") linked in a message that never gives a
 // fuller name of that term. An everyday word in another sense gets the term's underline and card
@@ -423,4 +469,4 @@ function vizProblems(text) {
   return out;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers };
