@@ -1206,8 +1206,13 @@ async function main() {
     await page.type('\n' + Array.from({ length: 22 }, (_, i) => 'line ' + i).join('\n'));
     await page.eval(`document.querySelector('#answerBox').scrollTop = 40`);
     await page.waitFor(`document.querySelector('#answerBox').scrollTop === 40 && /translateY\\(-40px\\)/.test(document.querySelector('#composer .ta-back-in').style.transform)`, { timeout: 2000 });
+    // a "> " line of words that begin with a bracket or a message id is tinted like any (#165, #169),
+    // and a "greater than" is not: the box shows what splitToTutor will store
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = 'it would swell\\n\\n> (not in the list, other keywords?)\\n> 2031-01-02.17 tutor message that leaked\\n> 3\\nso'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const tt2 = await page.waitFor(`(() => { const t = [...document.querySelectorAll('#composer .ta-back .tt')].map(x => x.textContent); return t.length === 2 && t; })()`, { timeout: 2000 });
+    assert(tt2[0] === '> (not in the list, other keywords?)' && /^> 2031/.test(tt2[1]), JSON.stringify(tt2));
     // without the line there is no tint and no chip
-    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = 'softmax turns the scores into probabilities\\nand they sum to one\\n> shorter explanations please, and skip the recap'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value ='softmax turns the scores into probabilities\\nand they sum to one\\n> shorter explanations please, and skip the recap'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.click('#answerBox');
     await page.key('Enter', { meta: true });
     const sent = await until(() => journal().find(e => e.role === 'user' && e.toTutor && /sum to one/.test(e.text)), 'the entry');
@@ -1286,11 +1291,26 @@ async function main() {
     assert(quoted.text === '> the selected words\n> of the tutor\n\nwhat is this?' && quoted.toTutor === 'answer in one line' && quoted.quote === qid && quoted.kind === 'ask', JSON.stringify(quoted));
     const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${quoted.id}`)), 'what wait printed');
     assert(waited.out.includes(`quote=${qid} ──\n> the selected words\n> of the tutor\n\nwhat is this?\n── INSTRUCTION TO YOU in the same message (not part of the answer) ──\nanswer in one line\n`), waited.out);
-    // ">" before a number, a sign or a formula is the answer's own "greater than", and stays in it
+    // the answer's own "greater than" stays in it: ">" tight against a number, a sign or a
+    // formula, or a line with no word after it
     const { splitToTutor } = await import(path.join(CODE, 'web/js/journal.js'));
-    for (const t of ['> 5 so it grows', '>0 because squares are positive', 'x must be\n> 3\nand < 7', '$$\na\n> b\n$$', '> $x$ is larger', '> (x + 1)'])
-      assert(splitToTutor(t).text === t && !splitToTutor(t).toTutor, 'taken out of the answer: ' + JSON.stringify(splitToTutor(t)));
+    for (const t of ['>0 because squares are positive', 'x must be\n> 3\nand < 7', '$$\na\n> b\n$$', '> (x + 1)', '> $\\alpha$', '>= 3 tokens', '>(x+1) then', '    > indented four: code'])
+      assert(splitToTutor(t).text === t.trim() && !splitToTutor(t).toTutor, 'taken out of the answer: ' + JSON.stringify(splitToTutor(t)));
     assert(splitToTutor('ok\n>shorter please').toTutor === 'shorter please', 'no space after ">"');
+    // words after "> " are an instruction whatever they begin with: a bracket after a blank line
+    // inside an answer, a message id, a number (feedback #165, #169: neither was tinted nor split)
+    const said = [
+      ['so it would enter the gel\n\n> (not in the list, maybe terms want other keywords)\n\nand then it swells?', '(not in the list, maybe terms want other keywords)', 'so it would enter the gel\n\nand then it swells?'],
+      ['> 2031-01-02.17 tutor message 2031-01-02T10:00:00.000Z that leaked above, again\n\nno idea', '2031-01-02.17 tutor message 2031-01-02T10:00:00.000Z that leaked above, again', 'no idea'],
+      ['> 5 so it grows', '5 so it grows', ''], ['> $x$ is larger', '$x$ is larger', ''],
+      ['  > two spaces in', 'two spaces in', ''], ['>> doubled', 'doubled', ''], ['> > nested', 'nested', ''],
+      ['- one\n> between items\n- two', 'between items', '- one\n- two'], ['- one\n  > under an item', 'under an item', '- one'],
+      ['answer\n>\nmore', '', 'answer\nmore'], ['> ICF?', 'ICF?', ''],
+    ];
+    for (const [t, tt, text] of said) {
+      const sp = splitToTutor(t);
+      assert(sp.toTutor === tt && sp.text === text && sp.lines.some(Boolean), JSON.stringify(t) + ' -> ' + JSON.stringify(sp));
+    }
     // the queued copy holds the text as typed (for a tutor whose wait predates the split), the answer beside it
     const inbox = path.join(HOME, 'state');
     const queuedCopy = fs.readdirSync(inbox, { recursive: true }).map(String).filter(f => f.endsWith(`-${quoted.id}.json`)).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), 'utf8')))[0];

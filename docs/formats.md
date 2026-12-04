@@ -584,8 +584,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   `toTutor`). `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
   instructions to the tutor ("> shorter please") and not part of the answer. The server takes
   them out of `text` when it saves the message (`splitToTutor` in `web/js/journal.js`: not inside
-  a code fence or a `$$` block, not `>` before a number, a sign, a bracket or a formula ("> 5 so it
-  grows" is the answer's own "greater than"), not the quoted selection that opens an ask with `quote`) and keeps them
+  a code fence or a `$$` block, not the answer's own "greater than": `>` tight against a number, a
+  sign, a bracket or a formula (">0 because…", ">= 3"), or with no word after it ("> 3", "> $x$");
+  not the quoted selection that opens an ask with `quote`; up to three spaces before the `>` are
+  allowed, and the box tints exactly these lines as they are typed) and keeps them
   here, one per line, without the `>`. So everything that reads `text` reads the answer. A
   message that was only such lines is saved as an `ask` with an empty `text` (it answers nothing:
   the open question stays open, nothing to grade) and counts as app talk, below (`noteOnly`).

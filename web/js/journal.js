@@ -35,8 +35,16 @@ export function privateIds(J) {
 // splits a message when it saves it: the entry's "text" is the answer without those lines and
 // "toTutor" holds them, one per line, without the ">". The composer uses the same function to
 // tint the lines while they are typed, so what looks like an instruction is one.
-//  - a line inside a fenced code block (``` or ~~~) is never one, nor is a line beginning ">="
-//    (a comparison at the start of a line);
+//  - a line inside a fenced code block (``` or ~~~) or a $$ block is never one;
+//  - up to three spaces before the ">" still make one (as markdown's quote), and ">>" or "> >"
+//    count as one ">";
+//  - the answer's own "greater than" stays in the answer: a ">" written tight against a number,
+//    a sign, a bracket or a formula (">0 because…", ">= 3", ">(x+1)"), or a line with no word
+//    after the ">" ("> 3", "> (x + 1)", "> $x$"). Anything else after "> " is an instruction,
+//    whatever it begins with: "> (not in the glossary…" and "> 2026-12-04.206 tutor message…"
+//    were instructions the rule before this one read as maths, untinted in the box and stored in
+//    the answer (feedback #165, #169), while no learner had begun a line with a "greater than";
+//    the tint shows the rare miss as it is typed;
 //  - quoted: the message begins with the selection the learner asked about, which the UI writes
 //    as a ">" block (entry.quote names its message). That first block stays in the text.
 // Questions of the learner's own inside a message: a line they begin with "?" ("? why does fat
@@ -49,6 +57,16 @@ export function privateIds(J) {
 //      asks: [the questions, without the "?"], askLines: [true where line i is one],
 //      answer: the text without the question lines (empty: the message only asks) }
 const ASK_LINE = /^\?(?![?!])\s*(\S.*)$/u;
+const QUOTE_START = /^ {0,3}(?:>[ \t]?)+/;
+// a line (outside a fence) the learner said to the tutor: the rules above
+function toTutorLine(l) {
+  const m = QUOTE_START.exec(l);
+  if (!m) return false;
+  const rest = l.slice(m[0].length).trim();
+  if (!rest) return true;   // (a ">" alone: nothing said, and nothing of the answer)
+  if (!/\s$/.test(m[0]) && /^[\d.,+\-−(\[\\$=<~≈±∞]/u.test(rest)) return false;
+  return /\p{L}{2,}/u.test(rest.replace(/\$[^$]*\$/g, ' '));
+}
 export function splitToTutor(raw, { quoted = false } = {}) {
   const src = String(raw || '').split('\n'), lines = [], keep = [], said = [], askLines = [], asks = [], rest = [];
   let fence = null, inQuote = quoted;
@@ -59,14 +77,12 @@ export function splitToTutor(raw, { quoted = false } = {}) {
     else if (f && fence === f[1][0] && !l.replace(/^ {0,3}[`~]+/, '').trim()) fence = null;
     else if (!fence && l.trim() === '$$') fence = '$';
     else if (fence === '$' && l.trim() === '$$') fence = null;
-    // an instruction is words: ">" before a number, a sign, a bracket or a formula is the answer's
-    // own "greater than" ("> 5 so it grows", ">0", "> $x$"), and taking it out would change the answer
-    else if (!fence && /^>+\s*($|(?![\d.,+\-−(\[\\$=<~≈±∞])\S)/u.test(l)) is = !inQuote;
+    else if (!fence) is = !inQuote && toTutorLine(l);
     const ask = !is && !fence && !f ? ASK_LINE.exec(l) : null;
-    if (!/^>/.test(l)) inQuote = false;
+    if (!QUOTE_START.test(l)) inQuote = false;
     lines.push(is); askLines.push(!!ask);
     if (ask) asks.push(ask[1].trim());
-    if (is) { const t = l.replace(/^>+ ?/, '').trimEnd(); if (t) said.push(t); }
+    if (is) { const t = l.replace(QUOTE_START, '').trim(); if (t) said.push(t); }
     else { keep.push(l); if (!ask) rest.push(l); }
   }
   const tidy = a => a.join('\n').replace(/\n{3,}/g, '\n\n').trim();
