@@ -1119,8 +1119,9 @@ function drawComposer(keepFocus) {
     ...qs.map((q, i) => h('button', { class: 'q-pick' + (q.id === pend?.id ? ' on' : '') + (q.queue ? '' : ' main'), 'data-q': q.id, title: plain(questionText(q.text) || q.text, 200),
       onclick: () => pickQuestion(q.id, false) }, mg ? h('span', { class: 'thread-mark t-' + trackOf(q), text: trackOf(q).toUpperCase() }) : null,
       q.queue ? (!mg && qs.filter(x => x.queue).length > 1 ? `Review ${i + (qs[0].queue ? 1 : 0)}` : 'Review') : 'Lesson',
-      // answers keep going to the questions asked after it: say that it is still here
-      q.id !== pend?.id && passedOver(app.topic.journal, q) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to the questions asked after it`, text: 'waiting' }) : null))) : null;
+      // answers keep going to other questions: say that it is still here (one conversation: answers in
+      // either thread went past it; tabs: only those in its own, the other is out of sight)
+      q.id !== pend?.id && passedOver(app.topic.journal, q, { own: !mg }) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to other questions`, text: 'waiting' }) : null))) : null;
   // The text box itself is made once and kept while it holds the same draft: a reply landing, a
   // question arriving or a status change redraws what is around it, never the box. (A new
   // textarea on every arrival kept the text and the caret, but lost the undo history and a

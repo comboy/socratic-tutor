@@ -167,20 +167,26 @@ export function applyCorrections(J) {
   return J;
 }
 
-// How many of the learner's answers went to other questions of its thread since this one was
-// asked. When review questions were open side by side, the box offered the one asked last, and a
-// tutor that kept the queue topped up kept an older question from ever being that one: it stood
-// for a day and a half and 13 answers, and nothing showed it to the tutor or the learner. Two can
-// still be open together (the thread's own question next to a revealed review question), so
-// `resume`, `pending` and the strip above the answer box go on saying so.
-export function passedOver(J, q) {
+// How many of the learner's answers went to other questions since this one was asked. When review
+// questions were open side by side, the box offered the one asked last, and a tutor that kept the
+// queue topped up kept an older question from ever being that one: it stood for a day and a half
+// and 13 answers, and nothing showed it to the tutor or the learner. Two can still be open together
+// (the thread's own question next to a revealed review question), so `resume`, `pending` and the
+// strip above the answer box go on saying so.
+// Both threads count: shown as one conversation (the default since 12-04), a question in b that the
+// learner answers past in a is passed over all the same (it was counted only in its own thread, so
+// resume missed what wait's "not being answered" line saw, #162). { own: true } counts its own
+// thread only: the strip in the tabs view, where the other thread is out of sight.
+export function passedOver(J, q, { own = false } = {}) {
   // (a review question held by the app is counted from the entry that released it: it wasn't on
   // screen before, so nothing went past it)
   const from = (q.queue && queueState(J).after.get(q.id)) || q.id;
   const t = trackOf(q); let n = 0, on = false;
   for (const e of J) {
     if (e.id === from) { on = true; continue; }
-    if (on && e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo && e.replyTo !== q.id && trackOf(e) === t) n++;
+    if (!on || e.role !== 'user' || e.kind !== 'answer' || e.imported || e.replyTo === q.id) continue;
+    // (in its own thread an answer naming no question went to the pending one: q, when q is that one)
+    if (trackOf(e) === t ? !!e.replyTo : !own) n++;
   }
   return n;
 }

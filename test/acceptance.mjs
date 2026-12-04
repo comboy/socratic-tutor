@@ -4764,14 +4764,16 @@ async function main() {
       assert(u.tags.join() === 'Review' && u.box.includes('Lesson-b2 QUESTION') && !u.thread.includes('Queued-two'), 'the queue waits while the thread has an open question: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
       const p2 = learn('pending', 'cells');
       assert(p2.includes(pb2.id) && !p2.includes(q1.id) && p2.includes(q2.id) && p2.includes(pa.id) && !p2.includes('shown to the learner now'), 'pending after one queue answer: ' + p2);
-      // a question that answers go past says so: how long it has stood, how many answers went elsewhere in its thread
-      assert(p2.split('\n').some(l => l.startsWith(pb2.id) && /\(asked .*; 1 answer since went to other questions in its thread\)$/.test(l)), 'pending says what was passed over: ' + p2);
-      assert(!p2.split('\n').some(l => l.startsWith(pa.id) && /answer since/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is not counted: ' + p2);
-      assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions in its thread\)/.test(learn('resume', 'cells')), 'resume says it too');
+      // a question that answers go past says so: how long it has stood, how many answers went elsewhere, in which thread
+      assert(p2.split('\n').some(l => l.startsWith(pb2.id) && /\(asked .*; 1 answer since went to other questions\)$/.test(l)), 'pending says what was passed over: ' + p2);
+      // (one conversation is the default: an answer in b went past a's question too, and says it was in the other thread)
+      assert(p2.split('\n').some(l => l.startsWith(pa.id) && /; 2 answers since went to other questions \(all in thread b\)\)$/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is counted, and named: ' + p2);
+      assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions\)/.test(learn('resume', 'cells')), 'resume says it too');
       const poCode = "const S = require('./app/store'); const q = { id: 'q', role: 'tutor', track: 'b' }; let k = 0; const a = (r, t, kind = 'answer') => ({ id: 'a' + (k++), role: 'user', kind, replyTo: r, track: t });"
-        + " process.stdout.write(S.passedOver([a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b')], q) + ' ' + S.PASSED_OVER);";
+        + " const J = [a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a(undefined, 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b'), a(undefined, 'b')];"
+        + " process.stdout.write(S.passedOver(J, q) + ' ' + S.passedOver(J, q, { own: true }) + ' ' + S.PASSED_OVER);";
       const po = execFileSync(process.execPath, ['-e', poCode], { env: ENV, cwd: CODE, encoding: 'utf8' });
-      assert(po === '3 3', 'passedOver counts answers to other questions of the same thread after it: ' + po);
+      assert(po === '5 3 3', 'passedOver counts answers to other questions after it, in both threads (own: its thread only; an answer naming no question in its own thread went to it): ' + po);
       // `wait` (in a copy of the data, so the running tutor doesn't take the message): which question, its rubric, what is left
       const waitOn = msg => {
         const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
@@ -4821,7 +4823,7 @@ async function main() {
       // skip closes a queued question too
       say({ kind: 'action', text: 'skip', track: 'b', replyTo: q3.id });
       await page.waitFor(`!document.querySelector('.msg.pending-q') && !document.querySelector('.queue-tag.open')`);
-      assert(!/review queue/.test(learn('pending', 'cells')), 'the queue is empty');
+      { const pq = learn("pending", "cells"); assert(!/── review queue/.test(pq), "the queue is empty: " + pq); }
 
       // ---- nothing open in b, the learner writes a remark; a queued question arrives and is shown (nothing else is open), but does not take the remark
       await page.click('#answerBox'); await page.type('a remark, not an answer'); await sleep(200);
