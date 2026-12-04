@@ -466,6 +466,12 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .track-tab.on { background: var(--btn); color: var(--fg-strong); box-shadow: var(--shadow); border-color: var(--accent-line); }
 .thread-idle { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 8px 14px; color: var(--muted); font-size: 13px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; }
 .track-letter { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--card); border: 1px solid var(--line); font: 700 11px var(--mono); color: var(--fg); }
+/* two threads as one conversation: each message's thread, by who wrote it (learn.js messageNode);
+   B filled so the two read apart at a glance */
+.thread-mark { flex: none; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 2px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font: 700 10.5px/1 var(--mono); color: var(--muted); }
+.thread-mark.t-b { background: var(--band); border-color: var(--btn-line); color: var(--fg); }
+.q-pick .thread-mark, .q-jump .thread-mark { height: 14px; min-width: 14px; font-size: 9.5px; }
+.q-pick.on .thread-mark { background: transparent; border-color: currentColor; color: inherit; }
 .track-tab.on .track-letter { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .track-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
 .track-st { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 11px; color: var(--faint); }

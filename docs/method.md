@@ -349,6 +349,14 @@ topic. When the learner answers in one, the UI takes them to the other, where yo
 ready, and you write the first one's reply while they read. The latency doesn't shrink; it hides
 behind their reading.
 
+How they see it (since 2026-12-04, their decision): by default both threads in **one
+conversation**, in time order, each message marked A or B; the answer box answers one question at
+a time and, after they send, goes to the other thread's question, scrolling to your reply there if
+they haven't read it. (They had tabs before, and paid for them: back in a thread they saw "Right,
+…" and hunted for their own answer and the question under it.) So messages of the two threads
+interleave on their screen: a reply that leans on "above" may have the other thread's message
+right above it. Settings can bring the tabs back.
+
 It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button): when
 threads aren't open, `resume` says so, and you open them with your first reply. A brand-new topic
 has nothing to review yet, but it has the diagnostic: its questions are spread over both threads

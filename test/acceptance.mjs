@@ -1462,6 +1462,62 @@ async function main() {
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
     } finally { if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close'); }
   });
+  await test('two threads as one conversation (the default): both in one column in time order, each message marked A or B; the box answers one question, keeps it while another arrives, goes to the other thread\'s after a send; the strip, "Answer this", the tabs and t pick', async () => {
+    const { pendingQuestion } = await import(path.join(CODE, 'web/js/journal.js'));
+    await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage['learn:draft:answer:demo'] = '""'; localStorage.removeItem('learn:qpick:demo:m')`);
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.click('#twoThreadsBtn');
+      await page.click('#openThreadsBtn');
+      await page.waitFor(`document.querySelectorAll('.track-tab').length === 2 && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
+      const j0 = journal(), bq = j0.filter(e => e.track === 'b' && e.question).pop(), aq = pendingQuestion(j0, 'a');
+      assert(bq && aq, 'a question open in each thread');
+      // one column: A's messages and B's, each marked; messages from before the threads opened are not
+      const col = await page.waitFor(`(() => { const m = id => document.querySelector('[id="m-' + id + '"]'); const b = m('${bq.id}'), a = m('${aq.id}');
+        return b && a && { b: b.querySelector('.msg-head .thread-mark')?.textContent, a: a.querySelector('.msg-head .thread-mark')?.textContent || '', order: !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+          strip: [...document.querySelectorAll('#composer .q-pick')].map(p => p.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('#composer .q-pick.on')?.dataset.q, tab: document.querySelector('.track-tab.on .track-letter')?.textContent }; })()`, { timeout: 5000 });
+      // the box was on A's question when B's arrived, and kept it: a question arriving never takes the box
+      assert(col.b === 'B' && col.order && col.strip.length === 2 && col.strip.some(s => /^A\s*Lesson/.test(s)) && col.strip.some(s => /^B\s*Lesson/.test(s)) && col.on === aq.id && col.tab === 'A',
+        'one column, marked, the box on the question it showed first: ' + JSON.stringify(col));
+      await page.shot('one-conversation');
+      // answered in A (the tutor is slow): the box goes to B's question
+      await page.click('#answerBox'); await page.type('answer in A FAKE-DELAY-3000');
+      await page.key('Enter', { meta: true });
+      const sentA = await until(() => journal().find(e => e.role === 'user' && /answer in A/.test(e.text)), 'A answer');
+      assert(sentA.track === 'a' && sentA.replyTo === aq.id, JSON.stringify(sentA));
+      await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !document.querySelector('#composer .q-strip')`, { timeout: 3000 });
+      // writing B's answer while A's reply (with a new question) arrives: the box keeps B's question, and the box itself
+      await page.click('#answerBox'); await page.eval(`window.__box = document.querySelector('#answerBox')`);
+      await page.type('half of B');
+      const aq2 = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'a' && e.question && /answer in A/.test(e.text)), 'A reply');
+      await page.waitFor(`document.querySelectorAll('#composer .q-pick').length === 2`, { timeout: 5000 });
+      const kept = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, on: document.querySelector('#composer .q-pick.on')?.dataset.q })`);
+      assert(kept.same && kept.v === 'half of B' && kept.on === bq.id, 'a question arriving took the box: ' + JSON.stringify(kept));
+      // the strip picks the other one, the text stays; "Answer this" on B's message picks it back
+      await page.click(`#composer .q-pick[data-q="${aq2.id}"]`);
+      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${aq2.id}' && document.querySelector('#answerBox').value === 'half of B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('[id="m-${bq.id}"] .answer-this').click()`);
+      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${bq.id}'`, { timeout: 3000 });
+      // sent in B: A's reply, which came while they wrote, is shown from its start; the box is on A's question
+      await page.eval(`document.querySelector('#threadScroll').scrollTop = 0`); await sleep(100);   // (reading higher up: the reply is out of sight)
+      await page.click('#answerBox'); await page.key('Enter', { meta: true });
+      const sentB = await until(() => journal().find(e => e.role === 'user' && e.text === 'half of B'), 'B answer');
+      assert(sentB.track === 'b' && sentB.replyTo === bq.id, JSON.stringify(sentB));
+      await page.waitFor(`(() => { const n = document.querySelector('[id="m-${aq2.id}"]'), s = document.querySelector('#threadScroll').getBoundingClientRect(), r = n.getBoundingClientRect(); return r.top >= s.top - 2 && r.top < s.bottom - 60; })()`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'A'`, { timeout: 3000 });
+      // the learner's own messages carry their thread too
+      assert(await page.eval(`document.querySelector('[id="m-${sentA.id}"] .thread-mark')?.textContent === 'A' && document.querySelector('[id="m-${sentB.id}"] .thread-mark')?.textContent === 'B'`), 'own messages marked');
+      // t: the box goes to the other thread
+      await until(() => journal().find(e => e.role === 'tutor' && e.track === 'b' && /half of B/.test(e.text)), 'B reply');
+      await page.eval(`document.activeElement.blur()`);
+      await page.key('t');
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B'`, { timeout: 3000 });
+      await page.shot('one-conversation-after');
+    } finally {
+      if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close');
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:draft:answer:demo'] = '""'`);
+    }
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);

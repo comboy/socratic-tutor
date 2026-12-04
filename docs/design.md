@@ -49,6 +49,18 @@ a minimalist "modern web" page.
   (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give
   a choice: shown all at once they read as a tangle ("don't show me all the questions"). Derived
   from the journal, so a reload or another device shows the same conversation.
+- **Two threads read as one conversation.** With tabs, the learner came back to a thread to
+  "Right, …", hunted for their own answer, then for the question under it, and by then the other
+  thread was ready again; looking something up meant scrolling two histories (2026-12-03). So
+  by default both threads are one column in time order, each message marked A or B (a letter by
+  who wrote it, B filled), and the thread "on screen" is the one the box writes in: the thread of
+  the question it answers. The box keeps the question it shows until the learner sends or picks
+  another (a question arriving in either thread never takes it: `learn.js`, `firstChoice`); after
+  a send it goes to the other thread's question, and the view goes to the start of the other
+  thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
+  not while they were writing). They pick another question with the strip above the box, "Answer
+  this" on the message, a tab or `t`, and the text stays. One draft for both threads. Settings has
+  the tabs, for whoever prefers them.
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
   and by default no switch either: the learner just writes, a line begun with `?` is a question
@@ -80,7 +92,7 @@ a minimalist "modern web" page.
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
-  taste (term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
+  taste (one box or two, how two threads are shown, term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
   its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.

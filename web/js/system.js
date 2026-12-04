@@ -22,6 +22,7 @@ import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './t
 import { completeOn, setCompleteOn } from './complete.js';
 import { healthOf, handoff, LIGHT } from './tutor.js';
 import { SHORTCUTS } from './keys.js';
+import { prefsChanged } from './learn.js';
 
 export const routeAlways = true;
 const TABS = [['instructions', 'How to teach me', 'hole'], ['app', 'Change the app', 'feedback'], ['settings', 'Settings', 'sliders'], ['keys', 'Shortcuts', 'keys'], ['status', 'Status', 'pulse']];
@@ -84,12 +85,12 @@ function settingsTab(body) {
       setting('The box I write in',
         ['One box: you just write. A line you begin with ', k('?'), ' is a question of yours: the tutor quotes it and answers it. A line you begin with ', k('>'), ' is a note to the tutor. Everything else answers the question shown above the box. ',
           'Two boxes: Answer and Ask, switched in the box’s header, each with its own draft.'],
-        choice('setOneBox', [[true, 'One box'], [false, 'Two boxes']], store.get('oneBox', true) !== false, v => { store.set('oneBox', v); redraw(); }))),
+        choice('setOneBox', [[true, 'One box'], [false, 'Two boxes']], store.get('oneBox', true) !== false, v => { store.set('oneBox', v); prefsChanged(); redraw(); }))),
     panel('Conversation', null,
       setting('Two threads',
         ['When the tutor has two threads open: one conversation shows both in time order, each message marked A or B, and you pick in the box which question you answer. ',
           'Tabs show one thread at a time; sending in one takes you to the other.'],
-        choice('setThreadsView', [['one', 'One conversation'], ['tabs', 'Tabs']], store.get('threadsView', 'one') === 'tabs' ? 'tabs' : 'one', v => { store.set('threadsView', v); redraw(); }))),
+        choice('setThreadsView', [['one', 'One conversation'], ['tabs', 'Tabs']], store.get('threadsView', 'one') === 'tabs' ? 'tabs' : 'one', v => { store.set('threadsView', v); prefsChanged(); redraw(); }))),
     panel('Look', null,
       setting('Theme', ['“Auto” follows your system’s light or dark setting. The toolbar’s sun/moon button switches the same thing.'],
         choice('setTheme', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), getTheme(), v => { setTheme(v); redraw(); }))),
