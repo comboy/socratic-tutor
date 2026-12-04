@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -90,23 +90,25 @@ const P = {
       list.replaceChildren();
       for (const { t, section: S } of items) {
         if (S !== section) { section = S; list.append(h('div', { class: 'gl-letter', text: S })); }
-        const sk = t.skill ? skillById(app.topic.meta, t.skill) : null;
-        const n = occurrences(t).length;
-        list.append(h('div', { class: 'gl-row' },
-          h('button', { class: 'gl-name', onclick: () => go('wiki', 'term', t.term) }, lvChip(sk ? levelOf(sk.node) : 0), t.term,
-            pageForTerm(t, app.topic.termPages) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
+        const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
+        const n = t.from ? 0 : occurrences(t).length;
+        // a term of another course (the "Other courses" switch): its page is in that course's wiki
+        const open = () => t.from ? (location.hash = `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}`) : go('wiki', 'term', t.term);
+        list.append(h('div', { class: 'gl-row' + (t.from ? ' gl-other' : '') },
+          h('button', { class: 'gl-name', title: t.from ? `Open it in ${t.from.title}’s wiki` : '', onclick: open }, lvChip(t.from ? t.level : sk ? levelOf(sk.node) : 0), t.term,
+            hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
           h('div', { class: 'gl-def-col' },
             t.full || t.native ? h('div', { class: 'gl-full-line' }, t.full ? h('span', { html: md(t.full, { inline: true }) }) : null, t.native ? nativeName(t.native) : null) : null,
             rich(t.short, 'gl-def hl-scope', { terms: false })),
-          h('div', { class: 'gl-meta' }, t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? `${n} msg` : '' }))));
+          h('div', { class: 'gl-meta' }, courseTag(t), t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? `${n} msg` : '' }))));
       }
       if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
     };
     q.addEventListener('input', draw);
     q.addEventListener('keydown', ev => { if (ev.key === 'Enter' && q.value.trim()) list.querySelector('.gl-name')?.click(); });
-    el.append(sheet(group(['Glossary', h('span', { class: 'count', text: String(app.topic.glossary.length) }), sortToggle(draw), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'the coloured chip is your level on the skill the term belongs to' })]),
+    el.append(sheet(group(['Glossary', h('span', { class: 'count', text: String(app.topic.glossary.length) }), sortToggle(draw), othersToggle(draw), h('span', { class: 'spacer' }), h('span', { class: 'group-note one-line', title: 'the coloured chip is your level on the skill the term belongs to', text: 'the coloured chip is your level on the skill the term belongs to' })]),
       h('div', { class: 'group-b' }, q), list));
-    draw(); q.focus();
+    draw(); q.focus(); ensureOthers(draw);
   },
   term(el, name) { const d = sheet(); termPanel(d, name, { full: true }); el.append(d); },
   skill(el, id) { const d = sheet(); skillPanel(d, id, { full: true }); el.append(d); },
@@ -192,7 +194,7 @@ function overview(el) {
     lead ? h('div', { class: 'sheet-pad mp-lead' }, rich(lead.text.replace(/^\s*#\s+[^\n]*\n/, ''), 'wiki-md page-md hl-scope')) : null));
   el.append(contents());
   // the terms learned last, as an encyclopedia shows its recent changes
-  const newest = sortedGlossary('new').slice(0, 12);
+  const newest = sortedGlossary('new', { own: true }).slice(0, 12);
   if (newest.length) el.append(sheet(group([icon('book'), 'Newest terms', h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'by the first lesson that used them' })]),
     h('div', { class: 'group-b chips' }, ...newest.map(({ t }) => h('button', { class: 'chip chip-btn', text: t.term, title: plain(t.short, 160), onclick: () => go('wiki', 'term', t.term) }))),
     G.length > newest.length ? h('div', { class: 'ov-list' }, allRow(`All ${G.length} terms`, 'glossary', 'book')) : null));

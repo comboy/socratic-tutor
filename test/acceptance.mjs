@@ -3370,6 +3370,48 @@ async function main() {
     assert(/^2026-01-08\.13 \[4\.4\]/m.test(learn('msgs', 'demo', '--skill', '4.4')), '--off did not bring it back');
     await page.waitFor(`document.querySelector('[id="m-2026-01-08.13"]:not(.msg-meta) .msg-body')`);
   });
+  await test('other courses in the glossary: a switch, off by default, adds their terms labelled with their course (and this course\'s twin of a shared word); in the wiki a click opens that course\'s page, in the side panel a card of it', async () => {
+    const gf = path.join(HOME, 'topics/cells/glossary.md'), g0 = fs.readFileSync(gf, 'utf8');
+    fs.writeFileSync(gf, g0.trimEnd() + '\n\n## softmax\nskill: 1.1\nIn the cells course, a made-up twin of the demo word.\n');
+    try {
+      await until(async () => (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.some(t => t.term === 'softmax'), 'served');
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      const rows = () => page.eval(`[...document.querySelectorAll('.gl-row')].map(r => ({ name: [...r.querySelector('.gl-name').childNodes].find(n => n.nodeType === 3)?.textContent, other: r.classList.contains('gl-other'), course: r.querySelector('.gl-course')?.textContent || '' }))`);
+      let r = await rows();
+      assert(r.length > 10 && !r.some(x => x.other || x.course) && await page.eval(`document.querySelector('.gl-others')?.classList.contains('on')`) === false, 'off by default: ' + JSON.stringify({ n: r.length, btn: await page.eval(`document.querySelector('.gl-others')?.outerHTML || null`), on: r.filter(x => x.other || x.course) }));
+      await page.click('.gl-others', 600);
+      // (cells' terms, as many as earlier tests left there; an earlier test may also have made a third course)
+      const cells = (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.map(t => t.term).sort(), N = cells.length;
+      const CELLS = `[...document.querySelectorAll('.gl-row.gl-other')].filter(r => /Cell biology/.test(r.querySelector('.gl-course')?.textContent)).length === ${N}`;
+      await page.waitFor(CELLS, { timeout: 4000 });
+      r = await rows();
+      const theirs = r.filter(x => x.other && x.course === 'Cell biology (demo)'), soft = r.filter(x => x.name === 'softmax');
+      assert(cells.includes('softmax') && cells.includes('organelle') && theirs.map(x => x.name).sort().join() === cells.join() && theirs.every(x => x.course === 'Cell biology (demo)'), 'their terms, labelled: ' + JSON.stringify(theirs));
+      assert(soft.length === 2 && soft.some(x => !x.other && x.course === 'How LLMs work (demo)'), 'the shared word, both labelled: ' + JSON.stringify(soft));
+      assert(r.filter(x => !x.other && x.course).length === 1 || r.filter(x => x.other && x.course !== 'Cell biology (demo)').some(x => r.some(y => !y.other && y.name === x.name)), 'only a shared word gets this course\'s label');
+      await page.shot('glossary-other-courses');
+      const DOCK = `document.querySelector('#dock .gl-others.on') && [...document.querySelectorAll('#dock .gl-item.gl-other')].filter(r => /Cell biology/.test(r.querySelector('.gl-course')?.textContent)).length === ${N}`;
+      assert(await page.waitFor(DOCK, { timeout: 3000 }), 'the side panel\'s glossary did not follow');
+      // the side panel has the same switch (one setting) and shows a card of the other course's term
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.eval(`(async () => { const p = await import('/js/panels.js'); localStorage.setItem('learn:dockTab', '"glossary"'); p.renderDock(); })()`);
+      await page.waitFor(DOCK, { timeout: 4000 });
+      await page.eval(`[...document.querySelectorAll('#dock .gl-item.gl-other')].find(b => /organelle/.test(b.textContent)).click()`);
+      await page.waitFor(`document.querySelector('#dock .title-block h2')?.textContent === 'organelle' && /A specialised structure/.test(document.querySelector('#dock').innerText) && /Cell biology/.test(document.querySelector('#dock .title-block .gl-course').textContent)`, { timeout: 3000 });
+      await page.shot('glossary-other-course-card');
+      await page.click('#dock .title-block .term-read', 600);
+      await page.waitFor(`location.hash === '#/cells/wiki/term/organelle' && document.querySelector('#center .title-block h2')?.textContent === 'organelle'`, { timeout: 4000 });
+      // in the wiki a click on their term opens it in its course
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(CELLS, { timeout: 4000 });
+      await page.eval(`[...document.querySelectorAll('.gl-row.gl-other .gl-name')].find(b => /cell membrane/.test(b.textContent)).click()`);
+      await page.waitFor(`location.hash === '#/cells/wiki/term/cell%20membrane'`, { timeout: 4000 });
+    } finally {
+      fs.writeFileSync(gf, g0);
+      await page.eval(`localStorage.removeItem('learn:glossaryOthers')`).catch(() => {});
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('glossary sort: newest first by first mention, remembered, in wiki and dock', async () => {
     await page.eval(`localStorage.removeItem('learn:glossarySort')`);
     await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);

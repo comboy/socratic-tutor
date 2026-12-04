@@ -1037,6 +1037,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 
 /* small helpers (formerly inline styles) */
 .group-h .group-note { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--muted); }
+.group-h .group-note.one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-name .sid { font: 12px var(--mono); color: var(--faint); margin-right: 6px; }
 .reader-title { flex: 1; align-self: center; font-size: 14px; }
 .node-sub { margin-top: 6px; }
@@ -1046,7 +1047,9 @@ svg text { -webkit-user-select: none; user-select: none; }
 
 /* ============ glossary: expansions (full:), parts, sort ============ */
 .seg-small button { height: 20px; padding: 0 8px; font-size: 11.5px; }
-.group-h .seg { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.group-h .seg { text-transform: none; letter-spacing: 0; font-weight: 500; flex: none; }
+.seg-small button { white-space: nowrap; }
+.group-h .gl-others { flex: none; }
 .dock-search { display: flex; gap: 6px; align-items: center; }
 .dock-search .input { flex: 1; min-width: 0; }
 .term-full { margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
@@ -1086,6 +1089,14 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* ============ term pages (terms/<name>.md) ============ */
 .gl-has-page { display: inline-flex; margin-left: 6px; color: var(--r3); vertical-align: -2px; }
 .gl-has-page .ico { width: 13px; height: 13px; }
+/* other courses' terms in the glossary (panels.js othersToggle): the switch, pressed while on; the course a term is from */
+.gl-others { height: 22px; padding: 0 7px; font-size: 11.5px; white-space: nowrap; }
+.gl-others .ico { width: 13px; height: 13px; }
+.gl-others.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.dock-search .gl-others { padding: 0 6px; }
+.gl-course { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 15px; color: var(--muted); background: var(--well); vertical-align: 1px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.gl-course-here { border-color: var(--accent-line); color: var(--accent); }
+.gl-other .gl-short, .gl-other .gl-def { opacity: .85; }
 .term-page > .group-h .ico { color: var(--r3); }
 .term-md { font-size: 14.5px; }
 .term-md > :first-child { margin-top: 0; }

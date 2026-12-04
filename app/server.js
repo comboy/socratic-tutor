@@ -219,6 +219,14 @@ const routes = {
     return { slug, title: m.title, last: files.length ? files[files.length - 1].slice(0, 10) : null, created: m.created || null };
   }),
   'GET /api/learner': () => learnerPayload(),
+  // every course's glossary, for the glossary's "Other courses" switch (web/js/panels.js): the
+  // words, the level of each term's skill in its own course, and whether it has a page there
+  'GET /api/glossaries': () => S.listTopics().map(slug => {
+    const meta = S.loadTopicMeta(slug);
+    let pages = []; try { pages = fs.readdirSync(S.termPagesDir(slug)).filter(f => f.endsWith('.md')).map(f => ({ name: f.normalize('NFC').slice(0, -3) })); } catch {}
+    return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => ({ term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
+      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!S.pageForTerm(g, pages) })) };
+  }),
   // the System page's numbers: tutor session, tokens, reply times, delivery, jobs, this server
   'GET /api/system': (_req, url) => Y.system({ topic: url.searchParams.get('topic'), status: publicStatus(), clients: clients.size, pendingRestart }),
   // New topic from the browser: scaffold it, journal the learner's request as a START message and

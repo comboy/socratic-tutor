@@ -40,7 +40,7 @@ export function renderDock() {
     h('button', { class: 'icon-btn', title: 'Close panel  ]', onclick: () => setDock(false) }, icon('close')));
   const body = h('div', { class: 'dock-body' });
   if (top) {
-    const label = { term: 'Glossary term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
+    const label = { term: 'Glossary term', fterm: 'Another course’s term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
       h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
       h('b', { text: label })));
@@ -63,19 +63,74 @@ function dockGlossary(body) {
     let section = null;
     for (const { t, section: S } of items) {
       if (S !== section) { section = S; list.append(h('div', { class: 'gl-letter', text: S })); }
-      const sk = t.skill ? skillById(app.topic.meta, t.skill) : null;
-      const lv = sk ? levelOf(sk.node) : 0;
-      list.append(h('button', { class: 'gl-item', onclick: () => openDock('term', t.term) },
-        lvChip(lv, sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
-        h('span', { class: 'gl-term' }, t.term, t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, termPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
+      const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
+      const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
+      list.append(h('button', { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
+        lvChip(lv, t.from ? `your level in ${t.from.title}: ${fmtLevel(lv)}` : sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
+        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
     if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
   };
   q.addEventListener('input', draw);
   q.addEventListener('keydown', ev => { if (ev.key === 'Enter') list.querySelector('.gl-item')?.click(); });
-  body.append(h('div', { class: 'dock-search' }, q, sortToggle(draw)), list);
+  body.append(h('div', { class: 'dock-search' }, q, sortToggle(draw), othersToggle(draw, { short: true })), list);
   draw();
+  ensureOthers(draw);
+}
+
+// ---------------------------------------------------------------- other courses' terms
+// A switch in both glossaries, off by default, that adds the terms of the learner's other courses,
+// each labelled with its course; a word that is in this course too gets this course's label as
+// well, so the two are told apart. Asked for (2026-12-03) and confirmed as a switch, not a shared
+// glossary (decision 5, #128): a course's glossary stays its own, the others are a look across.
+// Their entries carry `from` ({ slug, title }), their own `level` (of their skill, in their course)
+// and `page`; no skill, refs or parts, which would name this course's things.
+const courses = { at: 0, list: [], loading: null };
+const OTHERS_FRESH = 60e3;
+export const othersOn = () => !!store.get('glossaryOthers', false) && (app.topics || []).length > 1;
+function loadOthers() {
+  if (courses.loading) return courses.loading;
+  courses.loading = getJSON('/api/glossaries').then(all => {
+    courses.list = all.flatMap(c => c.terms.map(t => ({ ...t, from: { slug: c.slug, title: c.title }, skill: null, skills: [], refs: [], parts: [], see: [] })));
+    courses.at = Date.now();
+  }).catch(() => {}).finally(() => { courses.loading = null; });
+  return courses.loading;
+}
+// load (or refresh) them when the switch is on, and draw again when they are there
+export function ensureOthers(redraw) { if (othersOn() && Date.now() - courses.at > OTHERS_FRESH) loadOthers().then(() => { if (othersOn()) redraw(); }); }
+const otherEntries = () => othersOn() ? courses.list.filter(t => t.from.slug !== app.topic.slug) : [];
+// this course's words that another course has too (lower case), while the switch is on
+function twins() { const o = new Set(otherEntries().map(t => t.term.toLowerCase())); return o; }
+export function courseTag(t) {
+  if (t.from) return h('span', { class: 'gl-course', title: `A term of your course ${t.from.title}`, text: t.from.title });
+  return othersOn() && twins().has(t.term.toLowerCase()) ? h('span', { class: 'gl-course gl-course-here', title: 'This course’s; another of your courses has the word too', text: app.topic.meta.title }) : null;
+}
+export const hasPage = t => t.from ? !!t.page : !!termPage(t);
+export function othersToggle(redraw, { short = false } = {}) {
+  if ((app.topics || []).length < 2) return null;
+  const b = h('button', { class: 'btn btn-small gl-others' + (othersOn() ? ' on' : ''), title: 'Add the terms of your other courses, each labelled with its course', 'aria-pressed': String(othersOn()), onclick: async () => {
+    store.set('glossaryOthers', !othersOn());
+    b.classList.toggle('on', othersOn()); b.setAttribute('aria-pressed', String(othersOn()));
+    if (othersOn() && !courses.at) await loadOthers();
+    redraw();
+    // one setting for both glossaries: the other one follows
+    if (short) { if (app.view === 'wiki' && app.args[0] === 'glossary') go('wiki', 'glossary'); }
+    else if (!app.dockStack.length && store.get('dockTab', 'glossary') === 'glossary') renderDock();
+  } }, icon('book'), short ? 'Others' : 'Other courses');
+  return b;
+}
+// A term of another course, in the side panel: what it is there, and the way to its page in that course.
+function foreignTerm(body, id) {
+  const i = String(id).indexOf('/'), slug = id.slice(0, i), name = id.slice(i + 1);
+  const t = courses.list.find(x => x.from.slug === slug && x.term === name);
+  if (!t) { body.append(h('div', { class: 'empty-row', text: courses.at ? `No term “${name}” in that course.` : 'Loading…' })); if (!courses.at) loadOthers().then(renderDock); return; }
+  body.append(h('div', { class: 'title-block' },
+    h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
+    t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
+    h('div', { class: 'title-meta' }, lvChip(t.level, `your level in ${t.from.title}`), courseTag(t), t.aliases?.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
+    h('button', { class: 'btn btn-small term-read', title: `Open it in ${t.from.title}’s wiki (switches the course)`, onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? `Read its page in ${t.from.title}` : `Open in ${t.from.title}`)));
+  body.append(group('Definition', h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
 }
 
 // ---------------------------------------------------------------- glossary order
@@ -98,12 +153,15 @@ export function lastMentionOf(t) {
   const e = occurrences(t).at(-1)?.e;
   return e ? { id: e.id, day: String(e.id).split('.')[0], ts: e.ts } : null;
 }
-export function sortedGlossary(mode = store.get('glossarySort', 'alpha')) {
-  if (mode !== 'new' && mode !== 'recent') return [...app.topic.glossary].sort(alpha).map(t => ({ t, section: t.term[0].toUpperCase() }));
+export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own = false } = {}) {
+  const theirs = own ? [] : otherEntries();   // (other courses' terms: while the switch is on)
+  if (mode !== 'new' && mode !== 'recent') return [...app.topic.glossary, ...theirs].sort(alpha).map(t => ({ t, section: t.term[0].toUpperCase() }));
   const when = mode === 'new' ? introOf : lastMentionOf;
   return app.topic.glossary.map(t => ({ t, intro: when(t) }))
     .sort((a, b) => (!a.intro || !b.intro ? !a.intro - !b.intro : b.intro.ts.localeCompare(a.intro.ts)) || alpha(a.t, b.t))
-    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not in a message yet' }));
+    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not in a message yet' }))
+    // their dates are another course's lessons: those terms follow, A–Z
+    .concat(theirs.sort(alpha).map(t => ({ t, section: 'Other courses' })));
 }
 // The glossary as a filter box shows it: everything in the chosen order, or, while something is
 // typed, the matches ranked (terms.js rankTerms: name from its start, inside the name, the
@@ -364,6 +422,7 @@ export function noteRow(n) {
 }
 
 const DOCK = {
+  fterm: (b, id) => foreignTerm(b, id),
   report: (b, file) => {
     const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: 'Loading…' }));
     b.append(h('div', { class: 'report' }, box));
