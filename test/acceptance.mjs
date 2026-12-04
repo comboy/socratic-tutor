@@ -2639,9 +2639,10 @@ async function main() {
     assert(r.text === '— Byte-Pair Encoding' && r.strong === 3, JSON.stringify(r));
     assert(r.parts.join() === 'token,vocabulary,tokenizer', JSON.stringify(r.parts));
     await page.shot('term-full-parts');
+    // (on a wiki page a part opens its page in the middle, as every term link there does: #154)
     await page.click('.sheet .parts .part');
-    await page.waitFor(`document.querySelector('#dock .title-block h2')?.textContent === 'token'`, { timeout: 3000 });
-    assert(!(await page.eval(`!!document.querySelector('#dock .term-full')`)), 'no expansion shown for a term without full:');
+    await page.waitFor(`document.querySelector('.sheet .title-block h2')?.textContent === 'token'`, { timeout: 3000 });
+    assert(!(await page.eval(`!!document.querySelector('.sheet .term-full')`)), 'no expansion shown for a term without full:');
   });
   await test('tooltip: expansion in the header, parts open nested cards', async () => {
     await page.mouse('mouseMoved', 5, 5); await sleep(400);
@@ -3789,7 +3790,8 @@ async function main() {
     assert(/is a grade entry/.test((() => { try { learn('meta', 'demo', '2026-01-08.4'); return ''; } catch (e) { return String(e.stderr); } })()), 'tagged a grade');
     assert(!/2026-01-08\.13/.test(learn('msgs', 'demo', '--skill', '4.4')), 'msgs --skill still lists it');
     assert(!/2026-01-08\.1[23] \[/.test(learn('resume', 'demo')), 'resume still shows it');
-    assert(/^2026-01-08\.13 \[tutor, app talk\]/m.test(learn('recent', '120', '--topic', 'demo')) && /\(app talk\)/.test(learn('show', '2026-01-08.13')), 'recent/show do not mark it');
+    assert(/^2026-01-08\.13 \[tutor, app talk\]/m.test(learn('recent', '2000', '--topic', 'demo'))   // (all of it: later tests add messages)
+       && /\(app talk\)/.test(learn('show', '2026-01-08.13')), 'recent/show do not mark it');
     assert(!/KV cache last time/.test(learn('grep', 'KV cache', '--topic', 'demo')), 'grep finds it');
     assert(await yours() === n0 - 1, 'stats still count the tagged ask');
     assert(!await skillLists(), 'the skill page lists it');
