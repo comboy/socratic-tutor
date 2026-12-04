@@ -63,7 +63,7 @@ const wanted = dt => [...(dt?.files || [])];
 // -> { tray, button, wire(box), ready(), list() }
 export function attachBox(key, slug) {
   const tray = h('div', { class: 'att-tray', hidden: '' });
-  trays.set(key, tray);
+  trays.set(key, tray); current = { key, slug, tray };
   fillTray(tray, key, slug);
   const input = h('input', { type: 'file', accept: TYPES.join(','), multiple: '', hidden: '' });
   input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
@@ -95,6 +95,16 @@ export function attachBox(key, slug) {
     list: () => saved(key).map(({ name, orig }) => ({ name, ...(orig ? { orig } : {}) })),
   };
 }
+// A file dropped anywhere else on the page goes to the box on screen; with no box it is ignored.
+// (Not dropped there, the browser would open the file in place of the app.)
+let current = null;
+const hasFiles = ev => [...(ev.dataTransfer?.types || [])].includes('Files');
+document.addEventListener('dragover', ev => { if (hasFiles(ev)) ev.preventDefault(); });
+document.addEventListener('drop', ev => {
+  if (!hasFiles(ev) || ev.defaultPrevented) return;
+  ev.preventDefault();
+  if (current?.tray.isConnected) for (const f of wanted(ev.dataTransfer)) add(current.key, current.slug, f);
+});
 export function clearAttached(key) { save(key, []); going.delete(key); }
 // under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens it
 export function filesNode(e, slug) {

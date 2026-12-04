@@ -1363,6 +1363,12 @@ async function main() {
     assert(shown.img === `/uploads/demo/${img.name}` && shown.pdf === `/uploads/demo/${pdf.name}` && shown.tray === 0, JSON.stringify(shown));
     await page.eval(`document.querySelector('[id="m-${sent.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
     await page.shot('attach-message');
+    // dropped on the conversation rather than the box: it goes to the box (the browser would otherwise open it in place of the app)
+    await page.eval(`(() => { const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob('${PNG.toString('base64')}'), c => c.charCodeAt(0))], 'missed.png', { type: 'image/png' }));
+      const ev = new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }); document.querySelector('#threadScroll').dispatchEvent(ev); window.__dropTaken = ev.defaultPrevented; })()`);
+    await page.waitFor(`window.__dropTaken && document.querySelectorAll('#composer .att-chip:not(.att-up)').length === 1`, { timeout: 4000 });
+    await page.click('#composer .att-x');
+    await page.waitFor(`!document.querySelector('#composer .att-chip')`, { timeout: 2000 });
     // a photo alone is an answer too; the CLI readers list the files
     const alone = await api('/api/send', { topic: 'demo', kind: 'answer', text: '', files: [{ name: again.name }] });
     assert(alone.kind === 'answer' && alone.text === '' && alone.files[0].name === again.name, JSON.stringify(alone));
