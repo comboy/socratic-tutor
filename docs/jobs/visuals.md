@@ -55,7 +55,8 @@ off with its work unmerged (your prompt's preamble has what happened).
 5. Mark the request in `requests.md` (`- [x] … → <name>`, or `→ no: why`).
 
 If you change the kit or STYLE.md (a better convention: do it, that's wanted), every visual's
-check goes stale: `check --all`, look at all of them again, `ready` each, and say in the commit
+check goes stale: `check --all` (it draws again the `--with` variants each one's last check
+measured, so their counts survive), look at all of them again, `ready` each, and say in the commit
 and the report what changed in the language and why. If the learner would notice the change in
 visuals they already know, say so in the report so the tutor can tell them.
 

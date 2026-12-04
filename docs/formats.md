@@ -20,6 +20,7 @@ never contains any. Layout:
 | `needs-you.md` | what only the learner can fix (a login, a permission), one `- [ ]` line per item; the UI shows the open ones on "Waiting on you" (the away button) | `bin/learn needs-you`; the learner closes items in the UI |
 | `questions.md` | decisions for the learner (format below); the UI shows the open ones on "Waiting on you" with Yes / No / Not now | `bin/learn ask-learner`; the learner answers in the UI |
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
+| `topics/<slug>/wiki-read.json` | `{ "terms/dna.md": "<ISO time>", … }`: when an editor last read a page against the lessons and left it as it was; `bin/learn wiki` counts "since the page was written" from that time when it is later than the page's own (docs/jobs/wiki.md) | `bin/learn wiki <t> --read <file>…` |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
 | `topics/<slug>/visuals/` | drawings and animations prepared ahead: `<name>.js`, the topic's drawing kit `_kit.js`, `STYLE.md`, `requests.md` (the queue), generated `index.json` (`docs/visuals.md`) | the visuals job, you; `bin/learn visuals` |
 | `topics/<slug>/journal/YYYY-MM-DD.jsonl` | every message both ways, grades, level changes, tags (format below) | `bin/learn` only, never by hand |

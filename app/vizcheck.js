@@ -318,7 +318,27 @@ const busy = d => (d && (d.labels >= BUSY.labels || d.words >= BUSY.words)
 const densityLine = d => (d.density && d.density.labels ? `in the picture: ${d.density.labels} label${d.density.labels === 1 ? '' : 's'}, ${d.density.words} word${d.density.words === 1 ? '' : 's'}` : null);
 // what to add to a problem's line: seen in one theme only, or only in the narrow column
 const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: the column with the side panels open)` : p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : '');
-async function check({ text, topic = null, label = 'check', outDir = null, width = 900, narrow = NARROW, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
+// Headless Chrome itself fails now and then on a busy machine (killed, crashed, too slow to start or
+// to answer: a full test run lost one in five on 12-01, the 12-03 runs each needed a re-run, a
+// three-drawing check gave up after 168 s and passed in 10 s when run again). That is not the
+// drawing's doing, so the check draws once more in a fresh Chrome and says so in its result
+// (`retried`). Not when the drawing is what failed: a page that never finishes loading, a JS error,
+// a drawing in an endless loop (the deadline before the page ever drew is that case). Not a drive
+// either: its actions have already been done once.
+async function check(opts) {
+  try { return await checkOnce(opts); }
+  catch (e) {
+    if (!e.chromeFailed || opts.drive) throw e;
+    const first = e.message.split('\n')[0];
+    let r;
+    try { r = await checkOnce(opts); }
+    catch (e2) { e2.message += ` (a first try had failed in Chrome too: ${first})`; throw e2; }
+    r.retried = `headless Chrome failed on the first try (${first.length > 200 ? first.slice(0, 199) + '…' : first}); drawn again in a fresh Chrome`;
+    return r;
+  }
+}
+const tries = { drawn: 0 };
+async function checkOnce({ text, topic = null, label = 'check', outDir = null, width = 900, narrow = NARROW, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
@@ -381,9 +401,11 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
     if (!parts || !b) return `while drawing the message (${blocks.length} drawing${blocks.length > 1 ? 's' : ''})`;
     return `while drawing #${k + 1} of ${blocks.length}: ${b.type}${labels?.[k] ? ', ' + labels[k] : ''}`;
   };
-  let scenes = [], liveState = null, narrowAt = 0;
+  let scenes = [], liveState = null, narrowAt = 0, launching = false, drewOnce = false;
   const run = async () => {
+    launching = true;
     page = await launch({ width, height: 900 });
+    launching = false;
     if (late) { try { await page.close(); } catch {} return; }
     // (the last pass: once more in the narrow column, see NARROW; not for a live or driven run, or a check that is itself that narrow)
     narrowAt = !live && !drive && narrow && narrow <= width - 100 ? narrow : 0;
@@ -399,8 +421,13 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
         progress.run++; progress.at = -1;
         let ok = false, threw = false;
         try { await page.nav(`${base}/__check.html?theme=${theme}&try=${attempt}&run=${progress.run}${live || drive ? '&live=1' : ''}`, 200); ok = await pageDone(); }
-        catch (e) { if (late) throw e; if (page.dead) throw new Error(`${e.message} ${stuckOn()}; nothing was checked. Chrome itself failed (killed, crashed, out of memory), which is seldom the drawing's doing: run the check again.`); navErr = e; threw = true; }
-        if (ok) break;
+        catch (e) { if (late) throw e; if (page.dead) throw new Error(`${e.message} ${stuckOn()}; nothing was checked. Chrome itself failed (killed, crashed, out of memory), which is seldom the drawing's doing.`); navErr = e; threw = true; }
+        if (ok) {
+          drewOnce = true;
+          // (tests: LEARN_VIZ_TEST_KILL=n kills Chrome here in the first n tries of this process, as a busy machine's OOM killer would)
+          if (++tries.drawn <= (Number(process.env.LEARN_VIZ_TEST_KILL) || 0)) { process.kill(page.pid, 'SIGKILL'); await sleep(300); }
+          break;
+        }
         if (late) return;
         if (attempt >= 3 && threw) throw new Error(`headless Chrome could not load the check page (tried 3 times) ${stuckOn()}: ${navErr.message}; nothing was checked.`);
         if (attempt >= 3) throw new Error(`the check page hit its load limit in headless Chrome (${loadLimit / 1000} s with nothing new drawn; tried 3 times) ${stuckOn()}. Its set-up is slow or never returns: look for heavy work done before the first frame (a long loop, a simulation run to its end); nothing was checked. A machine that is only busy: LEARN_VIZ_LOAD=30 raises the limit.${navErr ? ` (An earlier try failed in Chrome itself: ${navErr.message})` : ''}`);
@@ -483,7 +510,12 @@ async function check({ text, topic = null, label = 'check', outDir = null, width
   try {
     await Promise.race([run(), gaveUp]);
   } catch (e) {
-    throw late ? new Error(late) : e;
+    if (page && !page.dead && !late) await sleep(300);   // (an error on a closing connection can come just before the exit is seen)
+    const err = late ? new Error(late) : e;
+    // Chrome's fault rather than the drawing's: it would not start, it went away, or it stopped
+    // answering (or the deadline came) after the page had drawn once
+    err.chromeFailed = launching || !!page?.dead || (drewOnce && (!!late || /no answer from headless Chrome/.test(e.message)));
+    throw err;
   } finally {
     clearTimeout(deadline);
     try { await page?.close(); } catch {}
@@ -509,6 +541,7 @@ function report(r, what) {
   const lines = [], rel = p => S.shown(p);
   const bad = r.drawings.filter(d => d.problems.length).length, busyN = r.drawings.filter(d => d.busy).length;
   lines.push(`viz-check ${what}: ${r.drawings.length} drawing${r.drawings.length > 1 ? 's' : ''}, light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${bad || r.errors.length ? `${bad} with problems${r.errors.length ? `, ${r.errors.length} JS error(s)` : ''}` : 'nothing measurable is wrong'}${busyN ? `; ${busyN} busy (a warning, below)` : ''}`);
+  if (r.retried) lines.push(`(${r.retried})`);
   for (const e of r.errors) lines.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   for (const d of r.drawings) {
     lines.push(`#${d.n} viz ${d.type}${d.line ? ` (line ${d.line})` : ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);

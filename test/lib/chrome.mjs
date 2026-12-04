@@ -51,19 +51,31 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
   if (!bin) throw new Error('Chrome not found (set CHROME=/path/to/chrome)');
   if (typeof WebSocket === 'undefined') throw new Error('needs Node 22+ (global WebSocket)');
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-chrome-'));
-  const port = 9300 + Math.floor(Math.random() * 500);
+  // The DevTools port: Chrome picks a free one (port 0) and writes it to DevToolsActivePort in the
+  // profile. A random port of our own (9300-9800, until 2026-12-04) could be one another Chrome
+  // already held, with several test runs and checks at once on one machine: the new Chrome then
+  // ran without DevTools, and we drove (and later closed) the other one, whose owner saw its
+  // Chrome "go away".
+  const portFile = path.join(profile, 'DevToolsActivePort');
+  let port = 0;
   // Where the kernel refuses Chrome its sandbox (Ubuntu 23.10+ with AppArmor, containers), Chrome
   // exits at once. The pages here are our own, served from this machine, so the second try runs
   // without the sandbox, and says so.
   let proc, targets;
   for (const extra of [[], ['--no-sandbox']]) {
     let gone = false;
+    fs.rmSync(portFile, { force: true });
     proc = spawn(bin, [...(headed ? [] : ['--headless=new']), ...extra, '--disable-gpu', '--hide-scrollbars', '--no-first-run',
-      '--no-default-browser-check', ...(hosts.length ? [`--host-resolver-rules=${hosts.map(n => `MAP ${n} 127.0.0.1`).join(', ')}`] : []), `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+      '--no-default-browser-check', ...(hosts.length ? [`--host-resolver-rules=${hosts.map(n => `MAP ${n} 127.0.0.1`).join(', ')}`] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
     proc.on('exit', () => { gone = true; });
-    for (let i = 0; i < 100 && !targets && !gone; i++) { try { targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); } catch { await sleep(100); } }
+    // (up to 30 s: on a machine running several test runs at once, 10 s was not always enough)
+    for (let i = 0; i < 300 && !targets && !gone; i++) {
+      try { port = port || Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]) || 0; } catch {}
+      if (port) try { const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (all.some(t => t.type === 'page')) targets = all; } catch {}
+      if (!targets) await sleep(100);
+    }
     if (targets) { if (extra.length) console.log('(Chrome could not use its sandbox on this machine: running it with --no-sandbox, for these local test pages only)'); break; }
-    proc.kill();
+    proc.kill(); port = 0;
   }
   if (!targets) { fs.rmSync(profile, { recursive: true, force: true }); throw new Error('Chrome did not start'); }
   const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);

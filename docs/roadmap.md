@@ -162,6 +162,14 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   when run again. A runner that can run the sections in parallel, each on its own copy of the
   fixture, would cure the first; a retry of a drawing when Chrome itself exits (not when the
   drawing is wrong) would cure the third where it happens, in `app/vizcheck.js`.
+  2026-12-04: that retry is in (`check` draws once more in a fresh Chrome when Chrome would not
+  start, went away, or stopped answering after the page had drawn, and says so); the test browser
+  is replaced when it dies between tests; and the driver no longer guesses a DevTools port
+  (9300-9800 at random, with several runs and checks at once on one machine two Chromes could
+  draw the same one, and one run then drove and closed the other's browser: a likely cause of
+  "lost Chrome under load", not proven). A full run took about 40 minutes on 12-03 with five
+  agents testing at once (load ~25-29); alone, prepared visuals takes ~3 min and viz-check ~1, a
+  Chrome launch ~0.65 s. The split into sections run in parallel is still what would cut it.
 - **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a
   mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the

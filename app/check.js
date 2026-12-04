@@ -142,6 +142,7 @@ function checkTopic(slug) {
     for (const e of map.edges || []) for (const end of [e.from, e.to]) if (!nodes.has(end)) bad('map.json', `edge ${e.from} → ${e.to}: no node ${end}`);
   }
   try { S.readJSON(file('tags.json'), null); } catch (e) { bad('tags.json', e.message); }
+  try { S.readJSON(file('wiki-read.json'), null); } catch (e) { bad('wiki-read.json', e.message); }   // (bin/learn wiki would read it as empty)
   let notes = null;
   try { notes = S.readJSON(file('notes.json'), null); } catch (e) { bad('notes.json', e.message); }
   for (const n of notes?.items || []) {

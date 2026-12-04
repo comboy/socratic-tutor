@@ -224,7 +224,7 @@ function snapshotLine(slug, meta) {
 }
 
 // ---------- check: render every step headless, measure, save PNGs to look at
-async function check(slug, name, { width, narrow, mid = false, extra = [], live = 0 } = {}) {
+async function check(slug, name, { width, narrow, mid = false, extra = [], live = 0, earlier = true } = {}) {
   const v = get(slug, name);
   if (!v) throw new Error(`no visual ${name} in ${slug} (${S.shown(dir(slug))}/)`);
   const outDir = path.join(S.STATE, 'viz-check', `visual-${slug}-${name}`);
@@ -250,9 +250,19 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   // space in a value was not a drawing at all. Spaces are written %20 here, as a tutor's embed must
   // (the visual gets the space back); what else can't stand in an embed line is refused for that
   // variant, by name, and the other frames are drawn.
+  // The variants the last check measured (its `density`) are drawn again whenever their PNGs and
+  // counts would otherwise go: the file, the kit, the app's drawing code or the width changed. A
+  // `check --all` after a kit change used to keep only the plain embed and the steps, and every
+  // variant tutors embed (?ask=1&note=0, ?cases=…, ?plain=1) read "not measured" in resume, show
+  // and post until someone re-ran each --with by hand from the old index.json (visuals job,
+  // 2026-12-03). `earlier: false` (--no-earlier) draws only what was asked.
+  const given = new Set(extra.map(q => paramsOf(String(q).replace(/ /g, '%20'))));
+  const redo = earlier && !keep ? (Array.isArray(v.check?.density) ? v.check.density : []).map(d => d.q)
+    .filter(q => q && !/^step=\d+$/.test(q) && !/^t=/.test(q) && !given.has(q)) : [];
   const refused = [];
-  for (const q of extra) {
-    const raw = String(q).replace(/^\?/, ''), qs = raw.replace(/ /g, '%20');
+  for (const q of [...extra, ...redo.map(q => ({ again: q.replace(/%20/g, ' ') }))]) {
+    const again = typeof q === 'object' && q ? q.again : null;
+    const raw = String(again ?? q).replace(/^\?/, ''), qs = raw.replace(/ /g, '%20');
     const badCh = qs.match(/[\s\x00-\x1f()]/);
     if (badCh) {
       refused.push({ label: 'with ' + raw.replace(/\s/g, ' '), why: `${/[()]/.test(badCh[0]) ? `a "${badCh[0]}"` : 'a tab or a line break'} can't stand in an embed's parameters (the line would not be read as a visual): write ${/[()]/.test(badCh[0]) ? '%28 for ( and %29 for )' : 'the parameters on one line, %20 for a space'}. Not drawn.` });
@@ -260,7 +270,7 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
     }
     let file = 'with-' + (raw.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nothing');
     for (let k = 2, base = file; frames.some(f => f.file === file); k++) file = `${base}-${k}`;
-    frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : ''), file });
+    frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : '') + (again != null ? '   (drawn again: the last check measured it)' : ''), file, again: again != null });
   }
   let r = first;
   if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
@@ -289,11 +299,15 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
   let kept = [];
   try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && ['-light.png', '-dark.png', '-narrow-light.png', '-narrow-dark.png'].some(e => f === x.file + e))).sort().map(f => path.join(outDir, f)); } catch {}
-  return { v, r, frames, steps, problems, busy, liveRun, live, refused, kept };
+  const retried = [...new Set([first, r, liveRun].map(x => x?.retried).filter(Boolean))];
+  return { v, r, frames, steps, problems, busy, liveRun, live, refused, kept, retried };
 }
-function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [] }) {
+function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [], retried = [] }) {
   const { LABEL, only, densityLine } = require('./vizcheck');   // the checker's names for what it finds
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}${busy ? `; ${busy} frame(s) busy (a warning, below)` : ''}`];
+  const again = frames.filter(f => f.again).length;
+  if (again) out.push(`(${again} variant(s) the last check measured drawn again, so their counts and PNGs stay current; --no-earlier draws only what you asked)`);
+  for (const x of retried) out.push(`(${x})`);
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   r.drawings.forEach(d => {
     out.push(`#${d.n} ${frames[d.n - 1]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
@@ -419,7 +433,7 @@ function driveReport({ v, r, qs, done, actions, end, started, problems }) {
   return out.join('\n');
 }
 
-const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--narrow 640 | 0] [--with "step=2&hl=x"]…';
+const CHECK_USAGE = 'check <name>… | --all  [--mid] [--live seconds] [--width 900] [--narrow 640 | 0] [--with "step=2&hl=x"]… [--no-earlier]';
 const DRIVE_USAGE = 'drive <name> [--with "step=2"] [--width 900] [--click "button text"]… [--drag "slider label=0.75"]…';
 // bin/learn visuals [t] [list | find <words> | show <name> | want "…" | wanted | check <name>|--all | ready <name>]
 async function cli(f, topicOf, die) {
@@ -457,7 +471,7 @@ async function cli(f, topicOf, die) {
     if ([].concat(f.with || []).some(q => q == null)) die('--with needs its parameters after it: --with "step=2&hl=x"');
     let bad = 0;
     for (const name of names) {
-      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), narrow: f.narrow == null ? undefined : Math.max(0, Number(f.narrow) || 0), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(LIVE_MAX, Number(f.live) || 0)) });
+      const res = await check(slug, name, { width: Math.max(320, Math.min(2400, Number(f.width) || 900)), narrow: f.narrow == null ? undefined : Math.max(0, Number(f.narrow) || 0), mid: !!f.mid, extra: [].concat(f.with || []), live: Math.max(0, Math.min(LIVE_MAX, Number(f.live) || 0)), earlier: !f['no-earlier'] });
       console.log(checkReport(res) + (names.length > 1 ? '\n' : ''));
       if (res.problems) bad++;
     }
