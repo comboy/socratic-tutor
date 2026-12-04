@@ -56,6 +56,7 @@ function replyWaits(J, since = 0) {
     let reply = null;
     for (let j = i + 1; j < lesson.length; j++) {
       const x = lesson[j];
+      if (reply && x.e.ts >= reply) break;   // seen no sooner than posted: nothing later can come first
       if (x.e.role !== 'tutor' || S.trackOf(x.e) !== t) continue;
       if (!reply || x.at < reply) reply = x.at;
       if (x.at === x.e.ts) break;
