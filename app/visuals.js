@@ -93,6 +93,7 @@ function describe(v, { full = false } = {}) {
   const cut = t => (full || t.length <= 230 ? t : t.slice(0, 229).replace(/\s+\S*$/, '') + '…');
   if (v.shows) out.push(`      shows: ${cut(v.shows)}`);
   if (v.use) out.push(`      use:   ${cut(v.use)}`);
+  if (v.parts) out.push(`      parts: ${cut(v.parts)}`);   // the names written in it: what a caption or a question may call its parts
   if (v.steps.length) out.push(`      steps: ${stepsLine(v)}`);
   if (v.params) out.push(`      params: ${cut(v.params)}`);   // its own parameters: a tutor needs them to pick a state
   if (v.status !== 'retired') out.push(`      ${readLine(v)}`);
@@ -161,6 +162,40 @@ function postNotes(slug, text, before, { question = false, id = '<id>' } = {}) {
       + [first && question ? `this learner has not been shown it before, and this message asks a question${mine.length > 1 ? ` (and embeds it ${mine.length} times)` : ''}. A first showing is reading work of its own: if the question rests on the picture, the learner has to learn the picture and answer in one go. Kinder: show it with one thing to look at and ask from it the next time, or make sure the question can be answered from the words (docs/method.md "A picture's first showing is a lesson")` : null,
         busy.length ? `${first && question ? 'and ' : ''}it is busy as embedded here (read slower than prose): a barer frame or parameter if it has one, and the rest in words` : null].filter(Boolean).join('; ')
       + `. To change it where it stands: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  }
+  return out;
+}
+
+// A part of an embedded visual named by a shorthand of the tutor's: "the X's arrow turns round", in
+// a caption and two questions, where the drawing has an arrow from X in both panels and what turns
+// round is another arrow, at a store inside X. It cost three round trips and "the picture is
+// wrong?" (2026-12-04); the shorthand came from the visual's own `use:` line. The learner finds a
+// part only by what is drawn, so a caption or question box of a message that embeds a prepared
+// visual, naming "the X arrow" / "the X's box" / "that curve", is said back, unless the phrase
+// describes the part by what is drawn (a colour, a dash, a side: "the dashed yellow line"), defines
+// it ("the star marks …"), or matches one of the visual's `parts:` (its named parts, header line).
+// In the real journals: 22 messages embedded a prepared visual, 4 named a part, and this lets
+// through all but the one that went wrong. -> [lines]
+const PART = /\b(?:the|this|that)\s+((?:[\p{L}-]+(?:['’]s)?\s+){0,2}?)(arrows?|box(?:es)?|bands?|bars?|lines?|curves?|panels?|clusters?|stars?|dots?|circles?|columns?|rows?|strips?|blobs?|spikes?|bumps?)\b/giu;
+const DRAWN_WORDS = /\b(red|blue|green|yellow|orange|purple|pink|grey|gray|black|white|dark|light|pale|dashed|dotted|solid|hollow|filled|thick|thin|bold|faint|top|bottom|left|right|upper|lower|middle|first|second|third|last|curved|straight|long|short|big|small|large|tall|outlined|striped|shaded)\b/i;
+function partNotes(slug, text, { question = false, id = '<id>' } = {}) {
+  const src = String(text || ''), all = new Map(list(slug).map(v => [v.name, v])), out = [];
+  const embeds = [...src.matchAll(/!\[([^\]\n]*)\]\(visual:([a-z0-9][a-z0-9-]*)[^)\s]*\)/g)].filter(m => all.has(m[2]));
+  if (!embeds.length) return out;
+  const box = question ? (S.questionText(src) || '') : '';
+  const said = new Set();
+  for (const [where, t] of [...embeds.map(m => [`the caption of ${m[2]}`, m[1]]), ['the question box', box]]) {
+    const pt = plain(t);
+    for (const m of pt.matchAll(PART)) {
+      const phrase = m[0].replace(/\s+/g, ' '), after = pt.slice(m.index + m[0].length);
+      if (DRAWN_WORDS.test(phrase) || /^\s+(marks|shows|means|stands for|is where)\b/i.test(after) || said.has(phrase.toLowerCase())) continue;
+      // a name the drawing has written on it, as its `parts:` line quotes them ("released", "inlet valve")
+      const names = [...new Set(embeds.flatMap(e => [...String(all.get(e[2]).parts || '').matchAll(/["“]([^"”\n]{2,120})["”]/g)].map(x => x[1].trim())))];
+      const low = phrase.toLowerCase();
+      if (names.some(n => low.includes(n.toLowerCase()))) continue;
+      said.add(low);
+      out.push(`visual ${[...new Set(embeds.map(e => e[2]))].join(', ')}: ${where} names "${phrase}", a part the learner can find only by what is drawn. If it could be more than one thing there (the same arrow in two panels?), say it by what is written on it, its place or colour ("the arrow marked 'out', right panel")${names.length ? `; written in the drawing (its \`parts:\` line): ${names.slice(0, 14).map(n => `"${n}"`).join(', ')}${names.length > 14 ? ' …' : ''}` : ''}. To change it where it stands: \`bin/learn post --corrects ${id} --note "…"\`.`);
+    }
   }
   return out;
 }
@@ -479,4 +514,4 @@ async function cli(f, topicOf, die) {
   } else die(`unknown: visuals ${sub}\nusage: visuals [t] [list | find <words> | show <name> | want "…" [--skill id] [--ref msg] | wanted | ${CHECK_USAGE} | ${DRIVE_USAGE} | ready <name> --reviewed "…" [--despite "…"]]`);
 }
 
-module.exports = { NAME, dir, list, get, serve, find, want, requests, embedsIn, densityOf, readLine, postNotes, check, checkReport, drive, driveReport, ready, resumeSection, snapshotLine, parseHeader, setHeader, cli };
+module.exports = { NAME, dir, list, get, serve, find, want, requests, embedsIn, densityOf, readLine, postNotes, partNotes, check, checkReport, drive, driveReport, ready, resumeSection, snapshotLine, parseHeader, setHeader, cli };
