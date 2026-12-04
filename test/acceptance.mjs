@@ -3810,9 +3810,13 @@ async function main() {
     await page.waitFor(`document.querySelector('[id="m-2026-01-08.13"]:not(.msg-meta) .msg-body')`);
   });
   await test('other courses in the glossary: a switch, off by default, adds their terms labelled with their course (and this course\'s twin of a shared word); in the wiki a click opens that course\'s page, in the side panel a card of it', async () => {
-    const gf = path.join(HOME, 'topics/cells/glossary.md'), g0 = fs.readFileSync(gf, 'utf8');
+    const gf = path.join(HOME, 'topics/cells/glossary.md'), g0 = fs.readFileSync(gf, 'utf8'), tpf = path.join(HOME, 'topics/cells/terms/organelle.md');
     fs.writeFileSync(gf, g0.trimEnd() + '\n\n## softmax\nskill: 1.1\nIn the cells course, a made-up twin of the demo word.\n');
     try {
+      // (a term page there, written before the app first asks for their terms: it keeps them a minute)
+      fs.mkdirSync(path.dirname(tpf), { recursive: true });
+      fs.writeFileSync(tpf, '# organelle\n\nA made-up page: what an organelle is, in a few words.\n');
+      await until(async () => (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.find(t => t.term === 'organelle')?.pageLead === 'A made-up page: what an organelle is, in a few words.', 'its page served');
       await until(async () => (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.some(t => t.term === 'softmax'), 'served');
       await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
       const rows = () => page.eval(`[...document.querySelectorAll('.gl-row')].map(r => ({ name: [...r.querySelector('.gl-name').childNodes].find(n => n.nodeType === 3)?.textContent, other: r.classList.contains('gl-other'), course: r.querySelector('.gl-course')?.textContent || '' }))`);
@@ -3845,7 +3849,21 @@ async function main() {
       await page.waitFor(CELLS, { timeout: 4000 });
       await page.eval(`[...document.querySelectorAll('.gl-row.gl-other .gl-name')].find(b => /cell membrane/.test(b.textContent)).click()`);
       await page.waitFor(`location.hash === '#/cells/wiki/term/cell%20membrane'`, { timeout: 4000 });
+      // the wiki's term pages too: theirs after this course's, labelled, opening in their course; off, they go
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 900);
+      const OTHER_PAGE = `[...document.querySelectorAll('.term-pages .page-row.gl-other')].find(r => /organelle/.test(r.innerText) && /Cell biology/.test(r.querySelector('.gl-course')?.textContent) && /A made-up page/.test(r.querySelector('.page-sum').textContent))`;
+      await page.waitFor(`document.querySelector('.term-pages')?.parentElement.querySelector('.gl-others.on') && ${OTHER_PAGE}`, { timeout: 4000 });
+      const tpRows = await page.eval(`[...document.querySelectorAll('.term-pages > *')].map(r => r.classList.contains('gl-letter') ? '|' + r.textContent : r.classList.contains('gl-other') ? 'other' : 'own')`);
+      assert(tpRows[0] === 'own' && tpRows.indexOf('|Other courses') > 0 && tpRows.slice(tpRows.indexOf('|Other courses') + 1).every(x => x === 'other'), 'this course\'s term pages first, then theirs: ' + tpRows);
+      await page.shot('term-pages-other-courses');
+      await page.eval(`${OTHER_PAGE}.click()`);
+      await page.waitFor(`location.hash === '#/cells/wiki/term/organelle'`, { timeout: 4000 });
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 900);
+      await page.waitFor(OTHER_PAGE, { timeout: 4000 });
+      await page.click('.group-h .gl-others', 300);
+      await page.waitFor(`!document.querySelector('.term-pages .gl-other') && !document.querySelector('.term-pages .gl-letter') && !document.querySelector('.gl-others.on')`, { timeout: 3000 });
     } finally {
+      fs.rmSync(tpf, { force: true });
       fs.writeFileSync(gf, g0);
       await page.eval(`localStorage.removeItem('learn:glossaryOthers')`).catch(() => {});
       await page.nav(`${BASE}/#/demo/learn`, 900);

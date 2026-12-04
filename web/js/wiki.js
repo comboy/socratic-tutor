@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -63,15 +63,25 @@ const P = {
     if (!pages?.length) list.append(h('div', { class: 'empty-row', text: pages ? 'No pages yet. The tutor can add standing reference pages as topics/<slug>/pages/<name>.md.' : RESTART }));
     el.append(sheet(group(['Pages', h('span', { class: 'count', text: String(pages?.length || 0) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'standing reference pages, with live diagrams' })]), list));
     const tp = termPages();
-    const tl = h('div', { class: 'page-list term-pages' });
-    for (const { p, t } of tp) {
-      tl.append(h('button', { class: 'page-row' + (t ? '' : ' missing'), onclick: () => t && go('wiki', 'term', t.term) },
-        h('div', { class: 'page-title' }, icon('book'), h('b', { text: t ? t.term : p.name }), t?.full ? h('span', { class: 'gl-full-line' }, h('span', { html: md(t.full, { inline: true }) })) : null,
-          h('span', { class: 'spacer' }), h('span', { class: 'muted small', text: t ? fmtDate(p.mtime.slice(0, 10)) : 'no glossary term with this name' })),
-        h('div', { class: 'page-sum', text: pageSummary(p.text) })));
-    }
-    if (!tp.length) tl.append(h('div', { class: 'empty-row', text: app.topic.termPages ? 'No term pages yet. A glossary term gets its own page (terms/<name>.md) once there’s more to say than its definition.' : RESTART }));
-    el.append(sheet(group(['Term pages', h('span', { class: 'count', text: String(tp.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'what you know about a term, gathered on one page; newest first' })]), tl));
+    const tl = h('div', { class: 'page-list term-pages' }), count = h('span', { class: 'count' });
+    const row = (t, title, at, sum, open, missing = false) => h('button', { class: 'page-row' + (missing ? ' missing' : '') + (t?.from ? ' gl-other' : ''), title: t?.from ? `Open it in ${t.from.title}’s wiki` : '', onclick: open },
+      h('div', { class: 'page-title' }, icon('book'), h('b', { text: title }), t?.full ? h('span', { class: 'gl-full-line' }, h('span', { html: md(t.full, { inline: true }) })) : null,
+        t ? courseTag(t) : null, h('span', { class: 'spacer' }), h('span', { class: 'muted small', text: at })),
+      h('div', { class: 'page-sum', text: sum }));
+    // (the "Other courses" switch, one setting with the glossaries': their term pages follow this
+    // course's, newest first, each labelled with its course and opening there)
+    const drawTerms = () => {
+      tl.replaceChildren();
+      for (const { p, t } of tp) tl.append(row(t, t ? t.term : p.name, t ? fmtDate(p.mtime.slice(0, 10)) : 'no glossary term with this name', pageSummary(p.text), () => t && go('wiki', 'term', t.term), !t));
+      if (!tp.length) tl.append(h('div', { class: 'empty-row', text: app.topic.termPages ? 'No term pages yet. A glossary term gets its own page (terms/<name>.md) once there’s more to say than its definition.' : RESTART }));
+      const theirs = otherEntries().filter(t => t.page).sort((a, b) => String(b.pageAt || '').localeCompare(String(a.pageAt || '')));
+      if (theirs.length) tl.append(h('div', { class: 'gl-letter', text: 'Other courses' }),
+        ...theirs.map(t => row(t, t.term, t.pageAt ? fmtDate(t.pageAt.slice(0, 10)) : '', plain(t.pageLead || t.short || '', 220), () => { location.hash = `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}`; })));
+      count.textContent = String(tp.length + theirs.length);
+    };
+    drawTerms();
+    el.append(sheet(group(['Term pages', count, othersToggle(drawTerms), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'what you know about a term, gathered on one page; newest first' })]), tl));
+    ensureOthers(drawTerms);
   },
   page(el, name) {
     const pg = (app.topic.pages || []).find(p => p.name === name);
