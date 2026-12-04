@@ -307,6 +307,10 @@ export function queueState(J, meta = metaIds(J)) {
     show(q, by);
   };
   const releaseAll = by => {
+    // (by is held itself and shown now, in its place: a grade that closed the last open question.
+    // What it releases stands right after it. Anchored on nothing, a reply held before it went
+    // back to where it was posted, above what was shown meanwhile, and the live view never drew it)
+    if (holding.includes(by)) hidden.delete(by.id);
     for (const x of holding) {
       show(x, by);
       if (x.kind === 'message' && x.question && !gone.has(x.id)) { const s = st[trackOf(x)]; s.pending = s.lastQ = x; past.set(x.id, 0); }

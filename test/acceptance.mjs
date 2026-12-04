@@ -5311,8 +5311,14 @@ async function main() {
       + " { const qa = q('a', { hold: undefined }), hb = q('b'), w = { id: id(), ts: ts(), role: 'tutor', kind: 'withdraw', target: hb.id }, a = u('a', 'answer', qa.id); const J = [T, qa, hb, w, a]; out.withdrawn = [st(J).after.get(hb.id) === a.id, S.pendingQuestion(J, 'b')]; }"
       // a review question from before (no hold): shown at its post when its thread has nothing open, as it always was
       + " { const qa = q('a', { hold: undefined }), old = q('b', { queue: true, hold: undefined }), now = q('b', { queue: true }); out.legacy = [st([T, qa, old]).open.map(e => e.id).join() === old.id, st([T, qa, now]).held.length]; }"
+      // a reply held while b's question was open, a --now note shown meanwhile, then a grade (held, with its feedback) closes b's question, the last one open:
+      // the held reply stands after the grade, below the note, not back where it was posted (and so the live view draws it: it has an entry that showed it)
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), ask = u('a', 'ask'), x = m('a', { ts: '2026-01-01T02:00:00.000Z' }), y = m('a', { hold: undefined, ts: '2026-01-01T02:10:00.000Z' }),"
+      + "   g = { id: id(), ts: '2026-01-01T02:20:00.000Z', role: 'tutor', kind: 'grade', track: 'b', target: ask.id, questionId: qb.id, verdict: 'correct', hold: true }, f = m('b', { ts: g.ts }); const J = [T, qa, qb, ask, x, y, g, f]; const s = st(J), o = S.shownOrder(J, s).map(e => e.id);"
+      + "   out.byGrade = [s.hidden.size, s.after.get(x.id) === g.id, o.indexOf(x.id) > o.indexOf(y.id), o.indexOf(f.id) > o.indexOf(x.id)]; }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.byGrade.join() === '0,true,true,true', 'a reply released by a held grade that closed the last open question stands after it, below what was shown meanwhile: ' + JSON.stringify(r));
     assert(r.ask === false, 'a question of their own in the thread whose question stands open: its answer comes at once: ' + JSON.stringify(r));
     assert(r.once === true && r.reveal === true && r.twice === false, 'held behind b\'s question passed over once; "Show it now" shows it there; passed over twice it holds nothing: ' + JSON.stringify(r));
     assert(r.withdrawn[0] === true && r.withdrawn[1] === null, 'a withdrawn held question is shown at the send, and not open: ' + JSON.stringify(r));
