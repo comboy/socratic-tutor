@@ -99,7 +99,7 @@ function loadOthers() {
 }
 // load (or refresh) them when the switch is on, and draw again when they are there
 export function ensureOthers(redraw) { if (othersOn() && Date.now() - courses.at > OTHERS_FRESH) loadOthers().then(() => { if (othersOn()) redraw(); }); }
-const otherEntries = () => othersOn() ? courses.list.filter(t => t.from.slug !== app.topic.slug) : [];
+export const otherEntries = () => othersOn() ? courses.list.filter(t => t.from.slug !== app.topic.slug) : [];
 // this course's words that another course has too (lower case), while the switch is on
 function twins() { const o = new Set(otherEntries().map(t => t.term.toLowerCase())); return o; }
 export function courseTag(t) {

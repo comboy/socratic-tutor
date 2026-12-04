@@ -3856,9 +3856,13 @@ async function main() {
     await page.waitFor(`document.querySelector('[id="m-2026-01-08.13"]:not(.msg-meta) .msg-body')`);
   });
   await test('other courses in the glossary: a switch, off by default, adds their terms labelled with their course (and this course\'s twin of a shared word); in the wiki a click opens that course\'s page, in the side panel a card of it', async () => {
-    const gf = path.join(HOME, 'topics/cells/glossary.md'), g0 = fs.readFileSync(gf, 'utf8');
+    const gf = path.join(HOME, 'topics/cells/glossary.md'), g0 = fs.readFileSync(gf, 'utf8'), tpf = path.join(HOME, 'topics/cells/terms/organelle.md');
     fs.writeFileSync(gf, g0.trimEnd() + '\n\n## softmax\nskill: 1.1\nIn the cells course, a made-up twin of the demo word.\n');
     try {
+      // (a term page there, written before the app first asks for their terms: it keeps them a minute)
+      fs.mkdirSync(path.dirname(tpf), { recursive: true });
+      fs.writeFileSync(tpf, '# organelle\n\nA made-up page: what an organelle is, in a few words.\n');
+      await until(async () => (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.find(t => t.term === 'organelle')?.pageLead === 'A made-up page: what an organelle is, in a few words.', 'its page served');
       await until(async () => (await api('/api/glossaries')).find(c => c.slug === 'cells').terms.some(t => t.term === 'softmax'), 'served');
       await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
       const rows = () => page.eval(`[...document.querySelectorAll('.gl-row')].map(r => ({ name: [...r.querySelector('.gl-name').childNodes].find(n => n.nodeType === 3)?.textContent, other: r.classList.contains('gl-other'), course: r.querySelector('.gl-course')?.textContent || '' }))`);
@@ -3891,7 +3895,21 @@ async function main() {
       await page.waitFor(CELLS, { timeout: 4000 });
       await page.eval(`[...document.querySelectorAll('.gl-row.gl-other .gl-name')].find(b => /cell membrane/.test(b.textContent)).click()`);
       await page.waitFor(`location.hash === '#/cells/wiki/term/cell%20membrane'`, { timeout: 4000 });
+      // the wiki's term pages too: theirs after this course's, labelled, opening in their course; off, they go
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 900);
+      const OTHER_PAGE = `[...document.querySelectorAll('.term-pages .page-row.gl-other')].find(r => /organelle/.test(r.innerText) && /Cell biology/.test(r.querySelector('.gl-course')?.textContent) && /A made-up page/.test(r.querySelector('.page-sum').textContent))`;
+      await page.waitFor(`document.querySelector('.term-pages')?.parentElement.querySelector('.gl-others.on') && ${OTHER_PAGE}`, { timeout: 4000 });
+      const tpRows = await page.eval(`[...document.querySelectorAll('.term-pages > *')].map(r => r.classList.contains('gl-letter') ? '|' + r.textContent : r.classList.contains('gl-other') ? 'other' : 'own')`);
+      assert(tpRows[0] === 'own' && tpRows.indexOf('|Other courses') > 0 && tpRows.slice(tpRows.indexOf('|Other courses') + 1).every(x => x === 'other'), 'this course\'s term pages first, then theirs: ' + tpRows);
+      await page.shot('term-pages-other-courses');
+      await page.eval(`${OTHER_PAGE}.click()`);
+      await page.waitFor(`location.hash === '#/cells/wiki/term/organelle'`, { timeout: 4000 });
+      await page.nav(`${BASE}/#/demo/wiki/pages`, 900);
+      await page.waitFor(OTHER_PAGE, { timeout: 4000 });
+      await page.click('.group-h .gl-others', 300);
+      await page.waitFor(`!document.querySelector('.term-pages .gl-other') && !document.querySelector('.term-pages .gl-letter') && !document.querySelector('.gl-others.on')`, { timeout: 3000 });
     } finally {
+      fs.rmSync(tpf, { force: true });
       fs.writeFileSync(gf, g0);
       await page.eval(`localStorage.removeItem('learn:glossaryOthers')`).catch(() => {});
       await page.nav(`${BASE}/#/demo/learn`, 900);
@@ -4821,14 +4839,16 @@ async function main() {
       assert(u.tags.join() === 'Review' && u.box.includes('Lesson-b2 QUESTION') && !u.thread.includes('Queued-two'), 'the queue waits while the thread has an open question: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
       const p2 = learn('pending', 'cells');
       assert(p2.includes(pb2.id) && !p2.includes(q1.id) && p2.includes(q2.id) && p2.includes(pa.id) && !p2.includes('shown to the learner now'), 'pending after one queue answer: ' + p2);
-      // a question that answers go past says so: how long it has stood, how many answers went elsewhere in its thread
-      assert(p2.split('\n').some(l => l.startsWith(pb2.id) && /\(asked .*; 1 answer since went to other questions in its thread\)$/.test(l)), 'pending says what was passed over: ' + p2);
-      assert(!p2.split('\n').some(l => l.startsWith(pa.id) && /answer since/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is not counted: ' + p2);
-      assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions in its thread\)/.test(learn('resume', 'cells')), 'resume says it too');
+      // a question that answers go past says so: how long it has stood, how many answers went elsewhere, in which thread
+      assert(p2.split('\n').some(l => l.startsWith(pb2.id) && /\(asked .*; 1 answer since went to other questions\)$/.test(l)), 'pending says what was passed over: ' + p2);
+      // (one conversation is the default: an answer in b went past a's question too, and says it was in the other thread)
+      assert(p2.split('\n').some(l => l.startsWith(pa.id) && /; 2 answers since went to other questions \(all in thread b\)\)$/.test(l)) && !/PASSED OVER/.test(p2), 'the other thread is counted, and named: ' + p2);
+      assert(/Pending question \(thread b\)[\s\S]*?\(asked [^\n]*; 1 answer since went to other questions\)/.test(learn('resume', 'cells')), 'resume says it too');
       const poCode = "const S = require('./app/store'); const q = { id: 'q', role: 'tutor', track: 'b' }; let k = 0; const a = (r, t, kind = 'answer') => ({ id: 'a' + (k++), role: 'user', kind, replyTo: r, track: t });"
-        + " process.stdout.write(S.passedOver([a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b')], q) + ' ' + S.PASSED_OVER);";
+        + " const J = [a('x', 'b'), q, a('x', 'b'), a('y', 'b'), a('q2', 'a'), a(undefined, 'a'), a('z', 'b', 'ask'), a('z', 'b'), a('q', 'b'), a(undefined, 'b')];"
+        + " process.stdout.write(S.passedOver(J, q) + ' ' + S.passedOver(J, q, { own: true }) + ' ' + S.PASSED_OVER);";
       const po = execFileSync(process.execPath, ['-e', poCode], { env: ENV, cwd: CODE, encoding: 'utf8' });
-      assert(po === '3 3', 'passedOver counts answers to other questions of the same thread after it: ' + po);
+      assert(po === '5 3 3', 'passedOver counts answers to other questions after it, in both threads (own: its thread only; an answer naming no question in its own thread went to it): ' + po);
       // `wait` (in a copy of the data, so the running tutor doesn't take the message): which question, its rubric, what is left
       const waitOn = msg => {
         const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
@@ -4878,7 +4898,7 @@ async function main() {
       // skip closes a queued question too
       say({ kind: 'action', text: 'skip', track: 'b', replyTo: q3.id });
       await page.waitFor(`!document.querySelector('.msg.pending-q') && !document.querySelector('.queue-tag.open')`);
-      assert(!/review queue/.test(learn('pending', 'cells')), 'the queue is empty');
+      { const pq = learn("pending", "cells"); assert(!/── review queue/.test(pq), "the queue is empty: " + pq); }
 
       // ---- nothing open in b, the learner writes a remark; a queued question arrives and is shown (nothing else is open), but does not take the remark
       await page.click('#answerBox'); await page.type('a remark, not an answer'); await sleep(200);
@@ -5246,6 +5266,14 @@ async function main() {
     assert(killed.status === 0 && /^\(headless Chrome failed on the first try \([^\n]*(exited|went away)[^\n]*\); drawn again in a fresh Chrome\)$/m.test(killed.stdout) && /nothing measurable is wrong/.test(killed.stdout), 'a Chrome that dies is replaced once: ' + killed.stdout + killed.stderr);
     const twice = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '2' }, encoding: 'utf8', timeout: 120000 });
     assert(twice.status !== 0 && /a first try had failed in Chrome too: /.test(twice.stderr + twice.stdout), 'twice is an error: ' + twice.stdout + twice.stderr);
+    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
+    // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
+    const later = path.join(HOME, 'later-loop-drawing.md');
+    fs.writeFileSync(later, '```viz js\nel.textContent = "first frame";\nconst t = setInterval(() => { if (window.__done) { clearInterval(t); setTimeout(() => { for (;;) {} }, 400); } }, 50);\n```\n');
+    const t1 = Date.now();
+    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_DEADLINE: '25' }, encoding: 'utf8', timeout: 120000 });
+    const lo = looped.stdout + looped.stderr;
+    assert(looped.status === 1 && /stopped answering while Chrome itself still answered/.test(lo) && !/first try|fresh Chrome/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's, not retried (${Date.now() - t1} ms): ` + lo);
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
     const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });

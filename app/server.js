@@ -221,12 +221,16 @@ const routes = {
   }),
   'GET /api/learner': () => learnerPayload(),
   // every course's glossary, for the glossary's "Other courses" switch (web/js/panels.js): the
-  // words, the level of each term's skill in its own course, and whether it has a page there
+  // words, the level of each term's skill in its own course, and whether it has a page there; a
+  // page's date and its first paragraph, for the wiki's list of term pages (web/js/wiki.js)
   'GET /api/glossaries': () => S.listTopics().map(slug => {
-    const meta = S.loadTopicMeta(slug);
-    let pages = []; try { pages = fs.readdirSync(S.termPagesDir(slug)).filter(f => f.endsWith('.md')).map(f => ({ name: f.normalize('NFC').slice(0, -3) })); } catch {}
-    return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => ({ term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
-      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!S.pageForTerm(g, pages) })) };
+    const meta = S.loadTopicMeta(slug), pages = S.readTermPages(slug);
+    const lead = text => (String(text).split(/\n\s*\n/).map(s => s.trim()).find(s => s && !/^(```|:::|#|\$\$)/.test(s)) || '').slice(0, 600);
+    return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => {
+      const p = S.pageForTerm(g, pages);
+      return { term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
+        level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
+    }) };
   }),
   // the System page's numbers: tutor session, tokens, reply times, delivery, jobs, this server
   'GET /api/system': (_req, url) => Y.system({ topic: url.searchParams.get('topic'), status: publicStatus(), clients: clients.size, pendingRestart }),

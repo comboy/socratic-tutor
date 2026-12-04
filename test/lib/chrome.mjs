@@ -198,6 +198,18 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     // the driven tab becomes the one in view again (opening tabs hides it, as in a real browser)
     async front() { await send('Page.bringToFront'); },
     async closeTabs(ids) { for (const t of ids) await fetch(`http://127.0.0.1:${port}/json/close/${t}`).catch(() => {}); },
+    // Who still answers, within ms: 'page' (the page's own thread runs a trivial command), 'stuck' (the
+    // page's thread does not answer but the browser does: something in the page loops), 'crashed' (the
+    // page's process is gone, the browser says so) or 'gone' (Chrome itself answers nothing).
+    async answers(ms = 3000) {
+      if (dead) return 'gone';
+      let timer;
+      const v = await Promise.race([send('Runtime.evaluate', { expression: '1', returnByValue: true }).then(() => 'page', () => 'error'), new Promise(r => { timer = setTimeout(() => r('late'), ms); })]);
+      clearTimeout(timer);
+      if (v === 'page' || dead) return dead ? 'gone' : 'page';
+      const browser = await fetch(`http://127.0.0.1:${port}/json/version`, { signal: AbortSignal.timeout(ms) }).then(r => r.ok, () => false);
+      return !browser ? 'gone' : v === 'error' ? 'crashed' : 'stuck';
+    },
     get dead() { return dead; },
     pid: proc.pid,
     async close() { died('the page was closed'); try { ws.close(); } catch {} proc.kill(); await sleep(200); fs.rmSync(profile, { recursive: true, force: true }); },

@@ -452,7 +452,8 @@ the learner ignores it, stop feeding it and say what you saw in `bin/learn feedb
 A question can still be passed over: two can be open together (you ask an ordinary question in b
 while a revealed review question is unanswered; the learner then chooses), and one stood for a
 day and a half and 13 answers. `resume` and `bin/learn pending` say for each open question how
-long ago it was asked and how many answers went past it, and mark it PASSED OVER from three on.
+long ago it was asked and how many answers went past it (in either thread: in one conversation,
+the default view, an answer in a goes past b's question too), and mark it PASSED OVER from three on.
 It is telling you something: too big, unclear, buried, or a subject they'd rather avoid (that one
 was a count-it-out question on their least comfortable subject). The learner's account when it
 was finally withdrawn: having put it off once, going back meant re-reading a lot of old context,

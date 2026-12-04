@@ -85,8 +85,8 @@ function topicOf(f, strict = false) {
 const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 60e3)} min ago` : ms < 36 * 3600e3 ? `${Math.round(ms / 3600e3)} h ago` : `${Math.round(ms / 86400e3)} days ago`;
 // how long an open question has stood, and how many answers went past it (journal.js passedOver)
 const standing = (J, q) => {
-  const n = S.passedOver(J, q), age = ago(Date.now() - Date.parse(q.ts)).replace(/ ago$/, '');
-  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions in its thread` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as a new question, or withdraw it (bin/learn question withdraw <id> --note why) and say so (docs/method.md, "The review queue")' : ''}`;
+  const n = S.passedOver(J, q), other = n - S.passedOver(J, q, { own: true }), age = ago(Date.now() - Date.parse(q.ts)).replace(/ ago$/, '');
+  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions${other ? ` (${other === n ? (n > 1 ? 'all ' : '') : other + ' '}in thread ${S.trackOf(q) === 'a' ? 'b' : 'a'})` : ''}` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as a new question, or withdraw it (bin/learn question withdraw <id> --note why) and say so (docs/method.md, "The review queue")' : ''}`;
 };
 // a queued question the learner hasn't been shown yet: nothing can have passed it over
 const heldFor = q => `posted ${ago(Date.now() - Date.parse(q.ts))}; not shown to the learner yet: it appears when the question before it is answered`;
@@ -781,8 +781,8 @@ commands.wait = async () => {
 // With two threads open, a thread's question can stand while the learner works in the other one:
 // on 12-01 thread b's question stood from the morning while thread a took about 80 messages, and
 // the review questions held behind it (and the due reviews) never reached the learner (#107).
-// `resume` says PASSED OVER, but only for answers in the question's own thread, and a tutor
-// mid-session lives in `wait`. So `wait` says it, once per UNVISITED.answers answers that went past
+// `resume` says PASSED OVER (from 3 answers past it, in either thread), but a tutor mid-session
+// lives in `wait`. So `wait` says it, once per UNVISITED.answers answers that went past
 // the question (in either thread) and only when it has stood an hour: on the journals of
 // 2026-11-26 to 12-04 that is about two lines a day, each about a question that was in fact left.
 // -> lines to print
