@@ -476,7 +476,7 @@ commands.resume = () => {
       if (to) said.add(to.id);
       // one very long message (a pasted document) must not push every other one out of the section
       const LONG = 1500, t = e.text.length > LONG ? `${e.text.slice(0, 1000)}\n… ${e.text.length - 1400} chars left out here: bin/learn show ${e.id} …\n${e.text.slice(-400)}` : e.text;
-      return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${t.replace(/^/gm, '  > ')}${toTutorLine(e)}`;
+      return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${t.replace(/^/gm, '  > ')}${toTutorLine(e)}${filesLine(e, slug)}`;
     };
     let rest = own.filter(e => !below.has(e.id));
     const all = rest.length, size = rest.map(e => words(e, new Set()).length + 1);
@@ -490,7 +490,7 @@ commands.resume = () => {
     if (e.kind === 'grade') return `${e.id} [${e.regrades ? 'grade changed' : 'grade'}] ${e.verdict} on ${e.target} (${e.skill || '-'}) ${e.note || ''}`;
     const text = e.role === 'tutor' ? R.shorten(R.readingView(e.text, { hint: `show ${e.id} --raw` }), 1200) : e.text;
     const head = `${e.id} [${e.role === 'tutor' ? 'tutor' : S.noteOnly(e) ? 'instruction' : e.kind}]${tracks.open || e.track ? ` (thread ${S.trackOf(e)})` : ''}`;
-    return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`;
+    return S.noteOnly(e) ? head + toTutorLine(e) : `${head}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}${filesLine(e, slug)}`;
   }).join('\n') + (skipped ? `\n(+ ${skipped} app-talk entr${skipped > 1 ? 'ies' : 'y'} since ${vis[0].id}, not shown: \`bin/learn recent\` has them)` : ''));
   const q = S.inboxIds().length;
   if (q) out.push(`\n(${q} learner message(s) queued: \`bin/learn wait\` returns them right away)`);
@@ -669,6 +669,7 @@ commands.wait = async () => {
     if (only) bits.push('(only an instruction to you: it answers nothing and asks nothing, the pending question stays open)');
     let text = `── ${only ? 'INSTRUCTION' : String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${only ? '' : m.text + '\n'}`;
     if (m.toTutor) text += `${only ? '' : '── INSTRUCTION TO YOU in the same message (not part of the answer) ──\n'}${m.toTutor}\n${TO_TUTOR_HOW}\n`;
+    if (m.files?.length) text += extra(() => `── ${m.files.length > 1 ? `${m.files.length} FILES` : 'A FILE'} THE LEARNER ATTACHED (part of this message: read ${m.files.length > 1 ? 'each' : 'it'} with your file tool before you reply; kept on this computer only, out of the data repo) ──\n${require('../app/uploads').describe(m.topic, m.files).map(l => '  ' + l).join('\n')}\n`) || '';
     // an answer to (or a skip of) a queued review question: which one, its rubric, how to grade it
     const q = m.replyTo && m.kind !== 'meta' ? J.find(e => e.id === m.replyTo) : null;
     if (q?.queue) text += extra(() => {
@@ -761,6 +762,8 @@ function unvisited(J, fresh) {
 }
 // a past instruction, as `resume`, `recent` and `show` print it under its message
 const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part of the answer] ${e.toTutor.replace(/\n/g, ' / ')}` : '');
+// files the learner attached (app/uploads.js), as their paths on this computer, for the agent's own file tool
+const filesLine = (e, topic) => (e.files?.length ? require('../app/uploads').describe(topic, e.files).map(l => `\n  [attached file, read it with your file tool] ${l}`).join('') : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
 const HANDOFF_STEPS = why => `── HANDOFF ── ${why} Then, instead of re-arming wait:
   1. Update progress.md "Resume here": where we are, what you planned next, the learner's current state of mind. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.
@@ -1714,7 +1717,7 @@ commands.recent = () => {
     const tag = (e.role === 'tutor' ? `tutor${e.question ? ' ?' : ''}` : `${e.kind}${e.replyTo ? ' → ' + e.replyTo : ''}`) + (e.track ? `, thread ${e.track}` : '') + (meta.has(e.id) && e.kind !== 'meta' ? ', app talk' : '');
     // the reading view (app/reading.js), shortened by block; --full: the reading view, whole; --raw: the source, whole
     const text = f.raw || e.role !== 'tutor' ? e.text : f.full ? R.readingView(e.text, { hint: `show ${e.id} --raw` }) : R.shorten(R.readingView(e.text, { hint: `show ${e.id} --raw` }), 900);
-    console.log(`${e.id} [${tag}]${e.skills?.length ? ' skills=' + e.skills.join(',') : ''}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}`);
+    console.log(`${e.id} [${tag}]${e.skills?.length ? ' skills=' + e.skills.join(',') : ''}\n${text.replace(/^/gm, '  ')}${toTutorLine(e)}${filesLine(e, topic)}`);
   }
   const queued = S.inboxIds();
   console.log(queued.length ? `\n(${queued.length} message(s) queued for \`bin/learn wait\`)` : '');
@@ -1792,7 +1795,7 @@ commands.show = () => {
     return;
   }
   const corr = e.corrected ? `\n(corrected ${e.corrected.ts}${e.corrected.note ? ': ' + e.corrected.note : ''}; this is the current text, \`show ${e.id} --previous\` prints the earlier one)` : '';
-  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${view(e.text) || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${view(e.newText)}` : e.toTutor ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
+  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${view(e.text) || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${view(e.newText)}` : e.toTutor || e.files?.length ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.files?.length ? `\n${filesLine(e, e.topic)}` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
 };
 
 commands.grep = () => {

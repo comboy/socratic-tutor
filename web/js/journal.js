@@ -61,7 +61,8 @@ export function splitToTutor(raw, { quoted = false } = {}) {
   return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), toTutor: said.join('\n'), lines };
 }
 // a learner's message that was only instructions to the tutor: nothing to grade, nothing asked
-export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim();
+// (a file attached makes it a message: a photo of their working is the answer)
+export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim() && !e.files?.length;
 
 // Two threads (an experiment against reply latency, docs/method.md "Two threads"): next to the
 // main thread "a" the tutor can open a second, closely related thread "b". When the learner answers
