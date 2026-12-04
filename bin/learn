@@ -1128,6 +1128,10 @@ commands.focus = () => {
   meta.focus = f._[0];
   S.saveTopicMeta(topic, meta);
   console.log(`${topic} focus: ${f._[0]}`);
+  // A skill opened while what it builds on is barely taught drew questions the learner could not
+  // reach (a drug acting on a synapse, asked with neurons at level 1, 2026-12-04): say so here.
+  const low = (S.findSkill(meta, f._[0]).needs || []).map(id => S.findSkill(meta, id)).filter(n => n && (n.level || 0) < 2);
+  if (low.length) console.log(`note: it builds on ${low.map(n => `${n.id} ${n.name} (level ${n.level || 0})`).join(', ')}: teach what it needs from there first, or keep its questions off it.`);
 };
 
 // The learner's own questions (note kind "question"; web/js/asked.js has what "ready" means).

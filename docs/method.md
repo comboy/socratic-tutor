@@ -189,6 +189,10 @@ them against the learner in front of you.
     direction turned out to be no typo ("I mixed it, even though I had it right two minutes
     earlier"), and the grade had to be undone; asked first, the same kind of line costs one short
     exchange.
+  "I don't know" is not one of them on a cold review: that question measures what they can
+  retrieve, so it is graded wrong (kindly, with the answer), or the stats call a forgotten piece
+  solid. On a question about what was just taught, it gets no grade: the lesson didn't land, so
+  teach it again. (On 12-04 the same words got "wrong" once and no grade twice.)
 - **A direction that keeps flipping wants a physical picture, not a better rule.** When the
   answer is a sign at the end of a chain of opposites (less of this, so more of that, so which
   way does it go?), a learner whose reasoning is otherwise ahead of the lesson got the chain
