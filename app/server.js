@@ -450,6 +450,17 @@ const routes = {
     announce(b.topic, saved);
     return saved;
   },
+  // "Show it now": the replies the app holds until the learner's next send are shown at this entry
+  // (web/js/journal.js queueState). Not a message: nothing goes to the tutor.
+  'POST /api/reveal': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    primeSeen(b.topic);
+    const [saved] = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'reveal' }]);
+    log(`reveal ${b.topic} ${saved.id}: held replies shown`);
+    announce(b.topic, [saved]);
+    return saved;
+  },
   'POST /api/level': async (req) => {
     const b = await readBody(req);
     primeSeen(b.topic);

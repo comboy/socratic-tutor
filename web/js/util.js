@@ -76,9 +76,10 @@ export function derive(topic) {
   const meta = metaIds(J);
   const qs = queueState(J, meta);
   for (const e of J) {
-    // a review question prepared ahead that the learner has not been shown yet: every view that
-    // lists messages (the conversation, search, sessions, skill and term panels) leaves it out
-    if (e.queue || e._held) e._held = qs.hidden.has(e.id);
+    // a review question prepared ahead, or a reply the app holds until the learner's next send, not
+    // shown yet: every view that lists messages (the conversation, search, sessions, skill and term
+    // panels) leaves it out (journal.js queueState)
+    if (e.queue || e.hold || e._held) e._held = qs.hidden.has(e.id);
     const t = tags[e.id];
     e._skills = [...new Set([...(e.skills || []), ...(t || [])].map(String))];
     e._meta = meta.has(e.id);
@@ -86,7 +87,8 @@ export function derive(topic) {
   // answer id -> its grade as it stands (a changed grade: the latest verdict; journal.js finalGrades),
   // in the order of the checks: every view that counts grades reads these (after _meta is set: a
   // changed grade is a copy)
-  const grades = new Map(finalGrades(J).map(g => [g.target, g]));
+  // (a grade held with its reply shows with it)
+  const grades = new Map(finalGrades(qs.hidden.size ? J.filter(e => !qs.hidden.has(e.id)) : J).map(g => [g.target, g]));
   // the open question; with two threads open, each thread's own (journal.js)
   const pending = pendingQuestion(J, null, meta);
   const tracks = tracksState(J);
@@ -96,5 +98,7 @@ export function derive(topic) {
   // where a revealed one stands in the conversation
   const queue = qs.open;
   const queueBy = { a: queue.filter(e => trackOf(e) === 'a'), b: queue.filter(e => trackOf(e) === 'b') };
-  return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs, withdrawn: withdrawn(J) };
+  // replies the app holds until the learner's next send (said under the conversation, learn.js drawTyping)
+  const holding = qs.holding.filter(e => e.kind === 'message');
+  return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs, holding, withdrawn: withdrawn(J) };
 }
