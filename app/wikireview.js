@@ -329,7 +329,7 @@ function cheatsheetState(slug) {
   try { at = require('fs').statSync(file).mtime.toISOString(); } catch {}
   // (a fresh clone dates every file "now": a file unchanged since its last commit is as old as that commit)
   if (at && !process.env.LEARN_NO_GIT) try {
-    const git = (...a) => execFileSync('git', a, { cwd: S.topicDir(slug), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }).trim();
+    const git = (...a) => execFileSync('git', a, { cwd: S.topicDir(slug), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } }).trim();   // (no index lock: a commit may be on its way)
     const c = git('log', '-1', '--format=%cI', '--', 'cheatsheet.md'), dirty = git('status', '--porcelain', '--', 'cheatsheet.md');
     if (c && !dirty && new Date(c).toISOString() < at) at = new Date(c).toISOString();
   } catch {}

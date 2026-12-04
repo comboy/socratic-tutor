@@ -544,7 +544,7 @@ async function handle(req, res) {
       const um = p.match(/^\/uploads\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
       const file = um && F.file(um[1], um[2]);
       if (!file) return send(res, 404, 'no such file', 'text/plain');
-      res.writeHead(200, { 'content-type': F.MIME[path.extname(file).slice(1)], 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+      res.writeHead(200, { 'content-type': F.MIME[path.extname(file).slice(1)], 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
         'content-disposition': `inline; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'" }) });
       return fs.createReadStream(file).pipe(res);
     }

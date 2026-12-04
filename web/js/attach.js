@@ -90,7 +90,8 @@ export function attachBox(key, slug) {
       });
       box.addEventListener('paste', ev => {
         const fs = wanted(ev.clipboardData);
-        if (!fs.length) return;
+        // (text copied from an office app comes with a picture of itself: the text is what was meant)
+        if (!fs.length || [...(ev.clipboardData?.types || [])].some(t => t === 'text/plain' || t === 'text/html')) return;
         ev.preventDefault();
         for (const f of fs) add(box._att.key, box._att.slug, f);
       });

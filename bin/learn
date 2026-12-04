@@ -606,6 +606,19 @@ commands.wait = async () => {
     return t;
   };
   let stamp0 = 0; try { stamp0 = codeStamp(); } catch {}
+  // The new code must load before a listening wait hands on to it: a merge still being resolved
+  // (conflict markers) or a half-made edit would end a wait that was working, and the tutor's
+  // next wait would die the same way until the code is fixed (review, 2026-12-04).
+  const codeLoads = () => {
+    try {
+      const { spawnSync } = require('child_process');
+      const dirs = ['app', 'web/js'].map(d => path.join(__dirname, '..', d));
+      for (const f of [__filename, ...dirs.flatMap(d => fs.readdirSync(d).filter(x => x.endsWith('.js')).map(x => path.join(d, x)))]) if (/^(<{7}|>{7}) /m.test(fs.readFileSync(f, 'utf8'))) return false;
+      const probe = `require(${JSON.stringify(path.join(__dirname, '..', 'app', 'store.js'))}); require(${JSON.stringify(path.join(__dirname, '..', 'app', 'session.js'))})`;
+      return spawnSync(process.execPath, ['--check', __filename], { stdio: 'ignore', timeout: 20000 }).status === 0
+        && spawnSync(process.execPath, ['-e', probe], { stdio: 'ignore', timeout: 20000 }).status === 0;
+    } catch { return false; }
+  };
   let lastCode = Date.now();
   // (a wait started this way says so by exiting with HAND_ON; the first one starts the next, so
   // a day of commits under one long wait is one extra process, not a chain of them)
@@ -635,7 +648,11 @@ commands.wait = async () => {
     if (stamp0 && Date.now() - lastCode > 2000) {
       lastCode = Date.now();
       let s = 0; try { s = codeStamp(); } catch {}
-      if (s > stamp0 && Date.now() - s > 3000) return handOn();
+      if (s > stamp0 && Date.now() - s > 3000) {
+        if (codeLoads()) return handOn();
+        stamp0 = s;   // (tried again at the next change)
+        trace('the code changed but does not load (a merge half done?): listening on with the old');
+      }
     }
     msgs = claim();
   }
@@ -968,7 +985,15 @@ async function postCorrection(f) {
 const VERDICTS = ['correct', 'partial', 'wrong', 'skipped'];
 // A grade of correct whose note says part of the answer was wrong: two on 12-01 read "Wrong
 // detail: …" under a correct badge, and the counts said more than the learner knew (#107).
-const wrongInNote = (verdict, note) => verdict === 'correct' && (String(note || '').match(/(?<!\b(?:nothing|not|isn't|wasn't|n't) )\b(wrong|incorrect|mistaken|not quite)\b/i) || [])[0];
+const wrongInNote = (verdict, note) => {
+  if (verdict !== 'correct') return null;
+  // ("nothing was wrong", "you weren't wrong", "ruled out the wrong one" are not a wrong part)
+  for (const m of String(note || '').matchAll(/\b(wrong|incorrect|mistaken|not quite)\b/gi)) {
+    const before = String(note).slice(Math.max(0, m.index - 24), m.index);
+    if (!/\b(nothing( \w+)?|not|no|never|the|a|an)\s+$|n't\s+$|n’t\s+$/i.test(before)) return m[0];
+  }
+  return null;
+};
 const gradedWrongWhy = w => `the grade is correct but its note says "${w}": an answer with a wrong part is partial (graded strictly, docs/protocol.md). Grade it partial, or reword the note; --force if the note means something else.`;
 // Changing a grade given already (#151): the tutor graded an answer correct, reading a wrong
 // phrase as a slip; the learner then said it wasn't one, and there was no way to say so in the

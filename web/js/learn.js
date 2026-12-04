@@ -669,7 +669,7 @@ function gradeContext(e, compact, art, head) {
     h('button', { class: 'gc-text', title: 'Show it in the conversation', onclick: () => reveal(id) }, text));
   const block = () => h('div', { class: 'grade-ctx' },
     q ? row('Question', qt, q.id) : null,
-    row('You said', plain(a.text, 240) || '…', a.id, h('span', { class: `badge verdict-${g.verdict}`, text: VERDICT[g.verdict] || g.verdict })));
+    row('You said', plain(a.text, 240) || '…', a.id, (v => h('span', { class: `badge verdict-${v}`, text: VERDICT[v] || v }))(app.d.grades?.get(g.target)?.verdict || g.verdict)));
   const handle = h('button', { class: 're-handle' + (open ? ' open' : ''), title: 'What this grades: the question and your answer. Click to show or hide them',
     onclick: () => {
       const cur = art.querySelector(':scope > .grade-ctx'), now = !cur;
@@ -973,6 +973,9 @@ function scrollToStart(id, smooth) {
   if (smooth) steer();
   sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' }); hideNewPill();
   if (!smooth) takeAnchor();
+  // (one conversation: a reply the app brought on screen is seen once the scroll has settled; only
+  // the learner's own scrolling marked it before, so a reply read without the wheel stayed "ready")
+  if (merged()) setTimeout(() => { if (thread?.isConnected && markSeen()) drawTrackBar(); }, smooth ? 900 : 50);
 }
 function showNewPill(id, label = 'New message') {
   if ($('.newpill')) return;
@@ -1140,7 +1143,7 @@ function drawComposer(keepFocus) {
   const sendLabel = h('span', { class: 'send-l' });
   const what = () => {
     const sp = splitToTutor(ta.value), nq = sp.asks.length;
-    const k = mode === 'ask' ? 'quote' : !one || sp.answer || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
+    const k = mode === 'ask' ? 'quote' : !one || sp.answer || att.list().length || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
     if (one) {
       const box = ta.closest('.box');
       if (box) { box.classList.toggle('box-ask', k === 'ask' || k === 'quote'); box.classList.toggle('box-answer', k !== 'ask' && k !== 'quote'); }
@@ -1210,9 +1213,13 @@ function drawComposer(keepFocus) {
   const pin = () => pinAnswer(ta.value, pend);
   requestAnimationFrame(() => { fit(); tint(); });
   const sendIt = async () => {
-    let text = ta.value.trim();
     if (sending) return;
-    await att.ready();
+    // (an upload still going: the box waits read-only, and the text is read once it is done, so
+    // nothing typed meanwhile is sent half or wiped by the send)
+    ta.readOnly = true;
+    try { await att.ready(); } finally { ta.readOnly = sending === key; }
+    if (sending) return;
+    let text = ta.value.trim();
     const files = att.list(), withFiles = files.length ? { files } : {};
     if (mode === 'answer') { if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key); return; }
     if (!text && !quote && !files.length) return;
