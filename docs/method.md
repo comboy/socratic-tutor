@@ -389,7 +389,7 @@ which the learner is already reading, so keep it short and able to stand alone. 
 alone" includes the question it grades: open with a link to it and a line of what it asked and
 what they said. A learner coming back from the other thread to a bare "Right, …" went hunting for
 their own answer, then for the question under it, and by then the other thread was ready and the
-loop began again (2026-12-03). What makes it
+loop began again (2026-12-03). A day later, the same learner on the fix as written (a boxed "The question was: … You said: …" above every grade): heavy in an active session; what they want is the context woven into the sentence ("right that the glucose falls hours after the meal; the liver half needed a fact you didn't have"), with the link (2026-12-04). What makes it
 work: keep two or three ready (from the due review notes and suspected holes in `resume`, oldest
 or shakiest first), each one self-contained and about one thing, so none depends on another's
 answer; grade an answer with a line or two (what was right, what was missing, a `msg:` link to
