@@ -5,9 +5,9 @@ import { MOD, h, $, $$, store, skillById, levelOf, lvClass, fmtDate, fmtTime, sh
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
-import { app, send, go, goBack } from './app.js';
+import { app, send, revealHeld, go, goBack } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -56,19 +56,13 @@ export function setTrack(t) { trackNow.set(app.topic.slug, t); store.set('track:
 export const shownTrack = () => curTrack();
 const otherTrack = t => (t === 'b' ? 'a' : 'b');
 // The conversation in the order it is shown. A review question prepared ahead (`post --queue`)
-// is held back until its thread has nothing else open, and then stands right after the entry that
-// released it (the learner's answer to the one before), not where the tutor posted it; one that
-// was never released is not in the conversation at all (journal.js queueState).
+// is held back until its thread has nothing else open, and a reply that came while the learner had
+// a question open is held until their next send; each then stands right after the entry that
+// released it (usually the learner's send), not where the tutor posted it; what was never
+// released is not in the conversation at all (journal.js queueState, shownOrder).
 function ordered() {
   const d = app.d;
-  if (d._ordered) return d._ordered;
-  const { hidden, after } = d.qs;
-  if (!hidden.size && !after.size) return (d._ordered = app.topic.journal.slice());
-  const later = new Map();   // an entry -> the questions it released
-  for (const [q, by] of after) (later.get(by) || later.set(by, []).get(by)).push(d.byId.get(q));
-  const out = [];
-  for (const e of app.topic.journal) { if (!hidden.has(e.id) && !after.has(e.id)) out.push(e); for (const q of later.get(e.id) || []) out.push(q); }
-  return (d._ordered = out);
+  return d._ordered || (d._ordered = shownOrder(app.topic.journal, d.qs).slice());
 }
 const moved = e => app.d.qs.after.has(e.id);
 // The questions open on screen in a thread: its pending question and the review question revealed
@@ -178,7 +172,9 @@ function markSeen() {
 // other thread), nothing more is coming.
 function trackState(t) {
   const l = lastLesson(t), s = app.status || {};
-  if (!l) return { key: 'empty', text: 'nothing yet' };
+  // a reply written and held until the learner's next send (journal.js queueState): said where the thread would say "nothing"
+  const held = app.d.holding?.some(e => trackOf(e) === t) ? { key: 'held', text: 'reply after your send' } : null;
+  if (!l) return held || { key: 'empty', text: 'nothing yet' };
   if (l.role === 'user') {
     const queued = (s.inbox || []).includes(`${app.topic.slug}/${l.id}`);
     if (s.phase === 'thinking' || s.phase === 'handoff') return { key: 'writing', text: 'writing…' };
@@ -186,12 +182,12 @@ function trackState(t) {
     const nq = app.d.queueBy?.[t]?.length || 0;
     if (nq) return { key: 'turn', text: nq > 1 ? `${nq} questions` : '1 question' };
     if (queued || Date.now() - Date.parse(l.ts) < 4e3) return { key: 'writing', text: queued && s.phase !== 'listening' ? 'queued' : 'writing…' };
-    return { key: 'idle', text: 'nothing waiting' };
+    return held || { key: 'idle', text: 'nothing waiting' };
   }
   // (one conversation: a reply not on screen yet, whichever thread the box writes in)
   if ((merged() || t !== curTrack()) && store.get(seenKey(t), '') !== l.id) return { key: 'ready', text: 'ready' };
   const n = openQs(t).length;
-  return n ? { key: 'turn', text: n > 1 ? `${n} questions` : 'your turn' } : { key: 'idle', text: 'nothing waiting' };
+  return n ? { key: 'turn', text: n > 1 ? `${n} questions` : 'your turn' } : held || { key: 'idle', text: 'nothing waiting' };
 }
 // Two threads are on by default (the learner asked: they hadn't seen the button), so the bar is
 // there from the start of a topic, saying the second thread isn't open yet. Only their own
@@ -736,6 +732,7 @@ const sinceText = ts => { const m = Math.round((Date.now() - Date.parse(ts)) / 6
 function drawTyping() {
   thread.querySelector('.typing')?.remove();
   thread.querySelector('.thread-idle')?.remove();
+  thread.querySelector('.held-note')?.remove();
   if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
   const s = app.status, m = merged(), t = m ? null : curTrack();
   // (one conversation: the learner's latest message still waiting for its reply, in either thread)
@@ -782,6 +779,20 @@ function drawTyping() {
       ['ready', 'turn', 'writing'].includes(so.key) ? h('button', { class: 'btn btn-small', onclick: () => switchTrack(o, { toReply: so.key === 'ready' }) }, `Thread ${o.toUpperCase()}: ${so.text}`, icon('chev')) : null);
   }
   if (node) thread.append(node);
+  const held = heldNote();
+  if (held) thread.append(held);
+}
+// Replies the app holds until the learner's next send (journal.js queueState, "Held replies": they
+// asked for it, #170): said in a quiet line under the conversation, so a reply that is ready
+// doesn't read as lost, and one click shows it for a learner who'd rather not answer first.
+function heldNote() {
+  const H = app.d.holding || [];
+  if (!H.length) return null;
+  const ts = [...new Set(H.map(trackOf))].sort(), where = ts.map(t => t.toUpperCase()).join(' and ');
+  const n = h('div', { class: 'held-note', role: 'status' },
+    h('span', { text: `${H.length > 1 ? 'Replies' : 'A reply'} in thread ${where} ${H.length > 1 ? 'are' : 'is'} ready: ${H.length > 1 ? 'they appear' : 'it appears'} when you send your next message, so nothing lands while you work on this one.` }),
+    h('button', { class: 'btn btn-small', title: 'Show it in the conversation now, without sending anything', onclick: async ev => { ev.currentTarget.disabled = true; try { await revealHeld(); } catch { ev.currentTarget.disabled = false; } } }, 'Show it now'));
+  return n;
 }
 
 export function onEntries(fresh) {
@@ -833,6 +844,8 @@ export function onEntries(fresh) {
     if (prev) prev.after(node); else thread.append(node);
     released.push(q);
   }
+  // a grade held with its reply: its mark on the learner's answer comes with it
+  for (const [id, by] of app.d.qs.after) { const g = freshIds.has(by) && app.d.byId.get(id); if (g?.kind === 'grade') redrawEntry(g.target); }
   if (win) { const b = thread.querySelector(':scope > .later > button'); if (b) b.lastChild.textContent = laterText(J); }
   markPending();
   drawTyping();
@@ -855,7 +868,8 @@ export function onEntries(fresh) {
   // one conversation, right after a send: the other thread's reply waiting there (afterSend)
   const other = mine && afterSendTo?.until > Date.now() && afterSendTo.slug === app.topic.slug ? afterSendTo.id : null;
   if (other) { afterSendTo = null; scrollToStart(other, true); }
-  else if (reply && (mine || awaited)) scrollToStart(reply.id, true);
+  // ("Show it now" on held replies: the learner asked to see them)
+  else if (reply && (mine || awaited || fresh.some(isReveal))) scrollToStart(reply.id, true);
   else if (mine) scrollBottom(true);
   else if (reply) showNewPill(reply.id);
   // the tutor's reply came (shown or offered by the pill; a review question released by the

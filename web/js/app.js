@@ -57,6 +57,13 @@ export async function send(kind, text, extra = {}) {
   ingest([j]);
   return j;
 }
+// "Show it now" on replies the app holds until the learner's next send (journal.js queueState):
+// a journal entry, so every device and the stats agree on when they were shown
+export async function revealHeld() {
+  const j = await postJSON('/api/reveal', { topic: app.topic.slug });
+  ingest([j]);
+  return j;
+}
 // (deadline: for all the tries together, so a request that waits for a free connection ends in
 // about 20 s with a message, not after five full timeouts)
 export async function postJSON(url, body, { tries = 5, timeout = 8000, deadline = Math.max(20e3, timeout) } = {}) {
@@ -117,7 +124,7 @@ function ingest(entries) {
   // a new hover note: the same words in the messages already drawn get it too (the new message is drawn with it)
   const newTip = fresh.some(e => e.role === 'tutor' && (e.text || e.newText || '').includes('](tip:'));
   if (newTip) configure({ tips: tipsOf(app.topic) });
-  if (fresh.some(e => e.role === 'tutor' && e.kind === 'message') && document.hidden) { unread++; document.title = `(${unread}) ${app.topic.meta.title} · learn`; }
+  if (fresh.some(e => e.role === 'tutor' && e.kind === 'message' && !e._held) && document.hidden) { unread++; document.title = `(${unread}) ${app.topic.meta.title} · learn`; }
   VIEWS[app.view]?.onEntries?.(fresh);
   if (newTip) for (const b of document.querySelectorAll('#thread .msg-body')) linkTerms(b);
   if (fresh.some(e => e.kind === 'level' || e.kind === 'grade')) renderLeft();

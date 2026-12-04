@@ -1577,10 +1577,13 @@ async function main() {
     await page.size(1400, 900); await sleep(200);
     const sentA = journal().find(e => e.role === 'user' && /answer in A/.test(e.text));
     assert(sentA.track === 'a' && sentA.replyTo, JSON.stringify(sentA));
-    // A's reply arrives while the learner reads B: A's tab says so, B stays on screen
-    await page.waitFor(`document.querySelector('.track-tab.st-ready:not(.on) .track-letter')?.textContent === 'A'`, { timeout: 8000 });
-    const replyA = journal().find(e => e.role === 'tutor' && /Echo \(answer\): answer in A/.test(e.text));
-    assert(replyA.track === 'a' && replyA.replyTo === sentA.id, JSON.stringify(replyA));
+    // A's reply comes while the learner works on B's question: the app holds it until their next send (#170); A's tab and a
+    // line under the conversation say it is ready, B stays on screen
+    const replyA = await until(() => journal().find(e => e.role === 'tutor' && /Echo \(answer\): answer in A/.test(e.text)), 'the reply in A');
+    assert(replyA.track === 'a' && replyA.replyTo === sentA.id && replyA.hold, JSON.stringify(replyA));
+    await page.waitFor(`document.querySelector('.track-tab.st-held:not(.on) .track-letter')?.textContent === 'A' && /reply after your send/.test(document.querySelector('.track-tab.st-held').innerText)`, { timeout: 8000 });
+    assert(/A reply in thread A is ready: it appears when you send your next message/.test(await page.eval(`document.querySelector('.held-note')?.innerText || ''`)), 'the held reply is said under the conversation');
+    assert(/held reply, thread a: /.test(learn('pending', 'demo')) && /Held replies: 1/.test(learn('resume', 'demo')), 'pending and resume list the held reply');
     assert((await until(() => fakeLog().find(l => l.event === 'replied' && l.id === sentA.id), 'the fake tutor logged its reply in A')).head.includes('track=a'), 'wait did not print track=a');
     assert(journal().find(e => e.kind === 'grade' && e.target === sentA.id)?.track === 'a', 'grade not in thread a');
     // answer in B: back to A, at its reply
@@ -1592,7 +1595,9 @@ async function main() {
     await until(() => journal().find(e => e.role === 'tutor' && e.track === 'b' && /answer in B/.test(e.text)), 'B reply');
     assert(/two threads: \d+ replies/.test(learn('latency', 'demo')), learn('latency', 'demo'));
     // a thread with nothing for the learner says so (tab and thread), and sending in the other doesn't take them there
-    await page.waitFor(`document.querySelector('.track-tab.st-ready:not(.on) .track-letter')?.textContent === 'B'`, { timeout: 8000 });
+    // (B's reply came while A's question was on screen: held, until the next send)
+    await page.waitFor(`document.querySelector('.track-tab.st-held:not(.on) .track-letter')?.textContent === 'B'`, { timeout: 8000 });
+    assert(/^A reply in thread B is ready/.test(await page.eval(`document.querySelector('.held-note')?.innerText || ''`)), 'the line is about B\'s reply now, A\'s is shown');
     // "Stay here": sending doesn't take the learner to the other thread, though it has something ready
     await page.click('#trackInfo');
     await page.click('#trackStay');
@@ -1697,8 +1702,8 @@ async function main() {
       await page.click('#openThreadsBtn');
       await page.waitFor(`document.querySelectorAll('.track-tab').length === 2 && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
       await until(() => { const J = journal(), i = J.findLastIndex(e => e.kind === 'tracks' && e.open); return i >= 0 && J.slice(i).some(e => e.track === 'b' && e.question); }, 'B opened with its question');
-      // a question in A too, asked last (whatever earlier tests left open there)
-      const pa = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'a', '--expect', 'anything'], { env: ENV, input: 'Back to the main line.\n\n:::question\nA question in thread A?\n:::', encoding: 'utf8' });
+      // a question in A too, asked last (whatever earlier tests left open there; --now: B's question is on screen, so it would be held)
+      const pa = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'a', '--now', '--expect', 'anything'], { env: ENV, input: 'Back to the main line.\n\n:::question\nA question in thread A?\n:::', encoding: 'utf8' });
       assert(pa.status === 0, pa.stderr);
       const j0 = journal(), bq = j0.filter(e => e.track === 'b' && e.question).pop(), aq = pendingQuestion(j0, 'a');
       assert(bq && aq && /A question in thread A/.test(aq.text), 'a question open in each thread');
@@ -1718,29 +1723,43 @@ async function main() {
       const sentA = await until(() => journal().find(e => e.role === 'user' && /one-column answer in A/.test(e.text)), 'A answer');
       assert(sentA.track === 'a' && sentA.replyTo === aq.id, JSON.stringify(sentA));
       await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !document.querySelector('#composer .q-strip')`, { timeout: 3000 });
-      // writing B's answer while A's reply (with a new question) arrives: the box keeps B's question, and the box itself
+      // writing B's answer while A's reply (with a new question) comes: the app holds it (#170), nothing moves; a line says it is ready
       await page.click('#answerBox'); await page.eval(`window.__box = document.querySelector('#answerBox')`);
       await page.type('half of B');
       const aq2 = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'a' && e.question && /one-column answer in A/.test(e.text)), 'A reply');
+      await page.waitFor(`/A reply in thread A is ready/.test(document.querySelector('.held-note')?.innerText || '')`, { timeout: 5000 });
+      const kept = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, picks: document.querySelectorAll('#composer .q-pick').length, shown: !!document.querySelector('[id="m-${aq2.id}"]'), jump: document.querySelector('#composer .q-jump .thread-mark')?.textContent })`);
+      assert(kept.same && kept.v === 'half of B' && !kept.picks && !kept.shown && kept.jump === 'B', 'a held reply changes nothing while they write: ' + JSON.stringify(kept));
+      // a question that must not wait (--now) arrives while they write: the box keeps B's question, and the box itself
+      const now = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'a', '--now', '--expect', 'anything'], { env: ENV, input: 'A correction that cannot wait.\n\n:::question\nThe urgent A question?\n:::', encoding: 'utf8' });
+      assert(now.status === 0 && !/held/.test(now.stdout), now.stderr + now.stdout);
+      const aqNow = journal().filter(e => e.track === 'a' && e.question).pop();
       await page.waitFor(`document.querySelectorAll('#composer .q-pick').length === 2`, { timeout: 5000 });
-      const kept = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, on: document.querySelector('#composer .q-pick.on')?.dataset.q })`);
-      assert(kept.same && kept.v === 'half of B' && kept.on === bq.id, 'a question arriving took the box: ' + JSON.stringify(kept));
+      const kept2 = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, on: document.querySelector('#composer .q-pick.on')?.dataset.q })`);
+      assert(kept2.same && kept2.v === 'half of B' && kept2.on === bq.id, 'a question arriving took the box: ' + JSON.stringify(kept2));
       // the strip picks the other one, the text stays; "Answer this" on B's message picks it back
-      await page.click(`#composer .q-pick[data-q="${aq2.id}"]`);
-      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${aq2.id}' && document.querySelector('#answerBox').value === 'half of B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
+      await page.click(`#composer .q-pick[data-q="${aqNow.id}"]`);
+      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${aqNow.id}' && document.querySelector('#answerBox').value === 'half of B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
       await page.eval(`document.querySelector('[id="m-${bq.id}"] .answer-this').click()`);
       await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${bq.id}'`, { timeout: 3000 });
-      // sent in B: A's reply, which came while they wrote, is shown from its start; the box is on A's question
+      // sent in B: A's reply, held while they wrote, is shown right after their answer, from its start; the box is on A's question
       await page.eval(`document.querySelector('#threadScroll').scrollTop = 0`); await sleep(100);   // (reading higher up: the reply is out of sight)
       await page.click('#answerBox'); await page.key('Enter', { meta: true });
       const sentB = await until(() => journal().find(e => e.role === 'user' && e.text === 'half of B'), 'B answer');
       assert(sentB.track === 'b' && sentB.replyTo === bq.id, JSON.stringify(sentB));
-      await page.waitFor(`(() => { const n = document.querySelector('[id="m-${aq2.id}"]'), s = document.querySelector('#threadScroll').getBoundingClientRect(), r = n.getBoundingClientRect(); return r.top >= s.top - 2 && r.top < s.bottom - 60; })()`, { timeout: 4000 });
+      await page.waitFor(`(() => { const n = document.querySelector('[id="m-${aq2.id}"]'), s = document.querySelector('#threadScroll').getBoundingClientRect(), r = n?.getBoundingClientRect(); return !!r && r.top >= s.top - 2 && r.top < s.bottom - 60; })()`, { timeout: 4000 });
       await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'A'`, { timeout: 3000 });
+      assert(await page.eval(`(() => { const ids = [...document.querySelectorAll('#thread .msg')].map(m => m.dataset.id); return ids.indexOf('${aq2.id}') === ids.indexOf('${sentB.id}') + 1; })()`), 'the held reply stands right after the send that showed it');
+      // its grade mark comes with it, and the reply says what it grades (the answer is not right above it)
+      assert(await page.eval(`!!document.querySelector('[id="m-${sentA.id}"] .badge[class*="verdict-"]') && !!document.querySelector('[id="m-${aq2.id}"] .grade-ctx')`), 'the grade and its context');
       // the learner's own messages carry their thread too
       assert(await page.eval(`document.querySelector('[id="m-${sentA.id}"] .thread-mark')?.textContent === 'A' && document.querySelector('[id="m-${sentB.id}"] .thread-mark')?.textContent === 'B'`), 'own messages marked');
-      // t: the box goes to the other thread
-      await until(() => journal().find(e => e.role === 'tutor' && e.track === 'b' && /half of B/.test(e.text)), 'B reply');
+      // t: the box goes to the other thread. B's reply came while A's question was on screen: held; "Show it now" shows it
+      const rB = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'b' && /half of B/.test(e.text)), 'B reply');
+      await page.waitFor(`/A reply in thread B is ready/.test(document.querySelector('.held-note')?.innerText || '')`, { timeout: 5000 });
+      await page.click('.held-note button');
+      await page.waitFor(`!!document.querySelector('[id="m-${rB.id}"]') && !document.querySelector('.held-note')`, { timeout: 4000 });
+      { const pd = learn('pending', 'demo'), rv = journal().filter(e => e.kind === 'tag' && e.tag === 'reveal'); assert(rv.length === 1 && rv[0].role === 'system' && !/── held reply/.test(pd), 'shown by a journal entry, not a message to the tutor: ' + JSON.stringify(rv) + pd); }
       await page.eval(`document.activeElement.blur()`);
       await page.key('t');
       await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B'`, { timeout: 3000 });
@@ -4387,7 +4406,8 @@ async function main() {
     // two threads: an answer sent in thread a that was for thread b's question
     learn('track', 'cells', 'open', 'Thread one', 'Thread two');
     try {
-      const mk = (t, text) => { const r = run(`${text}\n\n:::question\n${text}?\n:::`, '--track', t); assert(r.status === 0, r.stderr); return jl().filter(e => e.question).at(-1); };
+      // (--now: both on screen at once, as the learner saw them before replies were held)
+      const mk = (t, text) => { const r = run(`${text}\n\n:::question\n${text}?\n:::`, '--track', t, '--now'); assert(r.status === 0, r.stderr); return jl().filter(e => e.question).at(-1); };
       const qa = mk('a', 'Question of thread a'), qb = mk('b', 'Question of thread b');
       const stray = say({ kind: 'answer', text: 'this answers b', track: 'a', replyTo: qa.id });
       assert(/no answer to grade in thread b.*--grade-of/s.test(run('', '--grade', 'wrong', '--track', 'b').stderr), 'hint for an answer in the other thread');
@@ -4904,7 +4924,8 @@ async function main() {
     assert(/only one thread is open/.test(run(Q('Early'), '--queue', '--expect', 'x').stderr), 'the queue needs the second thread');
     learn('track', 'cells', 'open', 'Lesson thread', 'Review thread');
     try {
-      assert(run(Q('Lesson-a'), '--track', 'a', '--expect', 'ra').status === 0 && run(Q('Lesson-b'), '--track', 'b', '--expect', 'rb').status === 0, 'the threads\' own questions');
+      // (--now: both on screen from the start; posted the usual way, b's would wait for the learner's next send)
+      assert(run(Q('Lesson-a'), '--track', 'a', '--expect', 'ra').status === 0 && run(Q('Lesson-b'), '--track', 'b', '--expect', 'rb', '--now').status === 0, 'the threads\' own questions');
       const pa = jl().filter(e => e.question).at(-2), pb = jl().filter(e => e.question).at(-1);
       assert(/needs a :::question/.test(run('No question here.', '--queue', '--expect', 'x').stderr) && /--expect/.test(run(Q('NoRubric'), '--queue').stderr), 'a queued question needs a question block and a rubric');
       const r1 = run(Q('Queued-one'), '--queue', '--expect', 'rubric one', '--skill', '1.1'), r2 = run(Q('Queued-two'), '--queue', '--expect', 'rubric two');
@@ -4960,15 +4981,18 @@ async function main() {
       assert(p1.includes('review queue, thread b: shown to the learner now') && (p1.match(/review queue, thread b: held/g) || []).length === 2, 'pending says which one the learner sees: ' + p1);
       assert(/Review queue: 1 on the learner's screen, 2 held/.test(res1) && res1.includes(`${q1.id} SHOWN NOW`) && res1.includes(`${q2.id} held`), 'resume says which one the learner sees');
 
-      // ---- writing the answer to queued one; a grade with feedback arrives, then an ordinary question
+      // ---- writing the answer to queued one; a grade with feedback comes (held: the learner is answering), then an ordinary question
       await page.click('#answerBox'); await page.type('draft for queued one'); await sleep(200);
       const top1 = (await ui()).top;
       const g = run('Good, and here is why.', '--track', 'b', '--grade', 'correct', '--grade-of', ansB.id);
-      assert(g.status === 0 && jl().find(e => e.kind === 'grade' && e.target === ansB.id)?.questionId === pb.id, g.stderr + g.stdout);
-      await page.waitFor(`document.querySelector('.thread .verdict-correct') && document.querySelector('#thread').innerText.includes('Good, and here is why.')`);
+      assert(g.status === 0 && jl().find(e => e.kind === 'grade' && e.target === ansB.id)?.questionId === pb.id && /^held: the learner sees it right after their next send/m.test(g.stdout), g.stderr + g.stdout);
+      const gMsg = jl().filter(e => e.role === 'tutor' && e.kind === 'message').at(-1);
+      await page.waitFor(`!!document.querySelector('.held-note')`);
       u = await ui();
-      assert(u.text === 'draft for queued one' && u.focus && u.box.includes('Queued-one QUESTION') && u.pend === q1.id && u.top === top1 && u.pill && u.on === 'B', 'a grade and its feedback arriving keep the draft, the target and the place; the reply is offered by the pill: ' + JSON.stringify({ ...u, thread: '', ids: 0, top1 }));
-      assert(run(Q('Lesson-b2'), '--track', 'b', '--expect', 'rb2').status === 0, 'an ordinary question next to the revealed one');
+      assert(u.text === 'draft for queued one' && u.focus && u.box.includes('Queued-one QUESTION') && u.pend === q1.id && u.top === top1 && !u.pill && u.on === 'B' && !u.thread.includes('Good, and here is why.') && !await page.eval(`!!document.querySelector('.thread .verdict-correct')`),
+        'a grade and its feedback are held while the learner answers: nothing on screen changes but a line under the conversation: ' + JSON.stringify({ ...u, thread: '', ids: 0, top1 }));
+      // (--now: a question that must not wait, which can still arrive while they write)
+      assert(run(Q('Lesson-b2'), '--track', 'b', '--expect', 'rb2', '--now').status === 0, 'an ordinary question next to the revealed one');
       const pb2 = lastQ();
       await page.waitFor(`document.querySelectorAll('.q-strip .q-pick').length === 2`);
       u = await ui();
@@ -4984,6 +5008,9 @@ async function main() {
       await page.waitFor(`!document.querySelector('.q-strip') && document.querySelector('.msg.pending-q')?.dataset.id === '${pb2.id}'`, { timeout: 4000 });
       const ans1 = jl().filter(e => e.role === 'user').at(-1);
       assert((await sent())[1].replyTo === q1.id && ans1.replyTo === q1.id && ans1.text === 'draft for queued one', 'the answer to the queued question names it: ' + JSON.stringify(await sent()));
+      // sent: the feedback held meanwhile is shown right after it, with its grade mark on the answer it grades
+      await page.waitFor(`!!document.querySelector('[id="m-${gMsg.id}"]') && !!document.querySelector('[id="m-${ansB.id}"] .verdict-correct') && !document.querySelector('.held-note')`, { timeout: 4000 });
+      assert((await ui()).ids.slice(-2).join() === [ans1.id, gMsg.id].join(), 'the held feedback stands after the send that showed it');
       // the thread's own question is open: the next queued one waits for it
       u = await ui();
       assert(u.tags.join() === 'Review' && u.box.includes('Lesson-b2 QUESTION') && !u.thread.includes('Queued-two'), 'the queue waits while the thread has an open question: ' + JSON.stringify({ ...u, thread: '', ids: 0 }));
@@ -5020,6 +5047,7 @@ async function main() {
       const ansB2 = say({ kind: 'answer', text: 'my answer to lesson b2', track: 'b', replyTo: pb2.id });
       await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q2.id}'`, { timeout: 4000 });
       u = await ui();
+      // (the feedback on queued one was shown as posted: a's question, the only other one open, had been passed over twice by then, journal.js IGNORED)
       assert(u.ids.slice(-2).join() === [ansB2.id, q2.id].join() && u.tags.join() === 'Review,Review question' && u.box.includes('Queued-two QUESTION') && !u.thread.includes('Queued-three'), 'released by the answer, shown after it: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
       // a reload (or another device) shows the same conversation in the same order
       const order = u.ids.slice(-12).join();
@@ -5050,7 +5078,8 @@ async function main() {
       await page.waitFor(`!document.querySelector('.msg.pending-q') && !document.querySelector('.queue-tag.open')`);
       { const pq = learn("pending", "cells"); assert(!/── review queue/.test(pq), "the queue is empty: " + pq); }
 
-      // ---- nothing open in b, the learner writes a remark; a queued question arrives and is shown (nothing else is open), but does not take the remark
+      // ---- nothing open in b, the learner writes a remark; a queued question arrives and is shown (nothing else is open: a's question
+      // has been passed over by every answer since, journal.js IGNORED), but does not take the remark
       await page.click('#answerBox'); await page.type('a remark, not an answer'); await sleep(200);
       const top2 = (await ui()).top;
       const r4 = run(Q('Queued-four'), '--queue', '--expect', 'rubric four');
@@ -5162,6 +5191,132 @@ async function main() {
       await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone');
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
+  });
+  await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, or in a burst, it shows at once; a reload shows the same; one thread holds nothing', async () => {
+    const slug = 'hold', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', slug, ...a], { env: ENV, input, encoding: 'utf8' });
+    const jl = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const last = () => jl().filter(e => e.role === 'tutor' && e.kind === 'message').at(-1);
+    const Q = name => `${name} intro.\n\n:::question\n${name} QUESTION?\n:::`;
+    const ids = () => page.eval(`[...document.querySelectorAll('#thread .msg')].map(m => m.dataset.id)`);
+    const has = id => page.eval(`!!document.querySelector('[id="m-${id}"]')`);
+    const note = () => page.eval(`document.querySelector('.held-note')?.innerText || ''`);
+    const box = () => page.eval(`document.querySelector('#composer .box-q')?.innerText || ''`);
+    const open = async () => {
+      await page.nav(`${BASE}/?load=${Date.now()}#/${slug}/learn`, 1200);   // (a full load: a new topic is not in a page loaded before it)
+      // (what the page sends is written to the journal, not put in a tutor's inbox)
+      await page.eval(`(() => { const of = window.fetch; window.fetch = async (u, o) => {
+        if (!String(u).endsWith('/api/send')) return of(u, o);
+        const { topic, cid, ...e } = JSON.parse(o.body);
+        const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
+        return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
+    };
+    const answer = async text => {
+      await page.click('#answerBox'); await page.type(text); await page.key('Enter', { meta: true });
+      return until(() => jl().find(e => e.role === 'user' && e.text === text), text);
+    };
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic');
+      await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox'); for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick|track|trackStay):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k);`);
+      learn('track', slug, 'open', 'Lesson', 'Review');
+      // ---- nothing open on the learner's screen: shown at once; a follow-up in the same thread a moment later goes with it
+      const p1 = run(Q('A-one'), '--track', 'a', '--expect', 'ra1');
+      assert(p1.status === 0 && /shown to the learner now/.test(p1.stdout), p1.stderr + p1.stdout);
+      const qa1 = last();
+      assert(qa1.hold === true && qa1.track === 'a', 'post marks a two-thread reply: ' + JSON.stringify(qa1));
+      const p2 = run('And a drawing I forgot, for the same question.', '--track', 'a');
+      assert(p2.status === 0 && /shown to the learner now/.test(p2.stdout), 'a burst in the same thread is not held behind the question its first message opened: ' + p2.stdout);
+      const fa1 = last();
+      // ---- the other thread's question, posted while A-one's is on screen: held
+      const p3 = run(Q('B-one'), '--track', 'b', '--expect', 'rb1');
+      assert(p3.status === 0 && /^held: the learner sees it right after their next send/m.test(p3.stdout) && p3.stdout.includes(qa1.id), 'post says it is held, and behind what: ' + p3.stdout);
+      const qb1 = last();
+      assert(/held reply, thread b: /.test(learn('pending', slug)) && /Held replies: 1/.test(learn('resume', slug)), 'pending and resume list it');
+      await open();
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('A-one QUESTION')`, { timeout: 5000 });
+      assert(await has(qa1.id) && await has(fa1.id) && !await has(qb1.id) && /^A reply in thread B is ready: it appears when you send your next message/.test(await note()), 'B-one is held, said under the conversation: ' + await note());
+      await page.shot('held-reply');
+      // ---- the learner answers A-one: B-one appears right after the send, and the box goes to it
+      const a1 = await answer('my answer to A-one');
+      assert(a1.replyTo === qa1.id && a1.track === 'a', JSON.stringify(a1));
+      await page.waitFor(`!!document.querySelector('[id="m-${qb1.id}"]') && !document.querySelector('.held-note')`, { timeout: 5000 });
+      let I = await ids();
+      assert(I.indexOf(qb1.id) === I.indexOf(a1.id) + 1, 'shown right after the send: ' + I.slice(-4));
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('B-one QUESTION')`, { timeout: 3000 });
+      assert(await page.eval(`document.querySelector('[id="m-${qb1.id}"] .thread-mark')?.textContent`) === 'B', 'in its thread');
+      // ---- the grade of A-one with its feedback and the next A question comes while B-one is on screen: held, the mark too
+      const p4 = run(`Right, and here is why.\n\n${Q('A-two')}`, '--track', 'a', '--grade', 'correct', '--grade-of', a1.id, '--expect', 'ra2');
+      assert(p4.status === 0 && /^held:/m.test(p4.stdout), p4.stderr + p4.stdout);
+      const qa2 = last(), g = jl().find(e => e.kind === 'grade' && e.target === a1.id);
+      assert(g.hold && g.ts === qa2.ts, 'the grade goes with its message: ' + JSON.stringify(g));
+      await page.waitFor(`/A reply in thread A is ready/.test(document.querySelector('.held-note')?.innerText || '')`, { timeout: 5000 });
+      assert(!await has(qa2.id) && !await page.eval(`!!document.querySelector('[id="m-${a1.id}"] .badge[class*="verdict-"]')`) && (await box()).includes('B-one QUESTION'), 'the reply and its grade mark are held, the box stays on B-one');
+      // `pending` does not offer the held question as open; a reload shows the same
+      const pd = learn('pending', slug);
+      assert(/── thread a: [^\n]*\n\(no pending question\)/.test(pd) && pd.includes(`held reply, thread a: ${qa2.id}`), 'pending: ' + pd);
+      const before = await ids();
+      await open();
+      await page.waitFor(`!!document.querySelector('.held-note')`, { timeout: 5000 });
+      assert((await ids()).join() === before.join() && !await has(qa2.id) && (await box()).includes('B-one QUESTION'), 'after a reload, the same: ' + JSON.stringify({ before: before.slice(-4), now: (await ids()).slice(-4) }));
+      // ---- the learner answers B-one: A's reply appears right after that answer, with its mark, and says what it grades
+      const b1 = await answer('my answer to B-one');
+      assert(b1.replyTo === qb1.id && b1.track === 'b', JSON.stringify(b1));
+      await page.waitFor(`!!document.querySelector('[id="m-${qa2.id}"]') && !!document.querySelector('[id="m-${a1.id}"] .verdict-correct')`, { timeout: 5000 });
+      I = await ids();
+      assert(I.indexOf(qa2.id) === I.indexOf(b1.id) + 1, 'right after the send that showed it: ' + I.slice(-4));
+      const ctx = await page.eval(`document.querySelector('[id="m-${qa2.id}"] .grade-ctx')?.innerText || ''`);
+      assert(/A-one QUESTION/.test(ctx) && /my answer to A-one/.test(ctx), 'its answer is not right above it: the question and the answer are shown with it: ' + ctx);
+      assert(await page.eval(`document.querySelector('[id="m-${qa2.id}"] .thread-mark')?.textContent`) === 'A' && (await box()).includes('A-two QUESTION'), 'in thread A; the box goes to its question');
+      await page.shot('held-reply-shown');
+      // a reload: the same order
+      const shownOrder = await ids();
+      await open();
+      await page.waitFor(`!!document.querySelector('[id="m-${qa2.id}"]')`, { timeout: 5000 });
+      assert((await ids()).join() === shownOrder.join(), 'after a reload, the same order');
+      // the wait is counted from when it could be seen: shown by the learner's own send, with B-one there to read, it was not felt
+      const rows = JSON.parse(execFileSync(process.execPath, ['-e', `const S = require('./app/store'); console.log(JSON.stringify(require('./app/sysstats').replyWaits(S.readJournal(${JSON.stringify(slug)}))))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+      const w = rows.find(r => r.at === a1.ts);
+      assert(w && Math.abs(w.s - (Date.parse(b1.ts) - Date.parse(a1.ts)) / 1000) < 0.01 && w.hidden, 'the reply to A-one counts from the send that showed it, hidden: ' + JSON.stringify(w));
+      // ---- a reply held at the fold into one thread is shown there; with one thread nothing is held
+      assert(/^held:/m.test(run('A note for later, in B.', '--track', 'b').stdout), 'held: A-two is on screen');
+      const nb = last();
+      learn('track', slug, 'close');
+      await page.waitFor(`!!document.querySelector('[id="m-${nb.id}"]')`, { timeout: 5000 });
+      const p5 = run(Q('One-thread'), '--expect', 'r1t');
+      const q1t = last();
+      assert(p5.status === 0 && !q1t.hold && !/held/.test(p5.stdout), 'one thread: no hold: ' + p5.stdout);
+      await page.waitFor(`!!document.querySelector('[id="m-${q1t.id}"]') && !document.querySelector('.held-note')`, { timeout: 5000 });
+      assert(/hold: ok/.test(learn('check', slug)), 'check');
+    } finally {
+      await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; for (const k of Object.keys(localStorage)) if (/^learn:(track|trackStay|draft|qpick)/.test(k) && k.includes('${slug}')) localStorage.removeItem(k); localStorage.removeItem('learn:topic')`).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
+  await test('held replies, the replay (journal.js queueState): what the learner left in the thread they wrote in does not hold back the reply they wait for; a question passed over twice holds nothing; a held question withdrawn is shown closed; "Show it now" shows; a review question queued before replies were held goes as it went', async () => {
+    const code = "const S = require('./app/store'); let n = 0, s = 0; const id = () => 'h.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}) });"
+      + " const st = J => S.queueState(J); const out = {};"
+      // an ask in a while a's question is open (nothing in b): the answer to it is not held
+      + " { const qa = q('a'), ask = u('a', 'ask'), r = m('a', { ts: '2026-01-01T01:00:00.000Z' }); out.ask = st([T, qa, ask, r]).hidden.has(r.id); }"
+      // b's question passed over by two answers in a: a's replies are no longer held behind it
+      + " { const qb = q('b', { hold: undefined }), qa = q('a', { hold: undefined }), a1 = u('a', 'answer', qa.id), r1 = q('a', { ts: '2026-01-01T01:00:00.000Z' }), sh = { id: id(), ts: '2026-01-01T01:01:00.000Z', role: 'system', kind: 'tag', tag: 'reveal' }, a2 = { ...u('a', 'answer', r1.id), ts: '2026-01-01T01:02:00.000Z' }, r2 = m('a', { ts: '2026-01-01T01:10:00.000Z' });"
+      + "   const J = [T, qb, qa, a1, r1]; out.once = st(J).hidden.has(r1.id); const k = st([...J, sh]); out.reveal = !k.hidden.has(r1.id) && k.after.get(r1.id) === sh.id; out.twice = st([...J, sh, a2, r2]).hidden.has(r2.id); }"
+      // a held question withdrawn before it was shown: shown at the next send, not open
+      + " { const qa = q('a', { hold: undefined }), hb = q('b'), w = { id: id(), ts: ts(), role: 'tutor', kind: 'withdraw', target: hb.id }, a = u('a', 'answer', qa.id); const J = [T, qa, hb, w, a]; out.withdrawn = [st(J).after.get(hb.id) === a.id, S.pendingQuestion(J, 'b')]; }"
+      // a review question from before (no hold): shown at its post when its thread has nothing open, as it always was
+      + " { const qa = q('a', { hold: undefined }), old = q('b', { queue: true, hold: undefined }), now = q('b', { queue: true }); out.legacy = [st([T, qa, old]).open.map(e => e.id).join() === old.id, st([T, qa, now]).held.length]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.ask === false, 'a question of their own in the thread whose question stands open: its answer comes at once: ' + JSON.stringify(r));
+    assert(r.once === true && r.reveal === true && r.twice === false, 'held behind b\'s question passed over once; "Show it now" shows it there; passed over twice it holds nothing: ' + JSON.stringify(r));
+    assert(r.withdrawn[0] === true && r.withdrawn[1] === null, 'a withdrawn held question is shown at the send, and not open: ' + JSON.stringify(r));
+    assert(r.legacy[0] === true && r.legacy[1] === 1, 'a queued question without hold goes as before; with hold it waits for a send: ' + JSON.stringify(r));
   });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');

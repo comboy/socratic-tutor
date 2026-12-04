@@ -609,8 +609,11 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   only such lines (and `>` lines) is saved as an `ask` without `replyTo`: it answers nothing.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
-  after the entry that closed the one before; `queueState` in `web/js/journal.js` replays which
-  are shown, held or closed, and where each stands in the conversation)
+  after the entry that closed the one before; `hold: true` (on a message and its grade, put by
+  `post` while two threads are open, not with `--now`): held while the learner has a question open
+  on screen and shown right after their next send. `queueState` in `web/js/journal.js` replays which
+  are shown, held or closed, and where each stands in the conversation; `shownOrder` gives the
+  journal in the order the learner saw it)
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
   closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `regrades`:
   the id of the grade it replaces, when the message was graded already (`bin/learn grade`). A later
@@ -625,7 +628,9 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   and `versions: [{ text, ts }, …]` (what it said before, oldest first). `readJournalFile` is the
   raw lines.
 - `tag`: `{"kind": "tag", "tag": "meta", "ids": ["2026-11-22.33", …]}` marks earlier entries
-  (`bin/learn meta`); `"off": true` takes the tag back.
+  (`bin/learn meta`); `"off": true` takes the tag back. `{"role": "system", "kind": "tag", "tag":
+  "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
+  tutor).
 - `tracks`: `{"kind": "tracks", "open": true, "titles": {"a": "…", "b": "…"}}` opens two threads,
   `{"kind": "tracks", "open": false}` goes back to one (`bin/learn track`). While open, lesson
   entries carry `"track": "a"` or `"b"` (none means `a`); each thread has its own pending

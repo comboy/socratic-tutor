@@ -134,17 +134,25 @@ export function awaitingReply(J, track = null) {
 // `post --grade-of <id>`, and that grade closes the question it was for, and not the one the UI
 // attached the message to (which stays, or becomes, open). For an answer sent the usual way the
 // grade names the same question the answer did, so nothing changes.
+// Held replies (journal.js queueState, below): a held question is not on the learner's screen, so
+// it is not open until the app shows it, and then it is open from there: this reads the journal in
+// the order the learner saw it (shownOrder). An answer sent while it was held can't be to it. (A grade
+// held with its reply still says which question an answer was for: read from the whole journal.)
 export function pendingQuestion(J, track = null, meta = metaIds(J)) {
+  return pendingIn(J.some(e => e.hold) ? shownOrder(J, queueState(J, meta)) : J, track, meta, J);
+}
+function pendingIn(J, track, meta, all = J) {
   const answered = new Map();   // learner message -> the question its grade says it answered
-  for (const e of J) if (e.kind === 'grade' && e.questionId && e.target) answered.set(e.target, e.questionId);
+  for (const e of all) if (e.kind === 'grade' && e.questionId && e.target) answered.set(e.target, e.questionId);
   let pending = null;
+  const gone = new Set();   // withdrawn: (a held question withdrawn before it was shown comes after its withdrawal)
   for (const e of J) {
     if (meta.has(e.id)) continue;
     // withdrawn by the tutor (`bin/learn question withdraw`): closed without an answer
-    if (e.kind === 'withdraw') { if (pending && pending.id === e.target) pending = null; continue; }
+    if (e.kind === 'withdraw') { gone.add(e.target); if (pending && pending.id === e.target) pending = null; continue; }
     if (e.role === 'user' && answered.has(e.id)) { if (pending && answered.get(e.id) === pending.id) pending = null; continue; }
     if (track && trackOf(e) !== track) continue;
-    if (e.role === 'tutor' && e.kind === 'message' && e.question && !e.queue) pending = e;   // a queued review question is open on its own (queueState)
+    if (e.role === 'tutor' && e.kind === 'message' && e.question && !e.queue) { if (!gone.has(e.id)) pending = e; }   // a queued review question is open on its own (queueState)
     else if (e.role === 'user' && e.kind === 'answer' && pending && (!e.replyTo || e.replyTo === pending.id)) pending = null;
   }
   return pending;
@@ -196,7 +204,7 @@ export function applyCorrections(J) {
 export function passedOver(J, q, { own = false } = {}) {
   // (a review question held by the app is counted from the entry that released it: it wasn't on
   // screen before, so nothing went past it)
-  const from = (q.queue && queueState(J).after.get(q.id)) || q.id;
+  const from = ((q.queue || q.hold) && queueState(J).after.get(q.id)) || q.id;
   const t = trackOf(q); let n = 0, on = false;
   for (const e of J) {
     if (e.id === from) { on = true; continue; }
@@ -218,31 +226,93 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 // and the thread read as a tangle of questions (the learner, 2026-12-01: "don't show me all the
 // questions… two threads exist solely for the latency"). So a queued question is held by the app
 // and *revealed* only when its thread has no open question on screen (no pending question, no
-// revealed queued one still open): at its own post if nothing was open then, otherwise at the
-// entry that closed the previous one (the learner's answer or skip, or a grade naming it), oldest
-// first. All of it is replayed from the journal, so it is the same after a reload and on every
-// device, and a question's place never changes once it is revealed.
+// revealed queued one still open), oldest first, and (posted since replies are held, below) only
+// at a moment a held reply could be shown. All of it is replayed from the journal, so it is the
+// same after a reload and on every device, and a question's place never changes once it is
+// revealed.
 // A queued question is closed by the learner's answer to it (replyTo), by "skip" on it, or by a
 // grade that names it; each answer is graded on its own (`post --grade … --grade-of <answer>`). It
 // never is, and never closes, the thread's pending question. Folding the threads back into one
 // drops the queue: what was held then was never asked, and stays out of the conversation.
-// -> { open: revealed and not closed yet (at most one per thread), held: waiting their turn,
-//      oldest first, hidden: Set of ids the learner has never been shown (held or dropped),
-//      after: Map question id -> id of the entry that released it (it is shown right after that
-//      entry, not where it was posted; absent when it was revealed where it was posted) }
+//
+// Held replies ("hold": true, which `post` puts on every lesson message and grade while two threads
+// are open, unless --now). Shown as one conversation, a reply that came while the learner read or
+// answered the other thread's question was "dropped in": "now I'm not sure if reading the question
+// here or reply there" (12-04, #164); a workaround (the feedback riding on the next queued
+// question) put each grade one question late, under an unrelated one: "it's a mess, some answers
+// appear from many questions ago" (#171). Their model, said several times (#170): the second
+// thread is there so the tutor prepares while they work; "you push it after I send answer; if you
+// send it earlier it's distracting". So:
+//  - a reply (a message, or a grade with its message) posted while the learner has an open question
+//    on screen to work on, in either thread, is held; posted while they have none (they wait on
+//    the tutor) it is shown at once. A question to work on: one shown since their last send, or one
+//    in the other thread (after a send the box goes there). Not one that stood in the thread they
+//    last sent in when they sent: they wrote there without answering it (a question of their own,
+//    a button) and wait for the reply;
+//  - what is held is shown at their next send, in either thread (any message of theirs: an
+//    instruction or an app remark too), right after it, in post order, its grade mark with it; or
+//    the moment nothing is open any more (a withdrawal, a grade closing the last open question);
+//    or when they ask for it ("Show it now": a { kind: "tag", tag: "reveal" } entry); or when the
+//    threads are folded into one;
+//  - a burst stays together: a message the tutor posts in the same thread within BURST_MS of its
+//    previous one there, the learner having sent nothing between, goes the way that one went (held
+//    with it, or shown under it), so a follow-up isn't stranded behind the question the first one
+//    just opened (on the real journals such bursts are seconds apart, median 4-10 s);
+//  - a question passed over IGNORED times (answers to other questions since it was shown) holds
+//    nothing back any more: a learner leaving a question aside would otherwise see no reply
+//    without answering it;
+//  - a queued question marked hold is revealed only at such a moment too (a send, nothing open),
+//    so a prepared question doesn't appear in b while they read a's; one without (posted before
+//    this) goes as it always went, the moment its thread had nothing open.
+// One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
+// -> { open: revealed queued questions not closed yet (at most one per thread), held: queued ones
+//      waiting their turn, oldest first, holding: held replies and grades not shown yet, in post
+//      order, hidden: Set of ids the learner has never been shown (held or dropped), after: Map id
+//      -> id of the entry that released it (it is shown right after that entry, not where it was
+//      posted; absent when it was shown where it was posted) }
+export const IGNORED = 2;
+export const BURST_MS = 3 * 60e3;
+const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
+const isSend = e => e.role === 'user' && !e.imported && SENDS.includes(e.kind);
+export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export function queueState(J, meta = metaIds(J)) {
-  const out = { open: [], held: [], hidden: new Set(), after: new Map() };
-  if (!J.some(e => e.queue)) return out;
+  const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map() };
+  if (!J.some(e => e.queue || e.hold)) return out;
   const { hidden, after } = out;
   const st = { a: { pending: null, lastQ: null, shown: null, held: [], past: 0 }, b: { pending: null, lastQ: null, shown: null, held: [], past: 0 } };
   const qById = new Map(), closedBy = new Map();   // questions seen so far; answer id -> the ordinary question it closed
-  let tracksOpen = false;
-  const release = (t, by) => {
+  let tracksOpen = false, holding = [];
+  const past = new Map();   // a question on screen -> answers since that went to other questions
+  // the questions of the thread the learner last sent in that were on screen when they sent: having
+  // written there without answering them (a question of their own, a button), they wait for the reply
+  let passedBy = new Set();
+  // questions on screen from before the threads opened (one thread's, or b's of an earlier pair):
+  // they hold nothing back (the learner's message the tutor opened them for is behind them, and
+  // b begins anew)
+  let before = new Set();
+  const gone = new Set();   // withdrawn
+  let burst = { a: null, b: null };   // the tutor's last lesson message per thread since the learner's last send
+  const decided = new Map();   // a message its grade decided for (they go together): id -> held
+  const onScreen = () => [st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean);
+  const blocking = () => onScreen().some(q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED);
+  // a send of the learner: where they are now (what was on screen in that thread is behind them), then what is held comes
+  const sent = (e, all) => { passedBy = new Set(onScreen().filter(q => trackOf(q) === trackOf(e))); burst = { a: null, b: null }; if (all) releaseAll(e); };
+  const show = (x, by) => { hidden.delete(x.id); if (by.id !== x.id && !hidden.has(by.id)) after.set(x.id, by.id); };
+  // event: a moment at which anything held may be shown (a send, nothing open); otherwise only a
+  // queued question from before replies were held goes (it went whenever its thread had nothing open)
+  const release = (t, by, event = false) => {
     const s = st[t];
-    if (s.pending || s.shown || !s.held.length) return;
-    const q = s.shown = s.held.shift(); s.past = 0;
-    hidden.delete(q.id);
-    if (by.id !== q.id) after.set(q.id, by.id);
+    if (s.pending || s.shown || !s.held.length || (s.held[0].hold && !event)) return;
+    const q = s.shown = s.held.shift(); s.past = 0; past.set(q.id, 0);
+    show(q, by);
+  };
+  const releaseAll = by => {
+    for (const x of holding) {
+      show(x, by);
+      if (x.kind === 'message' && x.question && !gone.has(x.id)) { const s = st[trackOf(x)]; s.pending = s.lastQ = x; past.set(x.id, 0); }
+    }
+    holding = [];
+    release('a', by, true); release('b', by, true);
   };
   const closeQueued = (q, by) => {
     const t = trackOf(q), s = st[t], i = s.held.indexOf(q);
@@ -252,36 +322,64 @@ export function queueState(J, meta = metaIds(J)) {
     if (s.shown === q) s.shown = null; else if (i >= 0) s.held.splice(i, 1); else return;
     release(t, by);
   };
-  for (const e of J) {
+  // a reply posted now: is it held? (in a burst it goes the way the message before it went)
+  const holds = x => {
+    const b = burst[trackOf(x)];
+    if (b && Date.parse(x.ts) - Date.parse(b.ts) <= BURST_MS) return hidden.has(b.id);
+    return blocking();
+  };
+  for (let i = 0; i < J.length; i++) {
+    const e = J[i];
     if (e.kind === 'tracks') {
       const was = tracksOpen; tracksOpen = !!e.open;
-      if (was !== tracksOpen) for (const s of Object.values(st)) { s.held = []; s.shown = null; }
+      if (!was && tracksOpen) before = new Set(onScreen());
+      // folded into one thread: held replies are shown there; the queue is dropped (never asked)
+      if (was !== tracksOpen) {
+        const h = holding; holding = []; burst = { a: null, b: null };
+        for (const x of h) show(x, e);
+        for (const s of Object.values(st)) { s.held = []; s.shown = null; }
+      }
       continue;
     }
-    if (meta.has(e.id)) continue;
-    // a question the tutor withdrew: closed; a held one is never shown, a shown one stays where it is
+    if (isReveal(e)) { if (tracksOpen) releaseAll(e); continue; }
+    // (an instruction only, an app remark: a send all the same)
+    if (meta.has(e.id)) { if (isSend(e)) sent(e, tracksOpen); continue; }
+    const t = trackOf(e), s = st[t];
     if (e.kind === 'withdraw') {
+      // a question the tutor withdrew: closed; a held one is never shown, a shown one stays where it is
+      gone.add(e.target);
       const q = qById.get(e.target);
       if (q?.queue) { const s = st[trackOf(q)], i = s.held.indexOf(q); if (s.shown === q) { s.shown = null; release(trackOf(q), e); } else if (i >= 0) s.held.splice(i, 1); }
       else if (q) for (const t of ['a', 'b']) if (st[t].pending === q) { st[t].pending = null; release(t, e); }
-      continue;
-    }
-    if (e.kind === 'grade' && e.questionId) {
-      const q = qById.get(e.questionId);
-      if (q?.queue) closeQueued(q, e);
-      else if (q) for (const t of ['a', 'b']) if (st[t].pending === q) { st[t].pending = null; release(t, e); }
-      // the grade says the answer was for another question than the one it closed: that one is open again (pendingQuestion)
-      const x = closedBy.get(e.target);
-      if (x && x.id !== e.questionId && st[trackOf(x)].lastQ === x) st[trackOf(x)].pending = x;
-      continue;
-    }
-    const t = trackOf(e), s = st[t];
-    if (e.role === 'tutor' && e.kind === 'message' && e.question) {
-      qById.set(e.id, e);
-      if (!e.queue) { s.pending = s.lastQ = e; }
-      else if (tracksOpen) { hidden.add(e.id); s.held.push(e); release(t, e); }
+    } else if (e.kind === 'grade') {
+      // held or not is decided before the grade closes anything, for the grade and the message
+      // posted with it (`post` appends them together): the mark comes with its reply
+      if (e.hold && tracksOpen) {
+        const m = J[i + 1], pair = !!m && m.role === 'tutor' && m.kind === 'message' && m.hold && !m.queue && m.ts === e.ts && trackOf(m) === t;
+        const held = holds(pair ? m : e);
+        if (pair) decided.set(m.id, held);
+        if (held) { hidden.add(e.id); holding.push(e); }
+      }
+      if (e.questionId) {
+        const q = qById.get(e.questionId);
+        if (q?.queue) closeQueued(q, e);
+        else if (q) for (const t of ['a', 'b']) if (st[t].pending === q) { st[t].pending = null; release(t, e); }
+        // the grade says the answer was for another question than the one it closed: that one is open again (pendingQuestion)
+        const x = closedBy.get(e.target);
+        if (x && x.id !== e.questionId && st[trackOf(x)].lastQ === x) st[trackOf(x)].pending = x;
+      }
+    } else if (e.role === 'tutor' && e.kind === 'message') {
+      if (e.question) qById.set(e.id, e);
+      if (e.queue) { if (tracksOpen) { hidden.add(e.id); s.held.push(e); release(t, e); } }
+      else {
+        const held = tracksOpen && !!e.hold && (decided.has(e.id) ? decided.get(e.id) : holds(e));
+        if (held) { hidden.add(e.id); holding.push(e); }
+        else if (e.question && !gone.has(e.id)) { s.pending = s.lastQ = e; past.set(e.id, 0); }
+        if (tracksOpen) burst[t] = e;
+      }
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
+      const was = onScreen();
       if (q?.queue && !e.imported && (e.kind === 'answer' || (e.kind === 'action' && /^skip\b/i.test(e.text || '')))) closeQueued(q, e);
       // A shown review question the learner keeps answering past (PASSED_OVER answers to other
       // questions of its thread) is set aside: it stays in the conversation where it stands, but
@@ -290,18 +388,36 @@ export function queueState(J, meta = metaIds(J)) {
       // the tutor has no way to close a question the learner never answered.)
       if (s.shown && s.shown !== q && e.kind === 'answer' && !e.imported && e.replyTo && ++s.past >= PASSED_OVER) s.shown = null;
       if (e.kind === 'answer' && s.pending && (!e.replyTo || e.replyTo === s.pending.id)) { closedBy.set(e.id, s.pending); s.pending = null; }
-      release(t, e);
+      // the questions on screen this answer didn't close, in either thread: passed over once more
+      if (e.kind === 'answer' && !e.imported) for (const x of was) if (x !== q && x !== closedBy.get(e.id)) past.set(x.id, (past.get(x.id) || 0) + 1);
+      if (isSend(e)) sent(e, tracksOpen);
+      if (!tracksOpen || !isSend(e)) release(t, e);
     }
+    // nothing open on the learner's screen any more: what is held comes now
+    if (tracksOpen && (holding.length || st.a.held.length || st.b.held.length) && !blocking()) releaseAll(e);
   }
+  out.holding = holding;
   if (tracksOpen) for (const t of ['a', 'b']) {
     const s = st[t];
     // pendingQuestion has the last word on whether the thread's own question is open (it reads
     // grades with --grade-of backwards in time, this replay forwards: after two answers and a
     // grade that names the other thread's question they can differ). Never leave questions held
     // with nothing on screen.
-    if (s.pending && !s.shown && s.held.length && !pendingQuestion(J, t, meta)) { s.pending = null; release(t, s.held[0]); }
+    if (s.pending && !s.shown && s.held.length && !pendingIn(shownOrder(J, out), t, meta, J)) { s.pending = null; release(t, s.held[0], true); }
     if (s.shown) out.open.push(s.shown); out.held.push(...s.held);
   }
+  return out;
+}
+// The journal in the order the learner saw it: what the app holds left out, what it showed later
+// right after the entry that showed it (queueState). -> a new array, or J itself when nothing moved
+export function shownOrder(J, qs = queueState(J)) {
+  const { hidden, after } = qs;
+  if (!hidden.size && !after.size) return J;
+  const byId = new Map(J.map(e => [e.id, e])), later = new Map();
+  for (const [id, by] of after) (later.get(by) || later.set(by, []).get(by)).push(byId.get(id));
+  const out = [];
+  const put = e => { out.push(e); for (const x of later.get(e.id) || []) put(x); };
+  for (const e of J) if (!hidden.has(e.id) && !after.has(e.id)) put(e);
   return out;
 }
 // The review question an answer most likely answers when it names none: the one on the learner's

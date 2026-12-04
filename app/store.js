@@ -371,7 +371,7 @@ function readPages(slug) {
 const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
 const ASKED = require('../web/js/asked.js');
-const { metaIds, privateIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, onScreenWhenSent, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, withdrawn, finalGrades } = require('../web/js/journal.js');
+const { metaIds, privateIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, withdrawn, finalGrades } = require('../web/js/journal.js');
 function termPagesDir(slug) { return path.join(topicDir(slug), 'terms'); }
 function readTermPages(slug) {
   const d = termPagesDir(slug);
@@ -591,7 +591,9 @@ function appendJournal(slug, entries, date = null) {
     const file = path.join(journalDir(slug), `${day}.jsonl`);
     const existing = readJournalFile(slug, `${day}.jsonl`);
     let n = existing.reduce((mx, e) => Math.max(mx, Number(String(e.id).split('.').pop()) || 0), 0);
-    const out = entries.map(e => ({ id: `${day}.${++n}`, ts: e.ts || new Date().toISOString(), ...e, topic: slug }));
+    // (one moment for the entries appended together: a grade and the message posted with it are paired by it, learn.js gradeFor, journal.js queueState)
+    const now = new Date().toISOString();
+    const out = entries.map(e => ({ id: `${day}.${++n}`, ts: e.ts || now, ...e, topic: slug }));
     // a write cut short left no newline: start on a fresh line, or this entry would be lost with it
     let torn = false;
     try { const st = fs.statSync(file); if (st.size) { const fd = fs.openSync(file, 'r'), b = Buffer.alloc(1); fs.readSync(fd, b, 0, 1, st.size - 1); fs.closeSync(fd); torn = b[0] !== 10; } } catch {}
@@ -963,7 +965,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
   text = String(text || '');
   const line = text.split('\n').find(l => RUBRIC_SPAN.test(l));
   if (line) return `it has a "rubric:" line ("${line.trim().slice(0, 60)}…"): what a good answer needs is for you only, and on the learner's screen it gives the answer away (\`show\` prints it apart, on stderr; leave it out of the text)`;
-  const qs = queueState(J), open = [pendingQuestion(J, 'a'), pendingQuestion(J, 'b'), pendingQuestion(J), ...qs.open, ...qs.held].filter(Boolean);
+  const qs = queueState(J), open = [pendingQuestion(J, 'a'), pendingQuestion(J, 'b'), pendingQuestion(J), ...qs.open, ...qs.held, ...qs.holding.filter(e => e.question)].filter(Boolean);
   const flat = x => String(x).replace(/\s+/g, ' ').trim().toLowerCase(), t = flat(text);
   for (const [r, whose] of [...extra.filter(Boolean).map(r => [r, 'the rubric you give with --expect']), ...open.filter(q => q.expect && !except.includes(q.id)).map(q => [q.expect, `the rubric of open question ${q.id}`])]) {
     const f = flat(r);
@@ -986,6 +988,6 @@ module.exports = {
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
-  journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, onScreenWhenSent, withdrawn,
+  journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn,
   hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
 };

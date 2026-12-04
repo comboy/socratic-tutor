@@ -122,7 +122,10 @@ With **two threads** open (`docs/method.md`, "Two threads"), every lesson messag
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.
 Thread b can also hold a **review queue**: questions you prepare ahead, which the app shows the
-learner one at a time (`post --queue`, below).
+learner one at a time (`post --queue`, below). And the app **holds your replies** while the learner
+has a question open on screen, showing each right after their next send (below, `--track`): post
+as soon as a reply is ready, in its thread; it never lands while they work on something else.
+`wait` says when a send of theirs showed a held reply of yours.
 
 ## Posting
 
@@ -153,11 +156,30 @@ learner one at a time (`post --queue`, below).
 - `--track a|b`: with two threads open, the thread this message belongs to (required then). The
   reply link, the grade and the pending question are that thread's (a grade for a message from
   the other thread: `--grade-of`, above).
+  **Held replies.** With two threads, the app holds a lesson message (and its grade, the mark
+  too) posted while the learner has an open question on screen to work on, in either thread, and
+  shows it right after their next send, in its thread, the question and answer it grades shown
+  above it when they aren't right there. Posted while they have nothing open, it shows at once.
+  The learner asked for exactly this, more than once (#164, #170): a reply arriving while they
+  read or answer the other thread's question is "distracting and confusing"; and the way round it
+  tried on 12-04, feedback put on top of the next queued question, made each grade appear one
+  question late under an unrelated one ("some answers appear from many questions ago", #171): don't.
+  `post` says `held: …` or `shown to the learner now`. Details, so nothing surprises you: a
+  question that stood in the thread they last sent in, when they sent, doesn't hold anything
+  (they wrote there without answering it and wait for the reply); one passed over by two answers
+  doesn't either; a follow-up you post in the same thread within 3 minutes goes the way the
+  message before it went; the learner can press "Show it now"; folding the threads shows what is
+  held. `resume` and `pending` list held replies, and a held question isn't the pending one until
+  it is shown. `--now`: not held, for the rare message that must reach them while they work (a
+  correction of the question they are answering; `post --corrects` is better when it fits).
+  One thread: nothing is held.
 - `--queue --expect "…"`: a review question prepared ahead, for the second thread (`--track b`
   is implied; two threads must be open). The app holds it: the learner sees one queued question
-  at a time, in the order posted, and only when the thread has no other open question; the next
-  appears right after their answer, as they send it, so there is always something to answer
-  while you write. Posting one never disturbs them: it is not on their screen until its turn,
+  at a time, in the order posted, only when the thread has no other open question, and (like a
+  held reply) at a send of theirs or when nothing else is open; the next appears right after
+  their answer, as they send it, so there is always something to answer while you write.
+  `--queue` takes no `--grade`: the feedback on a review answer is its own message
+  (`--grade … --grade-of`), which the app holds and shows right after their next send. Posting one never disturbs them: it is not on their screen until its turn,
   and nothing that arrives changes the text or the target of an answer being written
   (`docs/method.md`, "The review queue", has the history). One question per message,
   self-contained (it will be read out of context), with its rubric. `post` says whether it is

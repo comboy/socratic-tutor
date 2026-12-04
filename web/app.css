@@ -478,6 +478,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .track-tab:hover { color: var(--fg); background: var(--hover); }
 .track-tab.on { background: var(--btn); color: var(--fg-strong); box-shadow: var(--shadow); border-color: var(--accent-line); }
 .thread-idle { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 8px 14px; color: var(--muted); font-size: 13px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; }
+.held-note { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 8px 14px; color: var(--muted); font-size: 13px; background: var(--well); border: 1px dashed var(--line); border-radius: 8px; }
 .track-letter { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--card); border: 1px solid var(--line); font: 700 11px var(--mono); color: var(--fg); }
 /* two threads as one conversation: each message's thread, by who wrote it (learn.js messageNode);
    B filled so the two read apart at a glance */

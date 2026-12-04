@@ -90,6 +90,8 @@ const standing = (J, q) => {
 };
 // a queued question the learner hasn't been shown yet: nothing can have passed it over
 const heldFor = q => `posted ${ago(Date.now() - Date.parse(q.ts))}; not shown to the learner yet: it appears when the question before it is answered`;
+// a reply the app holds until the learner's next send (journal.js queueState, "Held replies")
+const heldReply = m => `posted ${ago(Date.now() - Date.parse(m.ts))}; held: the learner sees it right after their next send, in either thread`;
 const firstLine = (text, n = 110) => {
   const h = String(text || '').match(/^#{1,3} +(.+)$/m);
   const t = (h ? h[1] : String(text || '')).replace(/```[\s\S]*?```/g, '[code]').replace(/\$\$[\s\S]*?\$\$/g, '[formula]').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
@@ -134,9 +136,11 @@ bin/learn post --meta [--topic t]  < markdown   a reply about the app (to a META
 bin/learn grade [--topic t] <answer-id> <verdict> --note "why"   change a grade given already (append-only: the latest counts)
 bin/learn post --corrects <msg-id> --note "what changed"  < markdown   put right a message you posted, in place: the
                                          learner sees the new text there, marked "corrected", the earlier version one click away
-bin/learn post --track a|b …             with two threads open: the thread this message belongs to (required then)
+bin/learn post --track a|b …             with two threads open: the thread this message belongs to (required then). The app
+                                         holds a reply while the learner has a question open and shows it at their next send
+bin/learn post --now --track a|b …       not held: shown at once (a correction of what they are working on right now)
 bin/learn post --queue --expect "…" …    a review question prepared ahead (thread b): the app holds them and shows the
-                                         learner one at a time, the next the moment they answer; each answer is graded on its own (--grade-of)
+                                         learner one at a time, at their next send; each answer is graded on its own (--grade-of)
 bin/learn track [t] [open "title a" "title b" | rename a|b "title" | close]   two threads (experiment against latency; docs/method.md)
 bin/learn latency [t] [--days n]         how long the learner waited for replies (and how often two threads hid it)
 bin/learn signals [t] [--since date|msg-id] [--days n] [--all]   learner messages that read like a miss ('don't understand',
@@ -378,6 +382,9 @@ commands.resume = () => {
     sec(`Review queue: ${qs.open.length} on the learner's screen, ${qs.held.length} held (prepared ahead with \`post --queue\`; the app shows them one at a time, in the order posted, the next the moment the one before is answered; docs/method.md "Two threads")`,
       (Q.map(([q, seen]) => `  ${q.id} ${seen ? 'SHOWN NOW' : 'held     '} (thread ${S.trackOf(q)}${q.skills?.length ? ', skill ' + q.skills.join(',') : ''}) ${firstLine(S.questionText(q.text) || q.text, 100)}\n      (${seen ? standing(J, q) : heldFor(q)})`).join('\n') || '  (empty)') +
       (Q.length < 2 ? '\nKeep two or three ready in thread b from the due review notes below, so the next one is there the moment the learner answers, while you write.' : ''));
+    const H = qs.holding.filter(e => e.kind === 'message');
+    if (H.length) sec(`Held replies: ${H.length} (posted while the learner had a question open; the app shows them right after their next send, docs/protocol.md "Posting")`,
+      H.map(m => `  ${m.id} (thread ${S.trackOf(m)}${m.question ? ', with a question' : ''}) ${firstLine(m.text, 100)}\n      (${heldReply(m)})`).join('\n'));
   }
   const today = S.localDate();
   const open = notes.items.filter(n => n.status === 'open');
@@ -730,6 +737,11 @@ commands.wait = async () => {
  rubric: ${q.expect || '(none stored)'}
  ${m.kind === 'answer' ? `Grade this answer on its own: post --track ${S.trackOf(q)} --grade <verdict> --grade-of ${m.id} --grade-skill <id>, with short feedback. ` : ''}${left}${shown + held < 2 ? '. Top it up (post --queue --expect "…", one question per message)' : ''}.)\n`;
     }) || '';
+    // replies of yours the app held while the learner worked, shown by this send (journal.js queueState)
+    text += extra(() => {
+      const qs = S.queueState(J), shown = [...qs.after].filter(([id, by]) => by === m.id).map(([id]) => J.find(e => e.id === id)).filter(e => e?.hold && e.kind === 'message');
+      return shown.length ? `(this send showed the learner ${shown.length > 1 ? 'your held replies' : 'your held reply'} ${shown.map(e => `${e.id} [thread ${S.trackOf(e)}${e.question ? ', its question is open now' : ''}]`).join(', ')}, right below it: they read ${shown.length > 1 ? 'those' : 'that'} next)\n` : '';
+    }) || '';
     out(text);
     // printed: it is the tutor's now
     { const i = stdoutInfo(); trace(`printed ${m.topic}/${m.id}${m.redelivered ? ' (again)' : ''} ${Buffer.byteLength(text) + 1}b stdout=${i.kind}${i.kind === 'file' ? ` size=${i.size}${i.unlinked ? ' (no name)' : ''}` : ''}`); }
@@ -799,7 +811,7 @@ function unvisited(J, fresh) {
     for (const q of [S.pendingQuestion(J, t), ...qs.open.filter(x => S.trackOf(x) === t)]) {
       if (!q) continue;
       // (a review question held by the app counts from the entry that released it)
-      const from = J.findIndex(e => e.id === ((q.queue && qs.after.get(q.id)) || q.id));
+      const from = J.findIndex(e => e.id === (qs.after.get(q.id) || q.id));
       if (from < 0) continue;
       const past = J.slice(from + 1).filter(e => e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo !== q.id);
       const n = past.length, before = n - past.filter(e => fresh.has(e.id)).length, mins = (Date.now() - Date.parse(J[from].ts)) / 60e3;
@@ -859,7 +871,7 @@ function postedText(f) {
 }
 commands.post = async () => {
   const die = notPosted;
-  const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool' });
+  const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool', now: 'bool' });
   if (f.corrects) return postCorrection(f);
   if (f['grade-of'] && !f.grade) die('--grade-of names the message that --grade grades; pass --grade too');
   if (f.meta && (f.grade || f.skill || f['grade-skill'] || f.expect)) die('--meta is a reply about the app, not the lesson: no --grade, --skill or --expect');
@@ -891,8 +903,13 @@ commands.post = async () => {
     if (!tracks.open) die('not posted: the review queue lives in the second thread, and only one thread is open (`bin/learn track open "title a" "title b"` first)');
     if (!question) die('not posted: a --queue message is one review question: it needs a :::question block');
     if (!f.expect) die('not posted: a --queue question is graded later, maybe by another session: give its rubric with --expect "what a good answer needs"');
+    // (feedback put on top of the next queued question showed each grade one question late, under
+    // an unrelated one: "some answers appear from many questions ago", #171. A reply is held by the
+    // app now, so the feedback goes as its own message and appears right after the learner's next send)
+    if (f.grade) die('not posted: --queue is one prepared question; post the grade with its feedback as its own message (post --track b --grade … --grade-of <answer>): the app holds it until the learner\'s next send, so it never interrupts them');
     f.track ||= 'b';
   }
+  if (f.now && (f.queue || f.meta)) die(`not posted: --now is for a lesson reply that must not wait (a correction of what they are working on); ${f.queue ? 'a queued question waits its turn by design' : 'app talk is never held'}`);
   if (f.track && !['a', 'b'].includes(f.track)) die('--track is a or b');
   if (f.track === 'b' && !tracks.open) die('no second thread is open (`bin/learn track open "title a" "title b"` opens one)');
   if (tracks.open && !f.meta && !f.track) die(`not posted: two threads are open (a: ${tracks.titles.a || '?'} · b: ${tracks.titles.b || '?'}); pass --track a or --track b, the thread of the message you answer (\`wait\` prints track=…)`);
@@ -959,6 +976,10 @@ commands.post = async () => {
   }
   if (text) entries.push({ role: 'tutor', kind: 'message', text, skills, question,
     replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
+  // Two threads: the app holds a reply while the learner has a question open on screen and shows
+  // it at their next send (web/js/journal.js queueState, "Held replies": the learner, #170). Marked
+  // here, decided by the replay. A grade and its message share their moment (appendJournal): they go together.
+  if (track && !f.meta && !f.now) for (const e of entries) e.hold = true;
 
   // what a good answer needs, in what the learner reads, gives the answer away (store.js rubricIn;
   // no --force: there is no case for it). A grade's own question is answered: its feedback may restate it.
@@ -970,8 +991,8 @@ commands.post = async () => {
   for (const e of saved) console.log(`posted ${e.meta ? 'meta ' : ''}${e.kind} ${e.id}${e.track ? ` [thread ${e.track}]` : ''}${e.kind === 'grade' ? ` (${e.verdict} → ${e.target})` : ''}${e.question ? ` [question${e.expect ? ' + rubric' : ', no --expect rubric'}]` : ''}`);
   if (f.queue) {
     const qs = S.queueState(S.readJournal(topic)), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
-    console.log(`review queue, thread ${track}: ${n} waiting; this one is ${qs.open.some(e => e.id === mine?.id) ? 'on the learner\'s screen now (nothing else was open there)' : 'held: the learner sees it when the questions before it are answered'} (one at a time, in the order posted; each answer arrives with replying-to=<its question>)`);
-  }
+    console.log(`review queue, thread ${track}: ${n} waiting; this one is ${qs.open.some(e => e.id === mine?.id) ? 'on the learner\'s screen now (nothing else was open)' : 'held: the learner sees it at their next send once the questions before it in this thread are answered'} (one at a time, in the order posted; each answer arrives with replying-to=<its question>)`);
+  } else if (saved.some(e => e.hold)) console.log(heldNote(topic, saved));
   // a reminder for the bookkeeping step: bold phrases (new terms, usually) not in the glossary yet
   if (text && !f.meta) {
     const miss = require('../app/check').missingTerms(topic, { texts: [{ text }] }).missing.map(g => `"${g.phrase}"`);
@@ -988,6 +1009,14 @@ commands.post = async () => {
     try { for (const l of postNudges(topic, text, saved.find(e => e.kind === 'message'), question)) console.log(l); } catch (e) { console.error(`note: the checks after posting failed (${e.message}); the message is posted.`); }
   }
 };
+
+// What `post` says of a reply the app may hold (journal.js queueState, "Held replies")
+function heldNote(topic, saved) {
+  const J = S.readJournal(topic), qs = S.queueState(J), m = saved.find(e => e.kind === 'message') || saved[0];
+  if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : 'they had no question open, or it continues your message just before'})`;
+  const open = [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
+  return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)`;
+}
 
 // What `post` says after the fact about things fast lessons kept missing, though method.md said
 // them (each costs the learner round trips). Measured on real lessons before they were written, so
@@ -1750,7 +1779,7 @@ commands.question = async () => {
   if (!(e.role === 'tutor' && e.kind === 'message' && e.question)) die(`${id} is not a question of yours (a tutor message with a :::question box)`);
   if (S.withdrawn(J).has(id)) die(`${id} is already withdrawn`);
   const t = S.trackOf(e), qs = S.queueState(J);
-  const open = S.pendingQuestion(J, S.tracksState(J).open ? t : null)?.id === id || qs.open.some(q => q.id === id) || qs.held.some(q => q.id === id);
+  const open = S.pendingQuestion(J, S.tracksState(J).open ? t : null)?.id === id || qs.open.some(q => q.id === id) || qs.held.some(q => q.id === id) || qs.holding.some(q => q.id === id);
   if (!open) die(`${id} is not open: it was answered, graded or replaced already (bin/learn pending lists the open ones)`);
   const entries = [{ role: 'tutor', kind: 'withdraw', target: id, ...(f.note ? { note: f.note } : {}), ...(e.track ? { track: e.track } : {}) }];
   const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
@@ -1770,6 +1799,7 @@ commands.pending = () => {
     const qs = S.queueState(J);
     for (const q of qs.open) console.log(`── review queue, thread ${S.trackOf(q)}: shown to the learner now ──\n${one(q)}\n`);
     for (const q of qs.held) console.log(`── review queue, thread ${S.trackOf(q)}: held (${heldFor(q)}) ──\n${one(q).replace(/  \(asked [^\n]*\)$/m, '')}\n`);
+    for (const m of qs.holding.filter(e => e.kind === 'message')) console.log(`── held reply, thread ${S.trackOf(m)}: ${m.id} (${heldReply(m)}) ──\n${firstLine(m.text, 200)}${m.question ? `\n:::question ${firstLine(S.questionText(m.text), 200)}${m.expect ? `\nGood answer needs: ${m.expect}` : ''}` : ''}\n`);
     return;
   }
   const p = S.pendingQuestion(J);
