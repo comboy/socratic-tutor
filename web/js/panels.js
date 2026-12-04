@@ -2,7 +2,7 @@
 // message, map node. The same panels render full-width in the wiki. Also: hover-card content.
 import { h, $, store, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
 import { rich, legendEntries } from './rich.js';
-import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm } from './terms.js';
+import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus } from './terms.js';
 import { plain, md, previewSource, withMedia } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
@@ -67,7 +67,7 @@ function dockGlossary(body) {
       const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
       list.append(h('button', { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
         lvChip(lv, t.from ? `your level in ${t.from.title}: ${fmtLevel(lv)}` : sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
-        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
+        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null, untaughtMark(t)),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
     if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
@@ -232,6 +232,22 @@ export function occurrences(t) {
 }
 // The term's own wiki page (topics/<t>/terms/<name>.md), or null.
 export function termPage(t) { return pageForTerm(t, app.topic.termPages); }
+// Whether a lesson ever explained the term or only used it (web/js/terms.js termStatus; the
+// learner asked for the mark, 2026-12-04: "know if something sitting in glossary is already
+// explained or only mentioned"). Computed for all terms at once, again when the journal, the
+// glossary or the pages change. -> true for a term lessons use and none explained.
+let statusAll = { key: null, map: null };
+export function untaught(t) {
+  if (!t || t.from) return false;
+  const T = app.topic, key = [T.glossary, T.termPages, T.journal, T.journal.length];
+  if (!statusAll.key || key.some((x, i) => x !== statusAll.key[i])) {
+    const lessons = T.journal.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !e._meta && !e.meta && !e._held);
+    statusAll = { key, map: termStatus(T.glossary, lessons, { pages: T.termPages || [] }) };
+  }
+  return statusAll.map.get(t.term)?.status === 'mentioned';
+}
+const UNTAUGHT_WHY = 'Lessons have used this word, but none has explained it yet (none gave it in bold, and it has no page of its own).';
+export const untaughtMark = t => untaught(t) ? h('span', { class: 'gl-untaught', title: UNTAUGHT_WHY, text: 'not explained yet' }) : null;
 // What points at each term, for the "Linked from" box: other terms that are built from it
 // (parts:), list it under see:, or mention it in their definition or page; standalone pages that
 // mention it. And images in tutor messages whose caption names it. Computed for all terms at once.
@@ -283,7 +299,8 @@ export function termPanel(body, name, { full = false } = {}) {
       t.size ? h('span', { class: 'chip', title: 'size in Llama-2-7B', text: t.size }) : null,
       ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: `Its colour in diagrams (key "${x.key}")` },
         h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? `${x.label} in diagrams` : 'in diagrams')),
-      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
+      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null,
+      untaught(t) ? h('span', { class: 'chip chip-untaught', title: UNTAUGHT_WHY + ' “Explain this” asks for it.', text: 'mentioned, not explained yet' }) : null),
     // in the side panel, a term with a page of its own offers it at the top, as the main content:
     // a long article reads better wide (the learner, 2026-12-04; the link at the bottom went unseen)
     !full && page ? h('button', { class: 'btn btn-small term-read', title: 'Open this term’s page in the middle, as the main content', onclick: () => go('wiki', 'term', t.term) }, icon('page'), 'Read its page') : null));
@@ -313,12 +330,14 @@ export function termPanel(body, name, { full = false } = {}) {
   const refs = t.refs.map(id => app.d.byId.get(id)).filter(Boolean);
   const list = [...refs.map(e => ({ e, best: true })), ...occ.filter(o => !t.refs.includes(o.e.id)).map(o => ({ e: o.e }))];
   const firstOther = list.find(x => !x.best);
-  body.append(group(['Explained in', h('span', { class: 'count', text: String(list.length) })],
+  const only = untaught(t);
+  body.append(group([only ? 'Mentioned in' : 'Explained in', h('span', { class: 'count', text: String(list.length) })],
     h('div', { class: 'occ' }, ...list.slice(0, full ? 999 : 12).map(o => msgLine(o.e, t.term, o.best ? 'best' : o === firstOther ? 'first' : null)),
       !full && list.length > 12 ? h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', text: `All ${list.length} in the wiki`, onclick: () => go('wiki', 'term', t.term) })) : null,
       !list.length ? h('div', { class: 'empty-row', text: 'Not discussed in any message yet.' }) : null)));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
+    only ? h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you explain “${t.term}”? It has come up, but I haven't been taught it.`) }, icon('ask'), 'Explain this')
+      : h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
     full ? null : h('button', { class: 'btn', onclick: () => go('wiki', 'term', t.term) }, icon('wiki'), page ? 'Open its page' : 'Open in wiki')));
 }
 function termChip(g, full) {
@@ -526,7 +545,7 @@ export function hoverCard(t) {
       rich(e.short, 'hc-body hl-scope', { terms: false }),
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: 'Built from' }),
         ...e.parts.map(p => termEntry(p) ? h('button', { type: 'button', class: 'ref ref-term', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
-      h('div', { class: 'hc-foot', text: `Explained in ${occ.length} message${occ.length === 1 ? '' : 's'}${termPage(e) ? ' · has its own page' : ''} · click for details` }));
+      h('div', { class: 'hc-foot', text: `${untaught(e) ? 'Mentioned in' : 'Explained in'} ${occ.length} message${occ.length === 1 ? '' : 's'}${untaught(e) ? ', not explained yet' : ''}${termPage(e) ? ' · has its own page' : ''} · click for details` }));
   }
   if (t.dataset.ref === 'msg') {
     // a message of another topic: fetched (a promise; rich.js shows the card when it is there), drawn with that topic's images
