@@ -739,7 +739,7 @@ commands.wait = async () => {
     }) || '';
     // replies of yours the app held while the learner worked, shown by this send (journal.js queueState)
     text += extra(() => {
-      const qs = S.queueState(J), shown = [...qs.after].filter(([id, by]) => by === m.id).map(([id]) => J.find(e => e.id === id)).filter(e => e?.hold && e.kind === 'message');
+      const qs = S.queueState(J), shown = [...qs.after].filter(([id, by]) => by === m.id).map(([id]) => J.find(e => e.id === id)).filter(e => e?.hold && !e.queue && e.kind === 'message');
       return shown.length ? `(this send showed the learner ${shown.length > 1 ? 'your held replies' : 'your held reply'} ${shown.map(e => `${e.id} [thread ${S.trackOf(e)}${e.question ? ', its question is open now' : ''}]`).join(', ')}, right below it: they read ${shown.length > 1 ? 'those' : 'that'} next)\n` : '';
     }) || '';
     out(text);

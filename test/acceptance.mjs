@@ -5069,6 +5069,8 @@ async function main() {
       assert((await sent())[0].replyTo === q2.id && ans2.replyTo === q2.id, 'answer two: ' + JSON.stringify(await sent()));
       w = waitOn(ans2);
       assert(/The learner already has the next one on screen \(0 more held\)\. Top it up/.test(w), 'wait says the next one is on screen and the queue runs low: ' + w);
+      // (the review question this send showed is the queue's: not called a held reply of the tutor's as well)
+      assert(!/your held repl/.test(w), 'a review question the send revealed is not a held reply: ' + w);
       await page.click('.track-tab:not(.on)');
       await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${q3.id}'`, { timeout: 4000 });
       u = await ui();
