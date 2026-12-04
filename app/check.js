@@ -421,6 +421,11 @@ function recurringWords(slug, { J, text = null, window = 30, min = 3, before = 1
   // (what "new to the topic" is measured against: the 400 lesson messages before the window, so a post stays fast as the topic grows)
   const win = lessons.slice(-window), old = lessons.slice(Math.max(0, lessons.length - window - 400), -window);
   if (old.length < window) return [];   // a young topic: every word is new to it, and its first lessons make the glossary anyway
+  // the list is English: in lessons taught in another language every word would look technical.
+  // Of the longer words of real English lessons 76-89% are on it; of a Polish or German text, none.
+  let all = 0, everyday = 0;
+  for (const e of win) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) { all++; if (isCommon(w)) everyday++; }
+  if (all && everyday / all < 0.4) return [];
   const seen = new Map();
   for (const e of win) for (const [k, o] of wordsOf(e.text, m)) {
     const s = seen.get(k) || seen.set(k, { word: o.word, n: 0, ids: [], lower: false }).get(k);

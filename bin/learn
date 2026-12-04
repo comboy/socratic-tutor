@@ -848,7 +848,7 @@ commands.post = async () => {
     // a prepared visual that is busy as embedded, or new to the learner under a question (app/visuals.js)
     if (shownBefore) try { for (const l of require('../app/visuals').postNotes(topic, text, shownBefore, { question, id: saved.find(e => e.kind === 'message')?.id })) console.log(l); } catch {}
     if (taught.length) console.log(`term pages (after re-arming wait; docs/protocol.md "Term pages"): put what this message taught into the article of ${taught.map(t => `"${t.term}" (${t.page ? 'extend ' + rel(t.path) : 'new: ' + rel(t.path)})`).join(', ')}${miss.length ? ', and of the new terms above' : ''}. Skip a term only if this message added nothing about it.`);
-    try { for (const l of postNudges(topic, text, saved.find(e => e.kind === 'message'), question)) console.log(l); } catch (e) { if (process.env.LEARN_DEBUG) console.error(e); }
+    try { for (const l of postNudges(topic, text, saved.find(e => e.kind === 'message'), question)) console.log(l); } catch (e) { console.error(`note: the checks after posting failed (${e.message}); the message is posted.`); }
   }
 };
 
