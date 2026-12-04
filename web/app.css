@@ -860,6 +860,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .title-block { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
 .title-block h2 { margin: 0 0 6px; font-size: 18px; color: var(--fg-strong); line-height: 1.25; }
 .title-block h2 .sid { font: 600 13px var(--mono); color: var(--faint); margin-right: 6px; }
+.title-block .term-read { margin-top: 8px; }
 .title-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .def { font-size: 14.5px; }
 .occ { display: flex; flex-direction: column; }

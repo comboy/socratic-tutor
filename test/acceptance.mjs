@@ -2479,6 +2479,10 @@ async function main() {
       marker: !!d.querySelector('.gl-has-page'), btn: [...d.querySelectorAll('.actions .btn')].map(b => b.textContent).join('|') }; })()`, { timeout: 3000 });
     assert(dock.title === 'temperature' && /Open its page/.test(dock.btn), 'dock: ' + JSON.stringify(dock));
     await page.shot('term-page-dock');
+    // at the top of the card, a button opens the page as the main content (the bottom one went unseen)
+    await page.click('#dock .title-block .term-read', 300);
+    await page.waitFor(`location.hash === '#/demo/wiki/term/temperature' && document.querySelector('#center .term-page .callout-fog')`, { timeout: 3000 });
+    await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   // a message in the (otherwise empty) cells topic exercising the auto-linker, tips and the
   // glossary coverage reminder

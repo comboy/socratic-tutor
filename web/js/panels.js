@@ -221,7 +221,10 @@ export function termPanel(body, name, { full = false } = {}) {
       t.size ? h('span', { class: 'chip', title: 'size in Llama-2-7B', text: t.size }) : null,
       ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: `Its colour in diagrams (key "${x.key}")` },
         h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? `${x.label} in diagrams` : 'in diagrams')),
-      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null)));
+      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
+    // in the side panel, a term with a page of its own offers it at the top, as the main content:
+    // a long article reads better wide (the learner, 2026-12-04; the link at the bottom went unseen)
+    !full && page ? h('button', { class: 'btn btn-small term-read', title: 'Open this term’s page in the middle, as the main content', onclick: () => go('wiki', 'term', t.term) }, icon('page'), 'Read its page') : null));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
   body.append(group('Definition', h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope')), t.body ? own(rich(t.body, 'hl-scope')) : null)));
