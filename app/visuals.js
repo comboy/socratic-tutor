@@ -299,14 +299,15 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   S.writeJSON(path.join(dir(slug), 'index.json'), Object.fromEntries(Object.entries(idx).filter(([k]) => fs.existsSync(fileOf(slug, k))).sort()));
   let kept = [];
   try { kept = fs.readdirSync(outDir).filter(f => /^with-.+\.png$/.test(f) && !frames.some(x => x.file && ['-light.png', '-dark.png', '-narrow-light.png', '-narrow-dark.png'].some(e => f === x.file + e))).sort().map(f => path.join(outDir, f)); } catch {}
-  return { v, r, frames, steps, problems, busy, liveRun, live, refused, kept };
+  const retried = [...new Set([first, r, liveRun].map(x => x?.retried).filter(Boolean))];
+  return { v, r, frames, steps, problems, busy, liveRun, live, refused, kept, retried };
 }
-function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [] }) {
+function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [], retried = [] }) {
   const { LABEL, only, densityLine } = require('./vizcheck');   // the checker's names for what it finds
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}${busy ? `; ${busy} frame(s) busy (a warning, below)` : ''}`];
   const again = frames.filter(f => f.again).length;
   if (again) out.push(`(${again} variant(s) the last check measured drawn again, so their counts and PNGs stay current; --no-earlier draws only what you asked)`);
-  if (r.retried) out.push(`(${r.retried})`);
+  for (const x of retried) out.push(`(${x})`);
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   r.drawings.forEach(d => {
     out.push(`#${d.n} ${frames[d.n - 1]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);

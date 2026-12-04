@@ -81,9 +81,16 @@ async function until(fn, what, timeout = 15000) {
 
 // ---------------------------------------------------------------- tiny runner
 const results = [];
-let page;
+let page, pageOpts;
 async function test(name, fn) {
   if (opt.only && !name.includes(opt.only)) return;
+  // The test browser can die under load (killed, out of memory): one failure is then that test's,
+  // not every test's after it. A fresh browser on the app, dark as at the start, and it is said.
+  if (page?.dead && pageOpts) {
+    console.log(`  (the test browser had gone: ${page.dead}; a fresh one for the tests after)`);
+    try { await page.close(); } catch {}
+    try { page = await launch(pageOpts); await page.dark(true); await page.nav(BASE + '/', 900); } catch (e) { console.log('  (and a fresh one did not start: ' + e.message + ')'); }
+  }
   const t0 = Date.now();
   if (page) page.errors.length = 0;
   try {
@@ -851,7 +858,8 @@ async function main() {
   });
 
   if (!chromePath()) { console.log('\n(Chrome not found: skipping UI tests. Set CHROME=…)'); return; }
-  page = await launch({ headed: opt.headed, outDir: OUT, hosts: ['learn.test'] });   // (learn.test: another machine's view, over plain http)
+  pageOpts = { headed: opt.headed, outDir: OUT, hosts: ['learn.test'] };
+  page = await launch(pageOpts);   // (learn.test: another machine's view, over plain http)
   await page.dark(true);
 
   // The learner, on another machine, was asked for the token again in a new tab of a browser that
@@ -4451,6 +4459,14 @@ async function main() {
     const t0 = Date.now();
     const hung = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', loop], { env: { ...ENV, LEARN_VIZ_DEADLINE: '6' }, encoding: 'utf8', timeout: 60000 });
     assert(hung.status === 1 && /gave up after 6 s/.test(hung.stderr + hung.stdout) && Date.now() - t0 < 30000, `a hanging drawing ends the check with a message (${Date.now() - t0} ms, status ${hung.status}): ` + hung.stdout + hung.stderr);
+    // Chrome itself dying (killed under load) is not the drawing's fault: drawn again once in a fresh Chrome, and said;
+    // twice in a row is an error that names both
+    const goodFile = path.join(HOME, 'good-drawing.md');
+    fs.writeFileSync(goodFile, good + '\n');
+    const killed = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '1' }, encoding: 'utf8', timeout: 120000 });
+    assert(killed.status === 0 && /^\(headless Chrome failed on the first try \([^\n]*(exited|went away)[^\n]*\); drawn again in a fresh Chrome\)$/m.test(killed.stdout) && /nothing measurable is wrong/.test(killed.stdout), 'a Chrome that dies is replaced once: ' + killed.stdout + killed.stderr);
+    const twice = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '2' }, encoding: 'utf8', timeout: 120000 });
+    assert(twice.status !== 0 && /a first try had failed in Chrome too: /.test(twice.stderr + twice.stdout), 'twice is an error: ' + twice.stdout + twice.stderr);
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
     const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });
