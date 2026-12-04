@@ -208,6 +208,7 @@ export function go(view, ...args) {
   if (location.hash !== hash) location.hash = hash; else route();
 }
 async function route() {
+  if (app.view === 'learn') learn.leave();   // (where they were reading, for when they come back: learn.js)
   const hash = location.hash.replace(/^#\/?/, '');
   // #/new?goal=…: the new-topic page (also the first screen when there are no topics)
   if (/^new(\?|$)/.test(hash) || !app.topics.length) {

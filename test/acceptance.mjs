@@ -4362,6 +4362,65 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('leaving Learn for the wiki or another topic and coming back lands where the learner was reading, not at the bottom; a reply that came meanwhile is shown from its start (read to the end) or offered by the pill; a link to a message still goes to it', async () => {
+    const T = path.join(HOME, 'topics/placeback');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = [];
+    for (let i = 0; i < 40; i++) {
+      const id = `2026-02-04.${i + 1}`, ts = `2026-02-04T09:${String(i).padStart(2, '0')}:00.000Z`;
+      J.push(i % 2 ? { id, ts, role: 'tutor', kind: 'message', text: `Reply ${i}.\n\n` + `A paragraph of reply ${i}, long enough to take a few lines on the page. `.repeat(4) }
+        : { id, ts, role: 'user', kind: 'ask', text: `Question ${i}?` });
+    }
+    fs.writeFileSync(path.join(T, 'journal', '2026-02-04.jsonl'), J.map(e => JSON.stringify(e)).join('\n') + '\n');
+    const view = v => page.eval(`location.hash = '#/placeback/${v}'`);
+    const top = () => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), t = sc.getBoundingClientRect().top; const m = [...document.querySelectorAll('#thread > .msg')].find(m => m.getBoundingClientRect().bottom > t + 1); return m && { id: m.id, off: Math.round(m.getBoundingClientRect().top - t) }; })()`);
+    const post = text => execFileSync(process.execPath, [BIN, 'post', '--topic', 'placeback', '--force'], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === 'placeback'), 'the server lists the topic');
+      await page.nav(`${BASE}/?place#/placeback/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('#thread > .msg').length === 40`, { timeout: 8000 });
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop += document.getElementById('m-${J[15].id}').getBoundingClientRect().top - sc.getBoundingClientRect().top; })()`);
+      await sleep(300);
+      const before = await top();
+      assert(before?.id === 'm-' + J[15].id, 'placed: ' + JSON.stringify(before));
+      // to the wiki and back with the Learn button: the same message at the same height
+      await view('wiki'); await page.waitFor(`document.body.dataset.view === 'wiki'`, { timeout: 3000 });
+      await view('learn'); await page.waitFor(`document.body.dataset.view === 'learn' && !!document.getElementById('m-${J[15].id}')`, { timeout: 3000 });
+      await sleep(400);
+      const after = await top();
+      assert(after?.id === before.id && Math.abs(after.off - before.off) <= 2, 'back from the wiki: ' + JSON.stringify({ before, after }));
+      // a reply that came while they were on the map: they come back to their place, the pill leads to it
+      await view('map'); await page.waitFor(`document.body.dataset.view === 'map'`, { timeout: 3000 });
+      post('A reply that came while the learner looked at the map.');
+      const r1 = lastTutor('placeback').id;
+      await sleep(600);
+      await view('learn'); await page.waitFor(`document.body.dataset.view === 'learn' && !!document.getElementById('m-${r1}')`, { timeout: 3000 });
+      await sleep(400);
+      const again = await top();
+      assert(again?.id === before.id && Math.abs(again.off - before.off) <= 2 && await page.eval(`!!document.querySelector('.newpill')`), 'back with something new: ' + JSON.stringify({ before, again }));
+      await page.click('.newpill'); await sleep(900);
+      // read to the end, away to another topic, a reply comes: back, it is shown from its start
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop = sc.scrollHeight; })()`); await sleep(300);
+      await page.eval(`location.hash = '#/demo/learn'`); await page.waitFor(`document.querySelector('#topicSel').value === 'demo'`, { timeout: 4000 });
+      post('Another reply, long enough to be read from its start.\n\n' + 'Its paragraph. '.repeat(200));
+      const r2 = lastTutor('placeback').id;
+      await sleep(600);
+      await view('learn'); await page.waitFor(`!!document.getElementById('m-${r2}')`, { timeout: 4000 });
+      await sleep(500);
+      const r2top = await page.eval(`Math.round(document.getElementById('m-${r2}').getBoundingClientRect().top - document.querySelector('#threadScroll').getBoundingClientRect().top)`);
+      assert(r2top >= 0 && r2top < 40, 'the new reply is not shown from its start: ' + r2top);
+      // a link from elsewhere still goes to its message, not to the place
+      await view('wiki'); await page.waitFor(`document.body.dataset.view === 'wiki'`, { timeout: 3000 });
+      await page.eval(`location.hash = '#/placeback/learn/m/${J[3].id}'`);
+      await page.waitFor(`document.getElementById('m-${J[3].id}')?.classList.contains('flash')`, { timeout: 4000 });
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await page.eval(`localStorage.removeItem('learn:topic')`).catch(() => {});
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === 'placeback'), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('a reload into new UI code comes back to the paragraph being read, in the thread being read, not to an old message link in the address; another tab switching threads does not move this one', async () => {
     const postT = (track, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
     learn('track', 'cells', 'open', 'Reload lesson', 'Reload side');

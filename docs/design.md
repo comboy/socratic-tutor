@@ -29,7 +29,11 @@ a minimalist "modern web" page.
   for, a second message, a thread opening or folding, grades, level changes, tags, redraws,
   images loading, above or below: the text at the top edge stays where it is (`learn.js`,
   "keeping the reader's place"). The learner asked for exactly this (2026-12-03: "I keep having
-  to look for what I was just reading"). Bookkeeping updates the thread in place. A jump to an old message (a search
+  to look for what I was just reading"). Bookkeeping updates the thread in place. A look-up
+  elsewhere keeps the place too: leaving the conversation for the wiki, Questions, the map or
+  another topic and coming back lands on the paragraph they left, and what arrived meanwhile is
+  offered by the pill, or shown from its start if they had read to the end (`learn.js` `leave`,
+  `comeBack`; a link to a message still goes to the message). A jump to an old message (a search
   hit, a link) draws a window of the conversation around it that fills in as they scroll, never
   everything since: a month of one topic is thousands of entries and a hundred drawings.
 - **While the learner is typing, nothing they didn't do moves anything.** Not the view, not the

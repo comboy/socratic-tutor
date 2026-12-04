@@ -251,7 +251,11 @@ export function render(center) {
   const target0 = app.args[0] === 'm' && app.d.byId.get(app.args[1]);
   // after a reload into new UI code: the thread and the place the learner was reading, not the link
   // that happened to be in the address (a reload switched threads under them, 2026-12-03)
-  const back = app.restore?.learn; app.restore = null;
+  // Back from another view (the wiki, Questions, the map) or topic: where they were reading here
+  // (leave()), unless the address names a message: a search hit, a link, the browser's Back to a
+  // message they had opened (feedback #138: a look-up in the wiki cost them their place).
+  const left = app.args[0] === 'm' ? null : places.get(app.topic.slug);
+  const back = app.restore?.learn || left; app.restore = null;
   if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
   else if (!back && target0 && curTrack() && trackOf(target0) !== curTrack()) setTrack(trackOf(target0));
   drawTrackBar();
@@ -262,6 +266,7 @@ export function render(center) {
   // (from a msg:<topic>/<id>#table link in another topic: the block too)
   const blk = target && app.revealBlock?.id === target ? app.revealBlock.block : null; app.revealBlock = null;
   requestAnimationFrame(() => {
+    if (back === left && left) return comeBack(left);
     if (back) return putBack(back);
     if (!target) return scrollBottom();
     reveal(target);
@@ -278,6 +283,26 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) { if (args[0] === 'm' && args[1]) reveal(args[1]); }
+// Where the learner was reading in each topic's conversation, when they last left it for another
+// view or topic (app.js route calls leave() first): { ...place(), last: the last entry of the
+// conversation then }. In memory: a reload has its own way back (app.restore).
+const places = new Map();
+export function leave() {
+  if (!thread?.isConnected || !app.topic) return;
+  const p = place();
+  if (p) places.set(app.topic.slug, { ...p, last: ordered().filter(visible).at(-1)?.id || null });
+}
+// Back at the place; what came meanwhile is findable: from its start if they had read to the
+// end (it begins where they stopped), otherwise the "New message" pill leads to it.
+function comeBack(p) {
+  const J = ordered().filter(visible), k = p.last ? J.findIndex(e => e.id === p.last) : J.length - 1;
+  const fresh = k >= 0 ? J.slice(k + 1).filter(e => e.kind !== 'session') : [];
+  const reply = fresh.find(e => e.role === 'tutor' && e.kind === 'message') || fresh[0];
+  if (!reply) return putBack(p);
+  if (p.bottom) return scrollToStart(fresh[0].id, false);
+  putBack(p);
+  showNewPill(reply.id);
+}
 // Opened from a msg: link in another topic (app.js openElsewhere): the way back, until they take it,
 // dismiss it or go on to a third topic. A button where the eye already is, because the topic menu
 // and the browser's Back are not where a reader looks for "back to my lesson".
