@@ -3112,6 +3112,24 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('print one picture alone: the copy has ids of its own, so its arrowheads and gradients do not point at the original (hidden on paper)', async () => {
+    await page.nav(`${BASE}/#/demo/wiki`, 700);
+    try {
+      const r = await page.eval(`(async () => {
+        const svg = '<svg width="300" height="120"><defs><marker id="arr" viewBox="0 0 10 10" refX="10" refY="5" markerWidth="12" markerHeight="12" orient="auto"><path d="M0 0L10 5L0 10z" fill="red"/></marker><linearGradient id="grad"><stop offset="0" stop-color="blue"/><stop offset="1" stop-color="lime"/></linearGradient><path id="arr2" d="M0 0"/></defs>'
+          + '<line x1="10" y1="30" x2="200" y2="30" stroke="black" stroke-width="3" marker-end="url(#arr)"/><rect x="10" y="60" width="200" height="40" style="fill: url(&quot;#grad&quot;)"/><use href="#arr2"/></svg>';
+        const box = document.createElement('div'); box.className = 'viz test-fig'; box.innerHTML = svg; document.querySelector('.view-body').append(box);
+        window.print = () => {};
+        (await import('/js/print.js')).printFigure(box);
+        const solo = document.querySelector('.print-solo'), refs = [];
+        for (const el of solo.querySelectorAll('*')) for (const a of ['marker-end', 'style', 'href']) { const m = (el.getAttribute(a) || '').match(/#([\\w-]+)/); if (m) refs.push(m[1]); }
+        const out = { ids: [...solo.querySelectorAll('[id]')].map(e => e.id), refs, inside: refs.map(id => solo.contains(document.getElementById(id))), orig: [...box.querySelectorAll('[id]')].map(e => e.id), line: box.querySelector('line').getAttribute('marker-end') };
+        box.remove(); window.dispatchEvent(new Event('afterprint'));
+        return out; })()`);
+      assert(r.refs.length === 3 && r.inside.every(Boolean) && !r.ids.some(id => r.orig.includes(id)), 'the copy still points at the original: ' + JSON.stringify(r));
+      assert(r.orig.join() === 'arr,grad,arr2' && r.line === 'url(#arr)', 'the original was changed: ' + JSON.stringify(r));
+    } finally { await page.nav(`${BASE}/#/demo/learn`, 600); }
+  });
   await test('viz bars: one label column so every bar starts at the same x, a key colours its bar, unit and max give the scale; viz-check flags bars that start apart', async () => {
     const spec = '{ title: "Pressure", unit: "mmHg", max: 100, items: [{ label: "A", value: 90, key: "dna" }, { label: "a rather longer label", value: 95, key: "membrane" },'
       + ' { label: "a label so long that it cannot be shown whole in the column the labels share", value: 40 }, { label: "other", value: 50, key: "zz" }, { label: "below", value: -20 }] }';
