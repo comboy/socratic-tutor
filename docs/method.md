@@ -51,6 +51,10 @@ list stays short enough to remember.
     fastest. ("Connect knowledge islands")
 11. **Wrong is corrected in place** (`post --corrects`), and an answer given on the wrong version
     isn't counted against them. ("Wrong is corrected in place")
+12. **Depth they may skip goes in `:::nitty Title`** (folded; the learner asked for it, 2026-12-04):
+    say what to keep before it, never test or grade what is only inside it, and say inside where a
+    step isn't known yet. Personal health details (an illness, what they take) go in `:::private`,
+    which looks the same to them. (`docs/formats.md`)
 
 ## The core loop: explain, then check
 
