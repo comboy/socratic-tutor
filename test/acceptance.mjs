@@ -405,6 +405,8 @@ async function main() {
     assert(/n1 \[4\.3\] Why the mask/.test(r) && !/Mixed up loss/.test(r), 'open notes only');
     assert(/@linalg/.test(r) && /needs 4\.1,3\.2/.test(r), 'needs and foundations shown');
     assert(/Short gap|day or more|week or more/.test(r), 'gap advice');
+    // after hours away a cold review comes first, not a recap: the oldest due review is named (#155)
+    assert(/ask one cold review in the thread they are in, self-contained: the oldest due is n1 \[4\.3\]/.test(r), 'the oldest due review named: ' + r.split('\n')[2]);
     // skills checked on one day only and never since, oldest first; one with an open review note is not repeated here
     const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
     assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n/.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('6.1 ') && !/^  4\.3 /m.test(stale), 'going stale: ' + stale);
