@@ -83,7 +83,42 @@ function forMessage(slug, list) {
     return { name, type: MIME[name.split('.').pop()], size: fs.statSync(f).size, ...(orig && orig !== name ? { orig } : {}) };
   }).filter(Boolean);
 }
+// The upload names any journal entry of the topic has (in its files, or anywhere: read from the raw
+// lines, so a torn line or a correction that quotes a name still keeps the file).
+const NAMES = /\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|jpg|gif|webp|pdf)/g;
+function named(slug) {
+  const out = new Set();
+  for (const f of S.journalFiles(slug)) for (const m of S.readText(path.join(S.journalDir(slug), f), '').matchAll(NAMES)) out.add(m[0]);
+  return out;
+}
+// Files attached and then not sent (taken out of the box, or the box left) are not kept (#157):
+// they are the learner's, on this computer, and nobody would ever see them again.
+// Remove one the learner took out of the box. -> { removed } (throws 409 when a message names it:
+// what was sent stays, whatever a browser asks)
+function remove(slug, name) {
+  const f = file(slug, name);
+  if (!f) return { removed: false };
+  if (named(slug).has(name)) throw Object.assign(new Error('a message has this file'), { status: 409 });
+  fs.unlinkSync(f);
+  return { removed: true };
+}
+// At server start: files no message names, older than `days` (a box keeps its files across
+// reloads, so one attached on Monday may still be sent on Tuesday: a week, not a day; and a box
+// whose file went says so, attach.js). -> ['<slug>/<name>', …] removed
+const SWEEP_DAYS = 7;
+function sweep(days = SWEEP_DAYS, now = Date.now()) {
+  const out = [];
+  for (const slug of S.listTopics()) {
+    const d = dir(slug);
+    let old;
+    try { old = fs.readdirSync(d).filter(n => NAME.test(n) && now - fs.statSync(path.join(d, n)).mtimeMs > days * 864e5); } catch { continue; }
+    if (!old.length) continue;
+    const keep = named(slug);
+    for (const n of old) if (!keep.has(n)) { try { fs.unlinkSync(path.join(d, n)); out.push(`${slug}/${n}`); } catch {} }
+  }
+  return out;
+}
 // What the tutor is told about a message's files (bin/learn wait, show, recent): the absolute path, to read.
 const describe = (slug, files) => (files || []).map(f => `${path.join(dir(slug), f.name)}  (${f.type === 'application/pdf' ? 'PDF' : 'image'}, ${Math.max(1, Math.round(f.size / 1024))} KB${f.orig ? `, sent as "${f.orig}"` : ''})`);
 
-module.exports = { MAX_BYTES, TYPES, MIME, NAME, dir, sniff, stem, save, file, forMessage, describe };
+module.exports = { MAX_BYTES, TYPES, MIME, NAME, dir, sniff, stem, save, file, forMessage, describe, named, remove, sweep, SWEEP_DAYS };

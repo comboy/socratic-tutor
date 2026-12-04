@@ -311,6 +311,14 @@ const routes = {
     log(got ? `access: bin/learn allow let in ${got.code} at ${got.addr} (${got.browser})` : `access: bin/learn allow${b.code ? ' ' + b.code : ''}: no such browser is waiting`);
     return { allowed: got, waiting: A.waiting() };
   },
+  // a file the learner took out of the box before sending it: gone from this computer too (#157)
+  'POST /api/upload/remove': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    const r = F.remove(b.topic, String(b.name || ''));
+    if (r.removed) log(`upload ${b.topic} ${b.name}: removed (taken out of the box)`);
+    return r;
+  },
   'POST /api/send': async (req) => {
     const b = await readBody(req);
     // the browser retries a send whose answer it didn't get (a timeout, a server restart): the
@@ -540,13 +548,14 @@ async function handle(req, res) {
     if (r) return send(res, 200, await r(req, url));
     // a file attached to a message (app/uploads.js): only names of the stored shape, in that topic's
     // uploads/; told not to be read as anything but what it is
-    if (p.startsWith('/uploads/') && req.method === 'GET') {
+    // (HEAD: the box asks whether a file it holds is still there, attach.js)
+    if (p.startsWith('/uploads/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const um = p.match(/^\/uploads\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
       const file = um && F.file(um[1], um[2]);
       if (!file) return send(res, 404, 'no such file', 'text/plain');
       res.writeHead(200, { 'content-type': F.MIME[path.extname(file).slice(1)], 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
         'content-disposition': `inline; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'" }) });
-      return fs.createReadStream(file).pipe(res);
+      return req.method === 'HEAD' ? res.end() : fs.createReadStream(file).pipe(res);
     }
     // a topic's downloaded images (bin/learn image)
     if (p.startsWith('/media/') && req.method === 'GET') {
@@ -720,6 +729,8 @@ function start() {
   updateChecks();
   computeStatus(true);
   setInterval(() => broadcast({ type: 'ping' }), 25000);
+  // attached files no message names, left for a week (app/uploads.js sweep, #157)
+  setTimeout(() => { try { const gone = F.sweep(); if (gone.length) log(`uploads: removed ${gone.length} never sent (older than ${F.SWEEP_DAYS} days): ${gone.join(', ')}`); } catch (e) { log('uploads sweep: ' + e.message); } }, 3000);
 }
 
 module.exports = { start };

@@ -48,7 +48,11 @@ function add(key, slug, file) {
 function fillTray(tray, key, slug) {
   const done = saved(key), list = going.get(key) || [];
   tray.hidden = !done.length && !list.length;
-  const remove = name => { save(key, saved(key).filter(f => f.name !== name)); redraw(key, slug); };
+  // taken out of the box: gone from the computer too (the server keeps one a message names, #157)
+  const remove = name => {
+    save(key, saved(key).filter(f => f.name !== name)); redraw(key, slug);
+    fetch('/api/upload/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: slug, name }) }).catch(() => {});
+  };
   tray.replaceChildren(
     ...done.map(f => h('span', { class: 'att-chip', title: `${f.orig || f.name} · ${kb(f.size)} · goes with your next message` },
       isPdf(f) ? h('span', { class: 'att-pdf', text: 'PDF' }) : h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }),
@@ -60,11 +64,29 @@ function fillTray(tray, key, slug) {
       it.error ? h('button', { class: 'icon-btn att-x', title: 'Dismiss', onclick: it.drop }, icon('close')) : null)));
 }
 const wanted = dt => [...(dt?.files || [])];
+// Once per box and page: a file it holds that is no longer on the computer (removed in another tab,
+// or left unsent long enough for the server's sweep, app/uploads.js) leaves the box and says so,
+// rather than the send failing on it.
+const checked = new Set();
+function verify(key, slug) {
+  if (checked.has(key) || !saved(key).length) return;
+  checked.add(key);
+  for (const f of saved(key)) fetch(url(slug, f.name), { method: 'HEAD' }).then(r => {
+    if (r.status !== 404) return;
+    save(key, saved(key).filter(x => x.name !== f.name));
+    const list = going.get(key) || going.set(key, []).get(key);
+    const it = { id: f.name, orig: f.orig || f.name, error: 'no longer on this computer: attach it again' };
+    it.drop = () => { list.splice(list.indexOf(it), 1); redraw(key, slug); };
+    list.push(it);
+    redraw(key, slug);
+  }, () => {});
+}
 // -> { tray, button, wire(box), ready(), list() }
 export function attachBox(key, slug) {
   const tray = h('div', { class: 'att-tray', hidden: '' });
   trays.set(key, tray); current = { key, slug, tray };
   fillTray(tray, key, slug);
+  verify(key, slug);
   const input = h('input', { type: 'file', accept: TYPES.join(','), multiple: '', hidden: '' });
   input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
   // (the input beside the button, not in it: its click would reach the button again)
