@@ -177,7 +177,10 @@ learner one at a time (`post --queue`, below).
   whole corrected message on stdin; it replaces the old text). Start from `bin/learn show <id>
   --raw`: plain `show` prints the reading view (below), where a drawing is one line, and a
   correction built from that would lose the drawing, the hover notes and the colour marks (`post`
-  refuses a text with a folded line, or with a line as the reading view prints it). The journal stays append-only: a
+  refuses a text with a folded line, or with a line as the reading view prints it). `show` prints
+  a rubric apart, on stderr, and `post` refuses any text with a "rubric:" line or a run of an open
+  question's rubric: copied from `show`'s old output, six corrections in one day put their
+  question's rubric on the learner's screen (2026-12-04). The journal stays append-only: a
   `correction` entry is added, and the UI, `resume`, `show`, `grep`, the wiki and the stats read
   the corrected text from then on. The learner sees the message change where it stands, marked
   "corrected" with your note, and the earlier version is one click away (`show <id> --previous`

@@ -943,6 +943,10 @@ commands.post = async () => {
   if (text) entries.push({ role: 'tutor', kind: 'message', text, skills, question,
     replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
 
+  // what a good answer needs, in what the learner reads, gives the answer away (store.js rubricIn;
+  // no --force: there is no case for it). A grade's own question is answered: its feedback may restate it.
+  { const g = entries.find(e => e.kind === 'grade'), why = S.rubricIn(S.readJournal(topic), [text, g?.note].filter(Boolean).join('\n\n'), { extra: [f.expect], except: g?.questionId ? [g.questionId] : [] }); if (why) die(why); }
+
   // (read before the message is in it: which visuals the learner has been shown is asked below)
   const shownBefore = text && /visual/.test(text) ? S.readJournal(topic) : null;
   const saved = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
@@ -1037,6 +1041,8 @@ async function postCorrection(f) {
   const question = !target.meta && S.hasQuestion(text);
   if (target.meta && S.hasQuestion(text)) die('not posted: an app-talk message can\'t carry a :::question');
   if (!!target.question !== question) console.error(`note: ${id} ${question ? 'now has a :::question (it becomes a tracked question, where it stands)' : 'no longer has a :::question (it stops being a tracked question)'}`);
+  // a rubric in it: how six corrections put their question's rubric on the learner's screen (store.js rubricIn)
+  { const why = S.rubricIn(S.readJournal(topic), `${text}\n\n${f.note}`, { extra: [f.expect, question ? target.expect : null] }); if (why) die(why); }
   const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
   console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
@@ -1887,7 +1893,10 @@ commands.show = () => {
     return;
   }
   const corr = e.corrected ? `\n(corrected ${e.corrected.ts}${e.corrected.note ? ': ' + e.corrected.note : ''}; this is the current text, \`show ${e.id} --previous\` prints the earlier one)` : '';
-  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${view(e.text) || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${view(e.newText)}` : e.toTutor || e.files?.length ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.files?.length ? `\n${filesLine(e, e.topic)}` : ''}${e.expect ? `\n\n(rubric: ${e.expect})` : ''}`);
+  console.log(`${e.id} ${e.role} ${e.kind}${app} ${e.ts}${corr}\n\n${view(e.text) || (e.kind === 'correction' ? `corrects ${e.target}: ${e.note || ''}\n\n${view(e.newText)}` : e.toTutor || e.files?.length ? '' : JSON.stringify(e, null, 2))}${e.toTutor ? `${e.text ? '\n\n' : ''}(instruction to the tutor in this message, not part of the answer:\n${e.toTutor.replace(/^/gm, '  ')})` : ''}${e.files?.length ? `\n${filesLine(e, e.topic)}` : ''}`);
+  // the rubric apart, on stderr: a correction starts from this output (`show --raw > file`), and
+  // the "(rubric: …)" printed under the text went to the learner with six of them (store.js rubricIn)
+  if (e.expect) console.error(`\n── rubric of ${e.id}, for you only: not part of the message, never in one ──\n${e.expect}`);
 };
 
 commands.grep = () => {

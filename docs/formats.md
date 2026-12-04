@@ -407,7 +407,9 @@ notes.json, focus and levels in topic.json). It goes stale quietly, because note
 lesson and this file only when someone rewrites it: `check` warns, and `resume` flags under "Resume
 here", when it names a note id that's already closed (a mention that says so, "n9 closed", is fine).
 Rewrite the stale lines then; the next tutor reads this section first. `log.md` is the session history:
-`bin/learn log "…"` appends a bullet under today's date.
+`bin/learn log "…"` appends a bullet under today's date. Both are on the learner's Notebook ("Tutor's
+notes"): name an open question by its id, never its rubric or the answer it expects (the server
+hides a "rubric: …" span, not a paraphrase).
 
 ### learner/profile.md, learner/knowledge.md
 

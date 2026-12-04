@@ -4669,8 +4669,8 @@ async function main() {
     await page.nav(`${BASE}/#/cells/learn`, 1200);
     assert(await page.eval(`document.querySelector('${sel} .msg-body').innerText.includes('FOURPHASES') && !!document.querySelector('${sel} .badge-corrected') && document.querySelectorAll('.thread .msg').length === ${now.n}`), 'after a reload');
     // CLI readers: the corrected text, once; the earlier one on request; the new rubric
-    const show = learn('show', '--topic', 'cells', m.id);
-    assert(show.includes('FOURPHASES') && !show.includes('FIVEPHASES') && /corrected .*four phases, not five/.test(show) && show.includes('new rubric'), show);
+    const showRun = spawnSync(process.execPath, [BIN, 'show', '--topic', 'cells', m.id], { env: ENV, encoding: 'utf8' }), show = showRun.stdout;
+    assert(show.includes('FOURPHASES') && !show.includes('FIVEPHASES') && /corrected .*four phases, not five/.test(show) && showRun.stderr.includes('new rubric') && !show.includes('new rubric'), show + showRun.stderr);
     assert(learn('show', '--topic', 'cells', m.id, '--previous').includes('FIVEPHASES'), 'show --previous');
     assert(learn('grep', 'FOURPHASES', '--topic', 'cells').trim().split('\n').length === 1 && !learn('grep', 'FIVEPHASES', '--topic', 'cells').trim(), 'grep reads the corrected text, once');
     const pend = learn('pending', 'cells');
@@ -4681,6 +4681,49 @@ async function main() {
     await page.waitFor(`/Earlier versions \\(2\\)/.test(document.querySelector('${sel} .prev-version')?.innerText || '')`);
     assert(!learn('pending', 'cells').includes(m.id), 'a correction that drops the :::question takes it out of the open questions');
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
+  });
+  await test('a rubric never reaches the browser: show prints it apart, post refuses a text that carries one, and the server strips it from every entry and hides a "rubric:" line', async () => {
+    // (2026-12-04: corrections started from `show --raw`, which printed "(rubric: …)" under the
+    // text, put six questions' rubrics on the learner's screen; and every entry went to the
+    // browser with its `expect`)
+    const SECRET = 'RUBRICSECRET: the spindle fibres pull the sister chromatids apart at anaphase';
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', ...a], { env: ENV, input, encoding: 'utf8' });
+    const jl = () => { const d = path.join(HOME, 'topics/cells/journal'); return fs.readdirSync(d).sort().flatMap(f => fs.readFileSync(path.join(d, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))); };
+    const r = run('Spindle check.\n\n:::question\nWhat pulls the two copies apart, and when?\n:::', '--expect', SECRET);
+    assert(r.status === 0 && /\+ rubric/.test(r.stdout), r.stderr + r.stdout);
+    const q = jl().at(-1);
+    assert(q.expect === SECRET, 'the rubric is stored for the tutor');
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    // show: the text on stdout, the rubric apart on stderr, so `show --raw > file` makes a clean correction
+    const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'cells', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
+    assert(sh.stdout.includes('What pulls the two copies apart') && !sh.stdout.includes('RUBRICSECRET') && sh.stderr.includes(SECRET), 'show: ' + sh.stdout + sh.stderr);
+    // refused: a correction with show's old "(rubric: …)" line, a message repeating the open rubric, one repeating its own
+    const before = jl().length;
+    const c1 = run(q.text.replace('Spindle check.', 'Spindle check, again.') + `\n\n(rubric: ${SECRET})`, '--corrects', q.id, '--note', 'reworded');
+    assert(c1.status !== 0 && /"rubric:" line/.test(c1.stderr), 'a correction with a rubric line: ' + c1.stderr);
+    const c2 = run('Remember: the spindle fibres pull the sister chromatids apart at anaphase, as we said.', '--force');
+    assert(c2.status !== 0 && new RegExp(`rubric of open question ${q.id.replace('.', '\\.')}`).test(c2.stderr), 'a message repeating an open rubric: ' + c2.stderr);
+    const c3 = run('Name the stage.\n\n:::question\nWhich stage ends with the copies apart at opposite poles of the cell?\n:::', '--expect', 'which stage ends with the copies apart at opposite poles of the cell');
+    assert(c3.status !== 0 && /--expect/.test(c3.stderr), 'a question that holds its own rubric: ' + c3.stderr);
+    assert(jl().length === before, 'a refused post wrote something');
+    // one in the journal anyway (as six were, before the fix): the open page gets it live, hidden
+    execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.appendJournal('cells', [JSON.parse(process.argv[1])])`,
+      JSON.stringify({ role: 'tutor', kind: 'correction', target: q.id, newText: `${q.text}\n\nNow RUBRICSHOWN.\n\n(rubric: a) ${SECRET}\nb) RUBRICTAIL, a rubric with lines and its own brackets)`, note: 'x', question: true, expect: SECRET })], { env: ENV });
+    const sel = `[id="m-${q.id}"]`;
+    await page.waitFor(`document.querySelector('${sel} .msg-body')?.innerText.includes('RUBRICSHOWN')`);
+    const seen = await page.eval(`import('/js/app.js').then(m => ({ html: document.documentElement.outerHTML, held: JSON.stringify(m.app.topic.journal) }))`);
+    assert(!/RUBRICSECRET|RUBRICTAIL/.test(seen.html + seen.held) && !/"expect"/.test(seen.held), 'the page holds or shows the rubric');
+    await page.click(`${sel} .prev-version`);
+    assert(!(await page.eval(`document.documentElement.outerHTML`)).includes('RUBRICSECRET'), 'the earlier version shows it');
+    // every response that carries entries, and the panels with tutor text
+    const got = [await api('/api/topic/cells'), await api(`/api/msg/cells/${q.id}`), await api('/api/learner'), await api('/api/system?topic=cells'), await api('/api/jobs')].map(x => JSON.stringify(x)).join('\n');
+    assert(!got.includes('RUBRICSECRET') && !/"expect"/.test(got), 'an API response carries the rubric');
+    // the tutor still has it
+    assert(learn('pending', 'cells').includes(SECRET), 'pending prints the rubric for the tutor');
+    // the learner's own words are never rewritten: their instructions go back whole when saved
+    const own = (await api('/api/learner')).instructions, mine = own + '\n\nWhen I ask, show me the rubric: what you expected.';
+    try { assert((await api('/api/instructions', { text: mine })).instructions.includes('rubric: what you expected') && (await api('/api/learner')).instructions.includes('rubric: what you expected'), 'the learner\'s instructions were rewritten'); }
+    finally { await api('/api/instructions', { text: own }); }
   });
   await test('question parts: (a) (b) become lettered chips in the message and above the box; typing "b) " lights that part up and ticks the parts the answer names; a lone or mentioned (a) stays text', async () => {
     const P = await page.eval(`import('/js/parts.js').then(m => ({

@@ -920,7 +920,47 @@ function setLevelUnlocked(slug, skillId, level, reason) {
   return appendJournal(slug, [{ role: 'tutor', kind: 'level', skill: String(skillId), from, to: s.level, reason: reason || '' }])[0];
 }
 
+// ---------- rubrics stay with the tutor ----------
+// A question's rubric (`post --expect`) is what a good answer needs: on the learner's screen it
+// gives the answer away. It is for the tutor only (`wait`, `resume`, `pending`, `show`), and the
+// learner's view never gets it. It got there once (human-body 2026-12-04.138, the learner saw it
+// and said so in .139): `show --raw`, which a correction starts from, printed "(rubric: …)" under
+// the text, and six corrections that day put their question's rubric on screen. So `show` prints
+// it apart (stderr), `post` refuses a text that carries one (rubricIn), and the server strips
+// `expect` and hides a "rubric:" span in everything it sends a browser (server.js forBrowser).
+const RUBRIC_SPAN = /\brubric\s*:/i;
+// a text with its "rubric: …" spans hidden: one that opens a line goes with the rest of its
+// paragraph (a rubric can hold line breaks, and its own "a)" or ")": no parenthesis is trusted to
+// close it); one inside a line is cut from there to the end of that line
+function hideRubrics(s) {
+  if (typeof s !== 'string' || !RUBRIC_SPAN.test(s)) return s;
+  const out = s.replace(/^[ \t>]*\(?[ \t]*rubric\s*:[\s\S]*?(?:\n[ \t]*\n|$(?![\s\S]))/gim, m => /\n[ \t]*\n$/.test(m) ? '\n' : '')
+    .replace(/\brubric\s*:[^\n]*/gi, 'rubric: (hidden)');
+  return /\s$/.test(s) ? out : out.replace(/\s+$/, '');
+}
+// Why a text for the learner (a message, a correction, a note they see) must not go out: it has a
+// "rubric:" line, or it repeats the rubric of a question still open (`extra`: rubrics about to be
+// stored with it; `except`: ids of questions this post closes, whose answer the feedback may
+// restate). -> a reason, or null
+function rubricIn(J, text, { extra = [], except = [] } = {}) {
+  text = String(text || '');
+  const line = text.split('\n').find(l => RUBRIC_SPAN.test(l));
+  if (line) return `it has a "rubric:" line ("${line.trim().slice(0, 60)}…"): what a good answer needs is for you only, and on the learner's screen it gives the answer away (\`show\` prints it apart, on stderr; leave it out of the text)`;
+  const qs = queueState(J), open = [pendingQuestion(J, 'a'), pendingQuestion(J, 'b'), pendingQuestion(J), ...qs.open, ...qs.held].filter(Boolean);
+  const flat = x => String(x).replace(/\s+/g, ' ').trim().toLowerCase(), t = flat(text);
+  for (const [r, whose] of [...extra.filter(Boolean).map(r => [r, 'the rubric you give with --expect']), ...open.filter(q => q.expect && !except.includes(q.id)).map(q => [q.expect, `the rubric of open question ${q.id}`])]) {
+    const f = flat(r);
+    // any run of 50 characters of it (a short rubric: the whole of it, from 30 characters up; a
+    // shorter one is a word or two, which a message may well say for its own reasons)
+    const W = 50, pieces = f.length <= W ? (f.length >= 30 ? [f] : []) : Array.from({ length: f.length - W + 1 }, (_, i) => f.substr(i, W));
+    const hit = pieces.find(p => t.includes(p));
+    if (hit) return `it repeats ${whose} ("${hit}…"): on the learner's screen that gives the answer away. Leave it out (or word the rubric differently with --expect)`;
+  }
+  return null;
+}
+
 module.exports = {
+  RUBRIC_SPAN, hideRubrics, rubricIn,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,

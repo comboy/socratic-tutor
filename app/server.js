@@ -21,8 +21,19 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 const clients = new Set();
+// Everything the server sends a browser goes through this: a question's rubric (`expect`) never
+// leaves for one, and a "rubric: …" span is hidden (store.js hideRubrics: a correction copied from
+// `show` carried one to the learner's screen, 2026-12-04) in text the tutor or a job wrote (a
+// message, a correction, an earlier version, the hand-over notes and log, a report, a job's log).
+// The learner's own words are never rewritten: their instructions, above all, the page saves back
+// whole. The tutor reads rubrics from the journal and its commands, never from here.
+const TUTOR_TEXT = new Set(['text', 'newText', 'progress', 'log', 'line']);
+const forBrowser = body => JSON.stringify(body, function (k, v) {
+  if (k === 'expect') return undefined;
+  return typeof v === 'string' && TUTOR_TEXT.has(k) && this.role !== 'user' ? S.hideRubrics(v) : v;
+});
 function broadcast(ev) {
-  const data = `data: ${JSON.stringify(ev)}\n\n`;
+  const data = `data: ${forBrowser(ev)}\n\n`;
   for (const res of clients) res.write(data);
 }
 
@@ -200,7 +211,7 @@ function safe(fn) { try { return fn(); } catch (e) { return { error: e.message }
 // ---------- http ----------
 function send(res, code, body, type = 'application/json') {
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' });
-  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  res.end(typeof body === 'string' || Buffer.isBuffer(body) ? body : forBrowser(body));
 }
 function readBody(req) {
   return new Promise((resolve, reject) => {
@@ -549,7 +560,8 @@ async function handle(req, res) {
     if (lp && req.method === 'GET') { const l = J.readLog(lp[1], url.searchParams.get('from')); return l ? send(res, 200, l) : send(res, 404, { error: 'no such log' }); }
     if (isUpload(req)) return upload(req, res, url);
     const r = routes[`${req.method} ${p}`];
-    if (r) return send(res, 200, await r(req, url));
+    // (`post` reads back what it appended, rubric and all: the command line's own entries, not a browser's view)
+    if (r) { const v = await r(req, url); return send(res, 200, p === '/api/append' && cliRequest(req) ? JSON.stringify(v) : v); }
     // a file attached to a message (app/uploads.js): only names of the stored shape, in that topic's
     // uploads/; told not to be read as anything but what it is
     // (HEAD: the box asks whether a file it holds is still there, attach.js)
