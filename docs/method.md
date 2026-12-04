@@ -355,7 +355,8 @@ a time and, after they send, goes to the other thread's question, scrolling to y
 they haven't read it. (They had tabs before, and paid for them: back in a thread they saw "Right,
 …" and hunted for their own answer and the question under it.) So messages of the two threads
 interleave on their screen: a reply that leans on "above" may have the other thread's message
-right above it. Settings can bring the tabs back.
+right above it. Above a reply that grades an answer, the app shows the question and their answer
+(below, "The review queue"), so you don't need to quote them. Settings can bring the tabs back.
 
 It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button): when
 threads aren't open, `resume` says so, and you open them with your first reply. A brand-new topic
@@ -397,7 +398,7 @@ which the learner is already reading, so keep it short and able to stand alone. 
 alone" includes the question it grades: open with a link to it and a line of what it asked and
 what they said. A learner coming back from the other thread to a bare "Right, …" went hunting for
 their own answer, then for the question under it, and by then the other thread was ready and the
-loop began again (2026-12-03). A day later, the same learner on the fix as written (a boxed "The question was: … You said: …" above every grade): heavy in an active session; what they want is the context woven into the sentence ("right that the glucose falls hours after the meal; the liver half needed a fact you didn't have"), with the link (2026-12-04). What makes it
+loop began again (2026-12-03). A day later, the same learner on the fix as written (a boxed "The question was: … You said: …" above every grade): heavy in an active session; what they want is the context woven into the sentence ("right that the glucose falls hours after the meal; the liver half needed a fact you didn't have"), with the link (2026-12-04). Since then the app shows the question and their answer above every reply posted with `--grade` (from the grade: folded to a "re:" line when they stand right above the reply, open when other messages came between or the question is older than half an hour), so don't quote them: post the grade with the reply (`--grade`, `--grade-of` when it isn't their latest answer) and let the sentence carry the gist. What makes it
 work: keep two or three ready (from the due review notes and suspected holes in `resume`, oldest
 or shakiest first), each one self-contained and about one thing, so none depends on another's
 answer; grade an answer with a line or two (what was right, what was missing, a `msg:` link to

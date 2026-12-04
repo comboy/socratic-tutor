@@ -344,6 +344,18 @@ button.badge { cursor: pointer; }
 .corrected-line b { color: var(--warn); font-weight: 700; white-space: nowrap; }
 .corrected-note { flex: 1 1 200px; min-width: 0; color: var(--fg); }
 .corrected-line.prev { background: var(--well); }
+/* a reply that grades an answer: what it grades (learn.js gradeContext), a "re:" handle in the
+   header, and when open a band under it with the question and the answer, each a link to its place */
+.re-handle { flex: 0 1 auto; min-width: 40px; max-width: 360px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 5px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font: 500 11.5px var(--sans); cursor: pointer; overflow: hidden; }
+.re-handle .re-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.re-handle .ico { width: 12px; height: 12px; flex: none; }
+.re-handle:hover, .re-handle.open { color: var(--fg); border-color: var(--accent-line); }
+.grade-ctx { display: grid; gap: 4px; padding: 6px 14px 7px; border-bottom: 1px solid var(--line-soft); background: var(--well); font-size: 12.5px; }
+.gc-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.gc-l { flex: none; width: 64px; color: var(--muted); font-weight: 600; font-size: 11.5px; }
+.gc-row .badge { flex: none; }
+.gc-text { flex: 1; min-width: 0; padding: 0; border: 0; background: none; color: var(--fg); font: inherit; line-height: 1.45; text-align: left; cursor: pointer; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.gc-text:hover { color: var(--accent); }
 .corrected-line.prev b { color: var(--fg); }
 .msg.showing-prev { border-style: dashed; }
 .msg.showing-prev > .msg-body { opacity: .78; }

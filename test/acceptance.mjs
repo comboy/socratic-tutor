@@ -1518,6 +1518,42 @@ async function main() {
       await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:draft:answer:demo'] = '""'`);
     }
   });
+  await test('a reply that grades an answer carries what it grades, from the grade: folded to a "re:" handle when the question and the answer stand right above it, open when other messages came between; each a link to its place (#143, #148)', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const answer = async text => {
+      await page.waitFor(`document.querySelector('#answerBox') && document.querySelector('#composer .box-q')`, { timeout: 8000 });
+      await page.click('#answerBox'); await page.type(text); await page.key('Enter', { meta: true });
+      const sent = await until(() => journal().find(e => e.role === 'user' && e.text === text), text);
+      const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === sent.id), 'its reply');
+      await page.waitFor(`document.querySelector('[id="m-${reply.id}"]')`, { timeout: 5000 });
+      return { sent, reply };
+    };
+    const ctxOf = id => page.eval(`(() => { const m = document.querySelector('[id="m-${id}"]'), c = m.querySelector(':scope > .grade-ctx');
+      return { handle: m.querySelector('.msg-head .re-handle')?.innerText.trim() || null, open: !!c, rows: c ? [...c.querySelectorAll('.gc-row')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()) : [] }; })()`);
+    const r1 = await answer('ctx one');
+    // answered right under its question: the context is there, folded
+    const r2 = await answer('ctx two');
+    const folded = await ctxOf(r2.reply.id);
+    assert(folded.handle === `re: Fake follow-up question after ${r1.sent.id}?` && !folded.open, 'adjacent: folded to a handle: ' + JSON.stringify(folded));
+    await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
+    const opened = await ctxOf(r2.reply.id);
+    assert(opened.open && /^Question Fake follow-up question after/.test(opened.rows[0]) && /^You said ✓ Correct ctx two$/.test(opened.rows[1]), 'opened by hand: ' + JSON.stringify(opened));
+    await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
+    assert(!(await ctxOf(r2.reply.id)).open, 'folds again');
+    // another message between the question and the answer: open from the start
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark between the question and its answer.', encoding: 'utf8' });
+    assert(r.status === 0, r.stderr);
+    const r3 = await answer('ctx three');
+    const far = await ctxOf(r3.reply.id);
+    assert(far.open && far.rows.length === 2 && far.rows[0].includes(`after ${r2.sent.id}?`) && /ctx three$/.test(far.rows[1]), 'apart: open: ' + JSON.stringify(far));
+    await page.eval(`document.querySelector('[id="m-${r3.reply.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
+    await page.shot('grade-context');
+    // the question's line leads to the question
+    await page.eval(`document.querySelector('[id="m-${r3.reply.id}"] .grade-ctx .gc-text').click()`);
+    await page.waitFor(`document.querySelector('[id="m-${r2.reply.id}"]').classList.contains('flash')`, { timeout: 3000 });
+    // a reply that grades nothing has no handle
+    assert(!(await ctxOf(journal().filter(e => e.role === 'tutor' && e.kind === 'message' && /A remark between/.test(e.text)).pop().id)).handle, 'a remark has no handle');
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);

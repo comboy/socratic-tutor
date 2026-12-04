@@ -510,6 +510,8 @@ export function messageNode(e, opts = {}) {
     if (fd) { head.append(h('button', { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: `Foundation (outside this topic): ${fd.name || sid}`, onclick: () => go('tree', sid) })); continue; }
     head.append(h('button', { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? `${s.name} (open skill)` : '', onclick: () => openDock('skill', sid) }));
   }
+  const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
+  if (ctx) head.append(ctx.handle);
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts, text: compact ? shortId(e.id) : fmtTime(e.ts) }));
   if (!compact) head.append(h('button', { class: 'msg-id', title: 'Open this message in the side panel', text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
@@ -523,6 +525,7 @@ export function messageNode(e, opts = {}) {
   }
   art.append(head);
   if (folded) return art;
+  if (ctx?.open) art.append(ctx.block());
   if (e.quote && !tutor) {
     const q = app.d.byId.get(e.quote);
     if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), 'About ', h('b', { text: shortId(q.id) })));
@@ -552,6 +555,56 @@ export function messageNode(e, opts = {}) {
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
   return art;
+}
+// A reply that grades an answer carries its context: the question it grades and what the learner
+// said, from the grade itself (`post --grade` stores the answer and its question), so no tutor has
+// to type it (#143). Typed as a header it read heavy in an active session (#148: the learner,
+// 2026-12-04, would rather it were hidden while it is right there, and shown when they come back
+// to it). So: a "re: …" handle in the header, opened by a click; shown open when the answer and
+// its question are not right above the reply in the conversation as shown (other messages came
+// between: the other thread, a side question) or the question is more than half an hour older.
+const ctxOpen = new Map();   // message id -> opened (true) or folded (false) by hand
+const CONTEXT_AWAY = 30 * 60e3;
+// the grade a tutor message was posted with: `post --grade` appends it right before, same moment
+function gradeFor(e) {
+  const d = app.d;
+  if (!d._gradeFor) {
+    d._gradeFor = new Map();
+    const J = app.topic.journal;
+    for (let i = 1; i < J.length; i++) { const g = J[i - 1], m = J[i]; if (m.role === 'tutor' && m.kind === 'message' && g.kind === 'grade' && g.ts === m.ts) d._gradeFor.set(m.id, g); }
+  }
+  return d._gradeFor.get(e.id) || null;
+}
+// each lesson message's place among those shown (one conversation, or the thread on screen)
+function shownLessonIdx() {
+  const d = app.d, key = merged() ? 'm' : curTrack() || '-';
+  if (d._lessonIdx?.key !== key) { const m = new Map(); let i = 0; for (const x of ordered()) if (lessonEntry(x) && visible(x)) m.set(x.id, i++); d._lessonIdx = { key, m }; }
+  return d._lessonIdx.m;
+}
+function contextFar(e, a, q) {
+  if (q && Date.parse(e.ts) - Date.parse(q.ts) > CONTEXT_AWAY) return true;
+  const idx = shownLessonIdx(), ie = idx.get(e.id), ia = idx.get(a.id), iq = q ? idx.get(q.id) : ia - 1;
+  return ie == null || ia == null || iq == null || ie - ia > 1 || ia - iq > 1;
+}
+function gradeContext(e, compact, art, head) {
+  const g = gradeFor(e), a = g && app.d.byId.get(g.target);
+  if (!a) return null;
+  const q = app.d.byId.get(g.questionId || a.replyTo) || null;
+  const qt = q ? plain(questionText(q.text) || q.text, 240) : '';
+  const open = ctxOpen.has(e.id) ? ctxOpen.get(e.id) : !compact && contextFar(e, a, q);
+  const row = (label, text, id, extra) => h('div', { class: 'gc-row' }, h('span', { class: 'gc-l', text: label }), extra || null,
+    h('button', { class: 'gc-text', title: 'Show it in the conversation', onclick: () => reveal(id) }, text));
+  const block = () => h('div', { class: 'grade-ctx' },
+    q ? row('Question', qt, q.id) : null,
+    row('You said', plain(a.text, 240) || '…', a.id, h('span', { class: `badge verdict-${g.verdict}`, text: VERDICT[g.verdict] || g.verdict })));
+  const handle = h('button', { class: 're-handle' + (open ? ' open' : ''), title: 'What this grades: the question and your answer. Click to show or hide them',
+    onclick: () => {
+      const cur = art.querySelector(':scope > .grade-ctx'), now = !cur;
+      ctxOpen.set(e.id, now);
+      if (now) head.after(block()); else cur.remove();
+      handle.classList.toggle('open', now);
+    } }, icon('link'), h('span', { class: 're-t', text: 're: ' + (q ? plain(questionText(q.text) || q.text, 90) : 'your answer') }));
+  return { open, handle, block };
 }
 function toggleMeta(e, art) {
   if (openMeta.has(e.id)) openMeta.delete(e.id); else openMeta.add(e.id);

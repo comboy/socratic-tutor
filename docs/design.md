@@ -60,7 +60,11 @@ a minimalist "modern web" page.
   thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
   not while they were writing). They pick another question with the strip above the box, "Answer
   this" on the message, a tab or `t`, and the text stays. One draft for both threads. Settings has
-  the tabs, for whoever prefers them.
+  the tabs, for whoever prefers them. A reply that grades an answer carries what it grades (from
+  the grade, never typed by the tutor): a "re: …" handle in its header, open as a band with the
+  question and the answer when they are not right above it (other messages between, or the
+  question older than half an hour). Typed out above every grade it read heavy in an active
+  session (the learner, 2026-12-04: hidden while it's right there, shown when coming back).
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
   and by default no switch either: the learner just writes, a line begun with `?` is a question
