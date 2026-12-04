@@ -73,7 +73,12 @@ export function attachBox(key, slug) {
   return {
     tray, button,
     // drop and paste on the box: a file is attached, text is left to the box
+    // (the box is kept across redraws with its listeners: they read the key of the latest draw)
     wire(box) {
+      if (!box) return;
+      box._att = { key, slug };
+      if (box._attWired) return;
+      box._attWired = true;
       box.addEventListener('dragover', ev => { if ([...(ev.dataTransfer?.types || [])].includes('Files')) { ev.preventDefault(); box.classList.add('att-drop'); } });
       box.addEventListener('dragleave', ev => { if (!box.contains(ev.relatedTarget)) box.classList.remove('att-drop'); });
       box.addEventListener('drop', ev => {
@@ -81,13 +86,13 @@ export function attachBox(key, slug) {
         const fs = wanted(ev.dataTransfer);
         if (!fs.length) return;
         ev.preventDefault();
-        for (const f of fs) add(key, slug, f);
+        for (const f of fs) add(box._att.key, box._att.slug, f);
       });
       box.addEventListener('paste', ev => {
         const fs = wanted(ev.clipboardData);
         if (!fs.length) return;
         ev.preventDefault();
-        for (const f of fs) add(key, slug, f);
+        for (const f of fs) add(box._att.key, box._att.slug, f);
       });
     },
     // every upload of this box has finished (or failed)

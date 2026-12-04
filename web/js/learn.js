@@ -28,9 +28,27 @@ let shownTo = null;
 // setTrack. (Read from localStorage every time, a switch in another tab of the app changed what
 // this one filtered by, under the reader.)
 const trackNow = new Map();   // topic slug -> 'a' | 'b'
+// Shown as one conversation (the default since 2026-12-04, decision 6; Settings has the tabs):
+// both threads in one column in time order, each message marked A or B. The learner's cost with
+// tabs: switching to a thread showed "Right, …", and they hunted for their own answer, then for
+// the question it answered, while the other thread was ready again (12-03); looking something up
+// meant scrolling two histories. Then the thread "on screen" is the one the box writes in: the
+// thread of the question it answers (curPending), else the one they picked (a tab, t), else the
+// thread of the last lesson message.
+// (read once and kept: visible() asks for every entry; Settings calls prefsChanged)
+let prefs = null;
+const pref = () => (prefs ||= { merged: store.get('threadsView', 'one') !== 'tabs', one: store.get('oneBox', true) !== false });
+export function prefsChanged() { prefs = null; }
+export const mergedView = () => pref().merged;
+const merged = () => !!app.d?.tracks?.open && mergedView();
 function curTrack() {
   if (!app.d?.tracks?.open) return null;
   const slug = app.topic.slug;
+  if (merged()) {
+    const q = curPending(); if (q) return trackOf(q);
+    const pin = pinOf(); if (pin?.id === '' && pin.track) return pin.track;
+    const l = lastLesson(null); return l ? trackOf(l) : 'a';
+  }
   if (!trackNow.has(slug)) trackNow.set(slug, store.get('track:' + slug, 'a') === 'b' ? 'b' : 'a');
   return trackNow.get(slug);
 }
@@ -58,36 +76,52 @@ const moved = e => app.d.qs.after.has(e.id);
 // question while a revealed review question is still open; then the learner can choose (the strip
 // above the box, "Answer this" on the message), so neither is lost.
 function openQs(t = curTrack()) { return t ? [app.d.pendingBy[t], ...app.d.queueBy[t]].filter(Boolean) : [app.d.pending].filter(Boolean); }
+// the questions the box can answer: one conversation, both threads'; else the thread's on screen
+const boxQs = () => (merged() ? [...openQs('a'), ...openQs('b')] : openQs());
 // Which question the box answers is pinned while the learner writes: { id, auto }. Set by their
 // own pick, or by the first character typed (auto: it goes when the text does), with id '' when
 // they began with no question open. Whatever arrives meanwhile, the half-written answer goes to
 // the question it was begun for (docs/design.md, "While the learner is typing").
-const pickKey = t => `qpick:${app.topic.slug}:${t || 'a'}`;   // (one thread: the main thread's, as its draft is)
+// (one thread: the main thread's, as its draft is; one conversation: one for both, as its draft is)
+const pickKey = t => `qpick:${app.topic.slug}:${merged() ? 'm' : t || 'a'}`;
 const pinOf = t => { const p = store.get(pickKey(t), null); return typeof p === 'string' ? (p ? { id: p } : null) : p; };
-function curPending() {
-  const t = curTrack(), qs = openQs(t);
-  const pin = pinOf(t);
+const curPending = () => pendingChoice().q;
+// -> { q: the question the box answers or null, pinned: whether a pin decided it }
+function pendingChoice() {
+  const m = merged(), t = m ? null : curTrack(), qs = m ? boxQs() : openQs(t);
+  const pin = pinOf(t), draft = () => store.get(draftKey('answer', t), '').trim();
   // begun for a question the tutor has withdrawn since: the draft stays with it, marked withdrawn
   // (drawComposer), and goes to it if sent. A half-written answer never moves to another question
   // by itself; the learner can send it there with one click.
-  if (pin?.id && app.d.withdrawn?.has(pin.id) && store.get(draftKey('answer', t), '').trim()) {
+  if (pin?.id && app.d.withdrawn?.has(pin.id) && draft()) {
     const q = app.d.byId.get(pin.id);
-    if (q && (!t || trackOf(q) === t)) return q;
+    if (q && (!t || trackOf(q) === t)) return { q, pinned: true };
   }
-  if (!t) return qs[0] || null;
+  if (!app.d.tracks?.open) return { q: qs[0] || null, pinned: false };
   if (pin) {
     const q = qs.find(q => q.id === pin.id);
-    if (q) return q;
+    if (q) return { q, pinned: true };
     // begun as a plain reply: a review question revealed since doesn't take it (it is answered
     // only by a message that names it). The thread's own question does: a message without a
-    // question closes it in the journal anyway, so the box says what will happen.
-    if (pin.id === '' && store.get(draftKey('answer', t), '').trim()) return app.d.pendingBy[t] || null;
+    // question closes it in the journal anyway, so the box says what will happen. (One
+    // conversation: the thread is in the pin; picked there by the learner, it holds without text.)
+    if (pin.id === '' && (draft() || (m && pin.auto === false))) return { q: app.d.pendingBy[m ? pin.track || 'a' : t] || null, pinned: true };
   }
+  if (m) return { q: firstChoice(qs), pinned: false };
   // nothing pinned: the question shown last, which is the one at the end of the conversation the
   // learner is looking at when they come to this thread (they asked for it, 2026-11-27; it used
   // to be the first, so the box showed another question than the message right above it)
   const O = qs.length > 1 ? ordered() : null;
-  return qs.length > 1 ? qs.reduce((a, b) => (O.indexOf(b) > O.indexOf(a) ? b : a)) : qs[0] || null;
+  return { q: qs.length > 1 ? qs.reduce((a, b) => (O.indexOf(b) > O.indexOf(a) ? b : a)) : qs[0] || null, pinned: false };
+}
+// One conversation, nothing pinned: the question of a thread whose reply the tutor isn't writing
+// (right after a send, the other thread's: the latency the second thread is for), the one shown
+// last among those. drawComposer pins it then ({ auto: 'view' }), so a question arriving later
+// never takes the box from the one it shows: only the learner's send or pick moves it.
+function firstChoice(qs) {
+  if (qs.length < 2) return qs[0] || null;
+  const free = qs.filter(q => !awaitingReply(app.topic.journal, trackOf(q)));
+  return curOpen(free.length ? free : qs);
 }
 // of the open questions, the one shown last (curPending without a pin)
 const curOpen = qs => (qs.length > 1 ? qs.reduce((a, b) => (ordered().indexOf(b) > ordered().indexOf(a) ? b : a)) : qs[0]);
@@ -104,7 +138,7 @@ function markPending() {
   for (const b of $$('.answer-this', thread)) b.hidden = !offersAnswerThis(b.dataset.q);
 }
 // "Answer this" on a message: its question is open and it isn't the one in the box
-function offersAnswerThis(id) { return id !== curPending()?.id && openQs().some(q => q.id === id); }
+function offersAnswerThis(id) { return id !== curPending()?.id && boxQs().some(q => q.id === id); }
 // the lesson exchange of a thread: the learner's messages and the tutor's replies, no app talk
 const lessonEntry = e => !e._meta && !e.imported && (e.role === 'user' ? ['answer', 'ask', 'action', 'start'].includes(e.kind) : e.role === 'tutor' && e.kind === 'message');
 function lastLesson(t) {
@@ -114,7 +148,19 @@ function lastLesson(t) {
 }
 // the tutor message the learner hasn't seen in a thread they're not looking at (stored per topic)
 const seenKey = t => `seen:${app.topic.slug}:${t}`;
-function markSeen() { const t = curTrack(), l = t && lastLesson(t); if (l && l.role === 'tutor') store.set(seenKey(t), l.id); }
+// (one conversation: a thread's last reply is seen once its top has been on screen) -> whether that changed
+function markSeen() {
+  if (!merged()) { const t = curTrack(), l = t && lastLesson(t); if (l && l.role === 'tutor') store.set(seenKey(t), l.id); return false; }
+  const sc = $('#threadScroll'), v = sc?.getBoundingClientRect();
+  let changed = false;
+  if (v) for (const t of ['a', 'b']) {
+    const l = lastLesson(t), n = l?.role === 'tutor' && store.get(seenKey(t), '') !== l.id && thread.querySelector(`[id="m-${CSS.escape(l.id)}"]`);
+    if (!n) continue;
+    const r = n.getBoundingClientRect();
+    if (r.top < v.bottom - 30 && r.bottom > v.top) { store.set(seenKey(t), l.id); changed = true; }
+  }
+  return changed;
+}
 // What a thread holds for the learner. "nothing waiting" (no open question, nothing being
 // written) is said in words, on the tab and in the thread: an empty-handed thread read as lost
 // replies (2026-11-25). The learner's message counts as being answered only while the tutor has it
@@ -132,7 +178,8 @@ function trackState(t) {
     if (queued || Date.now() - Date.parse(l.ts) < 4e3) return { key: 'writing', text: queued && s.phase !== 'listening' ? 'queued' : 'writing…' };
     return { key: 'idle', text: 'nothing waiting' };
   }
-  if (t !== curTrack() && store.get(seenKey(t), '') !== l.id) return { key: 'ready', text: 'ready' };
+  // (one conversation: a reply not on screen yet, whichever thread the box writes in)
+  if ((merged() || t !== curTrack()) && store.get(seenKey(t), '') !== l.id) return { key: 'ready', text: 'ready' };
   const n = openQs(t).length;
   return n ? { key: 'turn', text: n > 1 ? `${n} questions` : 'your turn' } : { key: 'idle', text: 'nothing waiting' };
 }
@@ -144,7 +191,9 @@ function tracksOff() {
   for (let i = J.length - 1; i >= 0; i--) { const m = J[i].role === 'user' && /^two threads: (on|off)/.exec(J[i].text || ''); if (m) return m[1] === 'off'; }
   return false;
 }
-const TRACKS_TIP = 'Why two threads: while you read and answer one, the tutor writes the reply in the other, so you wait less. Sending in one takes you to the other when its reply is ready.';
+const TRACKS_TIP_TABS = 'Why two threads: while you read and answer one, the tutor writes the reply in the other, so you wait less. Sending in one takes you to the other when its reply is ready.';
+const TRACKS_TIP_ONE = 'Why two threads: while you read and answer one, the tutor writes the reply in the other, so you wait less. Both are shown as one conversation, each message marked A or B; after you send, the box goes to the other thread’s question. (Settings can show them as tabs.)';
+const tracksTip = () => (mergedView() ? TRACKS_TIP_ONE : TRACKS_TIP_TABS);
 // "Stay here": the learner keeps both threads but isn't taken to the other one after sending (they
 // want to stay on one subject, or are taking breaks anyway so the wait costs nothing). Per topic,
 // on this device; the tabs, the t key and the "Thread B is ready" button still switch.
@@ -166,14 +215,14 @@ function drawTrackBar() {
   if (!tr.open) { trackBar.replaceChildren(); return; }
   const tab = t => {
     const st = trackState(t);
-    return h('button', { class: `track-tab st-${st.key}` + (t === cur ? ' on' : ''), title: (tr.titles[t] || (t === 'a' ? 'Main thread' : 'Second thread')) + ` · ${st.text}  (t switches)`, onclick: () => switchTrack(t) },
+    return h('button', { class: `track-tab st-${st.key}` + (t === cur ? ' on' : ''), title: (tr.titles[t] || (t === 'a' ? 'Main thread' : 'Second thread')) + ` · ${st.text}` + (merged() ? (t === cur ? '. The box writes in this thread' : '. Click to write in this thread: the box takes its open question') + '  (t switches)' : '  (t switches)'), onclick: () => switchTrack(t) },
       h('span', { class: 'track-letter', text: t.toUpperCase() }), h('span', { class: 'track-title', text: tr.titles[t] || (t === 'a' ? 'Main thread' : 'Second thread') }),
       h('span', { class: 'track-st' }, st.key === 'writing' ? h('span', { class: 'dots' }, h('i'), h('i'), h('i')) : null, h('span', { class: 'track-st-t', text: st.text })));
   };
   trackBar.replaceChildren(
     h('div', { class: 'track-tabs' }, tab('a'), tab('b')),
     h('button', { class: 'icon-btn track-info' + (staying() ? ' staying' : ''), id: 'trackInfo', 'aria-label': 'About the two threads',
-      title: TRACKS_TIP + (staying() ? ' ("Stay here" is on: you stay in this thread after sending.)' : '') + ' Click for the options.', onclick: ev => toggleTracksPop(ev.currentTarget) }, icon('info')));
+      title: tracksTip() + (staying() ? ' ("Stay here" is on: you stay in this thread after sending.)' : '') + ' Click for the options.', onclick: ev => toggleTracksPop(ev.currentTarget) }, icon('info')));
 }
 // the small panel behind the info button (two threads open) or the Two threads button (one thread)
 let tpop = null;
@@ -206,7 +255,7 @@ function fillTracksPop() {
   tpop.replaceChildren(
     h('div', { class: 'pop-h' }, icon('threads'), h('b', { text: 'Two threads' }), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', title: 'Close', onclick: closeTracksPop }, icon('close'))),
     h('div', { class: 'pop-b' },
-      h('p', { class: 'pop-desc', text: TRACKS_TIP }),
+      h('p', { class: 'pop-desc', text: tracksTip() }),
       tr.open ? h('div', { class: 'tracks-pop-row' },
         h('button', { class: 'btn btn-small track-stay' + (staying() ? ' on' : ''), id: 'trackStay', 'aria-pressed': String(staying()), onclick: toggleStay }, staying() ? icon('check') : null, 'Stay here'),
         h('span', { class: 'pop-hint', text: staying() ? 'On: you stay in this thread after sending. Switch with the tabs or t.' : 'Stay in the thread you are in after sending, instead of being taken to the other one.' })) : null,
@@ -224,6 +273,21 @@ let noteTimer = 0;
 export function switchTrack(t, { toReply = false, note = '' } = {}) {
   if (!app.d.tracks.open || !thread) return;
   expecting = null;   // (the learner is shown what waits there; nothing moves it after)
+  // One conversation: the box goes to that thread (its open question, shown last; or a plain
+  // reply there), the text in it stays, and the view goes to what waits there only when it isn't
+  // on screen: the reply they haven't seen, else the question.
+  if (merged()) {
+    const qs = openQs(t);
+    store.set(pickKey(), qs.length ? { id: curOpen(qs).id, auto: false } : { id: '', auto: false, track: t });
+    markPending(); drawComposer(true);
+    const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === t);
+    let i = J.length; while (i > 0 && J[i - 1].role === 'tutor') i--;
+    const unseen = J[i] && store.get(seenKey(t), '') !== J.at(-1).id ? J[i] : null;
+    const target = unseen || (qs.length ? curOpen(qs) : null);
+    if (target && !inView(target.id)) requestAnimationFrame(() => scrollToStart(target.id, true));
+    markSeen(); drawTrackBar();
+    return;
+  }
   setTrack(t);
   drawThread();
   drawComposer();
@@ -244,6 +308,8 @@ export function render(center) {
   trackBar = h('div', { class: 'tracks-bar', id: 'tracksBar', hidden: '' });
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
   closeTracksPop();
+  prefsChanged();   // (and read again: another tab of the app may have changed them)
+  takeOverDrafts();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
   center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
   anchor = null;
@@ -256,7 +322,8 @@ export function render(center) {
   // message they had opened (feedback #138: a look-up in the wiki cost them their place).
   const left = app.args[0] === 'm' ? null : places.get(app.topic.slug);
   const back = app.restore?.learn || left; app.restore = null;
-  if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
+  if (merged()) { /* (both threads are on screen) */ }
+  else if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
   else if (!back && target0 && curTrack() && trackOf(target0) !== curTrack()) setTrack(trackOf(target0));
   drawTrackBar();
   drawThread();
@@ -303,6 +370,25 @@ function comeBack(p) {
   putBack(p);
   showNewPill(reply.id);
 }
+// Switched to one box (Settings): a side question half-written in the Ask box comes into it, as
+// "?" lines after the answer, so nothing written is left where the learner can no longer see it.
+function takeOverDrafts() {
+  // One conversation has one draft (per mode) for both threads: what was half-written in the
+  // second thread's box under the tabs comes into it.
+  if (merged()) for (const m of ['answer', 'ask']) {
+    const b = store.get(rawDraftKey(m, 'b'), ''), a = store.get(rawDraftKey(m, null), '');
+    if (b.trim()) { store.set(rawDraftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(rawDraftKey(m, 'b'), ''); }
+  }
+  if (!oneBox() || quote) return;   // (with a quote, the ask draft is the question about it)
+  for (const t of [null, 'b']) {
+    const ak = rawDraftKey('ask', t), a = store.get(ak, '');
+    if (!a.trim()) continue;
+    const k = rawDraftKey('answer', t), d = store.get(k, '');
+    const asks = a.trim().split('\n').map(l => (!l.trim() || /^[?>]/.test(l) ? l : '? ' + l)).join('\n');
+    store.set(k, (d.trim() ? d.replace(/\s+$/, '') + '\n' : '') + asks);
+    store.set(ak, '');
+  }
+}
 // Opened from a msg: link in another topic (app.js openElsewhere): the way back, until they take it,
 // dismiss it or go on to a third topic. A button where the eye already is, because the topic menu
 // and the browser's Back are not where a reader looks for "back to my lesson".
@@ -319,6 +405,7 @@ const shown = e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'leve
 // with two threads open, the conversation shows the current one (app talk and dividers in both)
 const visible = e => {
   if (!shown(e) || e._held) return false;   // (_held: a review question not revealed yet)
+  if (merged()) return true;   // (one conversation: both threads, in time order)
   const t = curTrack();
   if (!t || e.kind === 'meta' || e._meta || trackOf(e) === t) return true;
   return e.kind === 'session' && (t === 'a' || e.ts >= app.d.tracks.since);   // b began when the threads opened
@@ -439,6 +526,8 @@ const shownVersion = new Map();
 // small amber slip under the answer, or alone when the message was only that (noteOnly: no
 // lesson entry, but not "about the app" either, so it is neither dimmed nor folded).
 const TO_TUTOR_TIP = 'Said to the tutor, not part of your answer: lines you begin with > are kept out of the learning record (the wiki, the session pages, the stats)';
+// the "?" lines of a learner's answer or ask, or null when it has none
+const ownAsks = (e, src = e.text) => { if (e.role !== 'user' || !['answer', 'ask'].includes(e.kind) || !String(src || '').includes('?')) return null; const sp = splitToTutor(src, { quoted: !!e.quote }); return sp.asks.length ? sp : null; };
 const toTutorSlip = (e, label) => h('div', { class: 'to-tutor', title: TO_TUTOR_TIP },
   label ? h('span', { class: 'tt-label' }, icon('prompt'), 'To the tutor') : null,
   h('div', { class: 'tt-text', text: e.toTutor }));
@@ -457,11 +546,18 @@ export function messageNode(e, opts = {}) {
   head.append(h('span', { class: 'who' }, tutor ? icon('bulb') : null, tutor ? 'Tutor' : 'You'));
   if (note) head.append(h('span', { class: 'kind-tag', title: TO_TUTOR_TIP }, icon('prompt'), 'To the tutor'));
   else if (e._meta) head.append(h('span', { class: 'kind-tag meta-tag', title: 'About the app, not the lesson: kept out of the wiki, the session pages and the stats' }, icon('feedback'), 'About the app'));
-  else if (!tutor && KIND[e.kind]) head.append(h('span', { class: 'kind-tag' }, icon(KIND[e.kind][1]), KIND[e.kind][0]));
+  else if (!tutor && KIND[e.kind]) {
+    const nq = e.kind === 'answer' ? ownAsks(e)?.asks.length || 0 : 0;
+    head.append(h('span', { class: 'kind-tag', title: nq ? 'Your answer, with questions of your own in it (the lines you began with ?)' : null }, icon(KIND[e.kind][1]), KIND[e.kind][0] + (nq ? ` + ${nq} question${nq > 1 ? 's' : ''}` : '')));
+  }
   if (e.kind === 'action') head.append(h('span', { class: 'action-text', text: e.text, title: e.text }));
   else if (folded) head.append(h('button', { class: 'meta-preview', title: 'Show the whole message', text: plain(e.text || '', 240), onclick: fold }));
   if (e.imported) head.append(h('span', { class: 'imported-tag', title: 'Imported from a terminal session', text: 'terminal' }));
-  if (e.track === 'b' && (compact || !curTrack())) head.append(h('span', { class: 'track-chip', title: 'From the second thread', text: 'thread B' }));
+  // one conversation: every lesson message says its thread, a letter by who wrote it
+  if (!compact && merged() && (e.role === 'user' || e.kind === 'message') && !e._meta && e.ts >= (app.d.tracks.since || '')) {
+    const T = trackOf(e), title = app.d.tracks.titles?.[T];
+    head.querySelector('.who').after(h('span', { class: `thread-mark t-${T}`, title: `Thread ${T.toUpperCase()}${title ? ': ' + title : ''}`, text: T.toUpperCase() }));
+  } else if (e.track === 'b' && (compact || !curTrack())) head.append(h('span', { class: 'track-chip', title: 'From the second thread', text: 'thread B' }));
   const g = app.d.grades.get(e.id);
   if (g) head.append(h('span', { class: `badge verdict-${g.verdict}`, title: (g.regraded ? `Changed from ${VERDICT[g.regraded.from] || g.regraded.from}${g.note ? ': ' : ''}` : '') + (g.note || ''), text: VERDICT[g.verdict] || g.verdict }));
   if (e.queue) {
@@ -473,7 +569,7 @@ export function messageNode(e, opts = {}) {
     // (it had no button, and the box offers the question shown last, so an older one was only in the strip)
     // The button is there from the start and shown while it applies (markPending): this message is
     // not drawn again when another question becomes open next to it.
-    if (curTrack() && trackOf(e) === curTrack()) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
+    if (merged() || (curTrack() && trackOf(e) === curTrack())) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
   }
   const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
   if (wd) art.classList.add('q-withdrawn');
@@ -486,6 +582,8 @@ export function messageNode(e, opts = {}) {
     if (fd) { head.append(h('button', { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: `Foundation (outside this topic): ${fd.name || sid}`, onclick: () => go('tree', sid) })); continue; }
     head.append(h('button', { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? `${s.name} (open skill)` : '', onclick: () => openDock('skill', sid) }));
   }
+  const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
+  if (ctx) head.append(ctx.handle);
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts, text: compact ? shortId(e.id) : fmtTime(e.ts) }));
   if (!compact) head.append(h('button', { class: 'msg-id', title: 'Open this message in the side panel', text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
@@ -499,6 +597,7 @@ export function messageNode(e, opts = {}) {
   }
   art.append(head);
   if (folded) return art;
+  if (ctx?.open) art.append(ctx.block());
   if (e.quote && !tutor) {
     const q = app.d.byId.get(e.quote);
     if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), 'About ', h('b', { text: shortId(q.id) })));
@@ -518,12 +617,67 @@ export function messageNode(e, opts = {}) {
   if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
-    renderInto(body, (vi >= 0 ? e.versions[vi].text : e.text) || '', { scope: false });
+    const src = (vi >= 0 ? e.versions[vi].text : e.text) || '';
+    // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
+    // violet where it stands in the message (journal.js splitToTutor)
+    const own = ownAsks(e, src);
+    renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false });
+    if (own) for (const p of body.querySelectorAll(':scope > p')) if (/^\?(?![?!])/.test(p.textContent)) p.classList.add('own-q');
   }
   if (e.files?.length) art.append(filesNode(e, app.topic.slug));
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
   return art;
+}
+// A reply that grades an answer carries its context: the question it grades and what the learner
+// said, from the grade itself (`post --grade` stores the answer and its question), so no tutor has
+// to type it (#143). Typed as a header it read heavy in an active session (#148: the learner,
+// 2026-12-04, would rather it were hidden while it is right there, and shown when they come back
+// to it). So: a "re: …" handle in the header, opened by a click; shown open when the answer and
+// its question are not right above the reply in the conversation as shown (other messages came
+// between: the other thread, a side question) or the question is more than half an hour older.
+const ctxOpen = new Map();   // message id -> opened (true) or folded (false) by hand
+const CONTEXT_AWAY = 30 * 60e3;
+// the grade a tutor message was posted with: `post --grade` appends it right before, same moment
+function gradeFor(e) {
+  const d = app.d;
+  if (!d._gradeFor) {
+    d._gradeFor = new Map();
+    const J = app.topic.journal;
+    for (let i = 1; i < J.length; i++) { const g = J[i - 1], m = J[i]; if (m.role === 'tutor' && m.kind === 'message' && g.kind === 'grade' && g.ts === m.ts) d._gradeFor.set(m.id, g); }
+  }
+  return d._gradeFor.get(e.id) || null;
+}
+// each lesson message's place among those shown (one conversation, or the thread on screen)
+function shownLessonIdx() {
+  const d = app.d, key = merged() ? 'm' : curTrack() || '-';
+  if (d._lessonIdx?.key !== key) { const m = new Map(); let i = 0; for (const x of ordered()) if (lessonEntry(x) && visible(x)) m.set(x.id, i++); d._lessonIdx = { key, m }; }
+  return d._lessonIdx.m;
+}
+function contextFar(e, a, q) {
+  if (q && Date.parse(e.ts) - Date.parse(q.ts) > CONTEXT_AWAY) return true;
+  const idx = shownLessonIdx(), ie = idx.get(e.id), ia = idx.get(a.id), iq = q ? idx.get(q.id) : ia - 1;
+  return ie == null || ia == null || iq == null || ie - ia > 1 || ia - iq > 1;
+}
+function gradeContext(e, compact, art, head) {
+  const g = gradeFor(e), a = g && app.d.byId.get(g.target);
+  if (!a) return null;
+  const q = app.d.byId.get(g.questionId || a.replyTo) || null;
+  const qt = q ? plain(questionText(q.text) || q.text, 240) : '';
+  const open = ctxOpen.has(e.id) ? ctxOpen.get(e.id) : !compact && contextFar(e, a, q);
+  const row = (label, text, id, extra) => h('div', { class: 'gc-row' }, h('span', { class: 'gc-l', text: label }), extra || null,
+    h('button', { class: 'gc-text', title: 'Show it in the conversation', onclick: () => reveal(id) }, text));
+  const block = () => h('div', { class: 'grade-ctx' },
+    q ? row('Question', qt, q.id) : null,
+    row('You said', plain(a.text, 240) || '…', a.id, h('span', { class: `badge verdict-${g.verdict}`, text: VERDICT[g.verdict] || g.verdict })));
+  const handle = h('button', { class: 're-handle' + (open ? ' open' : ''), title: 'What this grades: the question and your answer. Click to show or hide them',
+    onclick: () => {
+      const cur = art.querySelector(':scope > .grade-ctx'), now = !cur;
+      ctxOpen.set(e.id, now);
+      if (now) head.after(block()); else cur.remove();
+      handle.classList.toggle('open', now);
+    } }, icon('link'), h('span', { class: 're-t', text: 're: ' + (q ? plain(questionText(q.text) || q.text, 90) : 'your answer') }));
+  return { open, handle, block };
 }
 function toggleMeta(e, art) {
   if (openMeta.has(e.id)) openMeta.delete(e.id); else openMeta.add(e.id);
@@ -547,14 +701,16 @@ function drawTyping() {
   thread.querySelector('.typing')?.remove();
   thread.querySelector('.thread-idle')?.remove();
   if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
-  const s = app.status, t = curTrack();
-  const waiting = awaitingReply(app.topic.journal, t);
+  const s = app.status, m = merged(), t = m ? null : curTrack();
+  // (one conversation: the learner's latest message still waiting for its reply, in either thread)
+  const waiting = m ? [awaitingReply(app.topic.journal, 'a'), awaitingReply(app.topic.journal, 'b')].filter(Boolean).sort((x, y) => (x.ts < y.ts ? 1 : -1))[0] || null
+    : awaitingReply(app.topic.journal, t);
   const queued = !!waiting && (s.inbox || []).includes(`${app.topic.slug}/${waiting.id}`);
   if (queued && !queuedSince.has(waiting.id)) queuedSince.set(waiting.id, Date.now());
   const stuck = queued && Date.now() - queuedSince.get(waiting.id) > 20e3;
   const firstReply = !app.topic.journal.some(e => e.role === 'tutor' && e.kind === 'message');
   const dots = () => h('span', { class: 'dots' }, h('i'), h('i'), h('i'));
-  const O = waiting && t ? ordered() : null, nextUp = !!O && openQs(t).some(q => O.indexOf(q) > O.indexOf(waiting));
+  const O = waiting && (t || m) ? ordered() : null, nextUp = !!O && openQs(t || trackOf(waiting)).some(q => O.indexOf(q) > O.indexOf(waiting));
   const restart = () => h('button', { class: 'btn btn-small', title: 'Stop this tutor session and start a fresh one; your message stays queued for it', onclick: () => handoff(true) }, 'Restart the tutor');
   let node = null;
   if (s.phase === 'handoff') node = h('div', { class: 'typing swap' }, dots(),
@@ -582,6 +738,8 @@ function drawTyping() {
       `Thread ${otherTrack(t).toUpperCase()} is ready`, icon('chev')));
   // two threads: this one has nothing for the learner (no open question, no reply being written);
   // say so, and where there is something
+  if (!node && m && trackState('a').key === 'idle' && trackState('b').key === 'idle')
+    node = h('div', { class: 'thread-idle', role: 'status' }, h('span', { text: 'Nothing is waiting for you: no open question in either thread, and no reply is being written. You can still write below.' }));
   if (!node && t && trackState(t).key === 'idle') {
     const o = otherTrack(t), so = trackState(o);
     node = h('div', { class: 'thread-idle', role: 'status' }, h('span', { text: `Nothing is waiting for you in thread ${t.toUpperCase()}: no open question here, and no reply is being written. You can still write below.` }),
@@ -644,7 +802,8 @@ export function onEntries(fresh) {
   drawTyping();
   drawComposer(true);
   keepAnchor();
-  if (curTrack()) { if ((released.length || fresh.some(e => visible(e) && e.role === 'tutor')) && nearBottom) markSeen(); drawTrackBar(); }
+  if (merged()) { if (!writing) markSeen(); drawTrackBar(); }   // (arrived while they write: not read yet, wherever it stands)
+  else if (curTrack()) { if ((released.length || fresh.some(e => visible(e) && e.role === 'tutor')) && nearBottom) markSeen(); drawTrackBar(); }
   else if (fresh.some(e => e.role === 'user' || e.kind === 'message')) drawTrackBar();
   // The conversation moves only because the learner just sent something (they asked, 2026-12-03:
   // "do not switch or scroll threads unless I just clicked send"): their own message, and the
@@ -654,13 +813,18 @@ export function onEntries(fresh) {
   // "New message" pill says so (docs/design.md, "What the learner reads stays put").
   const mine = fresh.some(e => e.role === 'user' && visible(e));
   const reply = (mine && released[0]) || fresh.find(e => e.role === 'tutor' && e.kind === 'message' && visible(e)) || released[0];
-  const awaited = !!reply && !mine && !writing && expecting?.slug === app.topic.slug && expecting.track === curTrack();
-  if (reply && (mine || awaited)) scrollToStart(reply.id, true);
+  // (one conversation: the reply awaited is the one in the thread the learner sent in)
+  const forSend = r => expecting?.slug === app.topic.slug && (merged() ? !!r && expecting.track === trackOf(r) : expecting.track === curTrack());
+  const awaited = !!reply && !mine && !writing && forSend(reply);
+  // one conversation, right after a send: the other thread's reply waiting there (afterSend)
+  const other = mine && afterSendTo?.until > Date.now() && afterSendTo.slug === app.topic.slug ? afterSendTo.id : null;
+  if (other) { afterSendTo = null; scrollToStart(other, true); }
+  else if (reply && (mine || awaited)) scrollToStart(reply.id, true);
   else if (mine) scrollBottom(true);
   else if (reply) showNewPill(reply.id);
   // the tutor's reply came (shown or offered by the pill; a review question released by the
   // learner's own answer is not it): a later message no longer counts as awaited
-  if (expecting?.slug === app.topic.slug && expecting.track === curTrack() && fresh.some(e => e.role === 'tutor' && e.kind === 'message' && visible(e))) expecting = null;
+  if (fresh.some(e => e.role === 'tutor' && e.kind === 'message' && visible(e) && forSend(e))) expecting = null;
   // a correction never moves the view: the message flashes where it is, and when it's out of sight
   // a pill says so and leads there
   if (corrected) {
@@ -789,8 +953,19 @@ function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor
     if (shownTo != null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400) showLater();
     else if (shownFrom > 0 && sc.scrollTop < 400) showEarlier();
   }
+  // one conversation: a thread's reply the learner scrolls into view is seen (its tab stops saying
+  // "ready"). Their own scrolling only: the app's (after a send, holding the place as the thread
+  // grows) passes over replies nobody read.
+  if (merged() && !seenSoon && Date.now() - handAt < 1500) seenSoon = requestAnimationFrame(() => { seenSoon = 0; if (thread?.isConnected && markSeen()) drawTrackBar(); });
 }
-let handAt = 0;   // when the learner last scrolled the conversation by hand (wheel, touch, keys, scrollbar)
+let seenSoon = 0, handAt = 0;   // when the learner last scrolled the conversation by hand (wheel, touch, keys, scrollbar)
+// the top of a message is on screen
+function inView(id) {
+  const sc = $('#threadScroll'), n = thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
+  if (!sc || !n) return false;
+  const r = n.getBoundingClientRect(), v = sc.getBoundingClientRect();
+  return r.top >= v.top - 4 && r.top < v.bottom - 60;
+}
 function scrollToStart(id, smooth) {
   const sc = $('#threadScroll'), n = thread && ensureShown(id);
   if (!sc || !n) return scrollBottom(smooth);
@@ -840,29 +1015,65 @@ const READING_SHARE = 0.3;   // of the view's height, kept for the conversation 
 const TWO_OFF = 'two threads: off (fold the second thread back into the main one)';
 const TWO_ON = 'two threads: on (open a second, closely related thread, so I can read and answer one while you write the other; docs/method.md "Two threads")';
 
-// One box, two modes: Answer (closes the open question; the tutor grades it) and Ask (a side
-// question; the question stays open). Each mode, and each thread, keeps its own draft. The colour
-// says which mode it is (answer blue, ask violet). The box can hide in the corner (Esc, or the
-// chevron) so the conversation gets the whole height; a, q or the corner buttons bring it back.
+// One box. By default the learner just writes (their request, decision 4, 2026-12-03): a line
+// begun with "?" is a question of theirs, which the tutor quotes and answers on its own; a line
+// begun with ">" is a note to the tutor; everything else answers the question shown above the box
+// (a leading "Q " is welcome, as their own "re your question", and changes nothing). A message
+// that only asks is sent as an ask (the server decides, app/server.js), so the open question stays
+// open. The header says live what the text will be, and the box takes its colour (answer blue,
+// question violet). "Ask about this" on a selection still makes a question about those words, with
+// its own draft, until it is sent or the quote removed.
+// Settings → "Two boxes" brings back the pair: Answer (closes the open question; the tutor grades
+// it) and Ask (a side question; the question stays open), each with its own draft.
+// Either way each thread keeps its own draft (one draft for both threads shown as one
+// conversation), and the box can hide in the corner (Esc, or the chevron) so the conversation gets
+// the whole height; a, q or the corner buttons bring it back.
+export const oneBox = () => pref().one;
 let mode = store.get('composerMode', 'answer'), seenPend;
-function setMode(m) { mode = m; store.set('composerMode', m); }
+function setMode(m) { mode = m; if (!oneBox()) store.set('composerMode', m); }
+// what the empty box says, drawn faint on its backdrop: the learner took the old placeholder's
+// "> …" line for text already typed (#152), so its lines about markup are fainter and smaller
+function boxHint(pend, one) {
+  if (mode === 'ask') return [one ? 'Your question about these words (sent empty, it asks: can you explain this part?)' : 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)',
+    '> a line that starts with > is a note to the tutor, not part of your question'];
+  if (!one) return [pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.', '> a line that starts with > is a note to the tutor, not part of your answer'];
+  return [pend ? 'Your answer to the question above. Thinking out loud is fine.' : 'No open question right now: write to the tutor here.',
+    '? a line that starts with ? is a question of yours: the tutor quotes it and answers it',
+    '> a line that starts with > is a note to the tutor, not part of your answer'];
+}
+// a new line begun with "? " at the end of the box, as typed (undo takes it back), the caret after it
+function startAsk(ta, text = '') {
+  const v = ta.value;
+  ta.focus();
+  ta.setSelectionRange(v.length, v.length);
+  if (!text && /(^|\n)\?\s*$/.test(v)) return;
+  const add = (v && !v.endsWith('\n') ? '\n' : '') + '? ' + text;
+  let done = false;
+  try { done = document.execCommand('insertText', false, add); } catch {}
+  if (!done) { ta.setRangeText(add, v.length, v.length, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+}
 // The first character of an answer pins it to the question the box shows then ({ auto }: the pin
 // goes when the text does). Typed, or put there by "Quote in my answer" (jot).
 function pinAnswer(text, pend) {
   const t = curTrack();
   if (mode !== 'answer') return;   // (with one thread the pin only keeps a draft on a question withdrawn meanwhile: curPending)
   const p = pinOf(t);
-  if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true }); }
-  else if (p?.auto) store.set(pickKey(t), null);
+  // (one conversation: a reply begun with no question open remembers its thread; emptied, the box
+  // keeps showing the question it showed)
+  if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true, ...(merged() && !pend ? { track: t } : {}) }); }
+  else if (p?.auto) store.set(pickKey(t), merged() && p.id ? { id: p.id, auto: 'view' } : null);
 }
-const draftKey = (m, t = curTrack()) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
+const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
+const draftKey = (m, t = curTrack()) => rawDraftKey(m, merged() ? null : t);
 export function openComposer(m, focus = true) {
-  if (m) setMode(m);
+  // (one box: q, or the corner's Ask, begins a "?" line in it)
+  const ask = m === 'ask' && oneBox() && !quote;
+  if (m && !oneBox()) setMode(m);
   store.set('composerHidden', false);
   if (app.view !== 'learn') { location.hash = `#/${app.topic.slug}/learn`; }
   else drawComposer();
   if (store.get('composerH', 0)) setComposerH(store.get('composerH', 0));
-  if (focus) setTimeout(() => $('#composer textarea')?.focus(), 30);
+  if (focus) setTimeout(() => { const ta = $('#composer textarea'); ta?.focus(); if (ask && ta) startAsk(ta); }, 30);
 }
 function hideComposer() {
   store.set('composerHidden', true);
@@ -874,7 +1085,11 @@ function drawComposer(keepFocus) {
   if (!composer) return;
   const act = document.activeElement, active = act?.id;
   const caret = act && composer.contains(act) && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd, act.scrollTop] : null;
-  const pend = curPending(), t = curTrack();
+  const choice = pendingChoice(), pend = choice.q, t = curTrack(), one = oneBox();
+  // one conversation: the box keeps the question it shows until it is answered or the learner
+  // picks another; one arriving meanwhile, in either thread, doesn't take it (firstChoice)
+  if (merged() && pend && !choice.pinned) store.set(pickKey(), { id: pend.id, auto: 'view' });
+  if (one) mode = quote ? 'ask' : 'answer';
   // a new question arrived: back to answering, unless a side question is half-written
   if (pend?.id !== seenPend) {
     if (seenPend !== undefined && pend && mode === 'ask' && !quote && !store.get(draftKey('ask'), '').trim()) setMode('answer');
@@ -895,50 +1110,88 @@ function drawComposer(keepFocus) {
     const old = store.get(key + ':' + pend.id, '');
     if (old) { if (!store.get(key, '').trim()) store.set(key, old); store.set(key + ':' + pend.id, ''); }
   }
-  const qs = openQs(t);
-  const strip = qs.length > 1 ? h('div', { class: 'q-strip', title: 'Both are open. The box answers the marked one; click the other to answer it instead (your text stays). Each answer is graded on its own.' },
+  const qs = boxQs(), mg = merged();
+  const strip = qs.length > 1 ? h('div', { class: 'q-strip', title: (qs.length > 2 ? 'They are open.' : 'Both are open.') + ' The box answers the marked one; click another to answer it instead (your text stays). Each answer is graded on its own.' },
     h('span', { class: 'q-strip-l', text: `${qs.length} open questions, this answers:` }),
     ...qs.map((q, i) => h('button', { class: 'q-pick' + (q.id === pend?.id ? ' on' : '') + (q.queue ? '' : ' main'), 'data-q': q.id, title: plain(questionText(q.text) || q.text, 200),
-      onclick: () => pickQuestion(q.id, false) }, q.queue ? (qs.filter(x => x.queue).length > 1 ? `Review ${i + (qs[0].queue ? 1 : 0)}` : 'Review') : 'Lesson',
+      onclick: () => pickQuestion(q.id, false) }, mg ? h('span', { class: 'thread-mark t-' + trackOf(q), text: trackOf(q).toUpperCase() }) : null,
+      q.queue ? (!mg && qs.filter(x => x.queue).length > 1 ? `Review ${i + (qs[0].queue ? 1 : 0)}` : 'Review') : 'Lesson',
       // answers keep going to the questions asked after it: say that it is still here
       q.id !== pend?.id && passedOver(app.topic.journal, q) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to the questions asked after it`, text: 'waiting' }) : null))) : null;
-  const ta = h('textarea', { id: mode === 'ask' ? 'askBox' : 'answerBox', class: 'input', rows: 3,
-    placeholder: (mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
-      : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
-      + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer') });
-  ta.value = store.get(key, '');
+  // The text box itself is made once and kept while it holds the same draft: a reply landing, a
+  // question arriving or a status change redraws what is around it, never the box. (A new
+  // textarea on every arrival kept the text and the caret, but lost the undo history and a
+  // composition in progress, dead keys, IME or a phone's autocorrect, mid-word: #135.)
+  const old = composer.querySelector(':scope > .composer-inner > .box');
+  let wrap = old?.querySelector(':scope > .ta-wrap'), ta = wrap?.querySelector('textarea');
+  const reuse = !!ta && ta.dataset.key === key;
+  if (!reuse) { ta = textBox(key); wrap = h('div', { class: 'ta-wrap' }, ta._back, ta); }
+  else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
+  ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
   const att = attachBox(key, app.topic.slug);   // files that go with this message (attach.js)
-  // lines begun with ">" go to the tutor as instructions: tinted while they are typed (a backdrop
-  // behind the transparent box), and counted in the header
-  const back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
+  const hint = boxHint(pend, one);
+  ta.removeAttribute('placeholder'); ta.setAttribute('aria-placeholder', hint.join('\n'));
+  const busy = sending === key;
+  ta.readOnly = busy; ta.classList.toggle('sending', busy);
+  // One box: what the text will be when sent, said live in the header and on the button, and in
+  // the box's colour (an answer, a question of theirs, only a note to the tutor)
+  const whatEl = one ? h('span', { class: 'box-what' }) : null;
+  const subEl = h('span', { class: 'sub' });
+  const sendLabel = h('span', { class: 'send-l' });
+  const what = () => {
+    const sp = splitToTutor(ta.value), nq = sp.asks.length;
+    const k = mode === 'ask' ? 'quote' : !one || sp.answer || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
+    if (one) {
+      const box = ta.closest('.box');
+      if (box) { box.classList.toggle('box-ask', k === 'ask' || k === 'quote'); box.classList.toggle('box-answer', k !== 'ask' && k !== 'quote'); }
+      whatEl.replaceChildren(icon(k === 'ask' || k === 'quote' ? 'ask' : k === 'note' ? 'prompt' : 'send'), h('span', { text:
+        k === 'quote' ? 'Question about the selection' : k === 'ask' ? (nq > 1 ? `${nq} questions of yours` : 'A question of yours')
+          : k === 'note' ? 'Note to the tutor' : (pend ? 'Answer' : 'Reply') + (nq ? ` + ${nq} question${nq > 1 ? 's' : ''}` : '') }));
+    }
+    subEl.textContent = mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question'
+      : k === 'ask' ? (pend ? 'the tutor answers it; the question stays open' : 'the tutor answers it') : k === 'note' ? (pend ? 'the question stays open' : '')
+        : pend ? 'closes the question; the tutor grades it' : '';
+    sendLabel.textContent = mode === 'ask' || k === 'ask' ? 'Ask ' : pend && k === 'answer' ? 'Send answer ' : 'Send ';
+    sendLabel.parentNode?.classList.toggle('btn-ask', mode === 'ask' || k === 'ask');
+    sendLabel.parentNode?.classList.toggle('btn-primary', mode !== 'ask' && k !== 'ask');
+  };
+  // lines begun with ">" go to the tutor as instructions, and with "?" are questions of theirs:
+  // tinted while they are typed (a backdrop behind the transparent box), counted in the header.
+  // The empty box shows its hint there too.
+  const back = ta._back;
   const ttChip = h('span', { class: 'tt-chip', hidden: true, title: 'Lines you begin with > are said to the tutor (“> shorter please”): it acts on them, they are not graded and not kept as part of your answer' });
   const tint = () => {
-    const sp = splitToTutor(ta.value), n = sp.lines.filter(Boolean).length, inner = back.firstChild;
-    ttChip.hidden = !n;
-    if (!n) { inner.replaceChildren(); return; }
-    ttChip.replaceChildren(icon('prompt'), h('span', { text: sp.text ? `${n} line${n > 1 ? 's' : ''} to the tutor` : 'a note to the tutor only' + (pend && mode === 'answer' ? ': the question stays open' : '') }));
-    // the same text, line by line, wrapped as the box wraps it (its width without the scrollbar)
-    const src = ta.value.split('\n');
+    const v = ta.value, inner = back.firstChild;
+    what();
+    // (the same text, line by line, wrapped as the box wraps it: its width without the scrollbar)
     inner.style.width = ta.clientWidth + 'px';
-    inner.replaceChildren(...src.map((l, i) => h('div', { class: sp.lines[i] ? 'tt' + (sp.lines[i - 1] ? '' : ' tt-first') + (sp.lines[i + 1] ? '' : ' tt-last') : null, text: l || '\u200b' })));
+    if (!v) {
+      ttChip.hidden = true;
+      inner.replaceChildren(...hint.map((l, i) => h('div', { class: i ? 'ta-hint ta-hint-more' : 'ta-hint', text: l })));
+      inner.style.transform = '';
+      return;
+    }
+    const sp = splitToTutor(v), n = sp.lines.filter(Boolean).length, src = v.split('\n');
+    ttChip.hidden = !n;
+    if (n) ttChip.replaceChildren(icon('prompt'), h('span', { text: sp.text ? `${n} line${n > 1 ? 's' : ''} to the tutor` : 'a note to the tutor only' + (pend && mode === 'answer' ? ': the question stays open' : '') }));
+    // ">" amber, "?" violet, and a leading "Q " (one box: their "re your question") a touch of blue
+    const mark = src.map((l, i) => sp.lines[i] ? 'tt' : sp.askLines[i] ? 'tq' : one && mode === 'answer' && /^Q\s/.test(l) ? 'tqa' : '');
+    if (!mark.some(Boolean)) { inner.replaceChildren(); return; }
+    inner.replaceChildren(...src.map((l, i) => h('div', { class: mark[i] ? mark[i] + (mark[i - 1] === mark[i] ? '' : ` ${mark[i]}-first`) + (mark[i + 1] === mark[i] ? '' : ` ${mark[i]}-last`) : null, text: l || '\u200b' })));
     inner.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
-  ta.addEventListener('scroll', () => { back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (ta.isConnected && back.firstChild.childElementCount) tint(); }).observe(ta);
-  // glossary terms while writing (complete.js); first, so a key its list takes doesn't also reach the box
-  attachComplete(ta, () => app.topic.glossary);
-  const busy = sending === key;
-  if (busy) { ta.readOnly = true; ta.classList.add('sending'); }
   // The box grows with its text, but only while the conversation keeps READING_SHARE of the
   // height: notes are jotted while reading the reply, and a ten-line draft used to leave the reply
   // a strip of 90px on a laptop (measured at 1400x800 with the question shown). Past that the box
   // scrolls; dragging its top edge is the learner's own way to a taller one.
   const fit = () => {
     if (composer.classList.contains('sized')) { ta.style.height = ''; return; }
+    const st = ta.scrollTop;   // (the box is kept across redraws: measuring must not scroll a long draft)
     ta.style.height = 'auto';
     const all = composer.parentNode?.clientHeight || 0, rest = composer.offsetHeight - ta.offsetHeight;
     const room = all ? all * (1 - READING_SHARE) - rest : 300;
     ta.style.height = Math.max(64, Math.min(300, room, ta.scrollHeight + 2)) + 'px';
+    ta.scrollTop = st;
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
@@ -953,10 +1206,8 @@ function drawComposer(keepFocus) {
     showParts([qBody, qInThread], document.activeElement === ta ? st : { mentioned: st.mentioned });
   };
   if (hadParts) showParts([thread]);   // another question's marks
-  for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, parts);
   // the first character pins the answer to the question the box shows now (curPending)
   const pin = () => pinAnswer(ta.value, pend);
-  ta.addEventListener('input', () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
   requestAnimationFrame(() => { fit(); tint(); });
   const sendIt = async () => {
     let text = ta.value.trim();
@@ -970,19 +1221,18 @@ function drawComposer(keepFocus) {
     const ok = await doSend('ask', text, extra, ta, key);
     if (ok) { quote = null; drawComposer(); }
   };
-  ta.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); sendIt(); }
-    else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
-  });
+  // what the box's own listeners (textBox) do: this draw's, as the question and the mode stand now
+  ta._c = { tint, parts, send: sendIt,
+    input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } } };
   const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
-  const box = h('div', { class: `box box-${mode}` },
+  const regions = [
     h('div', { class: 'box-h' },
-      h('div', { class: 'seg mode-seg' },
+      one ? whatEl : h('div', { class: 'seg mode-seg' },
         modeBtn('answer', pend ? 'Answer' : 'Reply', 'send', 'Answer the open question: it closes it and the tutor grades it  (a)'),
         modeBtn('ask', 'Ask', 'ask', 'A side question or "tell me more": the open question stays open  (q)')),
       trackBar,
-      h('span', { class: 'sub', text: mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question' : pend ? 'closes the question; the tutor grades it' : '' }),
+      subEl,
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
@@ -997,18 +1247,19 @@ function drawComposer(keepFocus) {
       h('span', { class: 'qw-text', text: `The tutor withdrew this question after you began your answer${wd.note ? ` (${wd.note})` : ''}. Sent, it still goes to this question.` }),
       qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: 'Your text stays; it then answers the question that is open now', onclick: () => pickQuestion(curOpen(qs).id, false) }, 'Answer the open question instead') : null) : null,
     pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q' },
-      h('button', { class: 'q-jump', id: 'qJump', title: 'Scroll the conversation back to the message that asked this', onclick: () => revealQuestion(pend.id) }, icon('up'), h('span', { text: 'in the conversation' })),
+      h('button', { class: 'q-jump', id: 'qJump', title: 'Scroll the conversation back to the message that asked this', onclick: () => revealQuestion(pend.id) }, icon('up'),
+        mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: `Thread ${trackOf(pend).toUpperCase()}`, text: trackOf(pend).toUpperCase() }) : null, h('span', { text: 'in the conversation' })),
       qBody) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
     att.tray,
-    h('div', { class: 'ta-wrap' }, back, ta),
-    h('div', { class: 'box-f' },
+  ].filter(Boolean);
+  const foot = h('div', { class: 'box-f' },
       h('div', { class: 'quick' }, ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3], onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' })),
         // one thread open: the second one is a click away (and what it is for, in the panel)
         t ? null : h('button', { class: 'btn btn-small btn-exp', id: 'twoThreadsBtn', onclick: ev => toggleTracksPop(ev.currentTarget),
-          title: TRACKS_TIP + ' One thread is open now: click to open the second, or to keep one.' }, icon('threads'), h('span', { class: 'lbl', text: 'Two threads' })),
+          title: tracksTip() + ' One thread is open now: click to open the second, or to keep one.' }, icon('threads'), h('span', { class: 'lbl', text: 'Two threads' })),
         // not a message to the tutor like its neighbours: a tool for the text being written
         app.topic.glossary.length ? h('span', { class: 'sep' }) : null,
         app.topic.glossary.length ? h('button', { class: 'btn btn-small find-term', id: 'findTermBtn', onmousedown: ev => ev.preventDefault(),
@@ -1016,33 +1267,63 @@ function drawComposer(keepFocus) {
           title: 'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)' }, icon('book'), h('span', { class: 'lbl', text: 'Find term' })) : null),
       att.button,
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), 'Sending…')
-      : mode === 'ask'
-        ? h('button', { class: 'btn btn-ask send-btn', onclick: sendIt, title: `Send the side question  ${MOD}↵` }, 'Ask ', h('kbd', { text: MOD + '↵' }))
-        : h('button', { class: 'btn btn-primary send-btn', onclick: sendIt, title: (pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' }, pend ? 'Send answer ' : 'Send ', h('kbd', { text: MOD + '↵' }))));
-  att.wire(box);
+      : h('button', { class: 'btn send-btn', onclick: sendIt, title: (mode === 'ask' ? 'Send the side question  ' : one ? 'Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ' : pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' },
+        sendLabel, h('kbd', { text: MOD + '↵' })));
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
-  for (const c of [...composer.children]) if (c !== g) c.remove();
+  if (reuse) {
+    // everything around the text box is new; the box stays in the page, with its focus, caret,
+    // undo history and whatever is being composed in it
+    old.className = `box box-${mode}`;
+    for (const c of [...old.children]) if (c !== wrap) c.remove();
+    wrap.before(...regions); wrap.after(foot);
+    const inner = old.parentNode, wb = welcomeBack();
+    for (const c of [...inner.children]) if (c !== old) c.remove();
+    if (wb) inner.prepend(wb);
+    for (const c of [...composer.children]) if (c !== g && c !== inner) c.remove();
+  } else {
+    for (const c of [...composer.children]) if (c !== g) c.remove();
+    composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), h('div', { class: `box box-${mode}` }, ...regions, wrap, foot)));
+  }
+  att.wire(composer.querySelector(':scope > .composer-inner > .box'));   // (once per box: it is kept across redraws)
+  what();
   if (g.parentNode !== composer) composer.prepend(g);
-  composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), box));
   parts();
-  if (keepFocus && active) {
+  if (keepFocus && active && document.activeElement?.id !== active) {
     const n = document.getElementById(active);
     n?.focus();
     if (n && caret && 'setSelectionRange' in n) { n.setSelectionRange(caret[0], caret[1]); n.scrollTop = caret[2]; }
   }
 }
+// The text box, made once per draft (drawComposer keeps it across redraws). Its listeners call
+// what the latest draw left in ta._c, so they act on the question and the mode as they are now.
+function textBox(key) {
+  const ta = h('textarea', { class: 'input', rows: 3, 'data-key': key });
+  ta._back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
+  ta.value = store.get(key, '');
+  ta.addEventListener('scroll', () => { ta._back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (ta.isConnected && ta._back.firstChild.childElementCount) ta._c?.tint(); }).observe(ta);
+  // glossary terms while writing (complete.js); first, so a key its list takes doesn't also reach the box
+  attachComplete(ta, () => app.topic.glossary);
+  for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, () => ta._c?.parts());
+  ta.addEventListener('input', () => ta._c?.input());
+  ta.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); ta._c?.send(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
+  });
+  return ta;
+}
 // the hidden input: two buttons in the corner, saying whether a question waits or a draft is kept
 function cornerButtons(pend) {
   if (pend && app.d.withdrawn?.has(pend.id)) pend = null;   // (a draft kept on a withdrawn question: nothing waits)
   // (a quote just jotted from the conversation shows on the button it went to: jot, below)
-  const draftTag = m => store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
+  const draftTag = m => (m === 'answer' || !oneBox()) && store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
   setTimeout(() => { jotted = null; }, 0);
   const b = (m, label, ic, title, ...extra) => h('button', { class: `btn corner-btn corner-${m}`, title, onclick: () => openComposer(m) }, icon(ic), label, ...extra);
   return h('div', { class: 'corner-btns' },
     b('answer', pend ? 'Answer' : 'Reply', 'compose', (pend ? 'A question is waiting. ' : '') + 'Show the input  (a)',
       pend ? h('span', { class: 'corner-dot', title: 'A question is waiting' }) : null, draftTag('answer')),
-    b('ask', 'Ask', 'ask', 'Ask a side question  (q)', draftTag('ask')));
+    b('ask', 'Ask', 'ask', oneBox() ? 'Ask a question of yours: begins a "?" line in the box  (q)' : 'Ask a side question  (q)', draftTag('ask')));
 }
 // "Welcome back": after a gap, the learner decides whether they want a recap (the tutor doesn't post
 // one unasked). Hidden after a short gap, once used or dismissed, or while a reply is pending.
@@ -1100,9 +1381,14 @@ async function doSend(kind, text, extra, box, key) {
   sending = key; sendError = '';
   drawComposer(true);
   expectReply(t);   // (before the await: the reply may come before the send's own answer does)
+  // one conversation: the other thread's reply the learner hasn't seen is shown after this send
+  // (afterSend), and then their own reply isn't awaited any more (as when the tab switched)
+  afterSendTo = null;
+  const next = merged() && !staying() ? unseenReply(otherTrack(t)) : null;
+  if (next) { expecting = null; afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
   try { await send(kind, text, { ...extra, ...(t ? { track: t } : {}) }); }
   catch (e) {
-    expecting = null;
+    expecting = null; afterSendTo = null;
     sending = null; sendError = `Not sent: ${e.message} Your text is still here; send it again when the server is back.`;
     drawComposer(true);
     return false;
@@ -1110,7 +1396,11 @@ async function doSend(kind, text, extra, box, key) {
   sending = null;
   store.set(key, '');
   clearAttached(key);
-  if (kind === 'answer') { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
+  // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
+  // this thread's next question, so the box doesn't go over to the other thread)
+  // (only questions of theirs, or only a note: it answered nothing, so the box stays on its question)
+  const sp = kind === 'answer' ? splitToTutor(text) : null, answered = !!sp && (!!sp.answer || !!extra?.files?.length || (!sp.asks.length && !sp.toTutor));   // (with files it is an answer: journal.js noteOnly)
+  if (answered) { store.set(pickKey(t), merged() && staying() ? { id: '', auto: false, track: t } : null); markPending(); }
   drawComposer(true);
   afterSend(t);
   return true;
@@ -1119,9 +1409,27 @@ async function doSend(kind, text, extra, box, key) {
 // read (a reply that came while the learner was here, or its open question), go there. Otherwise
 // they stay, and if a review question was held ready here it is on screen already (onEntries).
 function expectReply(t) { if (app.topic) expecting = { slug: app.topic.slug, track: t || null }; }
+let afterSendTo = null;   // { slug, id, until }: one conversation, the reply shown after a send
+// a thread's reply the learner hasn't seen: the first tutor message after their last message there
+function unseenReply(t) {
+  if (trackState(t).key !== 'ready') return null;
+  const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === t);
+  let i = J.length; while (i > 0 && J[i - 1].role === 'tutor') i--;
+  return J[i] || null;
+}
 function afterSend(t) {
   if (!t || !app.d.tracks.open || staying()) return;
   const o = otherTrack(t), st = trackState(o);
+  // One conversation: the box has gone to the other thread's question by itself (the pin went
+  // with the send: firstChoice). If a reply waits there that the learner hasn't seen, the view
+  // goes to its start, as the tab used to; their own reply is then not awaited any more.
+  // (Which reply was decided before the send: its own scroll to the bottom passes over the reply
+  // and would count it as seen. onEntries shows it if the message comes back after this.)
+  if (merged()) {
+    if (afterSendTo?.slug === app.topic.slug && afterSendTo.until > Date.now()) scrollToStart(afterSendTo.id, true);
+    drawTrackBar();
+    return;
+  }
   if (st.key === 'ready' || st.key === 'turn') {
     // the review question this very answer released was on screen for an instant only: not "seen"
     const l = lastLesson(t);
@@ -1138,6 +1446,16 @@ export async function quickAction(text) {
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
 }
 export function prefillAsk(text) {
+  // one box: a "?" line at the end of whatever is written there (the box is also the answer)
+  if (oneBox() && !quote) {
+    const ta = app.view === 'learn' && !store.get('composerHidden', false) && $('#answerBox');
+    if (ta) { startAsk(ta, text); return; }
+    const k = draftKey('answer'), d = store.get(k, '');
+    store.set(k, (d && !d.endsWith('\n') ? d + '\n' : d) + '? ' + text);
+    pinAnswer(store.get(k, ''), curPending());
+    openComposer();
+    return;
+  }
   store.set(draftKey('ask'), text);
   openComposer('ask');
   setTimeout(() => { const q = $('#askBox'); if (q) { q.value = text; q.focus(); } }, 50);

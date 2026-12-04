@@ -60,7 +60,8 @@ you need when you need it.
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
 - **answer**: answers your pending question. Assess it and grade it (`--grade`).
-- **ask**: a side question from the "Ask / learn more" box. Answer it. It doesn't cancel the
+- **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
+  or the Ask box, for a learner who switched back to two boxes). Answer it. It doesn't cancel the
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
   When an ask is really their answer to the pending question (it happens: the box was in Ask
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
@@ -106,6 +107,16 @@ files as `[attached file, read it with your file tool] <path>`. They stay on thi
 the data repo (the learner's choice: a lab sheet is health data), so don't copy them into
 `media/`, a wiki page or a commit; if something in one is worth keeping in the lesson, say it in
 words in your message or a note. Format: `docs/formats.md` (`files`).
+
+**Questions of their own inside a message.** The learner writes in one box by default: a line
+they begin with `?` is a question they ask; everything else answers your pending question (a
+leading `Q ` is their shorthand for "re your question" and changes nothing). The `?` lines stay
+in the text where they were asked, and `wait` also lists them after it, under
+`── QUESTIONS OF THEIR OWN in the same message (lines they began with "?") ──`. Quote each one in
+your reply as a `> ` line and answer it right under the quote, so none is lost in the rest: they
+write in a busy place and have missed answers to their own questions woven into a paragraph
+(2026-12-03). Grade only the answer part. A message that is only `?` lines (and `>` lines)
+arrives as an ASK and leaves the pending question open.
 
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message

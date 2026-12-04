@@ -2,7 +2,8 @@
 // topic, in one place, as five tabs.
 //  - How to teach me, Change the app: the two writing tabs (tell.js), as they were when this was
 //    the "Tell" page. The button opens the tab used last, so the feedback box is where it was.
-//  - Settings: the few choices that are the learner's taste (term suggestions, theme). Kept in this
+//  - Settings: the few choices that are the learner's taste (one box or two, how two threads are
+//    shown, term suggestions, theme). Kept in this
 //    browser, like the drafts and the panel sizes.
 //  - Shortcuts: every keyboard shortcut, from the one list (keys.js) that also binds the global
 //    ones and that `?` shows anywhere.
@@ -21,10 +22,11 @@ import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './t
 import { completeOn, setCompleteOn } from './complete.js';
 import { healthOf, handoff, LIGHT } from './tutor.js';
 import { SHORTCUTS } from './keys.js';
+import { prefsChanged } from './learn.js';
 
 export const routeAlways = true;
 const TABS = [['instructions', 'How to teach me', 'hole'], ['app', 'Change the app', 'feedback'], ['settings', 'Settings', 'sliders'], ['keys', 'Shortcuts', 'keys'], ['status', 'Status', 'pulse']];
-const TIPS = { instructions: 'Your instructions to every tutor', app: 'Something awkward, missing or broken: tell the builder (or the tutor, now)', settings: 'Term suggestions, theme', keys: 'Every keyboard shortcut of the app (? shows this list anywhere)', status: 'The tutor session and its light, tokens used, reply times, delivery, background jobs, the server' };
+const TIPS = { instructions: 'Your instructions to every tutor', app: 'Something awkward, missing or broken: tell the builder (or the tutor, now)', settings: 'One box or two, how two threads are shown, term suggestions, theme', keys: 'Every keyboard shortcut of the app (? shows this list anywhere)', status: 'The tutor session and its light, tokens used, reply times, delivery, background jobs, the server' };
 const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, keys: keysTab, status: statusTab };
 let tab = null, timer = null;
 
@@ -78,12 +80,22 @@ function settingsTab(body) {
         ['In the answer and ask box: when the word you are typing begins a term of this topic’s glossary, a small list opens at the word, each term with a line of its definition. ',
           k('Tab'), ' puts the term in; ', k('Esc'), ' closes the list; ', k('↑'), k('↓'), ' choose when there are several. Enter still starts a new line and everything else types as always. ',
           h('br'), 'Forgot how the word begins? ', k('Ctrl+Space'), ' or the “Find term” button under the box searches the glossary by what the term means. That works with this switched off too.'],
-        choice('setComplete', [[true, 'On'], [false, 'Off']], completeOn(), v => { setCompleteOn(v); redraw(); }))),
+        choice('setComplete', [[true, 'On'], [false, 'Off']], completeOn(), v => { setCompleteOn(v); redraw(); })),
+      // (read by learn.js: oneBox, mergedView)
+      setting('The box I write in',
+        ['One box: you just write. A line you begin with ', k('?'), ' is a question of yours: the tutor quotes it and answers it. A line you begin with ', k('>'), ' is a note to the tutor. Everything else answers the question shown above the box. ',
+          'Two boxes: Answer and Ask, switched in the box’s header, each with its own draft.'],
+        choice('setOneBox', [[true, 'One box'], [false, 'Two boxes']], store.get('oneBox', true) !== false, v => { store.set('oneBox', v); prefsChanged(); redraw(); }))),
+    panel('Conversation', null,
+      setting('Two threads',
+        ['When the tutor has two threads open: one conversation shows both in time order, each message marked A or B, and you pick in the box which question you answer. ',
+          'Tabs show one thread at a time; sending in one takes you to the other.'],
+        choice('setThreadsView', [['one', 'One conversation'], ['tabs', 'Tabs']], store.get('threadsView', 'one') === 'tabs' ? 'tabs' : 'one', v => { store.set('threadsView', v); prefsChanged(); redraw(); }))),
     panel('Look', null,
       setting('Theme', ['“Auto” follows your system’s light or dark setting. The toolbar’s sun/moon button switches the same thing.'],
         choice('setTheme', THEMES.map(t => [t, t[0].toUpperCase() + t.slice(1)]), getTheme(), v => { setTheme(v); redraw(); }))),
     h('p', { class: 'sys-foot' }, 'These are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the ',
-      h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, 'How to teach me'), ' tab; two threads are switched in the conversation, where they are used.')));
+      h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, 'How to teach me'), ' tab; the second thread is opened and closed in the conversation, where it is used.')));
 }
 
 // ---------------------------------------------------------------- keyboard shortcuts

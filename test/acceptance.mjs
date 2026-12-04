@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Acceptance tests: the whole system on a throwaway copy of test/fixture/topics.
 //
-//   bin/learn test [--headed] [--keep] [--real] [--only <substring>]
+//   bin/learn test [--headed] [--keep] [--real] [--only <substring>[|<another>…]]
 //
 // Starts the real launcher (bin/learn start) with the fake tutor in place of claude, on its own
 // port and data directory, then drives the UI in headless Chrome. Never touches topics/ or a
@@ -83,7 +83,7 @@ async function until(fn, what, timeout = 15000) {
 const results = [];
 let page, pageOpts;
 async function test(name, fn) {
-  if (opt.only && !name.includes(opt.only)) return;
+  if (opt.only && !opt.only.split('|').some(s => name.includes(s))) return;   // (several: --only 'one|other')
   // The test browser can die under load (killed, out of memory): one failure is then that test's,
   // not every test's after it. A fresh browser on the app, dark as at the start, and it is said.
   if (page?.dead && pageOpts) {
@@ -870,6 +870,11 @@ async function main() {
   pageOpts = { headed: opt.headed, outDir: OUT, hosts: ['learn.test'] };
   page = await launch(pageOpts);   // (learn.test: another machine's view, over plain http)
   await page.dark(true);
+  // The tests written before one box and one conversation (the defaults since 2026-12-04) drive
+  // the Answer / Ask pair and the thread tabs, which stay in the app as the Settings' way back:
+  // they run with those switched on. The tests of the defaults turn them off and back (oneBoxUI).
+  await page.nav(`${BASE}/api/status`, 200);
+  await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`);
 
   // The learner, on another machine, was asked for the token again in a new tab of a browser that
   // already had it: the cookie was SameSite=Strict, which a tab opened from a link on another page
@@ -1177,7 +1182,7 @@ async function main() {
   await test('lines begun with ">" are instructions to the tutor: tinted while typed, stored apart from the answer, printed under their own heading by wait, shown as a slip; kept out of grep', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
-    assert(/starts with > is a note to the tutor/.test(await page.eval(`document.querySelector('#answerBox').placeholder`)), 'the placeholder does not say what a > line is');
+    assert(/starts with > is a note to the tutor/.test(await page.eval(`[...document.querySelectorAll('#composer .ta-back .ta-hint-more')].map(x => x.textContent).join() + document.querySelector('#answerBox').getAttribute('aria-placeholder')`)), 'the empty box does not say what a > line is');
     await page.click('#answerBox');
     await page.type('softmax turns the scores into probabilities\nand they sum to one\n> shorter explanations please, and skip the recap');
     const tint = await page.waitFor(`(() => {
@@ -1384,6 +1389,83 @@ async function main() {
     assert(learn('recent', '8', '--topic', 'demo').includes(`[attached file, read it with your file tool] ${path.join(HOME, 'topics/demo/uploads', img.name)}`), 'recent');
     await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.ts > alone.ts), 'the reply to the photo');
   });
+  await test('the answer box is not rebuilt when something arrives: the same box keeps its focus, caret and undo history (#135)', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
+    await page.click('#answerBox');
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); window.__box = b; })()`);
+    await page.type('first words');
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.setSelectionRange(b.value.length, b.value.length); })()`);
+    await page.type(' and more');
+    await page.eval(`document.querySelector('#answerBox').setSelectionRange(5, 5)`);
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark from the tutor while you type.', encoding: 'utf8' });
+    assert(r.status === 0, r.stderr);
+    await page.waitFor(`[...document.querySelectorAll('.thread .msg')].some(m => m.innerText.includes('A remark from the tutor while you type'))`, { timeout: 5000 });
+    await sleep(300);
+    const st = await page.eval(`(() => { const b = document.querySelector('#answerBox'); return { same: b === window.__box, focus: document.activeElement === b, caret: b.selectionStart, value: b.value, q: !!document.querySelector('#composer .box-q') }; })()`);
+    assert(st.same && st.focus && st.caret === 5 && st.value === 'first words and more' && st.q, 'the box was replaced: ' + JSON.stringify(st));
+    // the undo history is the box's own, so it survived: undo takes back what was typed
+    await page.eval(`document.execCommand('undo')`);
+    const v = await page.eval(`document.querySelector('#answerBox').value`);
+    assert(v !== 'first words and more', 'undo did nothing after the arrival: ' + JSON.stringify(v));
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); })()`);
+  });
+  await test('one box (the default): just write; a "?" line is a question of yours (tinted, listed for the tutor to quote), the rest answers the question above, only questions leave it open; the hint is faint; q begins a "?" line; Settings brings back two boxes', async () => {
+    await page.eval(`localStorage.removeItem('learn:oneBox'); localStorage['learn:draft:answer:demo'] = '""'`);
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.waitFor(`document.querySelector('#answerBox') && !document.querySelector('#composer .mode-seg') && document.querySelector('#composer .box-what')`, { timeout: 8000 });
+      // the empty box says what the markup is, on its backdrop: the lines about it fainter and smaller than the first
+      const hint = await page.eval(`(() => { const hs = [...document.querySelectorAll('#composer .ta-back .ta-hint')], ta = document.querySelector('#answerBox');
+        return { lines: hs.map(x => x.textContent), c: hs.map(x => getComputedStyle(x).color), fs: hs.map(x => parseFloat(getComputedStyle(x).fontSize)), ph: ta.placeholder, aria: ta.getAttribute('aria-placeholder'), top: hs[0].getBoundingClientRect().top - ta.getBoundingClientRect().top }; })()`);
+      assert(hint.lines.length === 3 && /^Your answer to the question above/.test(hint.lines[0]) && /^\? a line that starts with \? is a question of yours/.test(hint.lines[1]) && /^> a line that starts with > is a note to the tutor/.test(hint.lines[2])
+        && !hint.ph && /starts with \?/.test(hint.aria) && hint.c[1] !== hint.c[0] && hint.fs[1] < hint.fs[0] && Math.abs(hint.top - 9) < 2, 'the hint: ' + JSON.stringify(hint));
+      await page.shot('one-box-empty-dark');
+      await page.dark(false); await sleep(250); await page.shot('one-box-empty-light'); await page.dark(true);
+      // only a question: said in the header and on the button, violet; sent as an ask, the question stays open
+      const pend0 = await page.eval(`document.querySelector('.msg.pending-q')?.dataset.id`);
+      await page.click('#answerBox');
+      await page.type('? why does the scale go to zero');
+      const asking = await page.waitFor(`(() => { const b = document.querySelector('#composer .box'); return b.classList.contains('box-ask') && { what: b.querySelector('.box-what').innerText.trim(), send: b.querySelector('.send-btn').innerText, tq: b.querySelectorAll('.ta-back .tq').length, hint: b.querySelectorAll('.ta-hint').length }; })()`, { timeout: 3000 });
+      assert(asking.what === 'A question of yours' && /^Ask/.test(asking.send) && asking.tq === 1 && !asking.hint, JSON.stringify(asking));
+      await page.key('Enter', { meta: true });
+      const ask = await until(() => journal().find(e => e.role === 'user' && e.text === '? why does the scale go to zero'), 'the ask');
+      assert(ask.kind === 'ask' && !ask.replyTo, 'only a question is an ask and answers nothing: ' + JSON.stringify(ask));
+      await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === ask.id), 'its reply');
+      assert(pend0, 'a question was open');
+      // an answer with a question of theirs in it (and their "Q "): an answer, graded; wait lists the question apart
+      const pend = await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id`, { timeout: 5000 });
+      await page.click('#answerBox');
+      await page.type('Q the scores turn into weights\nthat sum to one\n? and why exponentials');
+      const both = await page.waitFor(`(() => { const b = document.querySelector('#composer .box'); return b.classList.contains('box-answer') && { what: b.querySelector('.box-what').innerText.trim(), send: b.querySelector('.send-btn').innerText, tq: b.querySelectorAll('.ta-back .tq').length, tqa: b.querySelectorAll('.ta-back .tqa').length }; })()`, { timeout: 3000 });
+      assert(both.what === 'Answer + 1 question' && /^Send answer/.test(both.send) && both.tq === 1 && both.tqa === 1, JSON.stringify(both));
+      await page.shot('one-box-typing');
+      await page.key('Enter', { meta: true });
+      const sent = await until(() => journal().find(e => e.role === 'user' && /and why exponentials/.test(e.text || '')), 'the answer');
+      assert(sent.kind === 'answer' && sent.replyTo === pend && sent.text === 'Q the scores turn into weights\nthat sum to one\n? and why exponentials', JSON.stringify(sent));
+      const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
+      assert(/── QUESTIONS OF THEIR OWN in the same message \(lines they began with "\?"\) ──\n1\. and why exponentials\n\(Quote each one in your reply.*grade those, not the questions/.test(waited.out), waited.out);
+      await until(() => journal().some(e => e.kind === 'grade' && e.target === sent.id), 'the grade');
+      // shown: the question a paragraph of its own, marked; the header counts it
+      const m = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); return m && { own: [...m.querySelectorAll('.msg-body p.own-q')].map(p => p.textContent), tag: m.querySelector('.kind-tag').innerText.trim() }; })()`, { timeout: 5000 });
+      assert(m.own.length === 1 && m.own[0] === '? and why exponentials' && m.tag === 'Answer + 1 question', JSON.stringify(m));
+      // asked along the way: the "?" line is a question there too
+      const { askedAlong } = await import(path.join(CODE, 'web/js/asked.js'));
+      assert(askedAlong(journal(), null).some(x => x.id === sent.id && x.asked.includes('and why exponentials')) && askedAlong(journal(), null).some(x => x.id === ask.id && x.asked[0] === 'why does the scale go to zero'), 'asked along the way');
+      // q, outside the box: the box opens with a "?" line begun at its end
+      await page.eval(`document.activeElement.blur()`);
+      await page.key('q');
+      await page.waitFor(`document.activeElement?.id === 'answerBox' && document.querySelector('#answerBox').value === '? '`, { timeout: 3000 });
+      await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); })()`);
+      // Settings: two boxes again
+      await page.nav(`${BASE}/#/demo/system/settings`, 900);
+      await page.waitFor(`document.querySelector('#setOneBox button.on')?.dataset.v === 'true'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('#setOneBox button[data-v="false"]').click()`);
+      await page.waitFor(`localStorage['learn:oneBox'] === 'false'`, { timeout: 2000 });
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.waitFor(`document.querySelector('#composer .mode-seg') && !document.querySelector('#composer .box-what')`, { timeout: 3000 });
+    } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'`); }
+  });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
     // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track
     try {
@@ -1539,6 +1621,104 @@ async function main() {
       const ninth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(63) }, { role: 'user', kind: 'answer', track: 'a', text: 'the ninth', ts: at(64) }])[1];
       assert(!/NOT BEING ANSWERED/.test(waitFor(ninth)), 'said again at 9: once per step');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
+  await test('two threads as one conversation (the default): both in one column in time order, each message marked A or B; the box answers one question, keeps it while another arrives, goes to the other thread\'s after a send; the strip, "Answer this", the tabs and t pick', async () => {
+    const { pendingQuestion } = await import(path.join(CODE, 'web/js/journal.js'));
+    await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage['learn:draft:answer:demo'] = '""'; localStorage.removeItem('learn:qpick:demo:m')`);
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.click('#twoThreadsBtn');
+      await page.click('#openThreadsBtn');
+      await page.waitFor(`document.querySelectorAll('.track-tab').length === 2 && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
+      await until(() => { const J = journal(), i = J.findLastIndex(e => e.kind === 'tracks' && e.open); return i >= 0 && J.slice(i).some(e => e.track === 'b' && e.question); }, 'B opened with its question');
+      // a question in A too, asked last (whatever earlier tests left open there)
+      const pa = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'a', '--expect', 'anything'], { env: ENV, input: 'Back to the main line.\n\n:::question\nA question in thread A?\n:::', encoding: 'utf8' });
+      assert(pa.status === 0, pa.stderr);
+      const j0 = journal(), bq = j0.filter(e => e.track === 'b' && e.question).pop(), aq = pendingQuestion(j0, 'a');
+      assert(bq && aq && /A question in thread A/.test(aq.text), 'a question open in each thread');
+      // (the box shows the question shown last when nothing was on it: a fresh page)
+      await page.eval(`localStorage.removeItem('learn:qpick:demo:m')`);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      // one column: A's messages and B's, in time order, each marked
+      const col = await page.waitFor(`(() => { const m = id => document.querySelector('[id="m-' + id + '"]'); const b = m('${bq.id}'), a = m('${aq.id}');
+        return b && a && { b: b.querySelector('.msg-head .thread-mark')?.textContent, a: a.querySelector('.msg-head .thread-mark')?.textContent || '', order: !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING),
+          strip: [...document.querySelectorAll('#composer .q-pick')].map(p => p.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('#composer .q-pick.on')?.dataset.q, tab: document.querySelector('.track-tab.on .track-letter')?.textContent }; })()`, { timeout: 5000 });
+      assert(col.b === 'B' && col.a === 'A' && col.order && col.strip.length === 2 && col.strip.some(s => /^A\s*Lesson/.test(s)) && col.strip.some(s => /^B\s*Lesson/.test(s)) && col.on === aq.id && col.tab === 'A',
+        'one column, marked, the box on the question shown last: ' + JSON.stringify(col));
+      await page.shot('one-conversation');
+      // answered in A (the tutor is slow): the box goes to B's question
+      await page.click('#answerBox'); await page.type('one-column answer in A FAKE-DELAY-3000');
+      await page.key('Enter', { meta: true });
+      const sentA = await until(() => journal().find(e => e.role === 'user' && /one-column answer in A/.test(e.text)), 'A answer');
+      assert(sentA.track === 'a' && sentA.replyTo === aq.id, JSON.stringify(sentA));
+      await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !document.querySelector('#composer .q-strip')`, { timeout: 3000 });
+      // writing B's answer while A's reply (with a new question) arrives: the box keeps B's question, and the box itself
+      await page.click('#answerBox'); await page.eval(`window.__box = document.querySelector('#answerBox')`);
+      await page.type('half of B');
+      const aq2 = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'a' && e.question && /one-column answer in A/.test(e.text)), 'A reply');
+      await page.waitFor(`document.querySelectorAll('#composer .q-pick').length === 2`, { timeout: 5000 });
+      const kept = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, on: document.querySelector('#composer .q-pick.on')?.dataset.q })`);
+      assert(kept.same && kept.v === 'half of B' && kept.on === bq.id, 'a question arriving took the box: ' + JSON.stringify(kept));
+      // the strip picks the other one, the text stays; "Answer this" on B's message picks it back
+      await page.click(`#composer .q-pick[data-q="${aq2.id}"]`);
+      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${aq2.id}' && document.querySelector('#answerBox').value === 'half of B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('[id="m-${bq.id}"] .answer-this').click()`);
+      await page.waitFor(`document.querySelector('#composer .q-pick.on')?.dataset.q === '${bq.id}'`, { timeout: 3000 });
+      // sent in B: A's reply, which came while they wrote, is shown from its start; the box is on A's question
+      await page.eval(`document.querySelector('#threadScroll').scrollTop = 0`); await sleep(100);   // (reading higher up: the reply is out of sight)
+      await page.click('#answerBox'); await page.key('Enter', { meta: true });
+      const sentB = await until(() => journal().find(e => e.role === 'user' && e.text === 'half of B'), 'B answer');
+      assert(sentB.track === 'b' && sentB.replyTo === bq.id, JSON.stringify(sentB));
+      await page.waitFor(`(() => { const n = document.querySelector('[id="m-${aq2.id}"]'), s = document.querySelector('#threadScroll').getBoundingClientRect(), r = n.getBoundingClientRect(); return r.top >= s.top - 2 && r.top < s.bottom - 60; })()`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'A'`, { timeout: 3000 });
+      // the learner's own messages carry their thread too
+      assert(await page.eval(`document.querySelector('[id="m-${sentA.id}"] .thread-mark')?.textContent === 'A' && document.querySelector('[id="m-${sentB.id}"] .thread-mark')?.textContent === 'B'`), 'own messages marked');
+      // t: the box goes to the other thread
+      await until(() => journal().find(e => e.role === 'tutor' && e.track === 'b' && /half of B/.test(e.text)), 'B reply');
+      await page.eval(`document.activeElement.blur()`);
+      await page.key('t');
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B'`, { timeout: 3000 });
+      await page.shot('one-conversation-after');
+    } finally {
+      if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close');
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:draft:answer:demo'] = '""'`);
+    }
+  });
+  await test('a reply that grades an answer carries what it grades, from the grade: folded to a "re:" handle when the question and the answer stand right above it, open when other messages came between; each a link to its place (#143, #148)', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const answer = async text => {
+      await page.waitFor(`document.querySelector('#answerBox') && document.querySelector('#composer .box-q')`, { timeout: 8000 });
+      await page.click('#answerBox'); await page.type(text); await page.key('Enter', { meta: true });
+      const sent = await until(() => journal().find(e => e.role === 'user' && e.text === text), text);
+      const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === sent.id), 'its reply');
+      await page.waitFor(`document.querySelector('[id="m-${reply.id}"]')`, { timeout: 5000 });
+      return { sent, reply };
+    };
+    const ctxOf = id => page.eval(`(() => { const m = document.querySelector('[id="m-${id}"]'), c = m.querySelector(':scope > .grade-ctx');
+      return { handle: m.querySelector('.msg-head .re-handle')?.innerText.trim() || null, open: !!c, rows: c ? [...c.querySelectorAll('.gc-row')].map(r => r.innerText.replace(/\\s+/g, ' ').trim()) : [] }; })()`);
+    const r1 = await answer('ctx one');
+    // answered right under its question: the context is there, folded
+    const r2 = await answer('ctx two');
+    const folded = await ctxOf(r2.reply.id);
+    assert(folded.handle === `re: Fake follow-up question after ${r1.sent.id}?` && !folded.open, 'adjacent: folded to a handle: ' + JSON.stringify(folded));
+    await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
+    const opened = await ctxOf(r2.reply.id);
+    assert(opened.open && /^Question Fake follow-up question after/.test(opened.rows[0]) && /^You said ✓ Correct ctx two$/.test(opened.rows[1]), 'opened by hand: ' + JSON.stringify(opened));
+    await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
+    assert(!(await ctxOf(r2.reply.id)).open, 'folds again');
+    // another message between the question and the answer: open from the start
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark between the question and its answer.', encoding: 'utf8' });
+    assert(r.status === 0, r.stderr);
+    const r3 = await answer('ctx three');
+    const far = await ctxOf(r3.reply.id);
+    assert(far.open && far.rows.length === 2 && far.rows[0].includes(`after ${r2.sent.id}?`) && /ctx three$/.test(far.rows[1]), 'apart: open: ' + JSON.stringify(far));
+    await page.eval(`document.querySelector('[id="m-${r3.reply.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
+    await page.shot('grade-context');
+    // the question's line leads to the question
+    await page.eval(`document.querySelector('[id="m-${r3.reply.id}"] .grade-ctx .gc-text').click()`);
+    await page.waitFor(`document.querySelector('[id="m-${r2.reply.id}"]').classList.contains('flash')`, { timeout: 3000 });
+    // a reply that grades nothing has no handle
+    assert(!(await ctxOf(journal().filter(e => e.role === 'tutor' && e.kind === 'message' && /A remark between/.test(e.text)).pop().id)).handle, 'a remark has no handle');
   });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);

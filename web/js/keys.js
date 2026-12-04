@@ -28,13 +28,13 @@ export const SHORTCUTS = [
     view('5', 'notebook', 'Notebook: cheat sheet, progress, sessions, your learner model'),
     view('6', 'questions', 'Questions: yours, kept and asked along the way'),
     { id: 'answer', keys: ['a'], on: [{ key: 'a' }], what: 'Write an answer (opens the box if it is hidden)' },
-    { id: 'ask', keys: ['q'], on: [{ key: 'q' }], what: 'Ask a side question' },
-    { id: 'thread', keys: ['t'], on: [{ key: 't' }], what: 'Switch to the other thread', more: 'in the conversation, while two threads are open' },
+    { id: 'ask', keys: ['q'], on: [{ key: 'q' }], what: 'Ask a question of your own (begins a ? line in the box; with two boxes, the Ask box)' },
+    { id: 'thread', keys: ['t'], on: [{ key: 't' }], what: 'The other thread: the box answers its question (with tabs, it is shown)', more: 'in the conversation, while two threads are open' },
     { id: 'dock', keys: [']', 'g'], on: [{ key: ']' }, { key: 'g' }], what: 'Show or hide the reference panel (glossary, pinned)' },
     { id: 'left', keys: ['['], on: [{ key: '[' }], what: 'Show or hide the skills sidebar' },
     { id: 'keys', keys: ['?'], on: [{ key: '?' }], what: 'This list', more: '? again or Esc closes it', at: [['js/system.js', 'Escape']] },
   ] },
-  { group: 'Writing', note: 'in the answer / ask box', items: [
+  { group: 'Writing', note: 'in the box you write in', items: [
     { keys: ['Mod+Enter'], what: 'Send', at: [['js/learn.js', 'Enter']] },
     { keys: ['Esc'], what: 'Hide the box to read (a / q bring it back); closes an open popup first', at: [['js/learn.js', 'Escape']] },
     { keys: ['Tab'], what: 'Put in the glossary term that is suggested while you type', at: [['js/complete.js', 'Tab']] },

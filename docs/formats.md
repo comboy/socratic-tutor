@@ -388,7 +388,7 @@ yet: `resume` and `level` tell the tutor), *waiting*, *short* (a short answer ex
 missing), *answered* (closed). Only kind `question` takes these fields; `note update <id> --kind
 question` turns an old `parked` note that was really the learner's question into one. The page's
 second list, "Asked along the way", is not stored anywhere: it is every `ask` entry and every
-sentence ending in "?" of an `answer` entry's `text` (so not `toTutor`, app talk or imported
+line begun with "?" or sentence ending in "?" of an `answer` entry's `text` (so not `toTutor`, app talk or imported
 entries), with the tutor message whose `replyTo` names it, minus the messages a question note
 already points to.
 
@@ -596,6 +596,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   empty `text` (a photo of their working is an answer), and with files it is never `noteOnly`.
   The UI shows images small under the message (a click enlarges) and a PDF as a chip that opens
   it; `/uploads/<slug>/<name>` serves them under the same access rules as the API.
+  A line the learner began with `?` (not `??` or `?!`, not in a code fence) is a question of their
+  own and stays in `text` where it was asked (`asks` of `splitToTutor` lists them; `wait` prints
+  them apart, the UI marks them, the Questions page counts each as asked). An `answer` that is
+  only such lines (and `>` lines) is saved as an `ask` without `replyTo`: it answers nothing.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
   after the entry that closed the one before; `queueState` in `web/js/journal.js` replays which

@@ -390,17 +390,27 @@ topic. When the learner answers in one, the UI takes them to the other, where yo
 ready, and you write the first one's reply while they read. The latency doesn't shrink; it hides
 behind their reading. On the first evening all 18 replies were ready before they switched back.
 
-It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button):
-when threads aren't open, `resume` says so, and you open them with your first reply. A brand-new
-topic has nothing to review yet, but it has the diagnostic: its questions are spread over both
-threads (`docs/bootstrap.md`). Only the learner's "One thread" (`two threads: off`) turns it off;
-then leave it off until they press "Two threads" again. To open: pick the second thread,
-`bin/learn track open "<main thread, a>" "<second thread, b>"`, reply to the action in a with
-`--track a`, and post b's first message (self-contained, with its `:::question`) with `--track
-b`. Every lesson post then names its thread; `wait` prints `track=` on each message. To close
-(`two threads: off`, or your own judgment that it isn't working): `bin/learn track close`, then
-fold b's open threads into a in your reply. When a thread's subject has drifted, `bin/learn
-track rename a|b "new title"` keeps its tab honest.
+How they see it (since 2026-12-04, their decision): by default both threads in **one
+conversation**, in time order, each message marked A or B; the answer box answers one question at
+a time and, after they send, goes to the other thread's question, scrolling to your reply there if
+they haven't read it. (They had tabs before, and paid for them: back in a thread they saw "Right,
+…" and hunted for their own answer and the question under it.) So messages of the two threads
+interleave on their screen: a reply that leans on "above" may have the other thread's message
+right above it. Above a reply that grades an answer, the app shows the question and their answer
+(below, "The review queue"), so you don't need to quote them. Settings can bring the tabs back.
+
+It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button): when
+threads aren't open, `resume` says so, and you open them with your first reply. A brand-new topic
+has nothing to review yet, but it has the diagnostic: its questions are spread over both threads
+(`docs/bootstrap.md`). Only the learner's "One thread" (`two threads: off`)
+turns it off; then leave it off until they press "Two threads" again.
+To open: pick the second
+thread, `bin/learn track open "<main thread, a>" "<second thread, b>"`, reply to the action in a
+with `--track a`, and post b's first message (self-contained, with its `:::question`) with
+`--track b`. Every lesson post then names its thread; `wait` prints `track=` on each message.
+`two threads: off` (or your own judgment that it isn't working): `bin/learn track close`, then
+fold b's open threads into a in your reply.
+When a thread's subject has drifted, `bin/learn track rename a|b "new title"` keeps its tab honest.
 
 **The review queue.** The learner's reading of thread b (2026-11-25): it is mostly review of what
 they already met, through questions, and those "can even have multiple questions prepared ahead,
@@ -422,8 +432,11 @@ which the learner is already reading, so keep it short and able to stand alone. 
 question it grades: a learner coming back from the other thread to a bare "Right, …" went hunting
 for their answer, then for the question under it, and by then the other thread was ready and the
 loop began again (2026-12-03); a boxed "The question was: … You said: …" above every grade was
-heavy in an active session (2026-12-04). Weave it into the sentence, with a link to the question
-("right that it falls hours later; the other half needed a fact you didn't have"). What makes the
+heavy in an active session (2026-12-04). The app now shows the question and their answer above every reply posted with `--grade`
+(folded to a "re:" line when they stand right above it, open when other messages came between or the
+question is over half an hour old), so don't quote them: post the grade with the reply (`--grade`,
+`--grade-of` when it isn't their latest answer) and let the sentence carry the gist ("right that
+it falls hours later; the other half needed a fact you didn't have"). What makes the
 queue work: keep two or three ready (from the due review notes and suspected holes in `resume`,
 oldest or shakiest first), each one self-contained and about one thing, so none depends on
 another's answer; grade an answer with a line or two (what was right, what was missing, a `msg:`

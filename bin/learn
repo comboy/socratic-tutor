@@ -668,6 +668,10 @@ commands.wait = async () => {
     const only = S.noteOnly(m);
     if (only) bits.push('(only an instruction to you: it answers nothing and asks nothing, the pending question stays open)');
     let text = `── ${only ? 'INSTRUCTION' : String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${only ? '' : m.text + '\n'}`;
+    // lines the learner began with "?" (journal.js splitToTutor): questions of their own, listed so
+    // each gets quoted and answered (an ASK that is one question needs no list)
+    const asks = only ? [] : S.splitToTutor(m.text, { quoted: !!m.quote }).asks;
+    if (asks.length && (m.kind !== 'ask' || asks.length > 1)) text += `── QUESTIONS OF THEIR OWN in the same message (lines they began with "?") ──\n${asks.map((a, i) => `${i + 1}. ${a}`).join('\n')}\n${ASKS_HOW(m.kind === 'answer')}\n`;
     if (m.toTutor) text += `${only ? '' : '── INSTRUCTION TO YOU in the same message (not part of the answer) ──\n'}${m.toTutor}\n${TO_TUTOR_HOW}\n`;
     if (m.files?.length) text += extra(() => `── ${m.files.length > 1 ? `${m.files.length} FILES` : 'A FILE'} THE LEARNER ATTACHED (part of this message: read ${m.files.length > 1 ? 'each' : 'it'} with your file tool before you reply; kept on this computer only, out of the data repo) ──\n${require('../app/uploads').describe(m.topic, m.files).map(l => '  ' + l).join('\n')}\n`) || '';
     // an answer to (or a skip of) a queued review question: which one, its rubric, how to grade it
@@ -765,7 +769,8 @@ const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part o
 // files the learner attached (app/uploads.js), as their paths on this computer, for the agent's own file tool
 const filesLine = (e, topic) => (e.files?.length ? require('../app/uploads').describe(topic, e.files).map(l => `\n  [attached file, read it with your file tool] ${l}`).join('') : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
-const HANDOFF_STEPS = why => `── HANDOFF ── ${why} Then, instead of re-arming wait:
+const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
+const HANDOFF_STEPS = why =>`── HANDOFF ── ${why} Then, instead of re-arming wait:
   1. Update progress.md "Resume here": where we are, what you planned next, the learner's current state of mind. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.
   2. \`bin/learn commit "…"\` if there are changes.
   3. Run \`bin/learn handoff\`. A fresh tutor session takes over automatically; the learner sees "switching tutor".`;

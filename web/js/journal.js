@@ -39,9 +39,18 @@ export function privateIds(J) {
 //    (a comparison at the start of a line);
 //  - quoted: the message begins with the selection the learner asked about, which the UI writes
 //    as a ">" block (entry.quote names its message). That first block stays in the text.
-// -> { text, toTutor, lines: [true where line i of the input is an instruction] }
+// Questions of the learner's own inside a message: a line they begin with "?" ("? why does fat
+// skip glycolysis") is a question they ask, whatever else the message is (the learner, 2026-12-03:
+// with one box for answers and questions, so the tutor can quote each one and answer it under the
+// quote; they sometimes missed the answer to something they had asked). Unlike a ">" line it stays
+// in the text, where it was asked; `wait` lists them apart. Not "??" or "?!" (a reaction), not
+// inside a code fence or the quoted selection.
+// -> { text, toTutor, lines: [true where line i of the input is an instruction],
+//      asks: [the questions, without the "?"], askLines: [true where line i is one],
+//      answer: the text without the question lines (empty: the message only asks) }
+const ASK_LINE = /^\?(?![?!])\s*(\S.*)$/u;
 export function splitToTutor(raw, { quoted = false } = {}) {
-  const src = String(raw || '').split('\n'), lines = [], keep = [], said = [];
+  const src = String(raw || '').split('\n'), lines = [], keep = [], said = [], askLines = [], asks = [], rest = [];
   let fence = null, inQuote = quoted;
   for (const l of src) {
     const f = l.match(/^ {0,3}(`{3,}|~{3,})/);
@@ -53,13 +62,18 @@ export function splitToTutor(raw, { quoted = false } = {}) {
     // an instruction is words: ">" before a number, a sign, a bracket or a formula is the answer's
     // own "greater than" ("> 5 so it grows", ">0", "> $x$"), and taking it out would change the answer
     else if (!fence && /^>+\s*($|(?![\d.,+\-−(\[\\$=<~≈±∞])\S)/u.test(l)) is = !inQuote;
+    const ask = !is && !fence && !f ? ASK_LINE.exec(l) : null;
     if (!/^>/.test(l)) inQuote = false;
-    lines.push(is);
+    lines.push(is); askLines.push(!!ask);
+    if (ask) asks.push(ask[1].trim());
     if (is) { const t = l.replace(/^>+ ?/, '').trimEnd(); if (t) said.push(t); }
-    else keep.push(l);
+    else { keep.push(l); if (!ask) rest.push(l); }
   }
-  return { text: keep.join('\n').replace(/\n{3,}/g, '\n\n').trim(), toTutor: said.join('\n'), lines };
+  const tidy = a => a.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  return { text: tidy(keep), toTutor: said.join('\n'), lines, asks, askLines, answer: tidy(rest) };
 }
+// the questions of the learner's own in a stored message (its text: the ">" lines are out already)
+export const asksIn = e => (e && e.role === 'user' && ['answer', 'ask'].includes(e.kind) ? splitToTutor(e.text, { quoted: !!e.quote }).asks : []);
 // a learner's message that was only instructions to the tutor: nothing to grade, nothing asked
 // (a file attached makes it a message: a photo of their working is the answer)
 export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim() && !e.files?.length;

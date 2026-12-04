@@ -33,8 +33,14 @@ humans.
   are in place, and every question you asked along the way with its reply; the button carries
   the number still open).
 - **Keyboard:** `?` lists every shortcut (also under the gear, Shortcuts).
-- **Two threads** (experiment): the tutor runs a second, related thread, and sending in one
-  takes you to the other, where the reply is usually ready, so you don't wait while it writes
+- **One box:** you just write. A line you begin with `?` is a question of yours, which the tutor
+  quotes and answers on its own; a line begun with `>` is a note to the tutor; the rest answers
+  the question shown above the box. A reply that grades an answer shows what it grades (a "re:"
+  handle, open when the question and your answer aren't right above it). Settings has the
+  Answer / Ask pair instead.
+- **Two threads** (experiment): the tutor runs a second, related thread, shown with the first as
+  one conversation (each message marked A or B; tabs in Settings). After you send in one, the box
+  goes to the other's question, whose reply is usually ready, so you don't wait while it writes
   (`t` switches). The tutor can prepare review questions for the second thread ahead: you get
   them one at a time, the next right after your answer. While you are typing, nothing that
   arrives moves the view, your text or the question it answers.

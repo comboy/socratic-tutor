@@ -70,6 +70,9 @@ export function questionsIn(text) {
   const lines = String(text || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|\$\$[\s\S]*?\$\$/g, '\n').split('\n').filter(l => !/^\s*>/.test(l));
   const out = [];
   for (const line of lines) {
+    // a line begun with "?" is a question of theirs as a whole, however it ends (journal.js splitToTutor)
+    const own = /^\?(?![?!])\s*(\S.*)$/u.exec(line);
+    if (own) { out.push(own[1].trim()); continue; }
     if (!line.includes('?')) continue;
     const parts = []; let at = 0;
     // (a "(?)" in the middle of a sentence is a doubt about a word, not its end)
@@ -119,7 +122,7 @@ export function askedAlong(J, notes) {
     let asked;
     if (e.kind === 'ask') {
       // (an Ask about a selection begins with it as a ">" block: the question is what follows)
-      const own = String(e.text || '').split('\n').filter(l => !/^\s*>/.test(l)).join('\n').replace(/\n{2,}/g, '\n').trim();
+      const own = String(e.text || '').split('\n').filter(l => !/^\s*>/.test(l)).map(l => l.replace(/^\?(?![?!])\s*/, '')).join('\n').replace(/\n{2,}/g, '\n').trim();
       asked = own ? [own] : [];
     } else asked = questionsIn(e.text);
     if (!asked.length) return;

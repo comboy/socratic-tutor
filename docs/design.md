@@ -55,9 +55,30 @@ a minimalist "modern web" page.
   (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give
   a choice: shown all at once they read as a tangle ("don't show me all the questions"). Derived
   from the journal, so a reload or another device shows the same conversation.
+- **Two threads read as one conversation.** With tabs, the learner came back to a thread to
+  "Right, …", hunted for their own answer, then for the question under it, and by then the other
+  thread was ready again; looking something up meant scrolling two histories (2026-12-03). So
+  by default both threads are one column in time order, each message marked A or B (a letter by
+  who wrote it, B filled), and the thread "on screen" is the one the box writes in: the thread of
+  the question it answers. The box keeps the question it shows until the learner sends or picks
+  another (a question arriving in either thread never takes it: `learn.js`, `firstChoice`); after
+  a send it goes to the other thread's question, and the view goes to the start of the other
+  thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
+  not while they were writing). They pick another question with the strip above the box, "Answer
+  this" on the message, a tab or `t`, and the text stays. One draft for both threads. Settings has
+  the tabs, for whoever prefers them. A reply that grades an answer carries what it grades (from
+  the grade, never typed by the tutor): a "re: …" handle in its header, open as a band with the
+  question and the answer when they are not right above it (other messages between, or the
+  question older than half an hour). Typed out above every grade it read heavy in an active
+  session (the learner, 2026-12-04: hidden while it's right there, shown when coming back).
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
-  (two boxes side by side plus a row of buttons took a third of it). So there is one input box
-  with an Answer / Ask switch (its colour says which; each mode keeps its own draft), the quick
+  (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
+  and by default no switch either: the learner just writes, a line begun with `?` is a question
+  of theirs, `>` a note to the tutor, the rest answers the question above the box (their own
+  design, 2026-12-03: one decision less per message, and their questions quoted and answered
+  apart). The header says live what the text will be ("Answer + 1 question", "A question of
+  yours") and the box takes its colour; Settings brings back the Answer / Ask switch (each mode
+  with its own draft). The quick
   buttons sit in its footer (icons only when narrow), and Esc or the chevron hides it to two
   buttons in the corner; `a` / `q` or those buttons bring it back. The box grows with its text
   only while the conversation keeps 30% of the height, then it scrolls (dragging its top edge is
@@ -81,7 +102,7 @@ a minimalist "modern web" page.
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
-  taste (term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
+  taste (one box or two, how two threads are shown, term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
   its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.
@@ -134,8 +155,10 @@ a minimalist "modern web" page.
   small touch that makes the tool pleasant is worth its care, as long as it stays quiet and
   carries meaning. That request: a line begun with `>` is said to the tutor, not part of the
   answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
-  is shown as an amber monospace slip under the answer, and the placeholder is the one place
-  that says so.
+  is shown as an amber monospace slip under the answer, and the empty box's hint is the one place
+  that says so (a `?` line, a question of theirs, the same in violet). The hint is drawn on that
+  backdrop, its lines about the markup fainter and smaller than a placeholder: as a placeholder,
+  at a glance the learner took it for text already typed (2026-12-04).
 - **The wiki's front page is generated, and shows the edge of what's known.** The learner asked
   for a main page per topic "like a wikipedia, linking to other things, but again only containing
   what I've already learned", with what isn't known yet "only optional and with different markup"
