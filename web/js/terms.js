@@ -186,11 +186,18 @@ export function termUse(text, m) {
 // elsewhere: Map of lower-case name -> the title of another course where the word has its own
 // page (app/store.js explainedElsewhere): a word the learner was taught in one course isn't
 // "never explained" in the next (ATP, protein, the mitochondrion: the cell course taught them).
+// (each message's use is kept per matcher, by its text: the UI asks again at every new entry, and
+// reading every lesson again took ~0.2 s at 400 lessons, growing with the journal; a corrected
+// message has a new text, so it is read again)
+const usesBy = new WeakMap();   // matcher -> Map(text -> termUse)
 export function termStatus(entries, lessons, { pages = [], elsewhere = null } = {}) {
   const m = termMatcher(entries), out = new Map();
+  let uses = usesBy.get(m);
+  if (!uses) usesBy.set(m, uses = new Map());
   for (const g of entries || []) out.set(g.term, { status: 'unused', by: null, page: !!pageForTerm(g, pages), n: 0, first: null, boxes: 0 });
   for (const e of lessons || []) {
-    const u = termUse(e.text, m);
+    let u = uses.get(e.text);
+    if (!u) uses.set(e.text, u = termUse(e.text, m));
     for (const g of new Set([...u.used, ...u.bold])) {
       const s = out.get(g.term);
       s.n++; s.first ??= e.id;

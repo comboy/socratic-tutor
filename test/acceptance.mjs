@@ -3272,6 +3272,18 @@ async function main() {
     assert(/## Term pages \(1 of \d+ terms have one/.test(r), r.slice(r.indexOf('## Term pages'), r.indexOf('## Term pages') + 300));
     fs.rmSync(path.join(HOME, 'topics/cells/terms/nucleus.md'));
   });
+  await test('term status is not read again from every lesson at each new entry: a message read once is kept, a corrected one is read again (terms.js termStatus)', async () => {
+    const code = "const T = require('./web/js/terms.js'); const G = [];"
+      + " for (let i = 0; i < 150; i++) G.push({ term: 'zork' + i + ' body', aliases: ['zb' + i], short: 'made up' });"
+      + " const L = []; for (let i = 0; i < 1500; i++) L.push({ id: 'l' + i, text: 'The zork' + (i % 150) + ' body meets the zork' + ((i * 7) % 150) + ' body. '.repeat(3) + 'More words here about nothing in particular. '.repeat(10) });"
+      + " let t = performance.now(); const a = T.termStatus(G, L); const first = performance.now() - t;"
+      + " t = performance.now(); T.termStatus(G, [...L, { id: 'new', text: 'and the zork1 body' }]); const again = performance.now() - t;"
+      + " const before = a.get('zork3 body').status; L[3] = { ...L[3], text: 'The **zork3 body** is explained here.' }; const b = T.termStatus(G, L);"
+      + " process.stdout.write(JSON.stringify({ fast: again < first / 3, first: Math.round(first), again: Math.round(again), before, after: b.get('zork3 body').status }));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.fast, 'the second call read every lesson again: ' + JSON.stringify(r));
+    assert(r.before === 'mentioned' && r.after === 'explained', 'a corrected message is read again: ' + JSON.stringify(r));
+  });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untaught-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
