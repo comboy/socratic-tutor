@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Acceptance tests: the whole system on a throwaway copy of test/fixture/topics.
 //
-//   bin/learn test [--headed] [--keep] [--real] [--only <substring>]
+//   bin/learn test [--headed] [--keep] [--real] [--only <substring>[|<another>…]]
 //
 // Starts the real launcher (bin/learn start) with the fake tutor in place of claude, on its own
 // port and data directory, then drives the UI in headless Chrome. Never touches topics/ or a
@@ -83,7 +83,7 @@ async function until(fn, what, timeout = 15000) {
 const results = [];
 let page;
 async function test(name, fn) {
-  if (opt.only && !name.includes(opt.only)) return;
+  if (opt.only && !opt.only.split('|').some(s => name.includes(s))) return;   // (several: --only 'one|other')
   const t0 = Date.now();
   if (page) page.errors.length = 0;
   try {
@@ -1470,26 +1470,32 @@ async function main() {
       await page.click('#twoThreadsBtn');
       await page.click('#openThreadsBtn');
       await page.waitFor(`document.querySelectorAll('.track-tab').length === 2 && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
+      await until(() => { const J = journal(), i = J.findLastIndex(e => e.kind === 'tracks' && e.open); return i >= 0 && J.slice(i).some(e => e.track === 'b' && e.question); }, 'B opened with its question');
+      // a question in A too, asked last (whatever earlier tests left open there)
+      const pa = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'a', '--expect', 'anything'], { env: ENV, input: 'Back to the main line.\n\n:::question\nA question in thread A?\n:::', encoding: 'utf8' });
+      assert(pa.status === 0, pa.stderr);
       const j0 = journal(), bq = j0.filter(e => e.track === 'b' && e.question).pop(), aq = pendingQuestion(j0, 'a');
-      assert(bq && aq, 'a question open in each thread');
-      // one column: A's messages and B's, each marked; messages from before the threads opened are not
+      assert(bq && aq && /A question in thread A/.test(aq.text), 'a question open in each thread');
+      // (the box shows the question shown last when nothing was on it: a fresh page)
+      await page.eval(`localStorage.removeItem('learn:qpick:demo:m')`);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      // one column: A's messages and B's, in time order, each marked
       const col = await page.waitFor(`(() => { const m = id => document.querySelector('[id="m-' + id + '"]'); const b = m('${bq.id}'), a = m('${aq.id}');
-        return b && a && { b: b.querySelector('.msg-head .thread-mark')?.textContent, a: a.querySelector('.msg-head .thread-mark')?.textContent || '', order: !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING),
+        return b && a && { b: b.querySelector('.msg-head .thread-mark')?.textContent, a: a.querySelector('.msg-head .thread-mark')?.textContent || '', order: !!(b.compareDocumentPosition(a) & Node.DOCUMENT_POSITION_FOLLOWING),
           strip: [...document.querySelectorAll('#composer .q-pick')].map(p => p.innerText.replace(/\\s+/g, ' ').trim()), on: document.querySelector('#composer .q-pick.on')?.dataset.q, tab: document.querySelector('.track-tab.on .track-letter')?.textContent }; })()`, { timeout: 5000 });
-      // the box was on A's question when B's arrived, and kept it: a question arriving never takes the box
-      assert(col.b === 'B' && col.order && col.strip.length === 2 && col.strip.some(s => /^A\s*Lesson/.test(s)) && col.strip.some(s => /^B\s*Lesson/.test(s)) && col.on === aq.id && col.tab === 'A',
-        'one column, marked, the box on the question it showed first: ' + JSON.stringify(col));
+      assert(col.b === 'B' && col.a === 'A' && col.order && col.strip.length === 2 && col.strip.some(s => /^A\s*Lesson/.test(s)) && col.strip.some(s => /^B\s*Lesson/.test(s)) && col.on === aq.id && col.tab === 'A',
+        'one column, marked, the box on the question shown last: ' + JSON.stringify(col));
       await page.shot('one-conversation');
       // answered in A (the tutor is slow): the box goes to B's question
-      await page.click('#answerBox'); await page.type('answer in A FAKE-DELAY-3000');
+      await page.click('#answerBox'); await page.type('one-column answer in A FAKE-DELAY-3000');
       await page.key('Enter', { meta: true });
-      const sentA = await until(() => journal().find(e => e.role === 'user' && /answer in A/.test(e.text)), 'A answer');
+      const sentA = await until(() => journal().find(e => e.role === 'user' && /one-column answer in A/.test(e.text)), 'A answer');
       assert(sentA.track === 'a' && sentA.replyTo === aq.id, JSON.stringify(sentA));
       await page.waitFor(`document.querySelector('#composer .q-jump .thread-mark')?.textContent === 'B' && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !document.querySelector('#composer .q-strip')`, { timeout: 3000 });
       // writing B's answer while A's reply (with a new question) arrives: the box keeps B's question, and the box itself
       await page.click('#answerBox'); await page.eval(`window.__box = document.querySelector('#answerBox')`);
       await page.type('half of B');
-      const aq2 = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'a' && e.question && /answer in A/.test(e.text)), 'A reply');
+      const aq2 = await until(() => journal().find(e => e.role === 'tutor' && e.track === 'a' && e.question && /one-column answer in A/.test(e.text)), 'A reply');
       await page.waitFor(`document.querySelectorAll('#composer .q-pick').length === 2`, { timeout: 5000 });
       const kept = await page.eval(`({ same: document.querySelector('#answerBox') === window.__box, v: document.querySelector('#answerBox').value, on: document.querySelector('#composer .q-pick.on')?.dataset.q })`);
       assert(kept.same && kept.v === 'half of B' && kept.on === bq.id, 'a question arriving took the box: ' + JSON.stringify(kept));

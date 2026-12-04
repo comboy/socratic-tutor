@@ -1306,7 +1306,9 @@ async function doSend(kind, text, extra, box, key) {
   store.set(key, '');
   // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
   // this thread's next question, so the box doesn't go over to the other thread)
-  if (kind === 'answer') { store.set(pickKey(t), merged() && staying() ? { id: '', auto: false, track: t } : null); markPending(); }
+  // (only questions of theirs, or only a note: it answered nothing, so the box stays on its question)
+  const sp = kind === 'answer' ? splitToTutor(text) : null, answered = !!sp && (!!sp.answer || (!sp.asks.length && !sp.toTutor));
+  if (answered) { store.set(pickKey(t), merged() && staying() ? { id: '', auto: false, track: t } : null); markPending(); }
   drawComposer(true);
   afterSend(t);
   return true;
