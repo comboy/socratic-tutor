@@ -623,11 +623,35 @@ export function messageNode(e, opts = {}) {
     const own = ownAsks(e, src);
     renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false });
     if (own) for (const p of body.querySelectorAll(':scope > p')) if (/^\?(?![?!])/.test(p.textContent)) p.classList.add('own-q');
+    keepFolds(body, e.id);
   }
   if (e.files?.length) art.append(filesNode(e, app.topic.slug));
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
   return art;
+}
+// A :::nitty or :::details fold the learner opened stays open when its message is drawn again (a
+// correction, a grade arriving, a reload into new code, the other copy in the dock): drawn anew it
+// would close and throw them out of the depth they were reading (#160). Per message and fold (its
+// title, then its place among folds of that title), for as long as the tab lives.
+const FOLDS = 'learn:openFolds';
+const openFolds = (() => { try { return new Map(JSON.parse(sessionStorage.getItem(FOLDS)) || []); } catch { return new Map(); } })();
+function keepFolds(body, id) {
+  const seen = new Map();
+  for (const d of body.querySelectorAll('details.callout')) {
+    const t = d.querySelector(':scope > summary')?.textContent || '', n = (seen.get(t) || 0) + 1;
+    seen.set(t, n);
+    const k = `${n}:${t}`;
+    if (openFolds.get(id)?.includes(k)) d.open = true;
+    d.addEventListener('toggle', () => {
+      const s = new Set(openFolds.get(id) || []);
+      if (d.open) s.add(k); else s.delete(k);
+      openFolds.delete(id);
+      if (s.size) openFolds.set(id, [...s]);
+      while (openFolds.size > 300) openFolds.delete(openFolds.keys().next().value);
+      try { sessionStorage.setItem(FOLDS, JSON.stringify([...openFolds])); } catch {}
+    });
+  }
 }
 // A reply that grades an answer carries its context: the question it grades and what the learner
 // said, from the grade itself (`post --grade` stores the answer and its question), so no tutor has

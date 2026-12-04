@@ -4140,12 +4140,23 @@ async function main() {
     assert(!r.open && r.hidden && r.label === 'Nitty-gritty' && r.title === 'The relay, step by step' && /nothing here to remember/.test(r.note) && r.nested && !r.raw && r.after, JSON.stringify(r));
     await page.eval(`(() => { const d = document.querySelector('[id="m-${id}"] details.callout-nitty'); d.open = true; d.scrollIntoView({ block: 'center' }); })()`);
     await page.shot('nitty-open');
-    await page.eval(`document.querySelector('[id="m-${id}"] details.callout-nitty').open = false`);
+    // opened, it stays open when the message is drawn again: a correction arriving, a reload (#160)
+    const src = lastTutor('cells').text;
+    const cor = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--corrects', id, '--note', 'a word'], { env: ENV, input: src.replace('Back on the main line.', 'Back on the main line, corrected.'), encoding: 'utf8' });
+    assert(cor.status === 0, cor.stderr);
+    const kept = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"]'); return m && /corrected\./.test(m.querySelector('.msg-body').textContent) && { open: m.querySelector('details.callout-nitty').open }; })()`, { timeout: 5000 });
+    assert(kept.open, 'the opened fold closed when its message was corrected');
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    assert(await page.waitFor(`document.querySelector('[id="m-${id}"] details.callout-nitty')?.open === true`, { timeout: 4000 }), 'closed by a reload');
+    await page.click(`[id="m-${id}"] details.callout-nitty > summary`);
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const shut = await page.waitFor(`(() => { const d = document.querySelector('[id="m-${id}"] details.callout-nitty'); return d && { open: d.open }; })()`, { timeout: 4000 });
+    assert(!shut.open, 'closed by hand, it opened again');
     await page.shot('nitty-folded');
     const sig = learn('signals', 'cells', '--days', '1');
     assert(/folded parts not counted: \d+ words in 1 repl/.test(sig), 'signals: ' + sig);
     const { words, foldedWords } = (await import(path.join(CODE, 'app/signals.js'))).default;
-    const text = lastTutor('cells').text;
+    const text = src;   // (as posted: the last entry is the correction now)
     assert(words(text) < 30 && foldedWords(text) > 60, `open ${words(text)}, folded ${foldedWords(text)}`);
     const { shorten } = (await import(path.join(CODE, 'app/reading.js'))).default;
     const short = shorten(text, 200);
