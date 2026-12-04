@@ -298,7 +298,60 @@ function reviewTopic(slug) {
     .map(s => ({ id: String(s.id), name: s.name, level: s.level, lessons: (bySkill.get(String(s.id)) || []).length }));
   const noPage = G.filter(g => !S.pageForTerm(g, termPages) && (byTerm.get(g.term) || []).length).map(g => ({ term: g.term, lessons: byTerm.get(g.term).length }))
     .sort((a, b) => b.lessons - a.lessons);
-  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, noPage, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
+  // questions still open (the lesson's pending ones, the review queue): a page that tells what one
+  // asks spoils it, and one such sentence was found on a page and taken out (wiki job, 2026-12-01).
+  // Next to each, the pages an editor might write it into: chapter pages linking its skill or one
+  // above it, term pages of terms tagged with the skill or named in the question or its rubric.
+  const open = new Map(), tr = S.tracksState(J);
+  for (const t of tr.open ? ['a', 'b'] : [null]) { const p = S.pendingQuestion(J, t); if (p) open.set(p.id, { q: p, how: t ? `pending in thread ${t}` : 'pending' }); }
+  { const qs = S.queueState(J); for (const q of qs.open) open.set(q.id, { q, how: 'review queue, on screen' }); for (const q of qs.held) if (!open.has(q.id)) open.set(q.id, { q, how: 'review queue, held' }); }
+  const parentOf = new Map(); S.walkSkills(meta.skills, (x, parent) => { if (parent) parentOf.set(String(x.id), String(parent.id)); });
+  const openQuestions = [...open.values()].map(({ q, how }) => {
+    const box = S.questionText(q.text) || '', ids = new Set((q.skills || []).map(String));
+    for (const id of [...ids]) for (let p = parentOf.get(id); p; p = parentOf.get(p)) ids.add(p);
+    const named = new Set(m.find(box + '\n' + (q.expect || '')).map(h => h.entry.term));
+    const on = docs.filter(d => (d.kind === 'page' && d.skills.some(id => ids.has(id))) || (d.kind === 'term' && d.term && (named.has(d.term.term) || d.term.skills.some(x => (q.skills || []).map(String).includes(String(x))))));
+    return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || '', pages: on.map(d => d.file) };
+  });
+  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, noPage, openQuestions, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
+}
+
+// ---------- what the wiki owes the lessons, while they go on
+// Tutors write the pages during the lesson, and stop when it gets fast: in one session pages were
+// written up to message .75 and none for the 40 after it (8 terms and 2 chapters' worth, left for
+// the wiki job; 2026-12-01). The debt is cheap to see and costly to pay later, when the context is
+// gone. Per skill: the lessons that taught it (not review questions) since the newest edit of a
+// page about it (a chapter page linking it or a skill above it, a term page of a term tagged with
+// it), and the terms those lessons used that have no page. File times, so in a fresh clone (every
+// file dated now) it says nothing rather than something false. Not measurable on the past (only
+// today's file times are known): on 2026-12-04, after the wiki job had caught up, no skill of the
+// two active topics was 8 lessons behind; an idle one had a skill 11 lessons in with no page.
+// -> [{ id, name, n, first, newest: { file, mtime } | null, terms: [names] }]
+function debt(slug, ids, { J = null } = {}) {
+  const meta = S.loadTopicMeta(slug);
+  J ||= S.readJournal(slug);
+  const mi = S.metaIds(J), tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
+  const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !mi.has(e.id) && !e.meta);
+  const pages = S.readPages(slug).filter(p => p.name !== LEAD), termPages = S.readTermPages(slug), G = S.readGlossary(slug), m = termMatcher(G);
+  const out = [];
+  for (const id of [...new Set((ids || []).map(String))]) {
+    const sk = S.findSkill(meta, id);
+    if (!sk) continue;
+    const below = new Set(); S.walkSkills([sk], x => below.add(String(x.id)));
+    const above = new Set([id]);
+    for (let grew = true; grew;) { grew = false; S.walkSkills(meta.skills, (x, parent) => { if (parent && above.has(String(x.id)) && !above.has(String(parent.id))) { above.add(String(parent.id)); grew = true; } }); }
+    const about = [
+      ...pages.filter(p => [...above].some(a => p.text.includes(`](skill:${a})`))).map(p => ({ file: `pages/${p.name}.md`, mtime: p.mtime })),
+      ...G.filter(g => g.skills.some(s => below.has(String(s)))).map(g => S.pageForTerm(g, termPages)).filter(Boolean).map(p => ({ file: `terms/${p.name}.md`, mtime: p.mtime })),
+    ].sort((a, b) => (a.mtime < b.mtime ? 1 : -1));
+    const newest = about[0] || null;
+    const since = lessons.filter(e => (!newest || e.ts > newest.mtime) && [...(e.skills || []), ...(tags[e.id] || [])].some(s => below.has(String(s))) && teaches(e));
+    if (!since.length) { out.push({ id, name: sk.name, n: 0, first: null, newest, terms: [] }); continue; }
+    const used = new Map();
+    for (const e of since) for (const h of m.find(noCode(e.text))) if (!S.pageForTerm(h.entry, termPages)) used.set(h.entry.term, (used.get(h.entry.term) || 0) + 1);
+    out.push({ id, name: sk.name, n: since.length, first: since[0].id, newest, terms: [...used].sort((a, b) => b[1] - a[1]).map(([t]) => t) });
+  }
+  return out;
 }
 
 const weight = d => d.findings.reduce((n, f) => n + (f.weight || f.n || 0), 0);
@@ -380,6 +433,14 @@ function report(r, { all = false, limit = 40 } = {}) {
   }
   if (r.uncovered.length) L.push('', `Skills at level 2+ that no chapter page links (${r.uncovered.length}): ${r.uncovered.map(s => `${s.id} ${s.name} (level ${s.level}, ${s.lessons} lessons)`).join('; ')}`);
   if (r.noPage.length) L.push('', `Terms from the lessons without a page (${r.noPage.length}): ${r.noPage.slice(0, all ? Infinity : 30).map(t => `${t.term} (${t.lessons})`).join(', ')}${!all && r.noPage.length > 30 ? `, … ${r.noPage.length - 30} more with --all` : ''}`);
+  if (r.openQuestions?.length) {
+    L.push('', `Open questions (${r.openQuestions.length}): what they ask is not to be written on a page yet, not even as a hint, or the page answers them for the learner. Each with its rubric and the pages near it:`);
+    for (const q of r.openQuestions) {
+      L.push(`  ${q.id} (${q.how}${q.skills.length ? `, skill ${q.skills.join(',')}` : ''}): ${clip(q.box, 160)}`);
+      L.push(`      answer needs: ${q.expect ? clip(q.expect, 200) : '(no rubric stored)'}`);
+      if (q.pages.length) L.push(`      pages near it: ${q.pages.slice(0, 10).join(', ')}${q.pages.length > 10 ? ` (+${q.pages.length - 10})` : ''}`);
+    }
+  }
   const flagged = r.docs.filter(d => d.findings.length).map(d => ({ d, rank: Math.min(...d.findings.map(f => ORDER.indexOf(f.type))) }))
     .sort((a, b) => a.rank - b.rank || weight(b.d) - weight(a.d) || b.d.findings.length - a.d.findings.length || a.d.file.localeCompare(b.d.file));
   const n = counts(r.docs);
@@ -409,10 +470,10 @@ function cli(argv, { flags, topicOf }) {
   for (const slug of topics) {
     const r = reviewTopic(slug);
     if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, noPage: r.noPage, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, noPage: r.noPage, openQuestions: r.openQuestions, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));
 }
 
-module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, LEAD, READ_FILE, cheatsheetState, cheatsheetLine, cheatsheetBehind: behind };
+module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, debt, LEAD, READ_FILE, cheatsheetState, cheatsheetLine, cheatsheetBehind: behind };

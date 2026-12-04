@@ -279,6 +279,52 @@ function taughtTerms(slug, text) {
   return out;
 }
 
+// ---------------------------------------------------------------- a question that points outside its box
+// The learner answers with the question box above the answer box, read on its own, often after the
+// message around it has scrolled away or another thread came between. A box that leans on
+// something outside it gets "which one?" back instead of an answer: in one session six did ("which
+// table?", "which rule in bold?", "this kind of … - which one?", "which two what two?",
+// "repeat the question with the full context"; reviewer, 2026-12-01). Phrases that point at
+// something, flagged only when the message doesn't hold that something: "the table" in a message
+// with no table, "the rule" in one that never says "rule" outside the box. Measured on the 360
+// question boxes of three real topics (2026-12-04): 10 flagged (2.8%), at least 5 of them answered
+// with "which one?" or "I'm missing some info"; it catches three of that session's six and one more.
+// Left out because they fired mostly on boxes that were clear: "above"/"below" (as often "above
+// 145"), "as before",
+// "earlier", and "the meal"-like references to the previous message (no way to tell from the words).
+// -> [{ phrase, why }]
+const TABLE_ROW = /^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*\|/m;
+const DRAWN = /^ {0,3}(`{3,}|~{3,})[ \t]*viz\b|!\[[^\]\n]*\]\((?:visual|media):/m;
+function questionPointers(text) {
+  const q = S.questionText(text);
+  if (!q) return [];
+  const src = String(text), at = src.search(/^:::question\b/m);
+  const outside = (src.slice(0, at) + '\n' + src.slice(at).replace(/^:::question[^\n]*\n[\s\S]*?^:::\s*$/m, '')).toLowerCase();
+  const box = plainNames(q.replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']'));
+  const said = w => new RegExp(`\\b${w.replace(/(?<=.{3})(e?s)$/, '')}`, 'i').test(outside);
+  const out = [], seen = new Set(), add = (phrase, why) => { const k = phrase.toLowerCase(); if (!seen.has(k)) { seen.add(k); out.push({ phrase, why }); } };
+  for (const m of box.matchAll(/\b(?:the|this|that|these|those|your|my|our)\s+(tables?|maps?|charts?|graphs?|pictures?|drawings?|diagrams?|figures?|animations?|rules?|laws?|lists?|story|stories|examples?|analog(?:y|ies)|tricks?|experiments?|scenarios?)\b/gi)) {
+    const n = m[1].toLowerCase();
+    // "The rule: …" says it right here; "the rule you're using" is the learner's own
+    const after = box.slice(m.index + m[0].length);
+    if ((/^\s*:/.test(after) && /(^|[.!?:]\s+|\n)$/.test(box.slice(0, m.index))) || /^\s+(?:you|you're|you'd|you've)\b/i.test(after)) continue;
+    if (/^table/.test(n)) { if (!TABLE_ROW.test(src)) add(m[0], 'this message has no table'); }
+    else if (/^(map|chart|graph|picture|drawing|diagram|figure|animation)/.test(n)) { if (!DRAWN.test(src)) add(m[0], 'this message has no drawing or picture'); }
+    else if (!said(n)) add(m[0], `"${n}" is not in this message outside the box`);
+  }
+  // "this kind of failure": the kind has to be named where the box can be read
+  for (const m of box.matchAll(/\b(?:this|that|these|those|the same)\s+(?:kind|kinds|type|types|sort|sorts)\s+of\s+([\p{L}-]+)(?:\s+[\p{L}-]+)?/giu))
+    if (!said(m[1]) && !new RegExp(`\\b${m[1].replace(/(?<=.{3})(e?s)$/, '')}`, 'i').test(box.slice(0, m.index))) add(m[0], `"${m[1]}" is not in this message outside the box`);
+  for (const m of box.matchAll(/\b(as marked|as shown|as starred|as drawn|in bold)\b/gi)) add(m[0], 'what it marks is outside the box');
+  // "Of the two, A and B": two of what? "each of the two helices" says
+  const FN = words('of and or is are was were in on at to has have does do did which that goes go gets get will would could should can');
+  for (const m of box.matchAll(/\b(?:of|between)\s+the\s+(two|three|four)\b(?:\s+([\p{L}][\p{L}-]*))?/giu)) {
+    if (m[2] && !FN.has(m[2].toLowerCase())) continue;
+    if (!new RegExp(`\\b(${m[1]}|both|pair)\\s+[\\p{L}]`, 'iu').test(box.slice(0, m.index))) add(m[0].replace(/\s+\S+$/, m[2] ? '' : '$&'), `${m[1]} of what: the box doesn't name them before this`);
+  }
+  return out;
+}
+
 // Auto-links a reader may take the wrong way: a short form of a term's name ("chain" for "electron
 // transport chain", "polymerase" for "DNA polymerase") linked in a message that never gives a
 // fuller name of that term. An everyday word in another sense gets the term's underline and card
@@ -313,6 +359,86 @@ function shortFormLinks(slug, text) {
   }
   return out;
 }
+// ---------------------------------------------------------------- words the lessons lean on, unnamed
+// A word the tutor keeps using that is no glossary term: missingTerms only sees bold phrases, and
+// a word used in passing is never bold. One substance's name stood in five messages and a question
+// box of one session with no term, no card and no page, until the learner said so (2026-12-04).
+// A word is listed when it is in `min` or more of the last `window` lesson messages, was in at most
+// `before` messages before them (new to the topic: a word the topic has always used is either a
+// term already or an everyday word of the subject), looks technical (not in common-words.txt, a
+// list of everyday English), and stands outside every glossary term's name ("transport" in
+// "electron transport chain" is that term's). Lower case only: a capital is a name, an acronym or a
+// sentence start, and a word seen only so is skipped. Measured on two real topics (2026-12-04, 551
+// posts): said by `post` (once a word, by the message that makes it three) on 37 posts (6.7%), 35 of
+// its 39 words technical, with today's glossaries; counting every term as missing (the most it
+// could have said before those terms were added) 18%. It would have named the substance above 18
+// messages before the learner asked. Without common-words.txt it said something on most posts.
+let common = null;
+function commonWords() {
+  if (common) return common;
+  common = new Set();
+  for (const ln of S.readText(path.join(__dirname, 'common-words.txt'), '').split('\n')) if (!/^\s*#/.test(ln)) for (const w of ln.trim().split(/\s+/)) if (w) common.add(w.toLowerCase());
+  return common;
+}
+// an inflected form of a listed word: plurals, -ed, -ing, -er, -est, -ly, with the usual spellings
+function isCommon(w) {
+  const C = commonWords();
+  if (C.has(w)) return true;
+  // American spellings of the list's British ones: optimize, color, center
+  const uk = w.replace(/iz(e|ed|es|ing|ation|ations)$/, 'is$1').replace(/or(s?)$/, 'our$1').replace(/ter(s?)$/, 'tre$1');
+  if (uk !== w && isCommon(uk)) return true;
+  const cand = [];
+  for (const [re, subs] of [[/ies$/, ['y']], [/ied$/, ['y']], [/ier$/, ['y']], [/iest$/, ['y']], [/ily$/, ['y']], [/es$/, ['', 'e']], [/s$/, ['']], [/ed$/, ['', 'e']], [/ing$/, ['', 'e']], [/er$/, ['', 'e']], [/est$/, ['', 'e']], [/ly$/, ['', 'le']], [/ness$/, ['']], [/ment$/, ['']]]) {
+    if (!re.test(w)) continue;
+    const base = w.replace(re, '');
+    for (const s of subs) { cand.push(base + s); if (/([b-df-hj-np-tv-z])\1$/.test(base)) cand.push(base.slice(0, -1) + s); }
+  }
+  return cand.some(c => c.length >= 3 && C.has(c));
+}
+const wordKey = w => w.replace(/(?<=.{3})ies$/, 'y').replace(/(?<=.{3}[^s])es$/, 'e').replace(/(?<=.{3}[^su'])s$/, '');
+// prose a learner reads, without code, drawings, maths, link targets and glossary terms' names
+function wordsOf(text, m) {
+  let t = String(text || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
+    .replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']');
+  t = plainNames(t);
+  // a term's name, aliases and plurals are blanked (longest match wins, as in the UI)
+  for (const h of m.find(t).sort((a, b) => b.index - a.index)) t = t.slice(0, h.index) + ' '.repeat(h.end - h.index) + t.slice(h.end);
+  const out = new Map();   // key -> { word, lower: seen in lower case }
+  for (const x of t.matchAll(/(?<![\p{L}\p{N}_'’-])(\p{L}[\p{Ll}]{4,})(?![\p{L}\p{N}_-])/gu)) {
+    const raw = x[1], w = raw.toLowerCase(), k = wordKey(w);
+    if (isCommon(w)) continue;
+    const o = out.get(k) || out.set(k, { word: w, lower: false }).get(k);
+    if (raw === w) o.lower = true;
+  }
+  return out;
+}
+// -> [{ word, n, ids }] most used first. J: the journal (without `text` when that is given: the
+// message being posted, counted as the newest).
+function recurringWords(slug, { J, text = null, window = 30, min = 3, before = 1 } = {}) {
+  J ||= S.readJournal(slug);
+  const m = termMatcher(S.readGlossary(slug)), meta = S.metaIds(J);
+  const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !meta.has(e.id) && !e.meta).map(e => ({ id: e.id, text: e.text }));
+  if (text != null) lessons.push({ id: null, text });
+  // (what "new to the topic" is measured against: the 400 lesson messages before the window, so a post stays fast as the topic grows)
+  const win = lessons.slice(-window), old = lessons.slice(Math.max(0, lessons.length - window - 400), -window);
+  if (old.length < window) return [];   // a young topic: every word is new to it, and its first lessons make the glossary anyway
+  // the list is English: in lessons taught in another language every word would look technical.
+  // Of the longer words of real English lessons 76-89% are on it; of a Polish or German text, none.
+  let all = 0, everyday = 0;
+  for (const e of win) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) { all++; if (isCommon(w)) everyday++; }
+  if (all && everyday / all < 0.4) return [];
+  const seen = new Map();
+  for (const e of win) for (const [k, o] of wordsOf(e.text, m)) {
+    const s = seen.get(k) || seen.set(k, { word: o.word, n: 0, ids: [], lower: false }).get(k);
+    s.n++; s.lower ||= o.lower; if (e.id) s.ids.push(e.id);
+  }
+  const cand = [...seen].filter(([, s]) => s.n >= min && s.lower);
+  if (!cand.length) return [];
+  const earlier = new Map(cand.map(([k]) => [k, 0]));
+  for (const e of old) for (const k of wordsOf(e.text, m).keys()) if (earlier.has(k)) earlier.set(k, earlier.get(k) + 1);
+  return cand.filter(([k]) => earlier.get(k) <= before).map(([, s]) => ({ word: s.word, n: s.n, ids: s.ids })).sort((a, b) => b.n - a.n || a.word.localeCompare(b.word));
+}
+
 // An alias that begins with an article ("the chain") links that phrase wherever it stands, in any
 // sense: the article makes it look specific and it is not.
 // Lower case only: "A site", "A band" and "The Golgi" are names, and a capital in a form must be
@@ -349,4 +475,4 @@ function vizProblems(text) {
   return out;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers };

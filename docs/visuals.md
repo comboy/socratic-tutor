@@ -71,7 +71,7 @@ skills: 3.4, 2.2
 status: draft
 shows: one line: what the learner sees happen
 use: one line: the moment a tutor should reach for it (which confusion, which question)
-parts: the names a caption or a question can use for its parts, each one written in the drawing
+parts: the names a caption or a question can use, each written in the drawing: "lumen" (the inside of the bud) …
 params: step=1..5 · upto=N · hl=lumen
 simplified: what it leaves out or distorts, in the learner's language (shown under the drawing)
 sources: where the numbers and shapes come from
@@ -90,6 +90,14 @@ sc.draw(f => {
 });
 el.append(ctx.legend(['membrane', 'outside', 'cytosol', 'cargo']));
 ```
+
+Tutors copy the header's words into captions and questions, so `shows:`, `use:` and `parts:` name a
+part by what the learner can see in it: the words written on it, its colour, its panel. A shorthand
+of one's own ("the X's arrow turning round", from a `use:` line) reached a caption and two
+questions, pointed at two arrows, and cost three round trips (2026-12-04). `parts:` quotes the
+names written in the drawing; `post` reads it, and when a caption or the question box of a message
+embedding the visual names "the X arrow" (box, band, bar, line, curve, panel…) with none of them
+and no colour or side, it says so and lists them (app/visuals.js partNotes).
 
 A step's `title` is inline markdown like its `text`, so `{{the repressor|repressor}}` wears its
 colour there too; the dot's tooltip, `index.json`, `resume` and the check's report get the plain words.
@@ -167,7 +175,7 @@ What makes one good (from the first batch):
   shorthand came from the visual's own `use:` line). So write a label on whatever a caption or a
   question is likely to point at (a pair of arrows that turn round gets a pair of words, "stored"
   and "released"), and list those words in `parts:`, so the tutor's sentence uses the learner's
-  words on the screen. (The app doesn't print `parts:` yet: feedback #156.)
+  words on the screen. `resume` and `visuals show` print it, and `post` warns when a caption or question names a part by a shorthand that isn't in it.
 - **One idea per visual**, the one a learner gets wrong. Three to six steps. Each caption says
   what just happened and why, in two or three sentences, with the field's real names.
 - **A busy picture is read slower than prose.** The learner, of a still with some 45 labels, side
