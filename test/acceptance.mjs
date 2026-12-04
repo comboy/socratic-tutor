@@ -853,6 +853,11 @@ async function main() {
   if (!chromePath()) { console.log('\n(Chrome not found: skipping UI tests. Set CHROME=…)'); return; }
   page = await launch({ headed: opt.headed, outDir: OUT, hosts: ['learn.test'] });   // (learn.test: another machine's view, over plain http)
   await page.dark(true);
+  // The tests written before one box and one conversation (the defaults since 2026-12-04) drive
+  // the Answer / Ask pair and the thread tabs, which stay in the app as the Settings' way back:
+  // they run with those switched on. The tests of the defaults turn them off and back (oneBoxUI).
+  await page.nav(`${BASE}/api/status`, 200);
+  await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`);
 
   // The learner, on another machine, was asked for the token again in a new tab of a browser that
   // already had it: the cookie was SameSite=Strict, which a tab opened from a link on another page
@@ -1160,7 +1165,7 @@ async function main() {
   await test('lines begun with ">" are instructions to the tutor: tinted while typed, stored apart from the answer, printed under their own heading by wait, shown as a slip; kept out of grep', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
-    assert(/starts with > is a note to the tutor/.test(await page.eval(`document.querySelector('#answerBox').placeholder`)), 'the placeholder does not say what a > line is');
+    assert(/starts with > is a note to the tutor/.test(await page.eval(`[...document.querySelectorAll('#composer .ta-back .ta-hint-more')].map(x => x.textContent).join() + document.querySelector('#answerBox').getAttribute('aria-placeholder')`)), 'the empty box does not say what a > line is');
     await page.click('#answerBox');
     await page.type('softmax turns the scores into probabilities\nand they sum to one\n> shorter explanations please, and skip the recap');
     const tint = await page.waitFor(`(() => {
@@ -1300,6 +1305,62 @@ async function main() {
     const v = await page.eval(`document.querySelector('#answerBox').value`);
     assert(v !== 'first words and more', 'undo did nothing after the arrival: ' + JSON.stringify(v));
     await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); })()`);
+  });
+  await test('one box (the default): just write; a "?" line is a question of yours (tinted, listed for the tutor to quote), the rest answers the question above, only questions leave it open; the hint is faint; q begins a "?" line; Settings brings back two boxes', async () => {
+    await page.eval(`localStorage.removeItem('learn:oneBox'); localStorage['learn:draft:answer:demo'] = '""'`);
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.waitFor(`document.querySelector('#answerBox') && !document.querySelector('#composer .mode-seg') && document.querySelector('#composer .box-what')`, { timeout: 8000 });
+      // the empty box says what the markup is, on its backdrop: the lines about it fainter and smaller than the first
+      const hint = await page.eval(`(() => { const hs = [...document.querySelectorAll('#composer .ta-back .ta-hint')], ta = document.querySelector('#answerBox');
+        return { lines: hs.map(x => x.textContent), c: hs.map(x => getComputedStyle(x).color), fs: hs.map(x => parseFloat(getComputedStyle(x).fontSize)), ph: ta.placeholder, aria: ta.getAttribute('aria-placeholder'), top: hs[0].getBoundingClientRect().top - ta.getBoundingClientRect().top }; })()`);
+      assert(hint.lines.length === 3 && /^Your answer to the question above/.test(hint.lines[0]) && /^\? a line that starts with \? is a question of yours/.test(hint.lines[1]) && /^> a line that starts with > is a note to the tutor/.test(hint.lines[2])
+        && !hint.ph && /starts with \?/.test(hint.aria) && hint.c[1] !== hint.c[0] && hint.fs[1] < hint.fs[0] && Math.abs(hint.top - 9) < 2, 'the hint: ' + JSON.stringify(hint));
+      await page.shot('one-box-empty-dark');
+      await page.dark(false); await sleep(250); await page.shot('one-box-empty-light'); await page.dark(true);
+      // only a question: said in the header and on the button, violet; sent as an ask, the question stays open
+      const pend0 = await page.eval(`document.querySelector('.msg.pending-q')?.dataset.id`);
+      await page.click('#answerBox');
+      await page.type('? why does the scale go to zero');
+      const asking = await page.waitFor(`(() => { const b = document.querySelector('#composer .box'); return b.classList.contains('box-ask') && { what: b.querySelector('.box-what').innerText.trim(), send: b.querySelector('.send-btn').innerText, tq: b.querySelectorAll('.ta-back .tq').length, hint: b.querySelectorAll('.ta-hint').length }; })()`, { timeout: 3000 });
+      assert(asking.what === 'A question of yours' && /^Ask/.test(asking.send) && asking.tq === 1 && !asking.hint, JSON.stringify(asking));
+      await page.key('Enter', { meta: true });
+      const ask = await until(() => journal().find(e => e.role === 'user' && e.text === '? why does the scale go to zero'), 'the ask');
+      assert(ask.kind === 'ask' && !ask.replyTo, 'only a question is an ask and answers nothing: ' + JSON.stringify(ask));
+      await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === ask.id), 'its reply');
+      assert(pend0, 'a question was open');
+      // an answer with a question of theirs in it (and their "Q "): an answer, graded; wait lists the question apart
+      const pend = await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id`, { timeout: 5000 });
+      await page.click('#answerBox');
+      await page.type('Q the scores turn into weights\nthat sum to one\n? and why exponentials');
+      const both = await page.waitFor(`(() => { const b = document.querySelector('#composer .box'); return b.classList.contains('box-answer') && { what: b.querySelector('.box-what').innerText.trim(), send: b.querySelector('.send-btn').innerText, tq: b.querySelectorAll('.ta-back .tq').length, tqa: b.querySelectorAll('.ta-back .tqa').length }; })()`, { timeout: 3000 });
+      assert(both.what === 'Answer + 1 question' && /^Send answer/.test(both.send) && both.tq === 1 && both.tqa === 1, JSON.stringify(both));
+      await page.shot('one-box-typing');
+      await page.key('Enter', { meta: true });
+      const sent = await until(() => journal().find(e => e.role === 'user' && /and why exponentials/.test(e.text || '')), 'the answer');
+      assert(sent.kind === 'answer' && sent.replyTo === pend && sent.text === 'Q the scores turn into weights\nthat sum to one\n? and why exponentials', JSON.stringify(sent));
+      const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
+      assert(/── QUESTIONS OF THEIR OWN in the same message \(lines they began with "\?"\) ──\n1\. and why exponentials\n\(Quote each one in your reply.*grade those, not the questions/.test(waited.out), waited.out);
+      await until(() => journal().some(e => e.kind === 'grade' && e.target === sent.id), 'the grade');
+      // shown: the question a paragraph of its own, marked; the header counts it
+      const m = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); return m && { own: [...m.querySelectorAll('.msg-body p.own-q')].map(p => p.textContent), tag: m.querySelector('.kind-tag').innerText.trim() }; })()`, { timeout: 5000 });
+      assert(m.own.length === 1 && m.own[0] === '? and why exponentials' && m.tag === 'Answer + 1 question', JSON.stringify(m));
+      // asked along the way: the "?" line is a question there too
+      const { askedAlong } = await import(path.join(CODE, 'web/js/asked.js'));
+      assert(askedAlong(journal(), null).some(x => x.id === sent.id && x.asked.includes('and why exponentials')) && askedAlong(journal(), null).some(x => x.id === ask.id && x.asked[0] === 'why does the scale go to zero'), 'asked along the way');
+      // q, outside the box: the box opens with a "?" line begun at its end
+      await page.eval(`document.activeElement.blur()`);
+      await page.key('q');
+      await page.waitFor(`document.activeElement?.id === 'answerBox' && document.querySelector('#answerBox').value === '? '`, { timeout: 3000 });
+      await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); })()`);
+      // Settings: two boxes again
+      await page.nav(`${BASE}/#/demo/system/settings`, 900);
+      await page.waitFor(`document.querySelector('#setOneBox button.on')?.dataset.v === 'true'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('#setOneBox button[data-v="false"]').click()`);
+      await page.waitFor(`localStorage['learn:oneBox'] === 'false'`, { timeout: 2000 });
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.waitFor(`document.querySelector('#composer .mode-seg') && !document.querySelector('#composer .box-what')`, { timeout: 3000 });
+    } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'`); }
   });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
     // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track

@@ -328,6 +328,9 @@ const routes = {
         e.text = sp.text; e.toTutor = sp.toTutor;
         if (!sp.text) { e.kind = 'ask'; delete e.replyTo; }
       }
+      // only questions of their own ("?" lines, the one box: learn.js), no answer: it asks, and the
+      // open question stays open
+      if (e.kind === 'answer' && sp.asks.length && !sp.answer) { e.kind = 'ask'; delete e.replyTo; }
     }
     if (b.quote) e.quote = b.quote;
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)

@@ -237,6 +237,7 @@ export function render(center) {
   trackBar = h('div', { class: 'tracks-bar', id: 'tracksBar', hidden: '' });
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
   closeTracksPop();
+  takeOverDrafts();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
   center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
   anchor = null;
@@ -271,6 +272,19 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) { if (args[0] === 'm' && args[1]) reveal(args[1]); }
+// Switched to one box (Settings): a side question half-written in the Ask box comes into it, as
+// "?" lines after the answer, so nothing written is left where the learner can no longer see it.
+function takeOverDrafts() {
+  if (!oneBox() || quote) return;   // (with a quote, the ask draft is the question about it)
+  for (const t of [null, 'b']) {
+    const ak = rawDraftKey('ask', t), a = store.get(ak, '');
+    if (!a.trim()) continue;
+    const k = rawDraftKey('answer', t), d = store.get(k, '');
+    const asks = a.trim().split('\n').map(l => (!l.trim() || /^[?>]/.test(l) ? l : '? ' + l)).join('\n');
+    store.set(k, (d.trim() ? d.replace(/\s+$/, '') + '\n' : '') + asks);
+    store.set(ak, '');
+  }
+}
 // Opened from a msg: link in another topic (app.js openElsewhere): the way back, until they take it,
 // dismiss it or go on to a third topic. A button where the eye already is, because the topic menu
 // and the browser's Back are not where a reader looks for "back to my lesson".
@@ -367,6 +381,8 @@ const shownVersion = new Map();
 // small amber slip under the answer, or alone when the message was only that (noteOnly: no
 // lesson entry, but not "about the app" either, so it is neither dimmed nor folded).
 const TO_TUTOR_TIP = 'Said to the tutor, not part of your answer: lines you begin with > are kept out of the learning record (the wiki, the session pages, the stats)';
+// the "?" lines of a learner's answer or ask, or null when it has none
+const ownAsks = (e, src = e.text) => { if (e.role !== 'user' || !['answer', 'ask'].includes(e.kind) || !String(src || '').includes('?')) return null; const sp = splitToTutor(src, { quoted: !!e.quote }); return sp.asks.length ? sp : null; };
 const toTutorSlip = (e, label) => h('div', { class: 'to-tutor', title: TO_TUTOR_TIP },
   label ? h('span', { class: 'tt-label' }, icon('prompt'), 'To the tutor') : null,
   h('div', { class: 'tt-text', text: e.toTutor }));
@@ -385,7 +401,10 @@ export function messageNode(e, opts = {}) {
   head.append(h('span', { class: 'who' }, tutor ? icon('bulb') : null, tutor ? 'Tutor' : 'You'));
   if (note) head.append(h('span', { class: 'kind-tag', title: TO_TUTOR_TIP }, icon('prompt'), 'To the tutor'));
   else if (e._meta) head.append(h('span', { class: 'kind-tag meta-tag', title: 'About the app, not the lesson: kept out of the wiki, the session pages and the stats' }, icon('feedback'), 'About the app'));
-  else if (!tutor && KIND[e.kind]) head.append(h('span', { class: 'kind-tag' }, icon(KIND[e.kind][1]), KIND[e.kind][0]));
+  else if (!tutor && KIND[e.kind]) {
+    const nq = e.kind === 'answer' ? ownAsks(e)?.asks.length || 0 : 0;
+    head.append(h('span', { class: 'kind-tag', title: nq ? 'Your answer, with questions of your own in it (the lines you began with ?)' : null }, icon(KIND[e.kind][1]), KIND[e.kind][0] + (nq ? ` + ${nq} question${nq > 1 ? 's' : ''}` : '')));
+  }
   if (e.kind === 'action') head.append(h('span', { class: 'action-text', text: e.text, title: e.text }));
   else if (folded) head.append(h('button', { class: 'meta-preview', title: 'Show the whole message', text: plain(e.text || '', 240), onclick: fold }));
   if (e.imported) head.append(h('span', { class: 'imported-tag', title: 'Imported from a terminal session', text: 'terminal' }));
@@ -446,7 +465,12 @@ export function messageNode(e, opts = {}) {
   if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
-    renderInto(body, (vi >= 0 ? e.versions[vi].text : e.text) || '', { scope: false });
+    const src = (vi >= 0 ? e.versions[vi].text : e.text) || '';
+    // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
+    // violet where it stands in the message (journal.js splitToTutor)
+    const own = ownAsks(e, src);
+    renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false });
+    if (own) for (const p of body.querySelectorAll(':scope > p')) if (/^\?(?![?!])/.test(p.textContent)) p.classList.add('own-q');
   }
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
@@ -756,12 +780,43 @@ const READING_SHARE = 0.3;   // of the view's height, kept for the conversation 
 const TWO_OFF = 'two threads: off (fold the second thread back into the main one)';
 const TWO_ON = 'two threads: on (open a second, closely related thread, so I can read and answer one while you write the other; docs/method.md "Two threads")';
 
-// One box, two modes: Answer (closes the open question; the tutor grades it) and Ask (a side
-// question; the question stays open). Each mode, and each thread, keeps its own draft. The colour
-// says which mode it is (answer blue, ask violet). The box can hide in the corner (Esc, or the
-// chevron) so the conversation gets the whole height; a, q or the corner buttons bring it back.
+// One box. By default the learner just writes (their request, decision 4, 2026-12-03): a line
+// begun with "?" is a question of theirs, which the tutor quotes and answers on its own; a line
+// begun with ">" is a note to the tutor; everything else answers the question shown above the box
+// (a leading "Q " is welcome, as their own "re your question", and changes nothing). A message
+// that only asks is sent as an ask (the server decides, app/server.js), so the open question stays
+// open. The header says live what the text will be, and the box takes its colour (answer blue,
+// question violet). "Ask about this" on a selection still makes a question about those words, with
+// its own draft, until it is sent or the quote removed.
+// Settings → "Two boxes" brings back the pair: Answer (closes the open question; the tutor grades
+// it) and Ask (a side question; the question stays open), each with its own draft.
+// Either way each thread keeps its own draft (one draft for both threads shown as one
+// conversation), and the box can hide in the corner (Esc, or the chevron) so the conversation gets
+// the whole height; a, q or the corner buttons bring it back.
+export const oneBox = () => store.get('oneBox', true) !== false;
 let mode = store.get('composerMode', 'answer'), seenPend;
-function setMode(m) { mode = m; store.set('composerMode', m); }
+function setMode(m) { mode = m; if (!oneBox()) store.set('composerMode', m); }
+// what the empty box says, drawn faint on its backdrop: the learner took the old placeholder's
+// "> …" line for text already typed (#152), so its lines about markup are fainter and smaller
+function boxHint(pend, one) {
+  if (mode === 'ask') return [one ? 'Your question about these words (sent empty, it asks: can you explain this part?)' : 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)',
+    '> a line that starts with > is a note to the tutor, not part of your question'];
+  if (!one) return [pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.', '> a line that starts with > is a note to the tutor, not part of your answer'];
+  return [pend ? 'Your answer to the question above. Thinking out loud is fine.' : 'No open question right now: write to the tutor here.',
+    '? a line that starts with ? is a question of yours: the tutor quotes it and answers it',
+    '> a line that starts with > is a note to the tutor, not part of your answer'];
+}
+// a new line begun with "? " at the end of the box, as typed (undo takes it back), the caret after it
+function startAsk(ta, text = '') {
+  const v = ta.value;
+  ta.focus();
+  ta.setSelectionRange(v.length, v.length);
+  if (!text && /(^|\n)\?\s*$/.test(v)) return;
+  const add = (v && !v.endsWith('\n') ? '\n' : '') + '? ' + text;
+  let done = false;
+  try { done = document.execCommand('insertText', false, add); } catch {}
+  if (!done) { ta.setRangeText(add, v.length, v.length, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+}
 // The first character of an answer pins it to the question the box shows then ({ auto }: the pin
 // goes when the text does). Typed, or put there by "Quote in my answer" (jot).
 function pinAnswer(text, pend) {
@@ -771,14 +826,17 @@ function pinAnswer(text, pend) {
   if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true }); }
   else if (p?.auto) store.set(pickKey(t), null);
 }
-const draftKey = (m, t = curTrack()) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
+const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
+const draftKey = (m, t = curTrack()) => rawDraftKey(m, t);
 export function openComposer(m, focus = true) {
-  if (m) setMode(m);
+  // (one box: q, or the corner's Ask, begins a "?" line in it)
+  const ask = m === 'ask' && oneBox() && !quote;
+  if (m && !oneBox()) setMode(m);
   store.set('composerHidden', false);
   if (app.view !== 'learn') { location.hash = `#/${app.topic.slug}/learn`; }
   else drawComposer();
   if (store.get('composerH', 0)) setComposerH(store.get('composerH', 0));
-  if (focus) setTimeout(() => $('#composer textarea')?.focus(), 30);
+  if (focus) setTimeout(() => { const ta = $('#composer textarea'); ta?.focus(); if (ask && ta) startAsk(ta); }, 30);
 }
 function hideComposer() {
   store.set('composerHidden', true);
@@ -790,7 +848,8 @@ function drawComposer(keepFocus) {
   if (!composer) return;
   const act = document.activeElement, active = act?.id;
   const caret = act && composer.contains(act) && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd, act.scrollTop] : null;
-  const pend = curPending(), t = curTrack();
+  const pend = curPending(), t = curTrack(), one = oneBox();
+  if (one) mode = quote ? 'ask' : 'answer';
   // a new question arrived: back to answering, unless a side question is half-written
   if (pend?.id !== seenPend) {
     if (seenPend !== undefined && pend && mode === 'ask' && !quote && !store.get(draftKey('ask'), '').trim()) setMode('answer');
@@ -828,26 +887,57 @@ function drawComposer(keepFocus) {
   if (!reuse) { ta = textBox(key); wrap = h('div', { class: 'ta-wrap' }, ta._back, ta); }
   else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
   ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
-  ta.placeholder = (mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
-    : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
-    + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer');
-  // lines begun with ">" go to the tutor as instructions: tinted while they are typed (a backdrop
-  // behind the transparent box), and counted in the header
+  const hint = boxHint(pend, one);
+  ta.removeAttribute('placeholder'); ta.setAttribute('aria-placeholder', hint.join('\n'));
+  const busy = sending === key;
+  ta.readOnly = busy; ta.classList.toggle('sending', busy);
+  // One box: what the text will be when sent, said live in the header and on the button, and in
+  // the box's colour (an answer, a question of theirs, only a note to the tutor)
+  const whatEl = one ? h('span', { class: 'box-what' }) : null;
+  const subEl = h('span', { class: 'sub' });
+  const sendLabel = h('span', { class: 'send-l' });
+  const what = () => {
+    const sp = splitToTutor(ta.value), nq = sp.asks.length;
+    const k = mode === 'ask' ? 'quote' : !one || sp.answer || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
+    if (one) {
+      const box = ta.closest('.box');
+      if (box) { box.classList.toggle('box-ask', k === 'ask' || k === 'quote'); box.classList.toggle('box-answer', k !== 'ask' && k !== 'quote'); }
+      whatEl.replaceChildren(icon(k === 'ask' || k === 'quote' ? 'ask' : k === 'note' ? 'prompt' : 'send'), h('span', { text:
+        k === 'quote' ? 'Question about the selection' : k === 'ask' ? (nq > 1 ? `${nq} questions of yours` : 'A question of yours')
+          : k === 'note' ? 'Note to the tutor' : (pend ? 'Answer' : 'Reply') + (nq ? ` + ${nq} question${nq > 1 ? 's' : ''}` : '') }));
+    }
+    subEl.textContent = mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question'
+      : k === 'ask' ? (pend ? 'the tutor answers it; the question stays open' : 'the tutor answers it') : k === 'note' ? (pend ? 'the question stays open' : '')
+        : pend ? 'closes the question; the tutor grades it' : '';
+    sendLabel.textContent = mode === 'ask' || k === 'ask' ? 'Ask ' : pend && k === 'answer' ? 'Send answer ' : 'Send ';
+    sendLabel.parentNode?.classList.toggle('btn-ask', mode === 'ask' || k === 'ask');
+    sendLabel.parentNode?.classList.toggle('btn-primary', mode !== 'ask' && k !== 'ask');
+  };
+  // lines begun with ">" go to the tutor as instructions, and with "?" are questions of theirs:
+  // tinted while they are typed (a backdrop behind the transparent box), counted in the header.
+  // The empty box shows its hint there too.
   const back = ta._back;
   const ttChip = h('span', { class: 'tt-chip', hidden: true, title: 'Lines you begin with > are said to the tutor (“> shorter please”): it acts on them, they are not graded and not kept as part of your answer' });
   const tint = () => {
-    const sp = splitToTutor(ta.value), n = sp.lines.filter(Boolean).length, inner = back.firstChild;
-    ttChip.hidden = !n;
-    if (!n) { inner.replaceChildren(); return; }
-    ttChip.replaceChildren(icon('prompt'), h('span', { text: sp.text ? `${n} line${n > 1 ? 's' : ''} to the tutor` : 'a note to the tutor only' + (pend && mode === 'answer' ? ': the question stays open' : '') }));
-    // the same text, line by line, wrapped as the box wraps it (its width without the scrollbar)
-    const src = ta.value.split('\n');
+    const v = ta.value, inner = back.firstChild;
+    what();
+    // (the same text, line by line, wrapped as the box wraps it: its width without the scrollbar)
     inner.style.width = ta.clientWidth + 'px';
-    inner.replaceChildren(...src.map((l, i) => h('div', { class: sp.lines[i] ? 'tt' + (sp.lines[i - 1] ? '' : ' tt-first') + (sp.lines[i + 1] ? '' : ' tt-last') : null, text: l || '\u200b' })));
+    if (!v) {
+      ttChip.hidden = true;
+      inner.replaceChildren(...hint.map((l, i) => h('div', { class: i ? 'ta-hint ta-hint-more' : 'ta-hint', text: l })));
+      inner.style.transform = '';
+      return;
+    }
+    const sp = splitToTutor(v), n = sp.lines.filter(Boolean).length, src = v.split('\n');
+    ttChip.hidden = !n;
+    if (n) ttChip.replaceChildren(icon('prompt'), h('span', { text: sp.text ? `${n} line${n > 1 ? 's' : ''} to the tutor` : 'a note to the tutor only' + (pend && mode === 'answer' ? ': the question stays open' : '') }));
+    // ">" amber, "?" violet, and a leading "Q " (one box: their "re your question") a touch of blue
+    const mark = src.map((l, i) => sp.lines[i] ? 'tt' : sp.askLines[i] ? 'tq' : one && mode === 'answer' && /^Q\s/.test(l) ? 'tqa' : '');
+    if (!mark.some(Boolean)) { inner.replaceChildren(); return; }
+    inner.replaceChildren(...src.map((l, i) => h('div', { class: mark[i] ? mark[i] + (mark[i - 1] === mark[i] ? '' : ` ${mark[i]}-first`) + (mark[i + 1] === mark[i] ? '' : ` ${mark[i]}-last`) : null, text: l || '\u200b' })));
     inner.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
-  const busy = sending === key;
-  ta.readOnly = busy; ta.classList.toggle('sending', busy);
   // The box grows with its text, but only while the conversation keeps READING_SHARE of the
   // height: notes are jotted while reading the reply, and a ten-line draft used to leave the reply
   // a strip of 90px on a laptop (measured at 1400x800 with the question shown). Past that the box
@@ -892,11 +982,11 @@ function drawComposer(keepFocus) {
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
   const regions = [
     h('div', { class: 'box-h' },
-      h('div', { class: 'seg mode-seg' },
+      one ? whatEl : h('div', { class: 'seg mode-seg' },
         modeBtn('answer', pend ? 'Answer' : 'Reply', 'send', 'Answer the open question: it closes it and the tutor grades it  (a)'),
         modeBtn('ask', 'Ask', 'ask', 'A side question or "tell me more": the open question stays open  (q)')),
       trackBar,
-      h('span', { class: 'sub', text: mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question' : pend ? 'closes the question; the tutor grades it' : '' }),
+      subEl,
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
@@ -928,9 +1018,8 @@ function drawComposer(keepFocus) {
           onclick: () => findTerm(ta, [app.topic.meta.focus, ...(pend?._skills || [])].filter(Boolean)),
           title: 'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)' }, icon('book'), h('span', { class: 'lbl', text: 'Find term' })) : null),
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), 'Sending…')
-      : mode === 'ask'
-        ? h('button', { class: 'btn btn-ask send-btn', onclick: sendIt, title: `Send the side question  ${MOD}↵` }, 'Ask ', h('kbd', { text: MOD + '↵' }))
-        : h('button', { class: 'btn btn-primary send-btn', onclick: sendIt, title: (pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' }, pend ? 'Send answer ' : 'Send ', h('kbd', { text: MOD + '↵' })));
+      : h('button', { class: 'btn send-btn', onclick: sendIt, title: (mode === 'ask' ? 'Send the side question  ' : one ? 'Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ' : pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' },
+        sendLabel, h('kbd', { text: MOD + '↵' })));
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
   if (reuse) {
@@ -947,6 +1036,7 @@ function drawComposer(keepFocus) {
     for (const c of [...composer.children]) if (c !== g) c.remove();
     composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), h('div', { class: `box box-${mode}` }, ...regions, wrap, foot)));
   }
+  what();
   if (g.parentNode !== composer) composer.prepend(g);
   parts();
   if (keepFocus && active && document.activeElement?.id !== active) {
@@ -977,13 +1067,13 @@ function textBox(key) {
 function cornerButtons(pend) {
   if (pend && app.d.withdrawn?.has(pend.id)) pend = null;   // (a draft kept on a withdrawn question: nothing waits)
   // (a quote just jotted from the conversation shows on the button it went to: jot, below)
-  const draftTag = m => store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
+  const draftTag = m => (m === 'answer' || !oneBox()) && store.get(draftKey(m), '').trim() ? h('span', { class: 'corner-draft' + (jotted === m ? ' jotted' : ''), title: 'What you wrote is kept here', text: 'draft' }) : null;
   setTimeout(() => { jotted = null; }, 0);
   const b = (m, label, ic, title, ...extra) => h('button', { class: `btn corner-btn corner-${m}`, title, onclick: () => openComposer(m) }, icon(ic), label, ...extra);
   return h('div', { class: 'corner-btns' },
     b('answer', pend ? 'Answer' : 'Reply', 'compose', (pend ? 'A question is waiting. ' : '') + 'Show the input  (a)',
       pend ? h('span', { class: 'corner-dot', title: 'A question is waiting' }) : null, draftTag('answer')),
-    b('ask', 'Ask', 'ask', 'Ask a side question  (q)', draftTag('ask')));
+    b('ask', 'Ask', 'ask', oneBox() ? 'Ask a question of yours: begins a "?" line in the box  (q)' : 'Ask a side question  (q)', draftTag('ask')));
 }
 // "Welcome back": after a gap, the learner decides whether they want a recap (the tutor doesn't post
 // one unasked). Hidden after a short gap, once used or dismissed, or while a reply is pending.
@@ -1078,6 +1168,16 @@ export async function quickAction(text) {
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
 }
 export function prefillAsk(text) {
+  // one box: a "?" line at the end of whatever is written there (the box is also the answer)
+  if (oneBox() && !quote) {
+    const ta = app.view === 'learn' && !store.get('composerHidden', false) && $('#answerBox');
+    if (ta) { startAsk(ta, text); return; }
+    const k = draftKey('answer'), d = store.get(k, '');
+    store.set(k, (d && !d.endsWith('\n') ? d + '\n' : d) + '? ' + text);
+    pinAnswer(store.get(k, ''), curPending());
+    openComposer();
+    return;
+  }
   store.set(draftKey('ask'), text);
   openComposer('ask');
   setTimeout(() => { const q = $('#askBox'); if (q) { q.value = text; q.focus(); } }, 50);

@@ -88,6 +88,16 @@ and a line that you've taken it in is reply enough (a normal `post`, no `--grade
 may not have recorded one. This is not the `>` block of an ask with `quote=<id>`: that one is the
 tutor's text the learner selected, it stays in the message, and what follows it is the question.
 
+**Questions of their own inside a message.** The learner writes in one box by default: a line
+they begin with `?` is a question they ask; everything else answers your pending question (a
+leading `Q ` is their shorthand for "re your question" and changes nothing). The `?` lines stay
+in the text where they were asked, and `wait` also lists them after it, under
+`── QUESTIONS OF THEIR OWN in the same message (lines they began with "?") ──`. Quote each one in
+your reply as a `> ` line and answer it right under the quote, so none is lost in the rest: they
+write in a busy place and have missed answers to their own questions woven into a paragraph
+(2026-12-03). Grade only the answer part. A message that is only `?` lines (and `>` lines)
+arrives as an ASK and leaves the pending question open.
+
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.

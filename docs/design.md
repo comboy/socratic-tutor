@@ -50,8 +50,13 @@ a minimalist "modern web" page.
   a choice: shown all at once they read as a tangle ("don't show me all the questions"). Derived
   from the journal, so a reload or another device shows the same conversation.
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
-  (two boxes side by side plus a row of buttons took a third of it). So there is one input box
-  with an Answer / Ask switch (its colour says which; each mode keeps its own draft), the quick
+  (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
+  and by default no switch either: the learner just writes, a line begun with `?` is a question
+  of theirs, `>` a note to the tutor, the rest answers the question above the box (their own
+  design, 2026-12-03: one decision less per message, and their questions quoted and answered
+  apart). The header says live what the text will be ("Answer + 1 question", "A question of
+  yours") and the box takes its colour; Settings brings back the Answer / Ask switch (each mode
+  with its own draft). The quick
   buttons sit in its footer (icons only when narrow), and Esc or the chevron hides it to two
   buttons in the corner; `a` / `q` or those buttons bring it back. The box grows with its text
   only while the conversation keeps 30% of the height, then it scrolls (dragging its top edge is
@@ -128,8 +133,10 @@ a minimalist "modern web" page.
   small touch that makes the tool pleasant is worth its care, as long as it stays quiet and
   carries meaning. That request: a line begun with `>` is said to the tutor, not part of the
   answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
-  is shown as an amber monospace slip under the answer, and the placeholder is the one place
-  that says so.
+  is shown as an amber monospace slip under the answer, and the empty box's hint is the one place
+  that says so (a `?` line, a question of theirs, the same in violet). The hint is drawn on that
+  backdrop, its lines about the markup fainter and smaller than a placeholder: as a placeholder,
+  at a glance the learner took it for text already typed (2026-12-04).
 - **The wiki's front page is generated, and shows the edge of what's known.** The learner asked
   for a main page per topic "like a wikipedia, linking to other things, but again only containing
   what I've already learned", with what isn't known yet "only optional and with different markup"

@@ -390,6 +390,18 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .ta-back { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .ta-back-in { box-sizing: border-box; padding: 9px 12px; font: 14.5px/1.5 var(--sans); white-space: pre-wrap; overflow-wrap: break-word; color: transparent; will-change: transform; }
 .ta-back .tt { margin: 0 -12px; padding: 0 12px; background: var(--note-soft); box-shadow: inset 3px 0 var(--note); }
+/* "?" lines: a question of the learner's own (violet, as an Ask); a leading "Q ": their answer, a touch of blue */
+.ta-back .tq { margin: 0 -12px; padding: 0 12px; background: var(--ask-soft); box-shadow: inset 3px 0 var(--ask); }
+.ta-back .tqa { margin: 0 -12px; padding: 0 12px; box-shadow: inset 3px 0 color-mix(in srgb, var(--answer) 70%, transparent); }
+/* the empty box's hint, on the backdrop: the first line as a placeholder, the lines about the
+   markup fainter and smaller, so they never read as text already typed (#152) */
+.ta-back .ta-hint { color: var(--faint); }
+.ta-back .ta-hint-more { font-size: 12.5px; color: color-mix(in srgb, var(--faint) 55%, transparent); }
+/* one box: what the text will be when sent, a label in the band's colour (not a button: nothing to press) */
+.box-what { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 22px; padding: 0 4px 0 2px; font-size: 12.5px; color: inherit; }
+.box-what .ico { width: 14px; height: 14px; color: inherit; }
+/* a question of the learner's own inside their message ("?" line) */
+.msg-body p.own-q { padding-left: 9px; border-left: 3px solid var(--ask); color: var(--fg-strong); }
 .tt-chip { display: inline-flex; align-items: center; gap: 4px; flex: 0 100 auto; min-width: 28px; overflow: hidden; height: 19px; padding: 0 7px; border-radius: 4px; font-size: 11px; font-weight: 700; background: var(--note-soft); color: var(--note); border: 1px solid color-mix(in srgb, var(--note) 35%, transparent); }
 .tt-chip[hidden] { display: none; }
 @container (max-width: 420px) { .tt-chip { display: none; } }
