@@ -841,13 +841,28 @@ Then consider \`bin/learn handoff\` after your next reply: a fresh session is cl
 
 // every refusal of a post begins "not posted:", so it stands out among the output of other commands
 const notPosted = msg => die(/^not posted/.test(msg) ? msg : 'not posted: ' + msg);
+// `show`'s own lines in a text to post: its header ("<id> tutor message <time>"), the
+// "(corrected …)" line under it, `--previous`'s "── <id>, version n of m … ──". A correction made
+// from `show --raw`'s output put the header on the learner's screen (feedback #169). At the top of
+// the text they are taken off, with a word on stderr (the text under them is what was meant);
+// anywhere else the text is refused, since what was meant there can't be told.
+const SHOW_LINE = String.raw`(?:\d{4}-\d{2}-\d{2}\.\d+ (?:tutor|user|system) [\w-]+(?: \([^)\n]*\))? \d{4}-\d{2}-\d{2}T[\d:.]+Z|\(corrected \d{4}-\d{2}-\d{2}T[^\n]*--previous\` prints the earlier one\)|── \d{4}-\d{2}-\d{2}\.\d+, version \d+ of \d+ \(as posted [^\n]*\) ──)[ \t]*`;
+const SHOW_TOP = new RegExp(`^\\s*(?:${SHOW_LINE}(?:\\n|$)\\s*)+`), SHOW_ANY = new RegExp(`^${SHOW_LINE}$`, 'm');
+function postedText(f) {
+  let text = (f.file ? fs.readFileSync(f.file, 'utf8') : readStdin()).replace(/\s+$/, '');
+  const top = text.match(SHOW_TOP);
+  if (top) { text = text.slice(top[0].length); console.error(`note: took off the first line${top[0].trim().includes('\n') ? 's' : ''} of the text, which ${top[0].trim().includes('\n') ? 'are' : 'is'} \`show\`'s, not the message's: "${top[0].trim().split('\n')[0].slice(0, 80)}"`); }
+  const any = text.match(SHOW_ANY);
+  if (any) notPosted(`the text has a line that \`show\` prints about a message, not part of one ("${any[0].slice(0, 80)}"): the learner would see it. Take it out (\`show <id> --raw\` prints the source under such a line).`);
+  return text;
+}
 commands.post = async () => {
   const die = notPosted;
   const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool' });
   if (f.corrects) return postCorrection(f);
   if (f['grade-of'] && !f.grade) die('--grade-of names the message that --grade grades; pass --grade too');
   if (f.meta && (f.grade || f.skill || f['grade-skill'] || f.expect)) die('--meta is a reply about the app, not the lesson: no --grade, --skill or --expect');
-  const text = (f.file ? fs.readFileSync(f.file, 'utf8') : readStdin()).replace(/\s+$/, '');
+  const text = postedText(f);
   if (f.meta && !text) die('nothing to post (markdown on stdin)');
   if (f.grade && !VERDICTS.includes(f.grade)) die(`--grade must be one of ${VERDICTS.join('|')}`);
   { const w = f.grade && !f.force && wrongInNote(f.grade, f.note); if (w) die(gradedWrongWhy(w)); }
@@ -1018,7 +1033,7 @@ function vizReminder(text, id) {
 async function postCorrection(f) {
   const die = notPosted;
   for (const k of ['grade', 'grade-of', 'grade-skill', 'skill', 'meta', 'track']) if (f[k]) die(`--corrects replaces the text of a message you posted: no --${k} with it (the message keeps its thread, skills and grade)`);
-  const text = (f.file ? fs.readFileSync(f.file, 'utf8') : readStdin()).replace(/\s+$/, '');
+  const text = postedText(f);
   if (!text) die('nothing to post: the whole corrected message goes on stdin (it replaces the old text)');
   const topic = f.topic || defaultTopic();
   if (!topic || !S.listTopics().includes(topic)) die(topic ? `unknown topic ${topic}` : 'no topic; pass --topic');

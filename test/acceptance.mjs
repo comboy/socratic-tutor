@@ -1206,8 +1206,13 @@ async function main() {
     await page.type('\n' + Array.from({ length: 22 }, (_, i) => 'line ' + i).join('\n'));
     await page.eval(`document.querySelector('#answerBox').scrollTop = 40`);
     await page.waitFor(`document.querySelector('#answerBox').scrollTop === 40 && /translateY\\(-40px\\)/.test(document.querySelector('#composer .ta-back-in').style.transform)`, { timeout: 2000 });
+    // a "> " line of words that begin with a bracket or a message id is tinted like any (#165, #169),
+    // and a "greater than" is not: the box shows what splitToTutor will store
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = 'it would swell\\n\\n> (not in the list, other keywords?)\\n> 2031-01-02.17 tutor message that leaked\\n> 3\\nso'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const tt2 = await page.waitFor(`(() => { const t = [...document.querySelectorAll('#composer .ta-back .tt')].map(x => x.textContent); return t.length === 2 && t; })()`, { timeout: 2000 });
+    assert(tt2[0] === '> (not in the list, other keywords?)' && /^> 2031/.test(tt2[1]), JSON.stringify(tt2));
     // without the line there is no tint and no chip
-    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = 'softmax turns the scores into probabilities\\nand they sum to one\\n> shorter explanations please, and skip the recap'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value ='softmax turns the scores into probabilities\\nand they sum to one\\n> shorter explanations please, and skip the recap'; b.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await page.click('#answerBox');
     await page.key('Enter', { meta: true });
     const sent = await until(() => journal().find(e => e.role === 'user' && e.toTutor && /sum to one/.test(e.text)), 'the entry');
@@ -1286,11 +1291,26 @@ async function main() {
     assert(quoted.text === '> the selected words\n> of the tutor\n\nwhat is this?' && quoted.toTutor === 'answer in one line' && quoted.quote === qid && quoted.kind === 'ask', JSON.stringify(quoted));
     const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${quoted.id}`)), 'what wait printed');
     assert(waited.out.includes(`quote=${qid} ──\n> the selected words\n> of the tutor\n\nwhat is this?\n── INSTRUCTION TO YOU in the same message (not part of the answer) ──\nanswer in one line\n`), waited.out);
-    // ">" before a number, a sign or a formula is the answer's own "greater than", and stays in it
+    // the answer's own "greater than" stays in it: ">" tight against a number, a sign or a
+    // formula, or a line with no word after it
     const { splitToTutor } = await import(path.join(CODE, 'web/js/journal.js'));
-    for (const t of ['> 5 so it grows', '>0 because squares are positive', 'x must be\n> 3\nand < 7', '$$\na\n> b\n$$', '> $x$ is larger', '> (x + 1)'])
-      assert(splitToTutor(t).text === t && !splitToTutor(t).toTutor, 'taken out of the answer: ' + JSON.stringify(splitToTutor(t)));
+    for (const t of ['>0 because squares are positive', 'x must be\n> 3\nand < 7', '$$\na\n> b\n$$', '> (x + 1)', '> $\\alpha$', '>= 3 tokens', '>(x+1) then', '    > indented four: code'])
+      assert(splitToTutor(t).text === t.trim() && !splitToTutor(t).toTutor, 'taken out of the answer: ' + JSON.stringify(splitToTutor(t)));
     assert(splitToTutor('ok\n>shorter please').toTutor === 'shorter please', 'no space after ">"');
+    // words after "> " are an instruction whatever they begin with: a bracket after a blank line
+    // inside an answer, a message id, a number (feedback #165, #169: neither was tinted nor split)
+    const said = [
+      ['so it would enter the gel\n\n> (not in the list, maybe terms want other keywords)\n\nand then it swells?', '(not in the list, maybe terms want other keywords)', 'so it would enter the gel\n\nand then it swells?'],
+      ['> 2031-01-02.17 tutor message 2031-01-02T10:00:00.000Z that leaked above, again\n\nno idea', '2031-01-02.17 tutor message 2031-01-02T10:00:00.000Z that leaked above, again', 'no idea'],
+      ['> 5 so it grows', '5 so it grows', ''], ['> $x$ is larger', '$x$ is larger', ''],
+      ['  > two spaces in', 'two spaces in', ''], ['>> doubled', 'doubled', ''], ['> > nested', 'nested', ''],
+      ['- one\n> between items\n- two', 'between items', '- one\n- two'], ['- one\n  > under an item', 'under an item', '- one'],
+      ['answer\n>\nmore', '', 'answer\nmore'], ['> ICF?', 'ICF?', ''],
+    ];
+    for (const [t, tt, text] of said) {
+      const sp = splitToTutor(t);
+      assert(sp.toTutor === tt && sp.text === text && sp.lines.some(Boolean), JSON.stringify(t) + ' -> ' + JSON.stringify(sp));
+    }
     // the queued copy holds the text as typed (for a tutor whose wait predates the split), the answer beside it
     const inbox = path.join(HOME, 'state');
     const queuedCopy = fs.readdirSync(inbox, { recursive: true }).map(String).filter(f => f.endsWith(`-${quoted.id}.json`)).map(f => JSON.parse(fs.readFileSync(path.join(inbox, f), 'utf8')))[0];
@@ -1784,6 +1804,21 @@ async function main() {
       const f = t => { const r = m.suggest(G, t); return r ? r.items.map(i => i.form).join(',') + '@' + r.from : null; };
       return [f('it uses dna pol'), f('the poly'), f('the'), f('a tok'), f('one token'), f('to'), f('thy'), f('pol i'), f('first line\\nGol'), f('xgol'), m.insertText('token', 'Tok'), m.insertText('DNA polymerase', 'dna')]; })`);
     assert(JSON.stringify(sug) === JSON.stringify(['DNA polymerase@8', 'DNA polymerase@4', null, 'token@2', null, null, 'thylakoid@0', 'Pol III@0', 'Golgi apparatus@11', null, 'Token', 'DNA polymerase']), 'suggest: ' + JSON.stringify(sug));
+    // an abbreviation typed in capitals shows what it stands for (#165): an alias with those
+    // letters, or a name they abbreviate; first, before the names they begin; not in lower case
+    const abv = await page.eval(`import('/js/complete.js').then(m => { const G = [{ term: 'grouped query attention', aliases: [], short: 'shares keys' }, { term: 'mixture of experts', aliases: ['MoE'], short: 'routes tokens' }, { term: 'GQA kernel', aliases: [], short: 'fast' }, { term: 'BPE', aliases: [], full: 'byte pair encoding', short: 'merges' }];
+      const f = t => { const r = m.suggest(G, t); return r ? r.items.map(i => i.form + (i.alias ? '=' + i.entry.term : '')).join(',') + '@' + r.from : null; };
+      return [f('we use GQA'), f('a MOE'), f('a gqa'), f('the BPE'), f('so GQX')]; })`);
+    assert(JSON.stringify(abv) === JSON.stringify(['grouped query attention,GQA kernel@7', 'MoE=mixture of experts@2', 'GQA kernel@2', null, null]), 'abbreviations: ' + JSON.stringify(abv));
+    // the letters of a name: every word gives its first letter, may give more of its own, small words may give none
+    { const { abbreviates, rankTerms } = await import(path.join(CODE, 'web/js/terms.js'));
+      const yes = [['kvc', 'key value cache'], ['lr', 'learning rate'], ['rope', 'rotary position embedding'], ['tpu', 'tensor processing unit'], ['ttft', 'time to first token'], ['tft', 'time to first token'], ['mqa', 'multi-query attention']];
+      const no = [['kv', 'key value cache'], ['cache', 'key value cache'], ['tok', 'token'], ['kvcx', 'key value cache'], ['vkc', 'key value cache'], ['abcdefg', 'a b c d e f g'], ['sofmax', 'soft-max'], ['tkvc', 'key value cache']];
+      for (const [q, n] of yes) assert(abbreviates(q, n), `${q} should abbreviate ${n}`);
+      for (const [q, n] of no) assert(!abbreviates(q, n), `${q} should not abbreviate ${n}`);
+      const G = [{ term: 'gradient clipping', aliases: [] }, { term: 'grouped query attention', aliases: [] }, { term: 'GQA kernel', aliases: [] }, { term: 'pair merge', aliases: [], full: 'byte pair encoding merge' }];
+      const r = q => rankTerms(G, q).map(x => x.t.term + ':' + x.tier).join();
+      assert(r('gqa') === 'GQA kernel:0,grouped query attention:0' && r('bpem') === 'pair merge:0', 'the filter: ' + r('gqa') + ' / ' + r('bpem')); }
     // typing a term's beginning opens the list at the word: names with a line of definition
     await clear(); await page.type('The model reads tok');
     await page.waitFor(pop, { timeout: 3000 });
@@ -2574,6 +2609,10 @@ async function main() {
     await page.type('softmax');
     const n = await page.waitFor(`document.querySelectorAll('.sr').length`);
     assert(n > 3, 'results ' + n);
+    // a term's letters find it (#165): "gd" -> gradient descent (no such alias)
+    await page.eval(`(() => { const i = document.activeElement; i.value = 'gd'; i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const firstHit = await page.waitFor(`(() => { const s = [...document.querySelectorAll('.sr')].find(s => /gradient descent/.test(s.textContent)); return s && s.textContent; })()`, { timeout: 3000 });
+    assert(firstHit, 'no term for its letters');
     await page.key('Escape');
   });
   await test('search finds something I asked, vaguely remembered: scopes with counts, my message matched together with its reply, other word forms and a typo below the words as typed, newest first; a result says who, when, which thread and how the reply begins; picking it shows the exchange in its thread; fast on a long journal; the Questions filter matches the same way', async () => {
@@ -3370,6 +3409,18 @@ async function main() {
       assert(flat.status !== 0 && /as the reading view prints it[\s\S]*show 2026-01-09\.1 --raw/.test(flat.stderr), 'refused: ' + flat.stderr + flat.stdout);
       const ok = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], body(run(['show', `demo/${D}.1`, '--raw']).stdout));
       assert(ok.status === 0 && run(['show', `demo/${D}.1`, '--raw']).stdout.includes(`${first}\n\nA second paragraph with a typo.`), 'from --raw it goes through, note and mark kept: ' + ok.stderr);
+      // show's own lines in the text (#169): its header and "(corrected …)" at the top are taken off,
+      // with a word; such a line further down is refused
+      const whole = run(['show', `demo/${D}.1`, '--raw']).stdout;
+      assert(/^2026-01-09\.1 tutor message \S+\n\(corrected /.test(whole), 'show --raw header: ' + whole.slice(0, 200));
+      const top = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'one word'], whole.replace('typo.', 'typo, fixed.'));
+      const nowRaw = run(['show', `demo/${D}.1`, '--raw']).stdout;
+      assert(top.status === 0 && /took off the first lines/.test(top.stderr) && nowRaw.split('\n').slice(3).join('\n').startsWith(first) && (nowRaw.match(/tutor message/g) || []).length === 1, 'header at the top: ' + top.stderr + nowRaw);
+      const mid = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'x'], `${first}\n\n${D}.3 tutor message 2026-01-09T10:00:00.000Z\n\nmore`);
+      assert(mid.status !== 0 && /not posted: the text has a line that `show` prints/.test(mid.stderr), 'header further down: ' + mid.stderr);
+      const fresh = run(['post', '--topic', 'demo', '--meta'], `${D}.1 tutor message 2026-01-09T10:00:00.000Z\n\nfresh words`);
+      const posted = fs.readdirSync(path.join(copy, 'topics/demo/journal')).flatMap(f => fs.readFileSync(path.join(copy, 'topics/demo/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => /fresh words/.test(e.text || ''));
+      assert(fresh.status === 0 && /took off the first line /.test(fresh.stderr) && posted.length === 1 && posted[0].text === 'fresh words', 'a new post: ' + fresh.stderr + JSON.stringify(posted));
       // six long asks after one message: each is cut in its middle (one pasted document must not empty the section), and together
       // they still push the oldest out; the first one left was said after the same message as those gone, which now has to be named
       const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries'));

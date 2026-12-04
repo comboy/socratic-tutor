@@ -18,7 +18,7 @@
 import { h, store } from './util.js';
 import { icon } from './icons.js';
 import { plain } from './md.js';
-import { rankTerms, nativeForms } from './terms.js';
+import { rankTerms, nativeForms, abbreviates } from './terms.js';
 
 export const completeOn = () => store.get('termComplete', true) !== false;
 export const setCompleteOn = on => store.set('termComplete', !!on);
@@ -56,8 +56,18 @@ export function suggest(entries, before) {
     if (s > 0 && WORD.test(line[s - 1])) continue;
     if (q.length < MIN) continue;
     if (single && COMMON.has(q)) return null;
-    if (forms.some(f => f.k === q && !f.native)) return null;   // a finished term: nothing to add
-    const hits = forms.filter(f => f.k.startsWith(q)).map(f => ({ ...f, rank: f.alias ? 1 : 0 }));
+    // an abbreviation typed in capitals ("ICF"): the term it stands for, to check the letters by
+    // (the learner, 2026-12-04), whether the glossary has those letters as an alias (shown as
+    // "ICF = intracellular fluid"; Tab keeps them) or only the name (Tab writes the name). First in
+    // the list, before the names the letters begin. Not the term itself ("ATP" typed, "ATP" the term).
+    const ab = [];
+    if (single && /^\p{Lu}[\p{Lu}\p{N}]+$/u.test(tail) && !(entries || []).some(e => fold(e.term) === q)) for (const entry of entries || []) {
+      const alias = (entry.aliases || []).find(a => fold(a) === q);
+      if (alias) ab.push({ entry, form: String(alias).trim(), k: q, alias: true, rank: -1 });
+      else if ([entry.term, entry.full, ...(entry.aliases || [])].some(n => n && abbreviates(q, n))) ab.push({ entry, form: entry.term, k: q, alias: false, rank: -1 });
+    }
+    if (!ab.length && forms.some(f => f.k === q && !f.native)) return null;   // a finished term: nothing to add
+    const hits = [...ab, ...forms.filter(f => f.k.startsWith(q) && !(f.k === q && !f.native)).map(f => ({ ...f, rank: f.alias ? 1 : 0 }))];
     if (single && q.length >= 4) for (const f of forms) if (!f.k.startsWith(q) && f.k.split(' ').some(w => w.startsWith(q) && w !== q)) hits.push({ ...f, rank: 2 });
     if (!hits.length) continue;
     hits.sort((a, b) => a.rank - b.rank || a.k.length - b.k.length || a.k.localeCompare(b.k));
