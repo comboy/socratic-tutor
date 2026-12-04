@@ -432,7 +432,7 @@ function drawThread(keep = false, around = null) {
   thread.replaceChildren();
   if (shownFrom > 0) thread.append(h('div', { class: 'earlier' },
     h('button', { class: 'btn', onclick: showEarlier }, icon('up'), `Show ${Math.min(PAGE, shownFrom)} earlier messages`),
-    h('button', { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/wiki/sessions`; } }, icon('sessions'), 'Browse all sessions')));
+    h('button', { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/notebook/sessions`; } }, icon('sessions'), 'Browse all sessions')));
   let prevDate = shownFrom > 0 ? J[shownFrom - 1].ts.slice(0, 10) : null;
   for (const e of J.slice(shownFrom, shownTo ?? J.length)) prevDate = appendEntry(e, prevDate);
   if (!J.length) thread.append(h('div', { class: 'empty' }, 'Nothing here yet. Write below to start: the tutor replies here.'));
