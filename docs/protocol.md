@@ -56,7 +56,8 @@ you need when you need it.
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
 - **answer**: answers your pending question. Assess it and grade it (`--grade`).
-- **ask**: a side question from the "Ask / learn more" box. Answer it. It doesn't cancel the
+- **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
+  or the Ask box, for a learner who switched back to two boxes). Answer it. It doesn't cancel the
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
   When an ask is really their answer to the pending question (it happens: the box was in Ask
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
