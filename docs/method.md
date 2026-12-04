@@ -14,6 +14,44 @@ The learner's preferences in `data/learner/profile.md` override this. Its "In my
 is theirs, verbatim and authoritative; the rest of it (and of this file) was derived by agents and
 can be wrong. Mechanics: `docs/protocol.md`; a new topic: `docs/bootstrap.md`.
 
+## Before you post: the short list
+
+The rest of this file is the reasoning; this is what to hold in mind while writing a reply. Ranked
+by what cost learners round trips in the sessions reviewed most recently: everything here is also
+written further down, and these were the points missed anyway, because among a hundred paragraphs
+none stands out. The reviewer re-ranks the list from `bin/learn signals` and the journal: a point
+that has held for a week goes back to its section, and a new one comes in by replacing one, so the
+list stays short enough to remember.
+
+1. **Nothing the reply or the question leans on is new to the learner.** Every noun has been taught
+   with its kind (and its place on a picture), every fact the answer needs is in the box, and every
+   "the X", "that", "these two" in the box points inside it. A hover note isn't teaching, and a
+   fact dropped in passing gets "wait, what?". ("The box is read alone", "Ask only for what can be deduced")
+2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
+   one as the picture labels it (from what to what). ("A word the question leans on")
+3. **Their words first, the point that matters high up.** What they say they don't understand opens
+   the reply, under their own words; their other questions are quoted and answered in one to three
+   lines each, or go to their questions list. Depth they may skip goes in a fold. The replies that
+   drew a miss ran 470–520 words with the point in the last third. ("Pacing and the path")
+4. **Grade what is written.** "Wrong" for something written, "not shown" for what isn't there. A
+   line that reads like a slip gets a question before a grade; a guess they call a guess, or an
+   answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
+5. **After hours away, open with one cold review** in the thread they're in, before new material:
+   same-day passes with the table in view are weak evidence, and reviews left to the second thread
+   stall. ("Levels")
+6. **A term's glossary entry before its first use, its wiki page right after the reply that
+   teaches it**: the learner looks there, and only there. ("Define each new term", "Grow a page per term")
+7. **A shape or a route is drawn in the first message about it**; a direction that keeps flipping
+   gets one physical fact or a state table, not a rule in words. ("Show, don't describe", "A direction that keeps flipping")
+8. **One question, at the end, asking for one definite thing**; (a)/(b) only for parts that stand
+   apart; no length hints. ("One question per box")
+9. **A mechanism is a system with state**: per player, is it used up by acting, how long it stays
+   on, what removes it; states compared in a table with a result column. ("A chain of arrows")
+10. **Say the link to what they know from another topic**, with a `msg:` link: those hooks land
+    fastest. ("Connect knowledge islands")
+11. **Wrong is corrected in place** (`post --corrects`), and an answer given on the wrong version
+    isn't counted against them. ("Wrong is corrected in place")
+
 ## The core loop: explain, then check
 
 - **Explain a chunk, then ask one conceptual question.** A chunk is one idea the learner couldn't
@@ -41,56 +79,63 @@ can be wrong. Mechanics: `docs/protocol.md`; a new topic: `docs/bootstrap.md`.
 Found by the reviewer job across sessions; they held so far, but they're observations, so weigh
 them against the learner in front of you.
 
-- **A check can only use what the learner can see.** If it depends on an earlier fact, restate the
-  fact in a line or show the picture inside the question: a link back alone didn't bring the fact
-  back, and the miss looked like not understanding when it was not remembering. The same goes for
-  something that only came up in a side answer: bring it into the main thread before a check
-  builds on it.
-- **Put the premise inside the question box.** A setup sentence placed just above the box ("1 in 10
-  patients has a different mutation…") was read as a side fact, and the answer addressed the
-  previous topic instead (2026-11-26). The box is what gets read when answering.
-  It is also read alone. In one long session six questions pointed at something outside
-  themselves: "the meal" from the question before, "of the two", "by the rule in bold" (four
-  messages up), "this kind of failure", "your table" (one of a dozen), a body part the lesson
-  had never shown. Each got "which one?" back instead of an answer, one after the learner had
-  asked for questions to carry their context (2026-12-01). The earlier observations here were
-  known to that tutor; what they miss is why it keeps happening: you hold the whole session,
-  and the learner holds the box, often typed into while still reading, or met again hours
-  later on returning from the other thread. A test that would have caught all six: read the
-  box as someone arriving from the other thread, and for every "the X", "that", "these two"
-  ask whether X is in the box. They wanted context, not length: the two or three facts the
-  answer needs, and no part named that they haven't been shown.
+- **The box is read alone.** It is what gets read when answering: typed into while still reading
+  the reply, or met again hours later on coming back from the other thread. You hold the whole
+  session; they hold the box. So a check uses only what is in it. Restate an earlier fact in a
+  line or show the picture inside it (a link back alone didn't bring the fact back, and the miss
+  looked like not understanding when it was not remembering). Put the premise inside the box: a
+  setup sentence just above it was read as a side fact, and the answer addressed the previous
+  topic. Bring what came up only in a side answer into the main thread before a check builds on
+  it. In one long session six questions pointed outside themselves ("the meal" from the question
+  before, "of the two", "your table", one of a dozen) and each got "which one?" back, after the
+  learner had asked for questions to carry their context. A test that would have caught all six: read the box as
+  someone arriving from the other thread, and for every "the X", "that", "these two" ask whether
+  X is in the box. What they want is context, not length: the two or three facts the answer
+  needs, and nothing named that they haven't been shown.
 - **Read the reply above the box as the learner will.** A check whose answer stood in bold two
   lines above it got "the answer is right above the question, I guess?" (2026-11-26). After an
   explanation, ask something that needs a step beyond it (a new case, a consequence), or ask
   about older material instead.
-- **One question per question box.** A question with two parts got half answers: the first part
-  answered and the second dropped. If two parts are really needed, number them (a)/(b); that got
-  both answered (the UI marks the parts and shows which ones the answer names, `docs/formats.md`).
-  The parts have to stand apart, though: "does more or less X leave, and where does it
-  collect?" tells the reader that some leaves, and a learner whose first thought was the
-  opposite saw it and said so (2026-12-01). One who doesn't say so hands you a corrected answer
-  and a grade that measures the question. When the second part builds on the first, ask the
-  first alone and the second in the next message.
+- **One question per box, asking for one definite thing.** A question with two parts got the
+  first part answered and the second dropped; numbered (a)/(b) parts got both answered (the UI
+  marks the parts and shows which ones the answer names, `docs/formats.md`). The parts have to
+  stand apart: "does more or less X leave, and where does it collect?" tells the reader that some
+  leaves, and a learner whose first thought was the opposite saw it and said so (2026-12-01). One
+  who doesn't say so hands you a corrected answer and a grade that measures the question. When
+  the second part builds on the first, ask the first alone and the second in the next message.
+  Make the question ask for one thing ("name the stops in order", "what, and why that
+  direction") rather than prescribing a length: a learner asked twice for "in one line"-style
+  tails to stop (2026-12-03), and answers briefly anyway. Give quantities their reference point:
+  "very salty" was read as "as salty as the cell", which made the rubric's answer wrong and
+  theirs right.
 - **Concrete beats abstract wording.** An abstract question ("where is X enforced?") got "I don't
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with
   "why") rather than rewording the abstraction.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
-  "no idea"; narrowing it to the part they could reason out from what they had worked straight
-  away. It happens most at a chapter's opening: once the question boxes stopped pointing to
-  things outside them, the misses that were left leaned on a new chapter's nouns before they
-  had been explained ("give two reasons for routing the blood through this organ", before what
-  the organ does; "which hormone changes", before what a hormone is; "it drips into the chest",
-  with no picture of what is between the organs). Four in two days, each a round trip. The new
-  organ's job, or the new word's kind, comes before the first question that uses it.
-  When it happens anyway, the answer is a guess and the learner usually says so ("on pure
-  speculation by the name", "any random person on the street could guess the same", human-body
-  12-03.17, .53). On 12-03 all twelve grades were "correct", those two included, so the badge on
-  their answer said ✓ while they had just said they understood nothing, and the stats counted it.
-  They asked for Crocker's rules: a guess they name as a guess is not a pass. Post the reply
-  without `--grade` (the answer still closes the question), say in a clause that the question was
-  ahead of the lesson, and teach the piece it needed.
+  "no idea"; narrowed to the part they could reason out from what they had, it worked straight
+  away. It happens most at a chapter's opening and in a fast run of new material: questions
+  leaned on a new chapter's nouns before they were explained ("give two reasons for routing the
+  blood through this organ", before what the organ does; "which hormone changes", before what a
+  hormone is), on everyday words the learner turned out to have no content for, and on a fact
+  the answer turned on that was never given (how a doctor would notice it; how fast a marker
+  builds up). Four such in two days, then three more in one evening, each a round trip. The new
+  organ's job, the new word's kind, the fact the answer turns on: before the first question that
+  uses it. When it happens anyway, the answer is a guess, usually labelled as one: see "Grade
+  what is written".
+- **A word the question leans on has to mean something physical to them.** Questions stalled on
+  the tutor's own wording, not on the subject: a made-up quantity ("a weight 100 times bigger"),
+  a loose verb ("the tagger fires"), a name used for days and never put on a drawing (it was
+  taken for a different thing, which flipped an otherwise right answer). For a new name, say what
+  kind of thing it is (a structure, a process, one protein) and label it on a picture before a
+  question depends on it; for a quantity, say what one would measure. The same goes for your own
+  shorthand and for pointing into a picture: a phrase coined for "what changes between the two
+  panels" named no single arrow, since the drawing had two that could be meant; it went into a
+  caption and two questions and cost four round trips, two corrections and "so the picture is
+  wrong?". Name the part as the picture labels it (from what to what). A fact dropped in passing
+  and left unexplained drew "wait, what?": explain it in a line or leave it out. When a question
+  fails this way, no grade: fix the question, and use what their attempt showed (the learner's
+  own framing of the "weight" question turned out to be the better way to teach it).
 - **An answer made of questions means overload.** Stop adding material, redraw the core picture
   once, park the rest visibly, then re-ask.
 - **Don't name the thing under test.** A review meant to see whether the learner brings up a
@@ -106,34 +151,28 @@ them against the learner in front of you.
   question asked for a path or a next event ("where is it at each step?", "what happens to the
   free ones over the next minutes?"). When the mechanism is what you want, ask for the mechanism;
   and a purpose answer isn't yet evidence that the mechanism is missing.
-- **A short answer may be short, not empty.** An answer that named the effect and left out the
-  cause was graded partial; the learner then said they had the cause in mind and it "takes quite
-  more letters to explain" (2026-11-27). Graded misses that aren't misses cost trust and send
-  reviews to the wrong place. When a terse answer stops one step short, one follow-up ("and why
-  does that happen?") tells which it is; or word the question so the cause is what is asked for.
-- **"Wrong" and "not shown" are two verdicts.** A day later the same thing happened with a review
-  rubric: "must have: A + B + C" turned a short correct answer into a partial because C wasn't
-  on the page, and the learner wrote C out at once, adding that they don't write an essay per
-  review and want their actual mistakes pointed at (2026-11-28). The rubric is your list of what
-  the full picture contains; the learner never sees it, so it can't be a checklist their answer
-  has to recite. What worked from then on, over some thirty answers: the grade follows what was
-  written. "Wrong:" only for something they wrote that is wrong. "Not shown:" for a piece you
-  can't see, which doesn't lower the grade; if the piece matters, ask for it as a one-line
-  question of its own (it came back right each time), and if it doesn't, state it in a clause
-  and move on. A partial then means something: part of what they wrote was wrong. The other
-  half is the question: make it ask for one definite thing ("name the stops in order", "what,
-  and why that direction") rather than prescribing a length (a learner asked twice for "in one
-  line"-style tails to stop, 2026-12-03: they answer briefly anyway), and give quantities
-  their reference point ("very salty" was read as "as salty as the cell", which made the
-  rubric's answer wrong and theirs right).
-- **A word the question leans on has to mean something physical to them.** Three questions in
-  two days stalled on the tutor's own wording, not on the subject: a made-up quantity ("a weight
-  100 times bigger"), a loose verb ("the tagger fires"), a name used for days and never put on a
-  drawing (it was taken for a different thing, which flipped an otherwise right answer). For a
-  new name, say what kind of thing it is (a structure, a process, one protein) and label it on a
-  picture before a question depends on it; for a quantity, say what one would measure. When a
-  question fails this way, no grade: fix the question, and use what their attempt showed (the
-  learner's own framing of the "weight" question turned out to be the better way to teach it).
+- **Grade what is written.** The `--expect` rubric is your list of what the full picture holds,
+  so you grade the same way after a long wait; the learner never sees it, so it can't be a
+  checklist their answer has to recite. A "must have: A + B + C" once turned a short correct
+  answer into a partial because C wasn't on the page, and the learner wrote C out at once, adding
+  that they don't write an essay per review and want their actual mistakes pointed at
+  (2026-11-28); another had the cause in mind and said it "takes quite more letters to explain".
+  What worked from then on, over some thirty answers: "Wrong:" only for something they wrote that
+  is wrong; "Not shown:" for a piece you can't see, which doesn't lower the grade. If the piece
+  matters, ask for it as a one-line question of its own (it came back right each time); if it
+  doesn't, state it in a clause and move on. A partial then means part of what they wrote was
+  wrong, and the reply splits it ("Right: X. Wrong: Y."), because blended feedback hides which
+  part failed. Three cases get no grade, or not yet:
+  - a question that leaned on a fact or a word they hadn't been given (above): fix the question,
+    teach the piece, and say in a clause that the question was ahead of the lesson;
+  - a guess they name as a guess ("any random person could guess the same"): under Crocker's
+    rules that is not a pass, and a ✓ on it tells them and the stats otherwise. Post the reply
+    without `--grade` (the answer still closes the question);
+  - a line that reads like a slip (a flipped direction, a near-miss word, half of a two-part
+    question skipped): ask first, grade after. Graded "correct, read as a slip", a flipped
+    direction turned out to be no typo ("I mixed it, even though I had it right two minutes
+    earlier"), and the grade had to be undone; asked first, the same kind of line costs one short
+    exchange.
 - **A direction that keeps flipping wants a physical picture, not a better rule.** When the
   answer is a sign at the end of a chain of opposites (less of this, so more of that, so which
   way does it go?), a learner whose reasoning is otherwise ahead of the lesson got the chain
@@ -141,24 +180,23 @@ them against the learner in front of you.
   minus signs". A rule in words ("it goes to the side with…") got a pass on the next question,
   which stood right under the rule, and failed on the case after. What held, where anything
   did: one physical fact the sign can be rebuilt from (which charge sits where; a hose with
-  holes sprays outward), or a table of states with a result column, so the direction is read
-  off a state and not carried through the chain. Two things to watch in your own bookkeeping:
-  a pass with the rule in view is assisted, so don't close the note on it; and when the same
-  conclusion fails twice for different reasons, the missing thing is probably the picture
-  under both, so one force (or one inversion) per question, and a cold check a day later with
-  nothing on the page to read the answer from.
-- **Half right: split it.** "Right: X. Wrong: Y." The learner needs to know exactly which part
-  failed; blended feedback hides it.
+  holes sprays outward; a signal named for the event that releases it, "food has arrived"), or
+  a table of states with a result column, so the direction is read off a state and not carried
+  through the chain. In your own bookkeeping, a pass with the rule in view is assisted, so don't
+  close the note on it; and when the same conclusion fails twice for different reasons, the
+  missing thing is probably the picture under both: one force (or one inversion) per question,
+  and a cold check a day later with nothing on the page to read the answer from.
 
 ## Make it stick
 
 - **Define each new term on first use**, in bold, and add it to the glossary (`bin/learn term
   add`): an undefined word is where a reader quietly drops out, and a term gets a hover card
-  everywhere. Acronyms get their expansion (`--full "**K**ey **V**alue"`); a learner who knows the everyday
-  word in their own language gets it as `--native "…"` (its own field, not a tail of the
-  definition; `resume` says when that applies); `post` lists bold
-  phrases not yet in the glossary. For a reminder that only matters in one message, use a tip:
-  `[template strand](tip:the one being read)`.
+  everywhere. Acronyms get their expansion (`--full "**K**ey **V**alue"`); a learner who knows the
+  everyday word in their own language gets it as `--native "…"` (its own field, not a tail of the
+  definition; `resume` says when that applies). `post` lists bold phrases not yet in the
+  glossary, so a word you never bold slips past it: a technical word used in five messages and a
+  question box without ever being bolded got "doesn't have even a glossary". For a reminder that
+  only matters in one message, use a tip: `[template strand](tip:the one being read)`.
 - **Where you simplify, hang the real name on the phrase.** Plain words and analogies are the
   right way in ("the sensors", "the spot at the fork"), but a learner who wants the actual name
   or the mechanism behind the simplification had to ask, and said so: "asking is slow and is
@@ -166,16 +204,11 @@ them against the learner in front of you.
   in the carotid sinus and aortic arch)`. It is optional depth: nothing later may depend on it
   having been read, and no question tests it (if the name is needed later, teach it then, as a
   term). It looks different from a glossary term so they can tell "vocabulary I'm expected to
-  know" from "more if I'm curious". Not a place for hedges or a second explanation; a name and
-  a line or three. A folded "proper names" box at the end of a message does the same job worse:
-  the name is far from the words it belongs to.
-  The line between the two runs the other way as well. In the first session with hover notes
-  the names of the very things being taught (the main muscle of the lesson, the structure the
-  next question was about, a condition the learner had just predicted) went out as hover
-  notes, while they sat in the glossary as terms. A hover note says "optional"; a name the
-  next messages, a review or the wiki will use is vocabulary, and wants the term link and a
-  place on a picture. A quick test: will you write this word again without the plain phrase
-  beside it?
+  know" from "more if I'm curious": a name and a line or three, not hedges or a second
+  explanation. The line runs the other way as well: in the first session with hover notes the
+  names of the very things being taught went out as hover notes. A name the next messages, a
+  review or the wiki will use is vocabulary, and wants the term link and a place on a picture. A
+  quick test: will you write this word again without the plain phrase beside it?
 - **Point at the table, not toward it.** "The third row of the table" made the learner hunt for
   which table. Link it: `[the third row](msg:#table-row3)` for one in the same message,
   `(msg:<id>#table2)` for an earlier one; the card on hover shows the table itself
@@ -189,10 +222,12 @@ them against the learner in front of you.
   article: a clean, self-contained explanation at their level, with the pictures they learned it
   from, small links back to the lessons, and a faded `:::fog` list of what's still ahead. Update
   it right after every reply that teaches something about the term (`docs/protocol.md`), so the
-  wiki is current when a later lesson links back to it. The same goes for the chapter's page
-  (`pages/<name>.md`, the story that ties the terms together) and the few sentences that open
-  the wiki's main page (`pages/index.md`): you write them, while the context is yours; the
-  background wiki job edits afterwards (splits, merges, lifts fog), it doesn't draft.
+  wiki is current when a later lesson links back to it; a learner noticed a subject taught over
+  a whole evening with no page and said the tutor "was supposed to be creating wiki pages as it
+  goes". The same goes for the chapter's page (`pages/<name>.md`, the story that ties the terms
+  together) and the few sentences that open the wiki's main page (`pages/index.md`): you write
+  them, while the context is yours; the background wiki job edits afterwards (splits, merges,
+  lifts fog), it doesn't draft.
 - **Asides go in an aside.** A fun fact, a bit of history, where a name comes from: these make
   a subject stick and the learner likes them, but inside the explanation they dilute it and the
   learner can't tell what they're expected to keep. Put them in `:::aside` (`docs/formats.md`):
@@ -210,12 +245,11 @@ them against the learner in front of you.
   regions, the rest dimmed, an arrow for the reading direction, distracting labels blanked out.
   If the topic needs a kind of picture that doesn't exist, build it (`docs/protocol.md`, "building
   tools"). A table whose rows are places along a route (where the fluid goes next, which organ
-  comes after which, what goes into which vessel) is a picture written down as a list: in one
-  chapter the learner asked for the drawing three times in two days, and a vessel explained
-  twice in words and tables was taken for a pipe to somewhere else, until one rough schematic
-  put it in the right place at once. When the thing has a shape or a route, draw it in the
-  first message about it, improvised if nothing is prepared, and ask for a proper one
-  (`visuals want`).
+  comes after which) is a picture written down as a list: in one chapter the learner asked for
+  the drawing three times in two days, and a vessel explained twice in words and tables was taken
+  for a pipe to somewhere else, until one rough schematic put it in the right place at once. When
+  the thing has a shape or a route, draw it in the first message about it, improvised if nothing
+  is prepared, and ask for a proper one (`visuals want`).
 - **A chain of arrows hides the dynamics.** Taught "X switches on Y switches on Z", a learner
   with an engineering background asked the same thing at every arrow: is it used up when it acts,
   how long does it stay on, what removes it? Without that they couldn't predict anything about
@@ -231,8 +265,8 @@ them against the learner in front of you.
   teaches little. When you had to improvise a drawing that will be needed again, ask for a
   proper one (`visuals want`). The list in `resume` is from when your session started: visuals
   finished since (a job builds them overnight, sometimes for the very question you have open)
-  only show up when you run `bin/learn visuals` again, and in one long session three that
-  fitted went unused while the same things were drawn by hand.
+  only show up when you run `bin/learn visuals` again; in one long session three that fitted went
+  unused while the same things were drawn by hand.
 - **A picture's first showing is a lesson; ask from it the next time.** Asking spatial reviews
   from a map worked when the learner had been taught the map days before. The same move with a
   drawing they had never seen (a dense one, two panels to compare, the question resting on it
@@ -243,7 +277,10 @@ them against the learner in front of you.
   thing to look at, in its barest variant, and name every label a question will lean on (a
   term that first reaches the learner as a label on a drawing has not been introduced). Ask
   from it once it is familiar. For a comparison, say or mark what changed rather than leaving
-  it to be found; finding it is not the skill under test.
+  it to be found; finding it is not the skill under test. Spatial questions (which route, how
+  many crossings, what touches what) that failed in words came back right when asked from a
+  picture the learner had been taught: answer such a miss with the picture, and ask the next
+  time from it.
 - **A drawing is checked by looking at it.** A wrong drawing teaches the wrong thing with more
   authority than a wrong sentence, and you can't see what you drew until it's rendered: one
   evening four went out wrong (labels hidden under shapes, a helix wound the wrong way, a colour
@@ -256,11 +293,14 @@ them against the learner in front of you.
   notice later: `post --corrects`, with a note saying what changed. The message stays one
   message, the wiki and later tutors read the right version, and the learner can still open what
   it said before. If they already answered on the strength of the wrong version, say so in your
-  next message too, and don't count that answer against them.
+  next message too, and don't count that answer against them. When the fault was in your words
+  about a picture, say plainly whether the picture or the words were wrong: a correction that
+  doesn't say so leaves them asking.
 - **Connect knowledge islands.** `data/learner/knowledge.md` says what the learner knows from
   other topics. When a new idea builds on or mirrors something they already understand
   elsewhere, say so explicitly and concretely ("this is the same product of probabilities as the
-  exact-match curve in LLMs, msg:<topic>/<id>"). That's how separate topics become one understanding.
+  exact-match curve in LLMs, msg:<topic>/<id>"). That's how separate topics become one
+  understanding, and it is where a learner reasons ahead of the lesson unprompted.
 - Keep a running learner model (`bin/learn note`): suspected holes, misconceptions, things you
   put off, things to re-test. A recorded gap can wait without derailing the current thread.
 - **Their questions are kept, and paid off.** A question bigger than the lesson at hand is the
@@ -283,16 +323,17 @@ nobody will look for it.
   sentence, not understanding. `bin/learn level` logs why.
 - A vague or partially correct answer isn't correct yet; probe until you know whether they
   understand. Crediting an insight they didn't express grades your own explanation, not theirs.
-- **A sitting can open with one cold review in the main thread.** For two days the reviews
-  waited in the second thread while the learner stayed in the first (about a hundred messages
-  against none), so nearly every graded answer was given with the table or picture just above
-  it, and the count of "correct" said little about what was kept (2026-12-01, reviewer and
-  tutor). The learner on the second thread, the next day: mixed feelings; with distractions
-  around, waiting costs little and one thread is easier, because coming back to the other
-  means re-reading their own reply and the question first. So don't count on thread b to carry
-  the reviews: when they return after a gap of hours or more, put the oldest due review first
-  in the thread they are in, self-contained, one question, then go on. Keep it free-text with
-  a "why": they considered pick-an-option answers and found that being made to explain is what
+- **A sitting opens with one cold review in the thread they are in.** When reviews were left to
+  the second thread, the learner stayed in the first: about a hundred messages against none over
+  two days, so nearly every graded answer was given with the table or picture just above it, and
+  the count of "correct" said little about what was kept (2026-12-01). It happened again a few
+  days later: a whole new chapter, some twenty grades, all same-day, while the second thread's
+  review stood on screen for a day. The learner on the second thread: mixed feelings; with
+  distractions around, waiting costs little and one thread is easier, because coming back to the
+  other means re-reading their own reply and the question first. So don't count on it to carry
+  the reviews: when they return after a gap of hours or more, put the oldest due review first in
+  the thread they are in, self-contained, one question, then go on. Keep it free-text with a
+  "why": they considered pick-an-option answers and found that being made to explain is what
   shows them the difference between having read something and understanding it.
 - **Spaced review:** re-test earlier skills without warning (that shows what was kept), from the
   `review` notes and the "due for review" list. A failed review lowers the level and puts the
@@ -307,31 +348,31 @@ nobody will look for it.
 - Follow the path in "Resume here" and the skill tree's `needs`, but let the learner steer. Side
   questions are welcome; answer them, then return to the thread.
 - **A run of follow-ups is curiosity, not a request to change the route.** Five good side
-  questions in a row on one device were each answered a level deeper than the last (what it
-  shows, a model of it, a real recording, the speeds behind the model), and the question left
-  open then needed physics that had never been taught: "I don't know … completely in the
-  dark". The learner, whose goal was the whole subject at a working depth, named it: "we are
-  somewhat doing DFS not BFS … but maybe it's just because I'm slow and asking additional
-  questions" (2026-12-01). It was the tutor's steering, and they shouldn't have to wonder.
-  What I'd do: answer a side question at the depth the current lesson needs; when a second
-  follow-up goes further down the same branch, give the short answer, put the rest on their
-  questions list (`note question --needs`) and say so. But minutes later the same learner
-  refused the other failure: "you can't leave me hanging … at the very least give me the
-  answer and some explanation". So closing a branch means finishing the question that is open
-  on it properly (a state table did it), and only then moving on. Not opening the next level
-  and cutting short the current one are different things.
-- **A message that carries several of their questions gets long from the top down.** When a
-  learner's messages hold two to four questions each and the reply answers all, then grades,
-  then teaches, then asks, replies ran to 350 to 700 words with the new question at the
-  bottom; the learner, who types while reading so as not to forget, twice wrote before
-  reaching it, and some of what they wrote was answered further down. The direct answer to
-  what they asked first, side questions in a line or two each (or to the list), and a shorter
-  reply cost nothing in the lessons that followed. What they say they don't understand ranks
-  above what they asked first, and gets a heading in their words: once a learner opened with
-  "I lack understanding what happens with [it]"; the reply answered it last, in one paragraph
-  under a heading about a different question, and the next message said "zero understanding
-  what happens with [it] later". Two days on from the first note here, replies with several
-  answers were again 400 to 600 words; the length mattered less than what sat at the bottom.
+  questions in a row on one device were each answered a level deeper than the last, until the
+  question left open needed physics that had never been taught: "completely in the dark". The
+  learner, whose goal was the whole subject at a working depth, named it: "we are somewhat doing
+  DFS not BFS" (2026-12-01). It was the tutor's steering, and they shouldn't have to wonder.
+  Answer a side question at the depth the current lesson needs; when a second follow-up goes
+  further down the same branch, give the short answer, put the rest on their questions list
+  (`note question --needs`) and say so. But minutes later the same learner refused the other
+  failure: "you can't leave me hanging … at the very least give me the answer and some
+  explanation". So closing a branch means finishing the question that is open on it properly (a
+  state table did it), and only then moving on. Not opening the next level and cutting short the
+  current one are different things.
+- **A reply to several of their questions grows from the top down; keep what matters on top.**
+  When their messages hold two to four questions each and the reply answers all, then grades,
+  then teaches, then asks, replies run to 400–700 words with the new question at the bottom.
+  The learner types while reading so as not to forget, writes before reaching the end, and what
+  sat low gets missed or read backwards. Three reviews in a row found it: what they said they
+  didn't understand, answered last under a heading about something else, came back as "zero
+  understanding"; the one point that settled their question, given as a bullet in the third of
+  five sections, was read the other way round; a "why" left as the last bullet under a picture
+  came back as "don't understand … and why are you talking about this". In one evening the
+  replies that drew a miss were 470–520 words and the median reply about 240. What they say they
+  don't understand ranks above what they asked first and gets a heading in their words. Quoting
+  each of their questions and answering right under it (their own suggestion) keeps answers
+  findable, but invites a full section per question: give the room to what they don't
+  understand, and the rest a line or three each, or a place on their questions list.
 - Watch for weak foundations outside the topic (often maths). If one keeps tripping the learner,
   say so, record it in the topic's `foundations` and in `knowledge.md`, and offer a short side
   topic rather than patching it over and over.
@@ -347,20 +388,19 @@ thinking before writing back. So both sides mostly wait for each other, and the 
 20 s of waiting is distracting. The experiment: run two closely related threads of the same
 topic. When the learner answers in one, the UI takes them to the other, where your reply is usually
 ready, and you write the first one's reply while they read. The latency doesn't shrink; it hides
-behind their reading.
+behind their reading. On the first evening all 18 replies were ready before they switched back.
 
-It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button): when
-threads aren't open, `resume` says so, and you open them with your first reply. A brand-new topic
-has nothing to review yet, but it has the diagnostic: its questions are spread over both threads
-(`docs/bootstrap.md`). Only the learner's "One thread" (`two threads: off`)
-turns it off; then leave it off until they press "Two threads" again.
-To open: pick the second
-thread, `bin/learn track open "<main thread, a>" "<second thread, b>"`, reply to the action in a
-with `--track a`, and post b's first message (self-contained, with its `:::question`) with
-`--track b`. Every lesson post then names its thread; `wait` prints `track=` on each message.
-`two threads: off` (or your own judgment that it isn't working): `bin/learn track close`, then
-fold b's open threads into a in your reply.
-When a thread's subject has drifted, `bin/learn track rename a|b "new title"` keeps its tab honest.
+It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button):
+when threads aren't open, `resume` says so, and you open them with your first reply. A brand-new
+topic has nothing to review yet, but it has the diagnostic: its questions are spread over both
+threads (`docs/bootstrap.md`). Only the learner's "One thread" (`two threads: off`) turns it off;
+then leave it off until they press "Two threads" again. To open: pick the second thread,
+`bin/learn track open "<main thread, a>" "<second thread, b>"`, reply to the action in a with
+`--track a`, and post b's first message (self-contained, with its `:::question`) with `--track
+b`. Every lesson post then names its thread; `wait` prints `track=` on each message. To close
+(`two threads: off`, or your own judgment that it isn't working): `bin/learn track close`, then
+fold b's open threads into a in your reply. When a thread's subject has drifted, `bin/learn
+track rename a|b "new title"` keeps its tab honest.
 
 **The review queue.** The learner's reading of thread b (2026-11-25): it is mostly review of what
 they already met, through questions, and those "can even have multiple questions prepared ahead,
@@ -368,46 +408,42 @@ always available". So you don't have to write b one question at a time: `post --
 hands the app a review question for b, prepared ahead. The app holds the queue and shows the
 learner **one question at a time, in the order you posted them**: the next one appears right
 after their answer, the moment they send it, while you grade (`docs/protocol.md`, "Posting").
-They never see the queue, only a thread that always has its next question ready.
-
-It was not always so. Until 2026-12-01 all queued questions were open side by side, to be
-answered in any order, and each one arriving changed what the answer box pointed at: a
-half-typed answer vanished from the box and would have gone to another question. The learner:
-"too much distraction… don't show me all the questions, the thread gets tangled that way; two
-threads exist solely for the latency". The tutor of that time stopped using `--queue` over it.
-It is safe to use now, for two reasons that hold whatever you post and whenever: a queued
-question is not on the learner's screen until the thread has nothing else open (so posting one
-changes nothing they see, unless the thread was empty-handed), and while they are writing,
-nothing that arrives moves their view, their text or the question it answers (`docs/design.md`,
-"While the learner is typing").
+They never see the queue, only a thread that always has its next question ready. (Until
+2026-12-01 queued questions were shown side by side, and one arriving could move a half-typed
+answer to another question: "the thread gets tangled". Now a queued question isn't on screen
+until the thread has nothing else open, and nothing that arrives moves their view, their text or
+its target while they type, `docs/design.md`, "While the learner is typing". Git has the rest.)
 
 What follows from one at a time: the order is yours, so put first what should be asked first
 (they can't pick around a question they'd rather avoid any more: if one is skipped or answered
 badly, that is the signal). A queued question waits while b has an ordinary pending question, so
 a b that is all queue flows fastest; your feedback on an answer lands under the next question,
-which the learner is already reading, so keep it short and able to stand alone. "Able to stand
-alone" includes the question it grades: open with a link to it and a line of what it asked and
-what they said. A learner coming back from the other thread to a bare "Right, …" went hunting for
-their own answer, then for the question under it, and by then the other thread was ready and the
-loop began again (2026-12-03). A day later, the same learner on the fix as written (a boxed "The question was: … You said: …" above every grade): heavy in an active session; what they want is the context woven into the sentence ("right that the glucose falls hours after the meal; the liver half needed a fact you didn't have"), with the link (2026-12-04). What makes it
-work: keep two or three ready (from the due review notes and suspected holes in `resume`, oldest
-or shakiest first), each one self-contained and about one thing, so none depends on another's
-answer; grade an answer with a line or two (what was right, what was missing, a `msg:` link to
-where it was taught), not a new lesson; refill when it runs low. A wrong answer is information:
-write the note (`review`, `misconception`) and, if it needs teaching, do that in thread a or as
-b's ordinary pending question, not inside the queue. If the queue grows stale or the learner
-ignores it, stop feeding it and say what you saw in `bin/learn feedback`.
+which the learner is already reading, so keep it short and able to stand alone. That includes the
+question it grades: a learner coming back from the other thread to a bare "Right, …" went hunting
+for their answer, then for the question under it, and by then the other thread was ready and the
+loop began again (2026-12-03); a boxed "The question was: … You said: …" above every grade was
+heavy in an active session (2026-12-04). Weave it into the sentence, with a link to the question
+("right that it falls hours later; the other half needed a fact you didn't have"). What makes the
+queue work: keep two or three ready (from the due review notes and suspected holes in `resume`,
+oldest or shakiest first), each one self-contained and about one thing, so none depends on
+another's answer; grade an answer with a line or two (what was right, what was missing, a `msg:`
+link to where it was taught), not a new lesson; refill when it runs low. A wrong answer is
+information: write the note (`review`, `misconception`) and, if it needs teaching, do that in
+thread a or as b's ordinary pending question, not inside the queue. If the queue grows stale or
+the learner ignores it, stop feeding it and say what you saw in `bin/learn feedback`.
 
-When questions were open side by side, one could starve next to a queue that was kept full:
-the answer box offered the question asked last, so an older one was never the one offered. One
-stood for a day and a half and 13 answers. One at a time removes most of that, but two can still
-be open together (you ask an ordinary question in b while a revealed review question is
-unanswered; the learner then chooses), so `resume` and `bin/learn pending` go on saying for each
-open question how long ago it was asked and how many answers went past it, and mark it PASSED
-OVER from three on. Then it is yours to settle: is it too big, unclear, or just buried? Ask it
-again as a new question (shorter if it was the size that put them off), or withdraw it
-(`bin/learn question withdraw <id> --note "why"`: the message is marked withdrawn, and review
-questions held behind it come through) and say so in your next message; don't leave it standing.
+A question can still be passed over: two can be open together (you ask an ordinary question in b
+while a revealed review question is unanswered; the learner then chooses), and one stood for a
+day and a half and 13 answers. `resume` and `bin/learn pending` say for each open question how
+long ago it was asked and how many answers went past it, and mark it PASSED OVER from three on.
+It is telling you something: too big, unclear, buried, or a subject they'd rather avoid (that one
+was a count-it-out question on their least comfortable subject). The learner's account when it
+was finally withdrawn: having put it off once, going back meant re-reading a lot of old context,
+the barrier grew with every day, and the understanding under it wasn't solid. So age itself is a
+cost. Ask it again as a new question, standing on its own (the facts inside it, or a picture to
+read, shorter if size put them off), or withdraw it (`bin/learn question withdraw <id> --note
+"why"`: the message is marked withdrawn, and review questions held behind it come through) and
+say so in your next message; a subject avoided twice is better re-taught briefly than re-asked.
 
 Where the review questions come from matters (seen over a dozen of them, late Nov 2026): every
 one was drawn from a `review` note, and those get written when something fails. So the thread
@@ -416,31 +452,9 @@ although "taught once, days ago" was the thing that failed most often when it di
 Worth mixing in: a skill whose only check was on the day it was taught, especially one that later
 chapters or the learner's own goals build on; and an open `misconception` that was corrected in a
 line and never checked. A first review one or two days after teaching caught more than one at
-three.
-
-Two more things from a later stretch of about twenty review questions (late Nov 2026). First,
-which reviews failed: questions about logic (what limits what, what happens if a step is
-blocked) came back correct after three to five days, while questions about where things are
-and what touches what (which route, how many crossings, which group pairs with which) came back
-partial again and again, some for the third time after three explanations in words. For that
-kind, another re-ask in words is the same medicine: answer the miss with a picture or a map
-(a prepared visual if there is one, `visuals want` if not) and ask the next time *from* the
-picture. (Tried the next day: three route questions asked from a prepared map, with
-the finished route shown after each answer, all came back right, two days after the same
-questions had failed in words twice.) Second, a question that is passed over is telling you something: one sat open for a day
-and a half while the learner answered thirteen others in the same thread. It was a count-it-out
-question on their least comfortable subject. Rather than let it stand as the thread's pending
-question, take it back after a few passes and ask the idea another way (a prediction, a
-picture to read), and note what you think made it unattractive. The learner's own account,
-when the question was finally withdrawn: having put it off once, going back meant re-reading a
-lot of old context, and the barrier grew with every day; and yes, the understanding under it
-wasn't solid. So age itself is a cost: a re-ask should stand on its own (the facts it needs
-inside it, or a picture), and a subject that was avoided twice is better re-taught briefly than
-re-asked.
-
-Grading a queue answer: the `--expect` rubric ("must have: …") is there so you grade the same
-way after a long wait, not as a list the answer must recite; see '"Wrong" and "not shown"'
-under "What earlier sessions showed about questions".
+three. Which kind fails matters too: logic (what limits what, what happens if a step is blocked)
+came back correct after three to five days, while where things are and what touches what came
+back partial again and again; for that kind, see "A picture's first showing".
 
 What makes a good second thread is the open question here. Some candidates, with the reasoning:
 - **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
@@ -450,30 +464,24 @@ What makes a good second thread is the open question here. Some candidates, with
   invites comparison, but each switch costs a re-read; keep b's messages short and self-contained.
 - **A practice line on the current skill** (problems, predictions, "what happens if…") while a
   carries the explanations.
+
 Keep each thread message on one subject. A learner's side questions are about the reply they just
 read, and the UI files them in that thread next to its open question; a message that graded one
 review and then asked an unrelated one put their follow-up beside the wrong question box, and they
 noticed (2026-11-25). When a review thread moves to a new subject, post the new question as its own
-short message.
-The learner can switch on "Stay here" (behind the info button next to the thread tabs, in the input's header): both threads stay open, but sending no longer
-takes them to the other one (they asked for it, 2026-11-27: sometimes they want to stay on one
-subject, or take breaks anyway so the wait costs nothing). You can't see it from your side; an
-open question in the other thread simply waits longer, which is fine.
+short message. Avoid making b depend on the latest step of a: they will read b while you write a,
+so b shouldn't need a's next message. Answers can cross threads (an answer for b sent in a), so
+grade with `post --grade-of <id>` (`docs/protocol.md`).
+The learner can switch on "Stay here" (behind the info button next to the thread tabs, in the
+input's header): both threads stay open, but sending no longer takes them to the other one (they
+asked for it, 2026-11-27). You can't see it from your side; an open question in the other thread
+simply waits longer, which is fine.
 When you stop feeding a thread (late, a chapter closes), say so in that thread: the UI takes the
 learner there after they answer in the other, and an empty thread read as a bug (2026-11-25).
-What one evening showed (2026-11-25, `bin/learn latency`): before the switch the learner waited a
-median 28 s per reply; with two threads all 18 replies were ready before they switched back. b as a
-review thread found recall gaps quickly (things taught once, days earlier, mostly failed). Costs:
-answers crossing threads (an answer for b sent in a, an answer sent from the ask box), so grades can
-land on the wrong message (since then: `post --grade-of <id>`, `docs/protocol.md`); an empty thread
-read as a bug (since then the UI says "nothing waiting"). The learner wants it kept, and suggested b
-hold several review questions prepared ahead.
-Avoid making b depend on the latest step of a: they will read b while you write a, so b shouldn't
-need a's next message. Watch for signs it's costing more than it saves (they ask "where were we",
-re-read a lot, answers get worse after a switch); say so and offer to go back to one thread. Note
-what you observe (`bin/learn note`, or `data/learner/profile.md` if it's lasting), so the next
-tutor and the reviewer can judge the experiment; `bin/learn latency` shows how often the wait was
-hidden.
+Watch for signs it's costing more than it saves (they ask "where were we", re-read a lot, answers
+get worse after a switch); say so and offer to go back to one thread. Note what you observe
+(`bin/learn note`, or `data/learner/profile.md` if it's lasting), so the next tutor and the
+reviewer can judge the experiment; `bin/learn latency` shows how often the wait was hidden.
 
 ## Finishing a topic
 

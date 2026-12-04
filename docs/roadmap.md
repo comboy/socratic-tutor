@@ -57,6 +57,21 @@ worth keeping, roughly in order of how soon they'd pay off.
   today) may be what method.md needs too: a short ranked head, the evidence kept below or in git
   history, and an observation retired once it has held for a week and become how tutors work.
   Measure before and after with `bin/learn signals` (misses per learner message, reply lengths).
+  Done 2026-12-04 (reviewer): method.md opens with "Before you post: the short list", eleven
+  points ranked by what the human-body sessions of 12-03/12-04 lost round trips on (untaught
+  nouns and facts in boxes, the tutor's own shorthand pointing at nothing, the point that
+  mattered sitting low in a long reply, a slip graded before asking, no cold review after a
+  gap), each pointing to its section; room left for a twelfth (the builder's fold and private
+  blocks). Below it, paragraphs that said the same thing were merged (the box read alone; grading,
+  "not shown" and the no-grade cases; the queue's history cut to what is still live); the rules
+  are the same, plus two the sessions showed missing: ask before grading a line that reads like
+  a slip, and name the part of a picture you point at. Baseline (human-body, 12-03 23:00 to
+  12-04): 6 of 22 replies over 400 words, 3 misses in 22 learner messages, median 238 words. The
+  next review measures the same with `bin/learn signals human-body --since 2026-12-04.61`
+  over a comparable stretch (20+ learner messages); also worth counting by hand, since signals
+  doesn't: round trips spent on the tutor's wording (an undefined shorthand, an untaught word in
+  a box; about ten on 12-04). If neither moves, the short list didn't bind either, and the next
+  step is probably mechanical (post warning on length or on untaught terms in a box, #149/#150).
 
 ## Reliability of the message path
 
