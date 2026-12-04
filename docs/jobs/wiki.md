@@ -33,6 +33,11 @@ page probably needs a reader. Each line is a pointer, not a verdict; the lessons
 (`bin/learn show <id>`: the reading view, a drawing folded to one line, `--raw` when you want its
 code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
 
+- **Open questions.** The lesson's pending questions and the review queue, each with its rubric
+  and the pages near it (its skill's chapter pages, the term pages of its terms). A page that
+  tells what one of them asks answers it for the learner: one such sentence was found on a page
+  on 2026-12-01. Leave that out until the question is answered, and take out any you find.
+
 - **Fog that may have lifted.** A fog line names a skill that had lessons since the page was
   written, or a term first taught since. Read those lessons: what they taught moves out of the
   fog into the text (with the lesson link), what they didn't stays. A skill at level 2 can still
