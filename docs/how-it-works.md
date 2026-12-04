@@ -24,8 +24,11 @@ humans.
   exchange in the conversation.
 - Views (keys `1`–`6`): **Learn**, **Map** (how the subject works, coloured by your level),
   **Tree** (the skills as a tech tree: what builds on what, what you're ready for, and
-  foundations from outside the topic), **Wiki** (a main page listing what you've covered, cheat sheet, pages, glossary, skills,
-  "You": what the tutor has noticed about your understanding, sessions), **Stats**, and
+  foundations from outside the topic), **Wiki** (your Wikipedia of what you know: a main page
+  listing what you've covered by chapter, the chapter and term pages, the glossary; read in the
+  middle, its links open their pages there), **Notebook** (the cheat sheet, progress with the
+  statistics, skills, sessions, "You": what the tutor has noticed about your understanding, the
+  tutor's notes), and
   **Questions** (yours: each kept question with the skills its answer builds on and how many
   are in place, and every question you asked along the way with its reply; the button carries
   the number still open).
@@ -72,7 +75,7 @@ humans.
 - **The words you keep forgetting:** when you start typing a glossary term in the answer box, a
   small list offers it with its definition (Tab inserts it; Settings switches this off). When the
   word is gone altogether, "Find term" under the box (Ctrl+Space) searches by what it means.
-  The rest of the profile, and Wiki → You, is what the tutors have noticed; the knowledge pill
+  The rest of the profile, and Notebook → You, is what the tutors have noticed; the knowledge pill
   there is what you know in a topic, as one file you can hand to any other tool.
 
 **What the agents may do.** The tutor runs in a terminal nobody watches (you're in the browser)

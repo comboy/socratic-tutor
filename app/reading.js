@@ -55,6 +55,27 @@ function readingView(text, opts = {}) {
   return out + inline(src.slice(at));
 }
 
+// What a message shows unfolded and what it keeps folded: `:::nitty` (the optional nitty-gritty)
+// and `:::details` open only on a click, so a reply's length as the learner meets it leaves them
+// out (app/signals.js counts them apart). Fences are skipped; a block nested in a folded one is
+// folded with it. -> { open, folded } (text; the folded blocks' markers dropped)
+const FOLDED = new Set(['nitty', 'details']);
+function foldedSplit(text) {
+  const open = [], folded = [];
+  let fence = null, depth = 0;   // depth: ::: blocks open inside the folded one (0: not in one)
+  for (const line of String(text || '').split('\n')) {
+    const f = line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (f) { if (!fence) fence = f[1]; else if (line.trim().startsWith(fence)) fence = null; }
+    else if (!fence) {
+      const o = line.match(/^:::\s*([a-z]+)/);
+      if (o && (depth || FOLDED.has(o[1]))) { depth++; continue; }
+      if (depth && /^:::\s*$/.test(line)) { depth--; continue; }
+    }
+    (depth ? folded : open).push(line);
+  }
+  return { open: open.join('\n'), folded: folded.join('\n') };
+}
+
 // ---- shortening by block
 // The old way cut the middle out of a long message, which is where its table or its question
 // usually stood, and the next message refers to exactly those. Here the message is taken apart
@@ -80,7 +101,7 @@ function blocks(text) {
   push();
   return out;
 }
-const kindOf = b => /^:::question/.test(b) ? 'question' : DRAWING.test(b) ? 'drawing' : /^ {0,3}(`{3,}|~{3,})[ \t]*viz\b/.test(b) ? 'viz'
+const kindOf = b => /^:::question/.test(b) ? 'question' : /^:::\s*(nitty|details)\b/.test(b) ? 'folded' : DRAWING.test(b) ? 'drawing' : /^ {0,3}(`{3,}|~{3,})[ \t]*viz\b/.test(b) ? 'viz'
   : b.split('\n').length > 2 && b.split('\n').every(l => /^\s*\|/.test(l)) ? 'table' : 'prose';
 
 // the middle out of a paragraph, at word ends, saying how much
@@ -104,6 +125,8 @@ function shorten(text, budget) {
   for (const b of B) {
     if (b.kind === 'viz') { b.text = readingView(b.text, { fold: true, hint: '' }); b.kind = 'drawing'; }
     else if (b.kind === 'drawing') b.text = b.text.replace(/; [^;"\]]*\]$/, ']');
+    // a folded part (the nitty-gritty, a deeper dive) is what the learner may never have opened: its line only
+    else if (b.kind === 'folded') { const [, k, t] = b.text.match(/^:::\s*([a-z]+)\s*(.*)/); b.text = `[folded :::${k}${t.trim() ? ` "${oneLine(t, 80)}"` : ''}, ${kb(b.text.length)} left out]`; }
   }
   // 2. the middle of long paragraphs: the longest give the most, down to a floor that still reads
   // (each pass cuts from the original, so a paragraph is never cut twice into "… … …")
@@ -149,4 +172,4 @@ function fromReadingView(source, text) {
   return readingView(source).split('\n').filter(l => l.trim() && !src.has(l) && got.has(l));
 }
 
-module.exports = { readingView, shorten, gist, blocks, fromReadingView };
+module.exports = { readingView, shorten, gist, blocks, fromReadingView, foldedSplit };

@@ -157,6 +157,7 @@ function topicPayload(slug) {
     glossary: S.parseGlossary(S.readText(path.join(d, 'glossary.md'), '')),
     nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
+    cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
     pages: S.readPages(slug),
@@ -218,6 +219,14 @@ const routes = {
     return { slug, title: m.title, last: files.length ? files[files.length - 1].slice(0, 10) : null, created: m.created || null };
   }),
   'GET /api/learner': () => learnerPayload(),
+  // every course's glossary, for the glossary's "Other courses" switch (web/js/panels.js): the
+  // words, the level of each term's skill in its own course, and whether it has a page there
+  'GET /api/glossaries': () => S.listTopics().map(slug => {
+    const meta = S.loadTopicMeta(slug);
+    let pages = []; try { pages = fs.readdirSync(S.termPagesDir(slug)).filter(f => f.endsWith('.md')).map(f => ({ name: f.normalize('NFC').slice(0, -3) })); } catch {}
+    return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => ({ term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
+      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!S.pageForTerm(g, pages) })) };
+  }),
   // the System page's numbers: tutor session, tokens, reply times, delivery, jobs, this server
   'GET /api/system': (_req, url) => Y.system({ topic: url.searchParams.get('topic'), status: publicStatus(), clients: clients.size, pendingRestart }),
   // New topic from the browser: scaffold it, journal the learner's request as a START message and
@@ -373,7 +382,7 @@ const routes = {
     try { S.commitData(`Questions: the learner added ${note.id} on the Questions page`, [path.join(S.topicDir(b.topic), 'notes.json')]); } catch (e) { log('question commit: ' + e.message); }
     return { note };
   },
-  // The learner's instructions to every tutor (Wiki → You): the "In my own words" section of
+  // The learner's instructions to every tutor (Notebook → You): the "In my own words" section of
   // learner/profile.md. Saved, committed (it's the learner's own text: worth its history), and
   // the running tutor sees the new version with the next message (`bin/learn wait`).
   'POST /api/instructions': async (req) => {

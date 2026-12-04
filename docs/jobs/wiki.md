@@ -70,6 +70,13 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   it twice or more; a word in passing doesn't count), and **term pages without fog**: the least
   pressing kinds; see "How much to do".
 - **Broken links** are also in `bin/learn check <topic>`, which must be clean when you finish.
+- **The cheat sheet behind the lessons.** The header's "Cheat sheet:" line says when it last
+  changed and, when skills rose a level or many terms were first taught since, "BEHIND" with
+  which. The learner uses it while learning and found it stale (2026-12-04), so a sheet marked
+  behind is brought current in this run, before the least pressing pages: a line, a row or an
+  embed for each thing now known well enough to be worth a glance, and out with what has become
+  second nature (`docs/protocol.md`, "The cheat sheet"). Tutors keep it during the lessons too;
+  this is the net under them.
 - The header lists the chapter pages with the skills they link and each skill's level now,
   taught skills that no chapter page links, terms from the lessons without a page, and whether
   the main page has a lead.

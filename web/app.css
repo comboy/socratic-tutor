@@ -150,7 +150,7 @@ textarea.input { resize: none; font: 14.5px/1.5 var(--sans); min-height: 64px; }
 .views .count { color: var(--faint); font-size: 11px; font-weight: 600; margin-left: -2px; }
 /* six views: where the bar gets tight the words stay (they say more than the icons), then the app's name goes */
 @media (max-width: 1250px) { .views button { padding: 0 8px; } .views button .ico { display: none; } }
-@media (max-width: 1000px) { .toolbar { gap: 7px; } .app-mark { display: none; } .topic-pick select { max-width: 170px; } }
+@media (max-width: 1000px) { .toolbar { gap: 7px; } .app-mark { display: none; } .topic-pick select { max-width: 150px; } .views button { padding: 0 6px; } }
 .search-field { display: flex; align-items: center; gap: 8px; width: 250px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); color: var(--faint); cursor: text; }
 .search-field span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toolbar > * { flex-shrink: 0; } .toolbar .search-field { flex-shrink: 1; min-width: 34px; }
@@ -540,6 +540,18 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .callout-fog { border-style: dashed; border-color: var(--faint); background: transparent; color: var(--muted); }
 .callout-fog .callout-label { background: transparent; color: var(--faint); font-style: italic; border-bottom: 1px dashed var(--line); }
 .callout-fog .callout-body { opacity: .85; }
+/* :::nitty: how it really goes, in full (docs/formats.md). Folded; the fold says what is inside and
+   that nothing in it is to be remembered, so skipping it costs nothing and opening it is a peek.
+   No band and no colour of its own: it is the lesson's margin, not a callout competing with it. */
+details.callout.callout-nitty { background: transparent; border: 1px solid var(--line-soft); border-left: 3px solid var(--faint); }
+details.callout.callout-nitty > summary { background: transparent; font-weight: 500; color: var(--muted); flex-wrap: wrap; row-gap: 2px; }
+details.callout.callout-nitty .nitty-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+details.callout.callout-nitty .nitty-title { color: var(--fg); font-weight: 600; min-width: 0; }
+details.callout.callout-nitty .nitty-note { margin-left: auto; font-size: 11px; font-style: italic; color: var(--faint); }
+details.callout.callout-nitty[open] > summary { border-bottom: 1px dashed var(--line-soft); }
+details.callout.callout-nitty > .callout-body { font-size: .95em; }
+/* :::private (personal health content): exactly like the text around it on screen */
+.private-part { display: contents; }
 details.callout summary { cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 650; color: var(--fg); list-style: none; display: flex; align-items: center; gap: 6px; background: var(--band); }
 details.callout summary::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; }
 details.callout[open] summary::before { content: "▾"; }
@@ -848,6 +860,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .title-block { padding: 12px 14px 10px; border-bottom: 1px solid var(--line); background: var(--card); }
 .title-block h2 { margin: 0 0 6px; font-size: 18px; color: var(--fg-strong); line-height: 1.25; }
 .title-block h2 .sid { font: 600 13px var(--mono); color: var(--faint); margin-right: 6px; }
+.title-block .term-read { margin-top: 8px; }
 .title-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); }
 .def { font-size: 14.5px; }
 .occ { display: flex; flex-direction: column; }
@@ -1024,6 +1037,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 
 /* small helpers (formerly inline styles) */
 .group-h .group-note { font-size: 12px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--muted); }
+.group-h .group-note.one-line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .gl-name .sid { font: 12px var(--mono); color: var(--faint); margin-right: 6px; }
 .reader-title { flex: 1; align-self: center; font-size: 14px; }
 .node-sub { margin-top: 6px; }
@@ -1033,7 +1047,9 @@ svg text { -webkit-user-select: none; user-select: none; }
 
 /* ============ glossary: expansions (full:), parts, sort ============ */
 .seg-small button { height: 20px; padding: 0 8px; font-size: 11.5px; }
-.group-h .seg { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.group-h .seg { text-transform: none; letter-spacing: 0; font-weight: 500; flex: none; }
+.seg-small button { white-space: nowrap; }
+.group-h .gl-others { flex: none; }
 .dock-search { display: flex; gap: 6px; align-items: center; }
 .dock-search .input { flex: 1; min-width: 0; }
 .term-full { margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
@@ -1073,6 +1089,14 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* ============ term pages (terms/<name>.md) ============ */
 .gl-has-page { display: inline-flex; margin-left: 6px; color: var(--r3); vertical-align: -2px; }
 .gl-has-page .ico { width: 13px; height: 13px; }
+/* other courses' terms in the glossary (panels.js othersToggle): the switch, pressed while on; the course a term is from */
+.gl-others { height: 22px; padding: 0 7px; font-size: 11.5px; white-space: nowrap; }
+.gl-others .ico { width: 13px; height: 13px; }
+.gl-others.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
+.dock-search .gl-others { padding: 0 6px; }
+.gl-course { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 15px; color: var(--muted); background: var(--well); vertical-align: 1px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }
+.gl-course-here { border-color: var(--accent-line); color: var(--accent); }
+.gl-other .gl-short, .gl-other .gl-def { opacity: .85; }
 .term-page > .group-h .ico { color: var(--r3); }
 .term-md { font-size: 14.5px; }
 .term-md > :first-child { margin-top: 0; }
@@ -1174,6 +1198,9 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .ov-all { color: var(--muted); font-size: 12.5px; } .ov-all:last-child { border-bottom: 0; }
 /* the wiki's main page: the lead, then what was covered by chapter of the skill tree; what wasn't is fog (dimmer, dashed) */
 .sheet.mp-top, .sheet.mp-contents { margin-bottom: 14px; } .sheet.mp-contents, .sheet.mp-contents + .sheet { margin-top: 0; }
+/* the Notebook (notebook.js): its pages are stacks of sheets, close together like the wiki's main page */
+.notebook .sheet { margin-bottom: 14px; } .notebook .sheet + .sheet { margin-top: 0; }
+.sheet > .actions .cs-at { white-space: nowrap; }
 .mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
 .mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }

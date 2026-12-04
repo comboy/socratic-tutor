@@ -20,6 +20,10 @@ export function openDock(type, id, { replace = false } = {}) {
   renderDock();
   renderLeft();
 }
+// A term or a skill, from a panel: on a wiki page (full) the page of it, in the middle where the
+// wiki is read; in the side panel, its card there. The learner, 2026-12-04: "the content of wiki
+// should be displayed in the middle column" (a page's links opened in the narrow side panel).
+const see = (full, type, id) => full ? go('wiki', type, id) : openDock(type, id);
 export function setDock(open) { document.body.classList.toggle('dock-open', open); store.set('dockOpen', open); $('#dockBtn').classList.toggle('on', open); }
 function backToTab(tab) { store.set('dockTab', tab); app.dockStack = []; renderDock(); renderLeft(); }
 export function renderDock() {
@@ -36,7 +40,7 @@ export function renderDock() {
     h('button', { class: 'icon-btn', title: 'Close panel  ]', onclick: () => setDock(false) }, icon('close')));
   const body = h('div', { class: 'dock-body' });
   if (top) {
-    const label = { term: 'Glossary term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
+    const label = { term: 'Glossary term', fterm: 'Another course’s term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
       h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
       h('b', { text: label })));
@@ -59,19 +63,74 @@ function dockGlossary(body) {
     let section = null;
     for (const { t, section: S } of items) {
       if (S !== section) { section = S; list.append(h('div', { class: 'gl-letter', text: S })); }
-      const sk = t.skill ? skillById(app.topic.meta, t.skill) : null;
-      const lv = sk ? levelOf(sk.node) : 0;
-      list.append(h('button', { class: 'gl-item', onclick: () => openDock('term', t.term) },
-        lvChip(lv, sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
-        h('span', { class: 'gl-term' }, t.term, t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, termPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
+      const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
+      const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
+      list.append(h('button', { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
+        lvChip(lv, t.from ? `your level in ${t.from.title}: ${fmtLevel(lv)}` : sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
+        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
     if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
   };
   q.addEventListener('input', draw);
   q.addEventListener('keydown', ev => { if (ev.key === 'Enter') list.querySelector('.gl-item')?.click(); });
-  body.append(h('div', { class: 'dock-search' }, q, sortToggle(draw)), list);
+  body.append(h('div', { class: 'dock-search' }, q, sortToggle(draw), othersToggle(draw, { short: true })), list);
   draw();
+  ensureOthers(draw);
+}
+
+// ---------------------------------------------------------------- other courses' terms
+// A switch in both glossaries, off by default, that adds the terms of the learner's other courses,
+// each labelled with its course; a word that is in this course too gets this course's label as
+// well, so the two are told apart. Asked for (2026-12-03) and confirmed as a switch, not a shared
+// glossary (decision 5, #128): a course's glossary stays its own, the others are a look across.
+// Their entries carry `from` ({ slug, title }), their own `level` (of their skill, in their course)
+// and `page`; no skill, refs or parts, which would name this course's things.
+const courses = { at: 0, list: [], loading: null };
+const OTHERS_FRESH = 60e3;
+export const othersOn = () => !!store.get('glossaryOthers', false) && (app.topics || []).length > 1;
+function loadOthers() {
+  if (courses.loading) return courses.loading;
+  courses.loading = getJSON('/api/glossaries').then(all => {
+    courses.list = all.flatMap(c => c.terms.map(t => ({ ...t, from: { slug: c.slug, title: c.title }, skill: null, skills: [], refs: [], parts: [], see: [] })));
+    courses.at = Date.now();
+  }).catch(() => {}).finally(() => { courses.loading = null; });
+  return courses.loading;
+}
+// load (or refresh) them when the switch is on, and draw again when they are there
+export function ensureOthers(redraw) { if (othersOn() && Date.now() - courses.at > OTHERS_FRESH) loadOthers().then(() => { if (othersOn()) redraw(); }); }
+const otherEntries = () => othersOn() ? courses.list.filter(t => t.from.slug !== app.topic.slug) : [];
+// this course's words that another course has too (lower case), while the switch is on
+function twins() { const o = new Set(otherEntries().map(t => t.term.toLowerCase())); return o; }
+export function courseTag(t) {
+  if (t.from) return h('span', { class: 'gl-course', title: `A term of your course ${t.from.title}`, text: t.from.title });
+  return othersOn() && twins().has(t.term.toLowerCase()) ? h('span', { class: 'gl-course gl-course-here', title: 'This course’s; another of your courses has the word too', text: app.topic.meta.title }) : null;
+}
+export const hasPage = t => t.from ? !!t.page : !!termPage(t);
+export function othersToggle(redraw, { short = false } = {}) {
+  if ((app.topics || []).length < 2) return null;
+  const b = h('button', { class: 'btn btn-small gl-others' + (othersOn() ? ' on' : ''), title: 'Add the terms of your other courses, each labelled with its course', 'aria-pressed': String(othersOn()), onclick: async () => {
+    store.set('glossaryOthers', !othersOn());
+    b.classList.toggle('on', othersOn()); b.setAttribute('aria-pressed', String(othersOn()));
+    if (othersOn() && !courses.at) await loadOthers();
+    redraw();
+    // one setting for both glossaries: the other one follows
+    if (short) { if (app.view === 'wiki' && app.args[0] === 'glossary') go('wiki', 'glossary'); }
+    else if (!app.dockStack.length && store.get('dockTab', 'glossary') === 'glossary') renderDock();
+  } }, icon('book'), short ? 'Others' : 'Other courses');
+  return b;
+}
+// A term of another course, in the side panel: what it is there, and the way to its page in that course.
+function foreignTerm(body, id) {
+  const i = String(id).indexOf('/'), slug = id.slice(0, i), name = id.slice(i + 1);
+  const t = courses.list.find(x => x.from.slug === slug && x.term === name);
+  if (!t) { body.append(h('div', { class: 'empty-row', text: courses.at ? `No term “${name}” in that course.` : 'Loading…' })); if (!courses.at) loadOthers().then(renderDock); return; }
+  body.append(h('div', { class: 'title-block' },
+    h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
+    t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
+    h('div', { class: 'title-meta' }, lvChip(t.level, `your level in ${t.from.title}`), courseTag(t), t.aliases?.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
+    h('button', { class: 'btn btn-small term-read', title: `Open it in ${t.from.title}’s wiki (switches the course)`, onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? `Read its page in ${t.from.title}` : `Open in ${t.from.title}`)));
+  body.append(group('Definition', h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
 }
 
 // ---------------------------------------------------------------- glossary order
@@ -94,12 +153,15 @@ export function lastMentionOf(t) {
   const e = occurrences(t).at(-1)?.e;
   return e ? { id: e.id, day: String(e.id).split('.')[0], ts: e.ts } : null;
 }
-export function sortedGlossary(mode = store.get('glossarySort', 'alpha')) {
-  if (mode !== 'new' && mode !== 'recent') return [...app.topic.glossary].sort(alpha).map(t => ({ t, section: t.term[0].toUpperCase() }));
+export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own = false } = {}) {
+  const theirs = own ? [] : otherEntries();   // (other courses' terms: while the switch is on)
+  if (mode !== 'new' && mode !== 'recent') return [...app.topic.glossary, ...theirs].sort(alpha).map(t => ({ t, section: t.term[0].toUpperCase() }));
   const when = mode === 'new' ? introOf : lastMentionOf;
   return app.topic.glossary.map(t => ({ t, intro: when(t) }))
     .sort((a, b) => (!a.intro || !b.intro ? !a.intro - !b.intro : b.intro.ts.localeCompare(a.intro.ts)) || alpha(a.t, b.t))
-    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not in a message yet' }));
+    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not in a message yet' }))
+    // their dates are another course's lessons: those terms follow, A–Z
+    .concat(theirs.sort(alpha).map(t => ({ t, section: 'Other courses' })));
 }
 // The glossary as a filter box shows it: everything in the chosen order, or, while something is
 // typed, the matches ranked (terms.js rankTerms: name from its start, inside the name, the
@@ -216,12 +278,15 @@ export function termPanel(body, name, { full = false } = {}) {
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
     h('div', { class: 'title-meta' },
-      sk ? h('button', { class: 'chip chip-btn', onclick: () => openDock('skill', sk.id) }, lvChip(lv), `${sk.id} ${sk.name}`) : null,
-      ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? h('button', { class: 'chip chip-btn', title: s2.name, onclick: () => openDock('skill', s2.id) }, lvChip(levelOf(s2.node)), s2.id) : null; }),
+      sk ? h('button', { class: 'chip chip-btn', onclick: () => see(full, 'skill', sk.id) }, lvChip(lv), `${sk.id} ${sk.name}`) : null,
+      ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? h('button', { class: 'chip chip-btn', title: s2.name, onclick: () => see(full, 'skill', s2.id) }, lvChip(levelOf(s2.node)), s2.id) : null; }),
       t.size ? h('span', { class: 'chip', title: 'size in Llama-2-7B', text: t.size }) : null,
       ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: `Its colour in diagrams (key "${x.key}")` },
         h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? `${x.label} in diagrams` : 'in diagrams')),
-      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null)));
+      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
+    // in the side panel, a term with a page of its own offers it at the top, as the main content:
+    // a long article reads better wide (the learner, 2026-12-04; the link at the bottom went unseen)
+    !full && page ? h('button', { class: 'btn btn-small term-read', title: 'Open this term’s page in the middle, as the main content', onclick: () => go('wiki', 'term', t.term) }, icon('page'), 'Read its page') : null));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
   body.append(group('Definition', h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope')), t.body ? own(rich(t.body, 'hl-scope')) : null)));
@@ -230,14 +295,14 @@ export function termPanel(body, name, { full = false } = {}) {
       h('span', { class: 'group-note', title: `topics/${app.topic.slug}/terms/${page.name}.md`, text: `written from your lessons · ${fmtDate(page.mtime.slice(0, 10))}` })),
     h('div', { class: full ? 'sheet-pad' : 'group-b' }, own(rich(page.text, 'wiki-md term-md hl-scope')))));
   else if (full) body.append(group([icon('page'), 'What you know'], h('div', { class: 'empty-row', text: 'No page for this term yet. The tutor writes it right after the next lesson that teaches this term; the wiki job (I’m away) catches up on the ones taught earlier.' })));
-  if (t.parts.length) body.append(group(['Built from', h('span', { class: 'count', text: String(t.parts.length) })], h('div', { class: 'parts' }, ...t.parts.map(partRow))));
-  if (t.see.length) body.append(group('Related terms', h('div', { class: 'group-b chips' }, ...t.see.map(s => h('button', { class: 'chip chip-btn' + (termEntry(s) ? '' : ' missing'), text: s, onclick: () => openDock('term', s) })))));
+  if (t.parts.length) body.append(group(['Built from', h('span', { class: 'count', text: String(t.parts.length) })], h('div', { class: 'parts' }, ...t.parts.map(p => partRow(p, full)))));
+  if (t.see.length) body.append(group('Related terms', h('div', { class: 'group-b chips' }, ...t.see.map(s => h('button', { class: 'chip chip-btn' + (termEntry(s) ? '' : ' missing'), text: s, onclick: () => see(full, 'term', s) })))));
   const L = linkedFrom(t);
   const nodes = (app.topic.map?.nodes || []).filter(n => (n.terms || []).some(x => termEntry(x) === t));
   const nLinks = L.parts.length + L.terms.length + L.pages.length + nodes.length;
   if (nLinks) body.append(group(['Linked from', h('span', { class: 'count', text: String(nLinks) })], h('div', { class: 'group-b links-from' },
-    L.parts.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Part of' }), ...L.parts.map(termChip)) : null,
-    L.terms.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Terms' }), ...L.terms.map(termChip)) : null,
+    L.parts.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Part of' }), ...L.parts.map(g => termChip(g, full))) : null,
+    L.terms.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Terms' }), ...L.terms.map(g => termChip(g, full))) : null,
     L.pages.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Pages' }), ...L.pages.map(pg => h('button', { class: 'chip chip-btn', onclick: () => go('wiki', 'page', pg.name) }, icon('page'), pg.title))) : null,
     nodes.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'On the map' }), ...nodes.map(n => h('button', { class: 'chip chip-btn', title: n.sub || '', onclick: () => go('map', n.id) }, icon('map'), n.label))) : null)));
   if (L.pics.length) body.append(group(['Pictures from your lessons', h('span', { class: 'count', text: String(L.pics.length) })], h('div', { class: 'term-pics' },
@@ -256,16 +321,16 @@ export function termPanel(body, name, { full = false } = {}) {
     h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
     full ? null : h('button', { class: 'btn', onclick: () => go('wiki', 'term', t.term) }, icon('wiki'), page ? 'Open its page' : 'Open in wiki')));
 }
-function termChip(g) {
+function termChip(g, full) {
   const sk = g.skill ? skillById(app.topic.meta, g.skill) : null;
-  return h('button', { class: 'chip chip-btn', title: plain(g.short, 1000), onclick: () => openDock('term', g.term) }, lvChip(sk ? levelOf(sk.node) : 0), g.term, termPage(g) ? icon('page') : null);
+  return h('button', { class: 'chip chip-btn', title: plain(g.short, 1000), onclick: () => see(full, 'term', g.term) }, lvChip(sk ? levelOf(sk.node) : 0), g.term, termPage(g) ? icon('page') : null);
 }
 // a sub-term from `parts:`: level chip, name, its short definition
-function partRow(name) {
+function partRow(name, full) {
   const p = termEntry(name);
   if (!p) return h('div', { class: 'part missing', title: 'No glossary entry yet' }, lvChip(0), h('span', { class: 'gl-term', text: name }), h('span', { class: 'gl-short', text: 'not in the glossary yet' }));
   const sk = p.skill ? skillById(app.topic.meta, p.skill) : null;
-  return h('button', { class: 'part', onclick: () => openDock('term', p.term) }, lvChip(sk ? levelOf(sk.node) : 0),
+  return h('button', { class: 'part', onclick: () => see(full, 'term', p.term) }, lvChip(sk ? levelOf(sk.node) : 0),
     h('span', { class: 'gl-term' }, p.term, p.full ? h('span', { class: 'gl-full', text: plain(p.full, 80) }) : null),
     h('span', { class: 'gl-short', text: plain(p.short, 1000) }));
 }
@@ -289,11 +354,11 @@ export function skillPanel(body, id, { full = false } = {}) {
     h('button', { class: 'btn', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), 'Recap for me'),
     full ? null : h('button', { class: 'btn', onclick: () => go('wiki', 'skill', s.id) }, icon('wiki'), 'Wiki page')));
   if (s.children?.length) body.append(group(['Subskills', h('span', { class: 'count', text: String(s.children.length) })], h('div', { class: 'kids' },
-    ...s.children.map(c => h('button', { class: 'kid' + (levelOf(c) === 0 ? ' fog' : ''), title: c.name, onclick: () => openDock('skill', c.id) }, lvChip(levelOf(c)), h('span', { class: 'sid', text: c.id }), h('span', { text: c.name }))))));
+    ...s.children.map(c => h('button', { class: 'kid' + (levelOf(c) === 0 ? ' fog' : ''), title: c.name, onclick: () => see(full, 'skill', c.id) }, lvChip(levelOf(c)), h('span', { class: 'sid', text: c.id }), h('span', { text: c.name }))))));
   const deps = dependencies(m, s);
   if (deps.needs.length || deps.unlocks.length) body.append(group('Builds on · leads to', h('div', { class: 'group-b deps' },
-    deps.needs.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Needs' }), ...deps.needs.map(depChip)) : null,
-    deps.unlocks.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Unlocks' }), ...deps.unlocks.map(depChip)) : null)));
+    deps.needs.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Needs' }), ...deps.needs.map(d => depChip(d, full))) : null,
+    deps.unlocks.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Unlocks' }), ...deps.unlocks.map(d => depChip(d, full))) : null)));
   const ids0 = descendants(m, id);
   const notes = (app.topic.notes?.items || []).filter(n => n.skill && ids0.has(n.skill));
   const openN = notes.filter(n => n.status === 'open');
@@ -316,7 +381,7 @@ export function skillPanel(body, id, { full = false } = {}) {
   const pages = (app.topic.pages || []).filter(pg => [...pg.text.matchAll(/\]\(skill:([^)\s]+)\)/g)].some(x => ids.has(x[1])));
   if (pages.length) body.append(group(['Wiki pages', h('span', { class: 'count', text: String(pages.length) })], h('div', { class: 'group-b chips' }, ...pages.map(pg => h('button', { class: 'chip chip-btn', text: pg.title, onclick: () => go('wiki', 'page', pg.name) })))));
   const terms = app.topic.glossary.filter(t => (t.skills || []).some(x => ids.has(String(x))));
-  if (terms.length) body.append(group(['Terms', h('span', { class: 'count', text: String(terms.length) })], h('div', { class: 'group-b chips' }, ...terms.map(t => h('button', { class: 'chip chip-btn', text: t.term, onclick: () => openDock('term', t.term) })))));
+  if (terms.length) body.append(group(['Terms', h('span', { class: 'count', text: String(terms.length) })], h('div', { class: 'group-b chips' }, ...terms.map(t => h('button', { class: 'chip chip-btn', text: t.term, onclick: () => see(full, 'term', t.term) })))));
 }
 
 // ---------------------------------------------------------------- skill dependencies (topic.json `needs`)
@@ -327,12 +392,12 @@ export function dependencies(meta, s) {
   (function walk(list) { for (const x of list || []) { if ((x.needs || []).includes(s.id)) unlocks.push({ id: x.id, skill: skillById(meta, x.id) }); walk(x.children); } })(meta.skills);
   return { needs, unlocks };
 }
-function depChip(d) {
+function depChip(d, full) {
   if (d.foundation) return h('button', { class: 'chip chip-btn chip-found', title: `Foundation (outside this topic): ${d.foundation.name}${d.foundation.why ? ' · ' + d.foundation.why : ''}`, onclick: () => go('tree', d.id) },
     lvChip(d.foundation.level ?? 0), d.foundation.name);
   if (!d.skill) return h('span', { class: 'chip missing', text: d.id });
   const lv = levelOf(d.skill.node);
-  return h('button', { class: 'chip chip-btn' + (lv < 2 ? ' chip-weak' : ''), title: lv < 2 ? 'Below level 2: worth firming up first' : '', onclick: () => openDock('skill', d.id) }, lvChip(lv), `${d.id} ${d.skill.name}`);
+  return h('button', { class: 'chip chip-btn' + (lv < 2 ? ' chip-weak' : ''), title: lv < 2 ? 'Below level 2: worth firming up first' : '', onclick: () => see(full, 'skill', d.id) }, lvChip(lv), `${d.id} ${d.skill.name}`);
 }
 
 // ---------------------------------------------------------------- tutor's notes (notes.json)
@@ -358,6 +423,7 @@ export function noteRow(n) {
 }
 
 const DOCK = {
+  fterm: (b, id) => foreignTerm(b, id),
   report: (b, file) => {
     const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: 'Loading…' }));
     b.append(h('div', { class: 'report' }, box));

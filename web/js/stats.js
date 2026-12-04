@@ -1,16 +1,16 @@
-// Stats: activity, time, checks, level history, freshness per skill.
+// Statistics: activity, time, checks, level history, freshness per skill (the Notebook's Progress tab).
 import { h, flatSkills, levelOf, overall, skillById, levelBar, lvChip, fmtLevel, fmtDate, relDays, daysAgo } from './util.js';
 import { app } from './app.js';
 import { openDock } from './panels.js';
 /* global d3 */
 
-export const routeAlways = true;
 const VERDICTS = [['correct', '✓ correct'], ['partial', '◐ partial'], ['wrong', '✗ not quite'], ['skipped', '↷ skipped']];
 
-export function render(center) {
+// The numbers of a topic, into `into` (the Notebook's Progress tab, web/js/notebook.js).
+export function statsBody(into) {
   const J = app.topic.journal.filter(e => !e._meta), m = app.topic.meta;   // app talk isn't learning
   const el = h('div', { class: 'stats' });
-  center.replaceChildren(h('div', { class: 'view' }, h('div', { class: 'view-bar' }, h('h1', { text: `Statistics · ${m.title}` })), h('div', { class: 'view-body' }, el)));
+  into.append(el);
 
   // ----- derive
   const days = new Map();

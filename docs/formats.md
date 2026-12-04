@@ -13,7 +13,7 @@ never contains any. Layout:
 | `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, things put off, misconceptions, and the learner's own questions | `bin/learn note` only |
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
-| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), a wiki tab; the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
+| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), the Notebook's first tab; kept current by the tutor as skills rise and by the wiki job (`docs/protocol.md`, "The cheat sheet"); the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
@@ -50,7 +50,7 @@ Standard GitHub-flavoured markdown (except that a single `~` is always the word 
     Why would post-norm weaken the residual benefit?
     :::
 
-    :::recap         (also: note, warn, insight, aside, fog, details <Title>)
+    :::recap         (also: note, warn, insight, aside, fog, details <Title>, nitty <Title>, private)
     …
     :::
 
@@ -66,6 +66,38 @@ a bit of history, a surprising number), drawn smaller and dimmed so it reads as 
 explanation around it stays undiluted; `:::aside Why "ribosome"?` gives it its own label. `fog` is drawn
 faded with a dashed border, labelled "Not covered yet": what lies beyond what the learner has
 learned (mainly at the end of a term page, see `terms/` below).
+
+`nitty <Title>` is the nitty-gritty: how the thing actually goes, step by step and by name (the
+receptor, the relay of enzymes, the numbers), for a learner who wants to peek at the machinery
+under the idea. Drawn folded, its fold reading "Nitty-gritty · <Title> · optional · nothing here
+to remember". The learner asked for it (2026-12-04): "sections that can be entirely omitted and
+that are assumed I remember nothing from them, but that allow me to have a peek at how things
+actually are, which hopefully should help me build some intuition, maybe even some random bits of
+info will stick". So what holds it to that:
+- What the learner should keep stays *outside*, before the block (the 12-04 reply that led to the
+  request did it by hand: "What to keep:" in two sentences, then the table of every step). The
+  reply must read whole with the block skipped.
+- Nothing in it is ever what a question tests, a grade counts, or a review note asks back. If
+  something inside turns out to matter, teach it in the open later, as new.
+- Say inside where the science is unsure or a step isn't known yet ("how the signal crosses here
+  is still argued about"): an honest gap is part of how it really is.
+- The title says what is inside ("The relay, step by step", "The numbers"), since the fold is
+  all of it that a skipping reader sees. One block per subject; several small ones beat one wall.
+- It folds away, so it doesn't count toward a reply's length in `bin/learn signals` and the
+  maintenance snapshot (counted apart, with `:::details`), and `recent`/`resume` fold it to a
+  line first when they shorten a message. Long is fine inside; outside, the usual brevity holds.
+
+`private` marks personal health content: the learner's illnesses, medication, supplements they
+take, symptoms (their lab results are fine to share, their own words, 2026-12-03). It is drawn
+exactly like the text around it (no box, no label: nothing changes on screen), and it is there for
+a later read-only view of their learning that others may see, which leaves it out
+(`withoutPrivate` in `web/js/markup.js`; no such view exists yet). The learner's constraint: "I'd
+rather never be able to share it even with friends than if it harmed learning workflow". So the
+tutor marks it, never the learner, and never at the cost of the lesson: wrap the paragraph that
+applies the lesson to their own case (or a whole term-page section about it) in `:::private`, and
+when one sentence of a paragraph is personal, give it a paragraph of its own. Their own message
+that tells such things is marked with `bin/learn private <id>…` (a tag entry, like `meta`; a
+shared view leaves those messages out).
 
 **Math (KaTeX)**: `$inline$` and `$$display$$`. Use `\k{key}{tex}` to tag a part of a
 formula with a highlight key, e.g. `$$\k{s}{s_j} = \k{q}{q}\cdot \k{k}{k_j}$$`.
@@ -98,7 +130,9 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   Glossary terms in your text are linked automatically (every occurrence, see glossary.md
   below), so you rarely need this.
 - `[text](skill:6.3)`, `[text](map:attention)`: skill page, concept-map node.
-- `[text](wiki:glossary)`, `wiki:sessions`, `wiki:session/2026-11-13`, `wiki:home`, `wiki:cheatsheet`, `wiki:you`: wiki pages.
+- `[text](wiki:glossary)`, `wiki:home`, `wiki:pages`: wiki pages. `wiki:cheatsheet`, `wiki:you`, `wiki:sessions`,
+  `wiki:session/2026-11-13`, `wiki:skills`, `wiki:notes` still work: they open the Notebook (cheat sheet, the
+  learner model, sessions…), which holds what used to be the wiki's other tabs.
   `wiki:pages` lists the topic's standalone pages and `wiki:page/<name>` opens one (see `pages/` below).
   `wiki:term/<term>` opens a term's full page in the wiki (`term:` opens it in the side panel).
 
@@ -303,7 +337,7 @@ of being reinvented in each diagram:
   `{ key: "template", label: "the strand being read" }` when this drawing needs its own words for it.
 - `term` (optional) ties the colour to a glossary term: its page shows the swatch, and in a
   drawing the key's legend entry and its names (`sc.name`, `ctx.name`) show that term's hover card.
-- The wiki's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
+- The Notebook's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
   it, so every session draws with the same colours.
 - Edit with `bin/learn legend [t] set <key> <#color> "label" [--term name]` / `legend [t] rm <key>`
   (it warns when a colour already means something else). Mid-tone colours (like `#5b9bd5`) read on
@@ -397,7 +431,7 @@ words", the leads of the observations about how they learn; sections about this 
 this workspace" and "Interface preferences", stay out). Many pills together are a picture of the
 person. Made by `app/pill.js`, so nobody edits it by hand: improve the sources instead (levels,
 skill names that read well on their own, closing a misconception note once it's re-checked).
-`bin/learn pill [t]` prints it, `--write` / `--all` saves it; the UI shows it under Wiki → You with
+`bin/learn pill [t]` prints it, `--write` / `--all` saves it; the UI shows it under Notebook → You with
 a Copy button.
 
 ### feedback.md

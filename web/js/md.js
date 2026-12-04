@@ -4,6 +4,8 @@
 //   :::question / :::note / :::recap / :::insight / :::warn / :::details Title  containers
 //   :::aside  a fun or interesting fact off the main line, drawn small and dimmed (a book's [i] box)
 //   :::fog  what's beyond what the learner has covered, drawn faded ("Not covered yet")
+//   :::nitty Title  how it actually works, in full detail: folded, optional, nothing in it to remember
+//   :::private  personal health content: drawn exactly like the text around it; a shared view leaves it out
 //   ```viz <type>``` visualization blocks (mounted after insertion via mountViz)
 //   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed)
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
@@ -31,9 +33,10 @@ export function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'details', 'example', 'tip', 'fog', 'aside']);
+const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'details', 'example', 'tip', 'fog', 'aside', 'nitty', 'private']);
 const LABELS = { question: 'Question', note: 'Note', recap: 'Recap', insight: 'Insight', warn: 'Careful', example: 'Example', tip: 'Tip', fog: 'Not covered yet', aside: 'Aside' };
 
+const CLOSE = { details: '</div></details>', nitty: '</div></details>', private: '</div>' };
 // Turn ::: containers into HTML blocks marked will pass through (markdown inside still parsed).
 function containers(src) {
   const lines = src.split('\n');
@@ -52,17 +55,22 @@ function containers(src) {
       const type = open[1], title = open[2].trim();
       stack.push(type);
       if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${esc(title || 'More')}</summary><div class="callout-body">`, '');
+      // the nitty-gritty (the learner, 2026-12-04): how it really goes, step by step, for a peek; folded,
+      // and saying on its fold that nothing in it is to be remembered, so skipping it costs nothing
+      else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">Nitty-gritty</span><span class="nitty-title">${esc(title)}</span><span class="nitty-note">optional · nothing here to remember</span></summary><div class="callout-body">`, '');
+      // personal health content: nothing on screen says so (display: contents); a shared view drops it (markup.js withoutPrivate)
+      else if (type === 'private') out.push('', '<div class="private-part">', '');
       else out.push('', `<div class="callout callout-${type}"><div class="callout-label">${esc(title || LABELS[type])}</div><div class="callout-body">`, '');
       continue;
     }
     if (/^:::\s*$/.test(line) && stack.length) {
       const type = stack.pop();
-      out.push('', type === 'details' ? '</div></details>' : '</div></div>', '');
+      out.push('', CLOSE[type] || '</div></div>', '');
       continue;
     }
     out.push(line);
   }
-  while (stack.length) { const t = stack.pop(); out.push('', t === 'details' ? '</div></details>' : '</div></div>', ''); }
+  while (stack.length) { const t = stack.pop(); out.push('', CLOSE[t] || '</div></div>', ''); }
   return out.join('\n');
 }
 

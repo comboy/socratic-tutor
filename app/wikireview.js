@@ -315,11 +315,62 @@ function counts(docs) {
   }
   return n;
 }   // lessons since: the more, the more the page has to catch up with
+// How far the cheat sheet (cheatsheet.md) is behind the lessons. The learner finds it "very nice
+// but not up to date … these are useful as I'm learning about the topic" (2026-12-04): no step of
+// the process wrote it after the first lessons, so it stopped where they were then. The sheet is
+// the few facts and pictures a learner reaches for while learning (docs/formats.md), so what makes
+// it stale is a skill that rose a level since it last changed: something new is known well enough
+// to be worth a glance. -> { exists, at (ISO, or null), words, rose: [{ id, name, from, to, msg }],
+// terms: [names first taught since], days }
+function cheatsheetState(slug) {
+  const file = path.join(S.topicDir(slug), 'cheatsheet.md');
+  const text = S.readText(file, '');
+  let at = null;
+  try { at = require('fs').statSync(file).mtime.toISOString(); } catch {}
+  // (a fresh clone dates every file "now": a file unchanged since its last commit is as old as that commit)
+  if (at && !process.env.LEARN_NO_GIT) try {
+    const git = (...a) => execFileSync('git', a, { cwd: S.topicDir(slug), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 10000 }).trim();
+    const c = git('log', '-1', '--format=%cI', '--', 'cheatsheet.md'), dirty = git('status', '--porcelain', '--', 'cheatsheet.md');
+    if (c && !dirty && new Date(c).toISOString() < at) at = new Date(c).toISOString();
+  } catch {}
+  const body = text.replace(/^#[^\n]*\n/, '').trim();
+  const J = S.readJournal(slug), meta = S.loadTopicMeta(slug), metaIds = S.metaIds(J);
+  const best = new Map();   // skill -> its rise since then (from the first level to the last)
+  for (const e of J) {
+    if (e.kind !== 'level' || metaIds.has(e.id) || (at && e.ts <= at) || !(Number(e.to) > Number(e.from))) continue;
+    const k = String(e.skill), b = best.get(k);
+    best.set(k, { id: k, name: S.findSkill(meta, k)?.name || '', from: b ? b.from : e.from, to: e.to, msg: e.id });
+  }
+  const rose = [...best.values()].filter(x => Number(x.to) > Number(x.from)).sort((a, b) => a.id.localeCompare(b.id, undefined, { numeric: true }));
+  let terms = [];
+  try {
+    const G = S.readGlossary(slug), m = termMatcher(G), first = new Map();
+    for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && e.text && !metaIds.has(e.id)) for (const x of m.find(noCode(e.text))) if (!first.has(x.entry.term)) first.set(x.entry.term, e.ts);
+    terms = at ? [...first].filter(([, ts]) => ts > at).map(([t]) => t) : [];
+  } catch {}
+  return { exists: !!body, at, words: words(body), rose, terms, days: at ? Math.floor((Date.now() - Date.parse(at)) / 86400e3) : null };
+}
+// Behind: a skill rose a level since it changed, or many terms were first taught (levels move
+// slowly at the start of a chapter, while its words arrive by the dozen).
+const CS_TERMS = 8;
+const behind = c => c.exists && (c.rose.length > 0 || c.terms.length >= CS_TERMS);
+// One line on it, for `bin/learn resume` and `bin/learn wiki`.
+function cheatsheetLine(c) {
+  if (!c.exists) return 'Cheat sheet: empty. Start it once a few things are worth a glance (docs/protocol.md, "The cheat sheet").';
+  const when = `last changed ${c.at.slice(0, 10)}${c.days ? ` (${c.days} day${c.days > 1 ? 's' : ''} ago)` : ''}`;
+  const terms = c.terms.length ? `${c.terms.length} term${c.terms.length > 1 ? 's' : ''} first taught since (${c.terms.slice(0, 8).join(', ')}${c.terms.length > 8 ? ', …' : ''})` : '';
+  if (!behind(c)) return `Cheat sheet: ${when}, ${c.words} words; no skill rose a level since${terms ? `, ${terms}` : ''}: current.`;
+  const list = c.rose.slice(0, 8).map(x => `${x.id}${x.name ? ' ' + x.name : ''} ${x.from}→${x.to}`).join('; ');
+  return `Cheat sheet: ${when}, BEHIND: ${[c.rose.length ? `${c.rose.length} skill${c.rose.length > 1 ? 's' : ''} rose a level since (${list}${c.rose.length > 8 ? `; … ${c.rose.length - 8} more` : ''})` : '', terms].filter(Boolean).join(', ')}.`
+    + ' Add what they made worth a glance (docs/protocol.md, "The cheat sheet").';
+}
+
 const ORDER = ['link', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
 function report(r, { all = false, limit = 40 } = {}) {
   const L = [];
   const total = r.docs.reduce((n, d) => n + d.words, 0);
   L.push(`${r.slug}: ${r.pages.length} chapter page(s), ${r.terms.length} term page(s), ${total} words${r.lastLesson ? ` · last lesson ${r.lastLesson.slice(0, 10)}` : ''}`);
+  L.push(cheatsheetLine(cheatsheetState(r.slug)));
   L.push(r.lead ? `Main page lead: pages/${LEAD}.md, ${r.lead.words} words, written ${r.lead.mtime.slice(0, 10)}`
     : `Main page lead: none (pages/${LEAD}.md; the main page is generated either way, the lead is its opening prose: docs/formats.md)`);
   if (r.pages.length) {
@@ -358,10 +409,10 @@ function cli(argv, { flags, topicOf }) {
   for (const slug of topics) {
     const r = reviewTopic(slug);
     if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, uncovered: r.uncovered, noPage: r.noPage, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, noPage: r.noPage, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));
 }
 
-module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, LEAD, READ_FILE };
+module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, LEAD, READ_FILE, cheatsheetState, cheatsheetLine, cheatsheetBehind: behind };
