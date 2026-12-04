@@ -1380,6 +1380,25 @@ async function main() {
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
     } finally { if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close'); }
   });
+  await test('reply waits count a held review question from when the learner could see it: not as the reply, not as something to read in the other thread', async () => {
+    const at = s => `2026-01-20T10:${s}.000Z`;
+    const J = [
+      { id: 'w.1', kind: 'tracks', open: true, titles: { a: 'A', b: 'B' }, ts: at('00:00') },
+      { id: 'w.2', role: 'tutor', kind: 'message', track: 'b', question: true, text: 'b asks', ts: at('00:10') },
+      { id: 'w.3', role: 'user', kind: 'ask', track: 'b', text: 'a question of mine in b', ts: at('20:00') },
+      { id: 'w.4', role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: 'held review', ts: at('20:20') },   // held: b's question is open
+      { id: 'w.5', role: 'user', kind: 'answer', track: 'a', text: 'in a', ts: at('21:00') },
+      { id: 'w.6', role: 'tutor', kind: 'message', track: 'a', text: 'reply in a', ts: at('22:00') },
+      { id: 'w.7', role: 'tutor', kind: 'message', track: 'b', text: 'reply in b', ts: at('25:00') },
+      { id: 'w.8', role: 'user', kind: 'answer', track: 'b', replyTo: 'w.2', text: 'answers b, the review shows now', ts: at('30:00') },
+      { id: 'w.9', role: 'tutor', kind: 'message', track: 'b', text: 'graded', ts: at('31:00') },
+    ];
+    const rows = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/sysstats').replyWaits(JSON.parse(process.argv[1]))))`, JSON.stringify(J)], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+    const by = Object.fromEntries(rows.map(r => [r.at.slice(14, 19), r]));
+    assert(by['20:00']?.s === 300 && !by['20:00'].hidden, 'the ask in b waited for the reply in b, not for the held review question: ' + JSON.stringify(by['20:00']));
+    assert(by['21:00']?.s === 60 && !by['21:00'].hidden, 'b had nothing new to read then (the review was held): ' + JSON.stringify(by['21:00']));
+    assert(by['30:00']?.s === 60, 'a review revealed by the answer is not its reply: ' + JSON.stringify(by['30:00']));
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);
