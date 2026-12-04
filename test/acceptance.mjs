@@ -4308,6 +4308,60 @@ async function main() {
     }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
+    const T = path.join(HOME, 'topics/longread');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = [];
+    for (let i = 0; i < 400; i++) {
+      const id = `2026-02-03.${i + 1}`, ts = `2026-02-03T${String(8 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`;
+      J.push(i % 2 ? { id, ts, role: 'tutor', kind: 'message', text: `Reply ${i}: the lesson goes on.\n\n` + `Paragraph about step ${i}, long enough to take a few lines on the page. `.repeat(3) }
+        : { id, ts, role: 'user', kind: 'ask', text: `Question ${i}: what comes next?` });
+    }
+    fs.writeFileSync(path.join(T, 'journal', '2026-02-03.jsonl'), J.map(e => JSON.stringify(e)).join('\n') + '\n');
+    const count = () => page.eval(`document.querySelectorAll('#thread > .msg').length`);
+    const target = J[100].id;
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === 'longread'), 'the server lists the topic');
+      await page.nav(`${BASE}/?long#/longread/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('#thread > .msg').length === 60 && !document.querySelector('#thread > .later')`, { timeout: 8000 });
+      // the jump (search's Enter goes to this address): the message and a page around it, two bars
+      await page.eval(`location.hash = '#/longread/learn/m/${target}'`);
+      await page.waitFor(`document.getElementById('m-${target}')?.classList.contains('flash')`, { timeout: 5000 });
+      const w = await page.eval(`({ n: document.querySelectorAll('#thread > .msg').length, first: document.querySelector('#thread > .msg').id, last: [...document.querySelectorAll('#thread > .msg')].pop().id,
+        earlier: !!document.querySelector('#thread > .earlier'), later: document.querySelector('#thread > .later')?.innerText.replace(/\\s+/g, ' ') })`);
+      assert(w.n <= 61 && w.first === 'm-' + J[70].id && w.last === 'm-' + J[130].id && w.earlier && /Show 60 later messages/.test(w.later) && /Go to the latest/.test(w.later), 'the window: ' + JSON.stringify(w));
+      await sleep(900);
+      await page.shot('window-around-hit');
+      // scrolling down by hand fills in below; up, above; the message being read stays put
+      const at = () => page.eval(`Math.round(document.getElementById('m-${J[129].id}').getBoundingClientRect().top)`);
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 })); sc.scrollTop = sc.scrollHeight - sc.clientHeight - document.getElementById('m-${J[129].id}').offsetHeight; })()`);
+      await page.waitFor(`document.querySelectorAll('#thread > .msg').length === 121`, { timeout: 3000 });
+      const y0 = await at(); await sleep(300);
+      assert(Math.abs(await at() - y0) <= 1, 'the message being read moved when the window grew below');
+      await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: -100 })); sc.scrollTop = 0; })()`);
+      await page.waitFor(`document.querySelectorAll('#thread > .msg').length === 181 && document.querySelector('#thread > .msg').id === 'm-${J[10].id}'`, { timeout: 3000 });
+      // a message that arrives meanwhile is not drawn at the end of the window: the pill leads to it, and so does "Go to the latest"
+      execFileSync(process.execPath, [BIN, 'post', '--topic', 'longread', '--force'], { env: ENV, stdio: 'pipe', input: 'A message from the end of the conversation.', encoding: 'utf8' });
+      const late = lastTutor('longread').id;
+      await page.waitFor(`!!document.querySelector('.newpill')`, { timeout: 5000 });
+      assert(!(await page.eval(`!!document.getElementById('m-${late}')`)) && /Show 60 later messages/.test(await page.eval(`document.querySelector('#thread > .later').innerText`)), 'drawn at the end of the window');
+      await page.click('.newpill');
+      await page.waitFor(`!!document.getElementById('m-${late}') && !document.querySelector('#thread > .later') && document.querySelectorAll('#thread > .msg').length <= 61`, { timeout: 3000 });
+      // the same through "Go to the latest"
+      await page.eval(`location.hash = '#/longread/learn/m/${J[40].id}'`);
+      await page.waitFor(`!!document.querySelector('#thread > .later') && !!document.getElementById('m-${J[40].id}')`, { timeout: 3000 });
+      await page.eval(`[...document.querySelectorAll('#thread > .later button')].pop().click()`);
+      await page.waitFor(`!document.querySelector('#thread > .later') && !!document.getElementById('m-${late}')`, { timeout: 3000 });
+      await sleep(300);
+      assert(await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; })()`), 'not at the end');
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await page.eval(`localStorage.removeItem('learn:topic')`).catch(() => {});
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === 'longread'), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('a reload into new UI code comes back to the paragraph being read, in the thread being read, not to an old message link in the address; another tab switching threads does not move this one', async () => {
     const postT = (track, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
     learn('track', 'cells', 'open', 'Reload lesson', 'Reload side');

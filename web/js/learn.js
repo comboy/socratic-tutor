@@ -15,6 +15,12 @@ import { attachBox, clearAttached, filesNode } from './attach.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
+// The thread draws a stretch of the conversation: from shownFrom to the end, or, after a jump to
+// an old message (a search hit, a link, a place to come back to), a window around it that ends at
+// shownTo (an index past the last one drawn; null: the window reaches the end). A jump used to
+// draw every message since in one go: 1000 entries and 90 drawings after eleven days of one topic,
+// and the page stalled (feedback #137). The window fills in as the learner scrolls, both ways.
+let shownTo = null;
 
 // ---------------------------------------------------------------- two threads
 // null when only one thread is open; else 'a' or 'b', the one on screen (remembered per topic)
@@ -264,7 +270,7 @@ export function render(center) {
   const sc = $('#threadScroll');
   sc.addEventListener('scroll', onScroll);
   // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
-  for (const ev of ['wheel', 'touchstart', 'pointerdown']) sc.addEventListener(ev, () => { expecting = null; }, { passive: true });
+  for (const ev of ['wheel', 'touchstart', 'touchmove', 'pointerdown']) sc.addEventListener(ev, () => { expecting = null; handAt = Date.now(); }, { passive: true });
   // whatever changes size in the thread (an entry, a redraw, an image or diagram finishing its
   // layout), what the learner is reading stays where it is
   sizes?.disconnect();
@@ -293,26 +299,66 @@ const visible = e => {
   return e.kind === 'session' && (t === 'a' || e.ts >= app.d.tracks.since);   // b began when the threads opened
 };
 // keep: redraw the same stretch of the conversation (earlier messages the learner opened stay), in place
-function drawThread(keep = false) {
+function drawThread(keep = false, around = null) {
   const J = ordered().filter(visible);
-  let from = Math.max(0, J.length - PAGE);
+  let from = Math.max(0, J.length - PAGE), to = null;
   if (keep) {
     // from the first entry drawn now, wherever it stands in the new list (the threads folded into
     // one: an index into the old list means nothing there)
     const first = thread.querySelector(':scope > [id^="m-"]')?.id.slice(2), i = first ? J.findIndex(e => e.id === first) : -1;
     from = Math.min(from, i >= 0 ? i : shownFrom);
+    // a window stays the same window (to the end, it could be the whole conversation)
+    const j = shownTo == null ? -1 : J.findIndex(e => e.id === lastDrawn());
+    if (j >= 0 && j < J.length - 1) to = j + 1;
+  } else if (around != null && around < from) {
+    from = Math.max(0, around - PAGE / 2);
+    to = Math.min(J.length, around + PAGE / 2 + 1);
+    if (to >= J.length - PAGE / 2) to = null;   // (near the end: the rest is short, draw it)
   }
-  shownFrom = from;
+  shownFrom = from; shownTo = to;
   drawnLegend = JSON.stringify(app.topic.meta.legend || []);
   thread.replaceChildren();
   if (shownFrom > 0) thread.append(h('div', { class: 'earlier' },
     h('button', { class: 'btn', onclick: showEarlier }, icon('up'), `Show ${Math.min(PAGE, shownFrom)} earlier messages`),
     h('button', { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/wiki/sessions`; } }, icon('sessions'), 'Browse all sessions')));
   let prevDate = shownFrom > 0 ? J[shownFrom - 1].ts.slice(0, 10) : null;
-  for (const e of J.slice(shownFrom)) prevDate = appendEntry(e, prevDate);
+  for (const e of J.slice(shownFrom, shownTo ?? J.length)) prevDate = appendEntry(e, prevDate);
   if (!J.length) thread.append(h('div', { class: 'empty' }, 'Nothing here yet. Write below to start: the tutor replies here.'));
+  if (shownTo != null) thread.append(h('div', { class: 'later' },
+    h('button', { class: 'btn', onclick: () => showLater() }, icon('down'), laterText(J)),
+    h('button', { class: 'btn', onclick: () => scrollBottom() }, icon('down'), 'Go to the latest')));
   drawTyping();
   if (keep) keepAnchor();
+}
+const lastDrawn = () => [...thread.querySelectorAll(':scope > [id^="m-"]')].pop()?.id.slice(2);
+const laterText = J => `Show ${Math.min(PAGE, J.length - shownTo)} later messages`;
+// the next page below a window; the window reaching the end is the usual view again
+function showLater() {
+  if (shownTo == null) return;
+  const J = ordered().filter(visible), bar = thread.querySelector(':scope > .later');
+  const k = J.findIndex(e => e.id === lastDrawn()) + 1, to = Math.min(J.length, Math.max(k, 0) + PAGE);
+  const holder = thread, frag = h('div');
+  thread = frag;
+  let prev = k > 0 ? J[k - 1].ts.slice(0, 10) : null;
+  for (const e of J.slice(k, to)) prev = appendEntry(e, prev);
+  thread = holder;
+  bar.before(...frag.children);
+  shownTo = to >= J.length ? null : to;
+  if (shownTo == null) { bar.remove(); drawTyping(); markPending(); } else bar.firstChild.lastChild.textContent = laterText(J);
+}
+// The entry's node, drawn if it isn't: the stretch drawn grows to it when it is a page away or
+// less, otherwise a window is drawn around it. -> the node, or null (not in this conversation)
+function ensureShown(id) {
+  const find = () => thread.querySelector(`[id="m-${CSS.escape(id)}"]`);
+  let n = find();
+  if (n) return n;
+  const J = ordered().filter(visible), i = J.findIndex(e => e.id === id);
+  if (i < 0) return null;
+  if (i < shownFrom && shownFrom - i <= PAGE) { showEarlier(); return find(); }
+  if (shownTo != null && i >= shownTo && i - shownTo < PAGE) { showLater(); return find(); }
+  drawThread(false, i);
+  markPending();
+  return find();
 }
 function showEarlier() {
   const J = ordered().filter(visible);
@@ -475,6 +521,7 @@ const sinceText = ts => { const m = Math.round((Date.now() - Date.parse(ts)) / 6
 function drawTyping() {
   thread.querySelector('.typing')?.remove();
   thread.querySelector('.thread-idle')?.remove();
+  if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
   const s = app.status, t = curTrack();
   const waiting = awaitingReply(app.topic.journal, t);
   const queued = !!waiting && (s.inbox || []).includes(`${app.topic.slug}/${waiting.id}`);
@@ -536,7 +583,8 @@ export function onEntries(fresh) {
     markSeen(); return;
   }
   const sc = $('#threadScroll');
-  const nearBottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
+  const win = shownTo != null;   // a window back in the conversation: what arrives is offered by the pill
+  const nearBottom = !win && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 160;
   const J = ordered().filter(visible);
   thread.querySelector('.empty')?.remove();
   let corrected = null;   // a message that just changed in place
@@ -549,6 +597,7 @@ export function onEntries(fresh) {
     if (q?.queue && e.kind !== 'message') redrawEntry(q.id);
     if (!visible(e) || moved(e)) continue;
     if (e._meta) openMeta.add(e.id);   // app talk arriving now is shown open; folded on a later visit
+    if (win) continue;
     const i = J.findIndex(x => x.id === e.id);
     appendEntry(e, i > 0 ? J[i - 1].ts.slice(0, 10) : null);
   }
@@ -560,10 +609,12 @@ export function onEntries(fresh) {
     if (i < 0 || thread.querySelector(`[id="m-${CSS.escape(qid)}"]`)) continue;
     let prev = null;
     for (let j = i - 1; j >= 0 && !prev; j--) prev = thread.querySelector(`[id="m-${CSS.escape(J[j].id)}"]`);
+    if (!prev && win) continue;
     const node = messageNode(q);
     if (prev) prev.after(node); else thread.append(node);
     released.push(q);
   }
+  if (win) { const b = thread.querySelector(':scope > .later > button'); if (b) b.lastChild.textContent = laterText(J); }
   markPending();
   drawTyping();
   drawComposer(true);
@@ -643,7 +694,7 @@ function refreshSkills() {
 let anchor = null, steerUntil = 0;
 // the reply the learner's own send is waiting for: { slug, track }, until it comes or they move
 let expecting = null;
-document.addEventListener('keydown', e => { if (/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key) && !e.target.closest?.('textarea, input, select, [contenteditable]')) expecting = null; }, true);
+document.addEventListener('keydown', e => { if (/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key) && !e.target.closest?.('textarea, input, select, [contenteditable]')) { expecting = null; handAt = Date.now(); } }, true);
 // where the learner is reading, to come back to after a reload into new UI code (app.js)
 export function place() {
   const sc = $('#threadScroll');
@@ -659,9 +710,8 @@ function putBack(p) {
   if (!sc) return;
   if (p.bottom || !p.id) return scrollBottom();
   const id = p.id.slice(2);
-  let n = document.getElementById(p.id);
   const e = app.d.byId.get(id);
-  if (!n && e && visible(e)) while (!n && shownFrom > 0) { showEarlier(); n = document.getElementById(p.id); }
+  const n = e && visible(e) ? ensureShown(id) : document.getElementById(p.id);
   if (!n) return scrollBottom();
   const apply = () => {
     const inner = p.el >= 0 ? n.querySelectorAll(':scope > .msg-body > *')[p.el] : null, k = inner || n;
@@ -703,13 +753,21 @@ function steer(ms = 1000) { steerUntil = Date.now() + ms; }
 
 function scrollBottom(smooth) {
   const sc = $('#threadScroll');
+  if (shownTo != null && thread) { drawThread(); markPending(); }   // (a window back in the conversation: to the latest)
   if (sc) { if (smooth) steer(); sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); if (!smooth) takeAnchor(); }
   hideNewPill();
 }
 function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor();   // (a scroll event still on its way when the view changed)
-  if (sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill(); }
+  if (shownTo == null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill();
+  // the learner's own scrolling (not a jump the app makes) fills in what is next, both ways
+  if (Date.now() - handAt < 1500) {
+    if (shownTo != null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400) showLater();
+    else if (shownFrom > 0 && sc.scrollTop < 400) showEarlier();
+  }
+}
+let handAt = 0;   // when the learner last scrolled the conversation by hand (wheel, touch, keys, scrollbar)
 function scrollToStart(id, smooth) {
-  const sc = $('#threadScroll'), n = thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
+  const sc = $('#threadScroll'), n = thread && ensureShown(id);
   if (!sc || !n) return scrollBottom(smooth);
   const top = sc.scrollTop + n.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12;
   if (smooth) steer();
@@ -728,8 +786,7 @@ export function reveal(id) {
   const e = app.d.byId.get(id);
   if (e?._held) return;   // a review question the learner hasn't been given yet: a link to it leads nowhere for now
   if (e && curTrack() && shown(e) && !visible(e)) { setTrack(trackOf(e)); drawTrackBar(); drawThread(); drawComposer(); }
-  let n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`);
-  while (!n && shownFrom > 0) { showEarlier(); n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`); }
+  const n = ensureShown(id);
   if (!n) return;
   steer(1200);
   n.scrollIntoView({ block: 'center', behavior: 'smooth' });
