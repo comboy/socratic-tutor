@@ -1908,23 +1908,24 @@ async function main() {
   console.log('\nViews');
   for (const [name, hash, check] of [
     ['map', 'demo/map', `document.querySelectorAll('.map-node, .node').length > 5`],
-    ['wiki main page', 'demo/wiki', `document.querySelectorAll('.mp-contents .mp-ch').length === 4 && document.querySelectorAll('.ov-grid > .group').length >= 4 && document.querySelector('.ov-big')`],
-    ['wiki cheat sheet', 'demo/wiki/cheatsheet', `document.querySelector('.sheet .wiki-md')`],
-    ['wiki you (learner model)', 'demo/wiki/you', `document.querySelectorAll('.note-row').length >= 3 && /Synthetic fixture profile|fictional learner/.test(document.querySelector('.view-body').innerText)`],
+    ['wiki main page', 'demo/wiki', `document.querySelectorAll('.mp-contents .mp-ch').length === 4 && !document.querySelector('.ov-grid, .ov-big') && document.querySelectorAll('.view .tab').length === 3`],
+    ['notebook cheat sheet', 'demo/notebook/cheatsheet', `document.querySelector('.sheet .wiki-md') && /updated (today|yesterday|\\d+ days ago)/.test(document.querySelector('.cs-at')?.textContent)`],
+    ['notebook progress', 'demo/notebook/progress', `document.querySelectorAll('.ov-grid > .group').length >= 3 && document.querySelector('.ov-big') && document.querySelectorAll('.tile').length > 2 && document.querySelector('.stats svg')`],
+    ['notebook you (learner model)', 'demo/notebook/you', `document.querySelectorAll('.note-row').length >= 3 && /Synthetic fixture profile|fictional learner/.test(document.querySelector('.view-body').innerText)`],
     ['skill tree', 'demo/tree', `document.querySelectorAll('.tree-node').length >= 12 && document.querySelectorAll('svg path').length > 5`],
     ['skill tree, empty topic', 'cells/tree', `document.querySelector('#center')?.innerText.length > 0`],
     ['wiki glossary', 'demo/wiki/glossary', `document.querySelectorAll('.gl-row').length > 10`],
     ['wiki term with spaces', 'demo/wiki/term/learning%20rate', `document.querySelector('.title-block h2')?.textContent === 'learning rate'`],
-    ['wiki skills', 'demo/wiki/skills', `document.querySelectorAll('.wsk').length > 8`],
-    ['wiki sessions', 'demo/wiki/sessions', `document.querySelectorAll('.sess').length >= 3`],
-    ['wiki session reader', 'demo/wiki/session/2026-01-06', `document.querySelectorAll('.reader .msg').length > 5`],
-    ['wiki tutor notes', 'demo/wiki/notes', `document.querySelector('.notes-md') && document.querySelector('.log-md')`],
+    ['notebook skills', 'demo/notebook/skills', `document.querySelectorAll('.wsk').length > 8`],
+    ['notebook sessions', 'demo/notebook/sessions', `document.querySelectorAll('.sess').length >= 3`],
+    ['notebook session reader', 'demo/notebook/session/2026-01-06', `document.querySelectorAll('.reader .msg').length > 5`],
+    ['notebook tutor notes', 'demo/notebook/notes', `document.querySelector('.notes-md') && document.querySelector('.log-md')`],
     ['wiki pages', 'demo/wiki/pages', `document.querySelectorAll('.page-list:not(.term-pages) .page-row').length === 2 && document.querySelectorAll('.term-pages .page-row').length === 1`],
     ['wiki page', 'demo/wiki/page/residual-stream', `document.querySelector('.page-md h1')?.textContent.includes('layer by layer') && document.querySelector('.page-md .viz-residual .rs-sgrid')`],
-    ['stats', 'demo/stats', `document.querySelectorAll('.tile').length > 2 && document.querySelector('svg')`],
+    ['old stats address: the notebook\'s progress', 'demo/stats', `location.hash === '#/demo/notebook/progress' && document.querySelectorAll('.tile').length > 2 && document.querySelector('svg')`],
     ['empty topic (learn)', 'cells/learn', `document.querySelector('#center')?.innerText.length > 0`],
     ['empty topic (map)', 'cells/map', `document.querySelector('#center')?.innerText.length > 0`],
-    ['empty topic (stats)', 'cells/stats', `document.querySelector('#center')?.innerText.length > 0`],
+    ['empty topic (notebook progress)', 'cells/notebook/progress', `document.querySelector('#center')?.innerText.length > 0`],
   ]) {
     await test(`view: ${name}`, async () => {
       await page.nav(`${BASE}/#/${hash}`, 900);
@@ -2131,8 +2132,8 @@ async function main() {
       await page.waitFor(`${btn}.querySelector('.count')?.textContent === '1'`, { timeout: 5000 });
       await page.eval(`${btn}.click()`);
       await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1 && !document.querySelector('.views button[data-view="wiki"]').classList.contains('on')`, { timeout: 4000 });
-      await page.eval(`document.querySelector('.views button[data-view="stats"]').click()`);
-      await page.waitFor(`location.hash === '#/demo/stats'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('.views button[data-view="notebook"]').click()`);
+      await page.waitFor(`/^#\\/demo\\/notebook/.test(location.hash) && document.querySelector('.views button[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
       await page.eval(`document.activeElement?.blur()`);
       await page.key('6');
       await page.waitFor(`location.hash === '#/demo/questions' && document.querySelectorAll('.q-card').length === 1`, { timeout: 3000 });
@@ -2236,11 +2237,11 @@ async function main() {
       assert(seen.inView && seen.replyNext && seen.replyTop && seen.track === 'b', 'the exchange on screen: ' + JSON.stringify(seen));
       await page.shot('search-revealed');
       // Shift+Enter keeps the page and opens the message beside it
-      await page.nav(`${BASE}/?find#/findme/stats`, 1200);
+      await page.nav(`${BASE}/?find#/findme/notebook/progress`, 1200);
       await page.key('/'); await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
       await typeIn('greedy decoding');
       await page.eval(`document.querySelector('.search-input').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: true, bubbles: true }))`);
-      await page.waitFor(`location.hash === '#/findme/stats' && /greedy decoding/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
+      await page.waitFor(`location.hash === '#/findme/notebook/progress' && /greedy decoding/.test(document.querySelector('#dock')?.innerText || '')`, { timeout: 3000 });
       // the Questions page: its filter finds the question by the reply's words and other forms, and offers the wider search
       await page.nav(`${BASE}/?find#/findme/questions`, 1200);
       await page.click('#askedFilter'); await page.type('randomness stopped');
@@ -2306,7 +2307,7 @@ async function main() {
           tabs: [...v.querySelectorAll('.tab')].map(t => { const b = t.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1 && b.height > 10; }),
           all: [...v.querySelectorAll('.ov-all')].map(b => b.textContent) }; })()`, { timeout: 4000 });
       assert(r.pages === 14, 'every page is listed: ' + r.pages);
-      assert(r.tabs.length >= 8 && r.tabs.every(Boolean), 'a tab is outside the view: ' + r.tabs);
+      assert(r.tabs.length === 3 && r.tabs.every(Boolean), 'a tab is outside the view: ' + r.tabs);
       await page.shot('wiki-home-many-pages');
       await page.eval(`[...document.querySelectorAll('.mp-links .btn')].find(b => /^Pages/.test(b.textContent)).click()`);
       const n = await page.waitFor(`location.hash.endsWith('/wiki/pages') && document.querySelectorAll('.term-pages .page-row').length`, { timeout: 3000 });
@@ -2315,6 +2316,40 @@ async function main() {
       const last = await page.eval(`(() => { const rows = document.querySelectorAll('.term-pages .page-row'), l = rows[rows.length - 1]; l.scrollIntoView(); const b = l.getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return b.bottom <= v.bottom + 1 && b.top >= v.top - 1; })()`);
       assert(last, 'the last term page can\'t be scrolled into view');
     });
+  });
+  await test('the wiki is only the wiki, read in the middle: three tabs; a term or skill link on a wiki page opens its page there, not in the side panel; the rest is in the Notebook (key 5, last tab remembered), old wiki addresses lead there', async () => {
+    await page.nav(`${BASE}/#/demo/wiki`, 900);
+    assert((await page.waitFor(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Main page|Pages|Glossary', 'wiki tabs');
+    // a term linked in a term page's text: its page in the middle; the side panel unchanged
+    await page.nav(`${BASE}/#/demo/wiki/term/temperature`, 900);
+    const dock0 = await page.eval(`document.querySelector('#dock').innerText`);
+    const to = await page.waitFor(`(() => { const t = document.querySelector('#center .term-md .term'); if (!t) return null; t.id = 'zz-wterm'; return t.dataset.term; })()`, { timeout: 4000 });
+    await page.click('#zz-wterm', 400);
+    await page.waitFor(`location.hash === '#/demo/wiki/term/' + encodeURIComponent(${JSON.stringify(to)}) && document.querySelector('#center .title-block h2')`, { timeout: 3000 });
+    assert(await page.eval(`document.querySelector('#dock').innerText`) === dock0, 'the side panel changed');
+    // the skill chip of a term page: the skill's page, in the middle
+    await page.eval(`document.querySelector('#center .title-block .title-meta .chip-btn').click()`);
+    await page.waitFor(`/^#\\/demo\\/wiki\\/skill\\//.test(location.hash) && document.querySelector('#center .title-block .sid')`, { timeout: 3000 });
+    // the same link in the side panel stays in the side panel
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.eval(`(async () => { (await import('/js/panels.js')).openDock('term', 'temperature'); })()`);
+    await page.waitFor(`document.querySelector('#dock .title-block h2')?.textContent === 'temperature'`, { timeout: 3000 });
+    await page.eval(`document.querySelector('#dock .title-block .title-meta .chip-btn').click()`);
+    await page.waitFor(`location.hash === '#/demo/learn' && document.querySelector('#dock .title-block .sid')`, { timeout: 3000 });
+    // the Notebook: old addresses lead there; 5 opens it on the tab used last
+    await page.nav(`${BASE}/#/demo/wiki/cheatsheet`, 900);
+    await page.waitFor(`location.hash === '#/demo/notebook/cheatsheet' && document.querySelector('.view .tab.on')?.textContent === 'Cheat sheet' && document.querySelector('.views button[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
+    await page.nav(`${BASE}/#/demo/wiki/session/2026-01-06`, 900);
+    await page.waitFor(`location.hash === '#/demo/notebook/session/2026-01-06' && document.querySelector('.view .tab.on')?.textContent === 'Sessions' && document.querySelectorAll('.reader .msg').length > 5`, { timeout: 3000 });
+    await page.nav(`${BASE}/#/demo/notebook/you`, 900);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.eval(`document.activeElement?.blur()`);
+    await page.key('5');
+    await page.waitFor(`location.hash === '#/demo/notebook' && document.querySelector('.view .tab.on')?.textContent === 'You'`, { timeout: 3000 });
+    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
+    await page.shot('notebook');
+    await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('wiki main page: the lead on top; every skill, page and term once, under its chapter of the tree; what was not reached is fog; the questions link', async () => {
     const T = path.join(HOME, 'topics/demo'), topicJson = fs.readFileSync(path.join(T, 'topic.json'), 'utf8');
@@ -2335,7 +2370,7 @@ async function main() {
           skills: txt('.mp-sk-h .sid'), fogRows: txt('.mp-sk.fog .mp-sk-h .sid'), fogChips: txt('.chip.fogged .sid'), fogCh: [...c.querySelectorAll('.mp-ch.fog')].map(x => x.dataset.skill),
           dashed: getComputedStyle(c.querySelector('.chip.fogged')).borderTopStyle, terms: txt('.mp-terms .chip'), pages: txt('.mp-page'),
           att: txt('.mp-page', ch('4')), attTerms: txt('.mp-terms .chip', ch('4')), other: txt('.mp-page', c.querySelector('.mp-other')), now: c.querySelector('.focus-tag')?.parentElement.querySelector('.sid').textContent,
-          links: txt('.mp-links .btn'), boxes: document.querySelectorAll('.ov-grid > .group').length }; })()`, { timeout: 4000 });
+          links: txt('.mp-links .btn') }; })()`, { timeout: 4000 });
       assert(r.tab === 'Main page' && /^A language model reads text as tokens/.test(r.lead) && r.leadH1 === 0 && r.leadFog, 'the lead: ' + JSON.stringify([r.tab, r.lead.slice(0, 60), r.leadH1, r.leadFog]));
       assert(r.chapters.join() === '1,3,4,6,9', 'chapters: ' + r.chapters);
       const G = (await api('/api/topic/demo')).glossary.map(g => g.term);
@@ -2408,6 +2443,21 @@ async function main() {
       for (const f of made) fs.rmSync(f, { force: true });
       await until(async () => { const t = await api('/api/topic/demo'); return t.termPages.length === 1 && t.pages.length === 3; }, 'the test pages are gone');
     }
+  });
+  await test('the cheat sheet\'s state: resume and bin/learn wiki say when it last changed; a skill that rises after that makes it BEHIND, said by level too', async () => {
+    const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8'), old = new Date('2020-01-02T00:00:00Z');
+    assert(/^Cheat sheet: empty/m.test(learn('wiki', 'cells')), 'an empty sheet (a title only) is said to be empty');
+    fs.writeFileSync(file, was + '\nThe membrane keeps the inside in.\n');
+    fs.utimesSync(file, old, old);
+    try {
+      const st = learn('level', 'cells', '3.2', '1', 'cheat sheet test');
+      assert(/Cheat sheet: last changed 2020-01-02 \(\d+ days ago\), BEHIND: 1 skill rose a level since \(3\.2 [^)]*0→1\)/.test(st), 'level: ' + st);
+      assert(/Cheat sheet: last changed 2020-01-02[^\n]*BEHIND/.test(learn('resume', 'cells')), 'resume');
+      assert(/^Cheat sheet: last changed 2020-01-02[^\n]*BEHIND/m.test(learn('wiki', 'cells')), 'wiki');
+      const now = new Date(); fs.utimesSync(file, now, now);
+      assert(/Cheat sheet: last changed \d{4}-\d\d-\d\d, \d+ words; no skill rose a level since: current\./.test(learn('wiki', 'cells')), 'current after an edit: ' + learn('wiki', 'cells').split('\n').find(l => /Cheat sheet/.test(l)));
+      assert(!/Cheat sheet/.test(learn('level', 'cells', '3.2', '0', 'cheat sheet test done')), 'a level going down is no reason');
+    } finally { fs.writeFileSync(file, was); }
   });
   await test('bin/learn wiki, what counts as taught: a review question (queued, or a question and a greeting) and a lesson sharing no word with the fog line lift no fog; a word in most lessons is no match; a paragraph pasted on three pages; a chapter page the lessons moved past', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wikifog-'));
@@ -3287,7 +3337,7 @@ async function main() {
   await test('bin/learn meta tags an old exchange (append-only): folded in the thread, out of msgs --skill, the skill and session pages, stats, resume; --off undoes it', async () => {
     const file = path.join(HOME, 'topics/demo/journal/2026-01-08.jsonl'), before = fs.readFileSync(file, 'utf8');
     assert(/^2026-01-08\.13 \[4\.4\]/m.test(learn('msgs', 'demo', '--skill', '4.4')), 'not listed before');
-    const yours = async () => { await page.nav(`${BASE}/#/demo/stats`, 900); return Number(await page.waitFor(`[...document.querySelectorAll('.tile')].find(t => /Your messages/.test(t.textContent))?.querySelector('.tile-value span')?.textContent`)); };
+    const yours = async () => { await page.nav(`${BASE}/#/demo/notebook/progress`, 900); return Number(await page.waitFor(`[...document.querySelectorAll('.tile')].find(t => /Your messages/.test(t.textContent))?.querySelector('.tile-value span')?.textContent`)); };
     const skillLists = async () => { await page.nav(`${BASE}/#/demo/wiki/skill/4.4`, 900); return page.eval(`[...document.querySelectorAll('.sheet .msgline-id')].some(x => /#13$/.test(x.textContent))`); };
     const n0 = await yours();
     assert(await skillLists(), 'skill page does not list it before');

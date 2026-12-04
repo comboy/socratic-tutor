@@ -1,5 +1,5 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
-// Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/wiki/stats.
+// Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
 import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { topicTips, termMatcher } from './terms.js';
@@ -13,7 +13,7 @@ import * as learn from './learn.js';
 import * as mapView from './map.js';
 import * as tree from './tree.js';
 import * as wiki from './wiki.js';
-import * as stats from './stats.js';
+import * as notebook from './notebook.js';
 import * as system from './system.js';
 import * as questions from './questions.js';
 import * as waiting from './waiting.js';
@@ -27,7 +27,7 @@ export const app = {
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
-const VIEWS = { learn, map: mapView, tree, wiki, stats, questions, system, tell: system, waiting };
+const VIEWS = { learn, map: mapView, tree, wiki, notebook, questions, system, tell: system, waiting };
 
 // ---------------------------------------------------------------- data
 // Every request the learner may wait on has a deadline. A browser keeps at most 6 connections to
@@ -84,7 +84,7 @@ async function loadTopic(slug, keepJournal = false) { showTopic(await getJSON('/
 // live updates which of them changed meanwhile: the same 'topic' events, by file, that the gap missed
 let shownSig = {};
 const PART = { meta: 'topic.json', nativeLanguage: 'topic.json', glossary: 'glossary.md', tags: 'tags.json', media: 'media', map: 'map.json',
-  notes: 'notes.json', progress: 'progress.md', cheatsheet: 'cheatsheet.md', log: 'log.md', pages: 'pages', termPages: 'terms' };
+  notes: 'notes.json', progress: 'progress.md', cheatsheet: 'cheatsheet.md', cheatsheetAt: 'cheatsheet.md', log: 'log.md', pages: 'pages', termPages: 'terms' };
 const topicSig = t => Object.fromEntries(Object.keys(t).filter(k => k !== 'journal').map(k => [k, JSON.stringify(t[k])]));
 const changedParts = t => { const now = topicSig(t); return [...new Set(Object.keys({ ...now, ...shownSig }).filter(k => now[k] !== shownSig[k]).map(k => PART[k] || k))]; };
 function showTopic(t, keepJournal = false) {
@@ -224,6 +224,13 @@ async function route() {
   let [slug, view = 'learn', ...args] = parts;
   if (!slug || !app.topics.some(t => t.slug === slug)) slug = store.get('topic', null);
   if (!app.topics.some(t => t.slug === slug)) slug = [...app.topics].sort((a, b) => (b.last || '').localeCompare(a.last || ''))[0]?.slug;   // the latest activity
+  // the Notebook took Stats' place (its Progress tab has the statistics), and the wiki's tabs that
+  // are not the wiki (cheat sheet, you, sessions, tutor notes, skills) moved there: old links,
+  // bookmarks and the tutor's [..](wiki:cheatsheet) lead to the same thing
+  const was = view;
+  if (view === 'stats') { view = 'notebook'; args = ['progress']; }
+  if (view === 'wiki' && notebook.MOVED.has(args[0])) view = 'notebook';
+  if (view !== was) history.replaceState(null, '', `#/${slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`);
   if (!VIEWS[view]) view = 'learn';
   // Questions was a tab of the wiki until it got its own place in the top bar: old links, bookmarks
   // and the tutor's [..](wiki:questions) go on working
@@ -422,7 +429,7 @@ function setLeft(open) { document.body.classList.toggle('left-closed', !open); s
 const toggleDock = () => { setDock(!document.body.classList.contains('dock-open')); renderDock(); };
 export const ACTIONS = {
   search: () => openSearch(),
-  'view:learn': () => go('learn'), 'view:map': () => go('map'), 'view:tree': () => go('tree'), 'view:wiki': () => go('wiki'), 'view:stats': () => go('stats'), 'view:questions': () => go('questions'),
+  'view:learn': () => go('learn'), 'view:map': () => go('map'), 'view:tree': () => go('tree'), 'view:wiki': () => go('wiki'), 'view:notebook': () => go('notebook'), 'view:questions': () => go('questions'),
   answer: () => learn.openComposer('answer'),
   ask: () => learn.openComposer('ask'),
   thread: () => { if (app.d?.tracks?.open && app.view === 'learn') learn.switchTrack(learn.shownTrack() === 'b' ? 'a' : 'b', { toReply: true }); },
@@ -469,6 +476,10 @@ async function boot() {
       if (type === 'wiki') { go('wiki', ...String(id).split('/')); return; }
       // a link to a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
       if (type === 'skill' && (app.topic?.meta.foundations || []).some(f => f.id === id)) { go('tree', id); return; }
+      // reading the wiki, a term or a skill is its wiki page, in the middle where the wiki is read
+      // (not a card in the side panel: "the content of wiki should be displayed in the middle column",
+      // the learner, 2026-12-04); a link in the side panel stays there
+      if ((type === 'term' || type === 'skill') && app.view === 'wiki' && !el?.closest('#dock')) { go('wiki', type, id); return; }
       if (type === 'msg') {
         // a message of another topic: that topic, at the message (and its block); the way back is a button there
         const r = msgRef(id);

@@ -1,4 +1,4 @@
-// Printing: the page on screen (the wiki's Cheat sheet, any page), or one picture alone.
+// Printing: the page on screen (the Notebook's Cheat sheet, any wiki page), or one picture alone.
 // The look is web/print.css; this is the little that CSS can't do. No second copy of anything is
 // kept for paper: what prints is the page itself, as it stands.
 import { h } from '../viz/core.js';

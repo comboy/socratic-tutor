@@ -13,7 +13,7 @@ never contains any. Layout:
 | `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, things put off, misconceptions, and the learner's own questions | `bin/learn note` only |
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
-| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), a wiki tab; the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
+| `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), the Notebook's first tab; kept current by the tutor as skills rise and by the wiki job (`docs/protocol.md`, "The cheat sheet"); the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
@@ -129,7 +129,9 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   Glossary terms in your text are linked automatically (every occurrence, see glossary.md
   below), so you rarely need this.
 - `[text](skill:6.3)`, `[text](map:attention)`: skill page, concept-map node.
-- `[text](wiki:glossary)`, `wiki:sessions`, `wiki:session/2026-11-13`, `wiki:home`, `wiki:cheatsheet`, `wiki:you`: wiki pages.
+- `[text](wiki:glossary)`, `wiki:home`, `wiki:pages`: wiki pages. `wiki:cheatsheet`, `wiki:you`, `wiki:sessions`,
+  `wiki:session/2026-11-13`, `wiki:skills`, `wiki:notes` still work: they open the Notebook (cheat sheet, the
+  learner model, sessions…), which holds what used to be the wiki's other tabs.
   `wiki:pages` lists the topic's standalone pages and `wiki:page/<name>` opens one (see `pages/` below).
   `wiki:term/<term>` opens a term's full page in the wiki (`term:` opens it in the side panel).
 
@@ -334,7 +336,7 @@ of being reinvented in each diagram:
   `{ key: "template", label: "the strand being read" }` when this drawing needs its own words for it.
 - `term` (optional) ties the colour to a glossary term: its page shows the swatch, and in a
   drawing the key's legend entry and its names (`sc.name`, `ctx.name`) show that term's hover card.
-- The wiki's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
+- The Notebook's Cheat sheet tab lists the legend ("Colours in diagrams"), and `bin/learn resume` prints
   it, so every session draws with the same colours.
 - Edit with `bin/learn legend [t] set <key> <#color> "label" [--term name]` / `legend [t] rm <key>`
   (it warns when a colour already means something else). Mid-tone colours (like `#5b9bd5`) read on
@@ -428,7 +430,7 @@ words", the leads of the observations about how they learn; sections about this 
 this workspace" and "Interface preferences", stay out). Many pills together are a picture of the
 person. Made by `app/pill.js`, so nobody edits it by hand: improve the sources instead (levels,
 skill names that read well on their own, closing a misconception note once it's re-checked).
-`bin/learn pill [t]` prints it, `--write` / `--all` saves it; the UI shows it under Wiki → You with
+`bin/learn pill [t]` prints it, `--write` / `--all` saves it; the UI shows it under Notebook → You with
 a Copy button.
 
 ### feedback.md

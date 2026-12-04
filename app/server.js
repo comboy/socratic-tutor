@@ -157,6 +157,7 @@ function topicPayload(slug) {
     glossary: S.parseGlossary(S.readText(path.join(d, 'glossary.md'), '')),
     nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
+    cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
     pages: S.readPages(slug),
@@ -373,7 +374,7 @@ const routes = {
     try { S.commitData(`Questions: the learner added ${note.id} on the Questions page`, [path.join(S.topicDir(b.topic), 'notes.json')]); } catch (e) { log('question commit: ' + e.message); }
     return { note };
   },
-  // The learner's instructions to every tutor (Wiki → You): the "In my own words" section of
+  // The learner's instructions to every tutor (Notebook → You): the "In my own words" section of
   // learner/profile.md. Saved, committed (it's the learner's own text: worth its history), and
   // the running tutor sees the new version with the next message (`bin/learn wait`).
   'POST /api/instructions': async (req) => {

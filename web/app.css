@@ -1187,6 +1187,9 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .ov-all { color: var(--muted); font-size: 12.5px; } .ov-all:last-child { border-bottom: 0; }
 /* the wiki's main page: the lead, then what was covered by chapter of the skill tree; what wasn't is fog (dimmer, dashed) */
 .sheet.mp-top, .sheet.mp-contents { margin-bottom: 14px; } .sheet.mp-contents, .sheet.mp-contents + .sheet { margin-top: 0; }
+/* the Notebook (notebook.js): its pages are stacks of sheets, close together like the wiki's main page */
+.notebook .sheet { margin-bottom: 14px; } .notebook .sheet + .sheet { margin-top: 0; }
+.sheet > .actions .cs-at { white-space: nowrap; }
 .mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
 .mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }
