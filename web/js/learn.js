@@ -818,14 +818,22 @@ function drawComposer(keepFocus) {
       onclick: () => pickQuestion(q.id, false) }, q.queue ? (qs.filter(x => x.queue).length > 1 ? `Review ${i + (qs[0].queue ? 1 : 0)}` : 'Review') : 'Lesson',
       // answers keep going to the questions asked after it: say that it is still here
       q.id !== pend?.id && passedOver(app.topic.journal, q) >= PASSED_OVER ? h('span', { class: 'q-waiting', title: `Still open since ${fmtDate(q.ts.slice(0, 10), { month: 'short', day: 'numeric' })}: your answers since went to the questions asked after it`, text: 'waiting' }) : null))) : null;
-  const ta = h('textarea', { id: mode === 'ask' ? 'askBox' : 'answerBox', class: 'input', rows: 3,
-    placeholder: (mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
-      : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
-      + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer') });
-  ta.value = store.get(key, '');
+  // The text box itself is made once and kept while it holds the same draft: a reply landing, a
+  // question arriving or a status change redraws what is around it, never the box. (A new
+  // textarea on every arrival kept the text and the caret, but lost the undo history and a
+  // composition in progress, dead keys, IME or a phone's autocorrect, mid-word: #135.)
+  const old = composer.querySelector(':scope > .composer-inner > .box');
+  let wrap = old?.querySelector(':scope > .ta-wrap'), ta = wrap?.querySelector('textarea');
+  const reuse = !!ta && ta.dataset.key === key;
+  if (!reuse) { ta = textBox(key); wrap = h('div', { class: 'ta-wrap' }, ta._back, ta); }
+  else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
+  ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
+  ta.placeholder = (mode === 'ask' ? 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'
+    : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
+    + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer');
   // lines begun with ">" go to the tutor as instructions: tinted while they are typed (a backdrop
   // behind the transparent box), and counted in the header
-  const back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
+  const back = ta._back;
   const ttChip = h('span', { class: 'tt-chip', hidden: true, title: 'Lines you begin with > are said to the tutor (“> shorter please”): it acts on them, they are not graded and not kept as part of your answer' });
   const tint = () => {
     const sp = splitToTutor(ta.value), n = sp.lines.filter(Boolean).length, inner = back.firstChild;
@@ -838,12 +846,8 @@ function drawComposer(keepFocus) {
     inner.replaceChildren(...src.map((l, i) => h('div', { class: sp.lines[i] ? 'tt' + (sp.lines[i - 1] ? '' : ' tt-first') + (sp.lines[i + 1] ? '' : ' tt-last') : null, text: l || '\u200b' })));
     inner.style.transform = `translateY(${-ta.scrollTop}px)`;
   };
-  ta.addEventListener('scroll', () => { back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; });
-  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (ta.isConnected && back.firstChild.childElementCount) tint(); }).observe(ta);
-  // glossary terms while writing (complete.js); first, so a key its list takes doesn't also reach the box
-  attachComplete(ta, () => app.topic.glossary);
   const busy = sending === key;
-  if (busy) { ta.readOnly = true; ta.classList.add('sending'); }
+  ta.readOnly = busy; ta.classList.toggle('sending', busy);
   // The box grows with its text, but only while the conversation keeps READING_SHARE of the
   // height: notes are jotted while reading the reply, and a ten-line draft used to leave the reply
   // a strip of 90px on a laptop (measured at 1400x800 with the question shown). Past that the box
@@ -868,10 +872,8 @@ function drawComposer(keepFocus) {
     showParts([qBody, qInThread], document.activeElement === ta ? st : { mentioned: st.mentioned });
   };
   if (hadParts) showParts([thread]);   // another question's marks
-  for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, parts);
   // the first character pins the answer to the question the box shows now (curPending)
   const pin = () => pinAnswer(ta.value, pend);
-  ta.addEventListener('input', () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } });
   requestAnimationFrame(() => { fit(); tint(); });
   const sendIt = async () => {
     let text = ta.value.trim();
@@ -883,13 +885,12 @@ function drawComposer(keepFocus) {
     const ok = await doSend('ask', text, extra, ta, key);
     if (ok) { quote = null; drawComposer(); }
   };
-  ta.addEventListener('keydown', ev => {
-    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); sendIt(); }
-    else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
-  });
+  // what the box's own listeners (textBox) do: this draw's, as the question and the mode stand now
+  ta._c = { tint, parts, send: sendIt,
+    input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } } };
   const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
-  const box = h('div', { class: `box box-${mode}` },
+  const regions = [
     h('div', { class: 'box-h' },
       h('div', { class: 'seg mode-seg' },
         modeBtn('answer', pend ? 'Answer' : 'Reply', 'send', 'Answer the open question: it closes it and the tutor grades it  (a)'),
@@ -915,8 +916,8 @@ function drawComposer(keepFocus) {
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
-    h('div', { class: 'ta-wrap' }, back, ta),
-    h('div', { class: 'box-f' },
+  ].filter(Boolean);
+  const foot = h('div', { class: 'box-f' },
       h('div', { class: 'quick' }, ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3], onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' })),
         // one thread open: the second one is a click away (and what it is for, in the panel)
         t ? null : h('button', { class: 'btn btn-small btn-exp', id: 'twoThreadsBtn', onclick: ev => toggleTracksPop(ev.currentTarget),
@@ -929,18 +930,48 @@ function drawComposer(keepFocus) {
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), 'Sending…')
       : mode === 'ask'
         ? h('button', { class: 'btn btn-ask send-btn', onclick: sendIt, title: `Send the side question  ${MOD}↵` }, 'Ask ', h('kbd', { text: MOD + '↵' }))
-        : h('button', { class: 'btn btn-primary send-btn', onclick: sendIt, title: (pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' }, pend ? 'Send answer ' : 'Send ', h('kbd', { text: MOD + '↵' }))));
+        : h('button', { class: 'btn btn-primary send-btn', onclick: sendIt, title: (pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' }, pend ? 'Send answer ' : 'Send ', h('kbd', { text: MOD + '↵' })));
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
-  for (const c of [...composer.children]) if (c !== g) c.remove();
+  if (reuse) {
+    // everything around the text box is new; the box stays in the page, with its focus, caret,
+    // undo history and whatever is being composed in it
+    old.className = `box box-${mode}`;
+    for (const c of [...old.children]) if (c !== wrap) c.remove();
+    wrap.before(...regions); wrap.after(foot);
+    const inner = old.parentNode, wb = welcomeBack();
+    for (const c of [...inner.children]) if (c !== old) c.remove();
+    if (wb) inner.prepend(wb);
+    for (const c of [...composer.children]) if (c !== g && c !== inner) c.remove();
+  } else {
+    for (const c of [...composer.children]) if (c !== g) c.remove();
+    composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), h('div', { class: `box box-${mode}` }, ...regions, wrap, foot)));
+  }
   if (g.parentNode !== composer) composer.prepend(g);
-  composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), box));
   parts();
-  if (keepFocus && active) {
+  if (keepFocus && active && document.activeElement?.id !== active) {
     const n = document.getElementById(active);
     n?.focus();
     if (n && caret && 'setSelectionRange' in n) { n.setSelectionRange(caret[0], caret[1]); n.scrollTop = caret[2]; }
   }
+}
+// The text box, made once per draft (drawComposer keeps it across redraws). Its listeners call
+// what the latest draw left in ta._c, so they act on the question and the mode as they are now.
+function textBox(key) {
+  const ta = h('textarea', { class: 'input', rows: 3, 'data-key': key });
+  ta._back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
+  ta.value = store.get(key, '');
+  ta.addEventListener('scroll', () => { ta._back.firstChild.style.transform = `translateY(${-ta.scrollTop}px)`; });
+  if (typeof ResizeObserver === 'function') new ResizeObserver(() => { if (ta.isConnected && ta._back.firstChild.childElementCount) ta._c?.tint(); }).observe(ta);
+  // glossary terms while writing (complete.js); first, so a key its list takes doesn't also reach the box
+  attachComplete(ta, () => app.topic.glossary);
+  for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, () => ta._c?.parts());
+  ta.addEventListener('input', () => ta._c?.input());
+  ta.addEventListener('keydown', ev => {
+    if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) { ev.preventDefault(); ta._c?.send(); }
+    else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
+  });
+  return ta;
 }
 // the hidden input: two buttons in the corner, saying whether a question waits or a draft is kept
 function cornerButtons(pend) {

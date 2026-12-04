@@ -1280,6 +1280,27 @@ async function main() {
     assert(/the selected words/.test(q.quote || '') && q.slip === 'answer in one line', JSON.stringify(q));
     await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
   });
+  await test('the answer box is not rebuilt when something arrives: the same box keeps its focus, caret and undo history (#135)', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
+    await page.click('#answerBox');
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); window.__box = b; })()`);
+    await page.type('first words');
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.setSelectionRange(b.value.length, b.value.length); })()`);
+    await page.type(' and more');
+    await page.eval(`document.querySelector('#answerBox').setSelectionRange(5, 5)`);
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark from the tutor while you type.', encoding: 'utf8' });
+    assert(r.status === 0, r.stderr);
+    await page.waitFor(`[...document.querySelectorAll('.thread .msg')].some(m => m.innerText.includes('A remark from the tutor while you type'))`, { timeout: 5000 });
+    await sleep(300);
+    const st = await page.eval(`(() => { const b = document.querySelector('#answerBox'); return { same: b === window.__box, focus: document.activeElement === b, caret: b.selectionStart, value: b.value, q: !!document.querySelector('#composer .box-q') }; })()`);
+    assert(st.same && st.focus && st.caret === 5 && st.value === 'first words and more' && st.q, 'the box was replaced: ' + JSON.stringify(st));
+    // the undo history is the box's own, so it survived: undo takes back what was typed
+    await page.eval(`document.execCommand('undo')`);
+    const v = await page.eval(`document.querySelector('#answerBox').value`);
+    assert(v !== 'first words and more', 'undo did nothing after the arrival: ' + JSON.stringify(v));
+    await page.eval(`(() => { const b = document.querySelector('#answerBox'); b.value = ''; b.dispatchEvent(new Event('input', { bubbles: true })); b.blur(); })()`);
+  });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
     // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track
     try {
