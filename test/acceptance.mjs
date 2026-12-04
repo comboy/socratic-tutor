@@ -5189,6 +5189,14 @@ async function main() {
     assert(killed.status === 0 && /^\(headless Chrome failed on the first try \([^\n]*(exited|went away)[^\n]*\); drawn again in a fresh Chrome\)$/m.test(killed.stdout) && /nothing measurable is wrong/.test(killed.stdout), 'a Chrome that dies is replaced once: ' + killed.stdout + killed.stderr);
     const twice = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '2' }, encoding: 'utf8', timeout: 120000 });
     assert(twice.status !== 0 && /a first try had failed in Chrome too: /.test(twice.stderr + twice.stdout), 'twice is an error: ' + twice.stdout + twice.stderr);
+    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
+    // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
+    const later = path.join(HOME, 'later-loop-drawing.md');
+    fs.writeFileSync(later, '```viz js\nel.textContent = "first frame";\nconst t = setInterval(() => { if (window.__done) { clearInterval(t); setTimeout(() => { for (;;) {} }, 400); } }, 50);\n```\n');
+    const t1 = Date.now();
+    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_DEADLINE: '25' }, encoding: 'utf8', timeout: 120000 });
+    const lo = looped.stdout + looped.stderr;
+    assert(looped.status === 1 && /stopped answering while Chrome itself still answered/.test(lo) && !/first try|fresh Chrome/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's, not retried (${Date.now() - t1} ms): ` + lo);
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
     const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });

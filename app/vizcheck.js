@@ -323,7 +323,8 @@ const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: the column with the
 // three-drawing check gave up after 168 s and passed in 10 s when run again). That is not the
 // drawing's doing, so the check draws once more in a fresh Chrome and says so in its result
 // (`retried`). Not when the drawing is what failed: a page that never finishes loading, a JS error,
-// a drawing in an endless loop (the deadline before the page ever drew is that case). Not a drive
+// a drawing in an endless loop (the deadline before the page ever drew is that case, and after it, a
+// page whose thread no longer answers while the browser does: see the end of checkOnce). Not a drive
 // either: its actions have already been done once.
 async function check(opts) {
   try { return await checkOnce(opts); }
@@ -512,9 +513,19 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   } catch (e) {
     if (page && !page.dead && !late) await sleep(300);   // (an error on a closing connection can come just before the exit is seen)
     const err = late ? new Error(late) : e;
-    // Chrome's fault rather than the drawing's: it would not start, it went away, or it stopped
-    // answering (or the deadline came) after the page had drawn once
-    err.chromeFailed = launching || !!page?.dead || (drewOnce && (!!late || /no answer from headless Chrome/.test(e.message)));
+    // Chrome's fault rather than the drawing's: it would not start, or it went away. When the page
+    // drew once and then the deadline came or a command got no answer, Chrome is asked who still
+    // answers. A drawing that draws its first frame and then loops (a tick, a timer, a later pass)
+    // leaves the page's thread silent for seconds while the browser answers: that is the drawing's,
+    // and drawing it again only doubled the wait (12-04), so it is said and not retried. A page that
+    // answers was not held by the drawing (a screenshot Chrome never took, a machine too busy), and
+    // a Chrome that answers nothing or whose page crashed is Chrome's: those are drawn again.
+    err.chromeFailed = launching || !!page?.dead;
+    if (!err.chromeFailed && drewOnce && (!!late || /no answer from headless Chrome/.test(e.message))) {
+      const who = await page.answers(5000).catch(() => 'gone');
+      if (who !== 'stuck') err.chromeFailed = true;
+      else err.message = `${late ? `viz-check gave up after ${Math.round(limit / 1000)} s` : e.message.split('\n')[0]} ${stuckOn()}: the page drew, then stopped answering while Chrome itself still answered. A drawing that loops after its first frame (an animation tick, a timer or a handler that never returns): the drawing's doing, not Chrome's, so not drawn again; nothing was checked.`;
+    }
     throw err;
   } finally {
     clearTimeout(deadline);
