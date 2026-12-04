@@ -427,14 +427,16 @@ commands.resume = () => {
   }
   // chapter pages are the tutor's to write (docs/protocol.md): what exists, which taught skills have none, and the main page's lead
   {
-    const LEAD = require('../app/wikireview').LEAD;
+    const W = require('../app/wikireview'), LEAD = W.LEAD;
     const all = S.readPages(slug), pages = all.filter(p => p.name !== LEAD), lead = all.find(p => p.name === LEAD);
     const linked = new Set(pages.flatMap(p => [...p.text.matchAll(/\]\(skill:([^)\s]+)\)/g)].map(m => m[1])));
     const owed = []; S.walkSkills(meta.skills, s => { if (!s.children?.length && (s.level || 0) >= 2 && !linked.has(String(s.id))) owed.push(`${s.id} ${s.name}`); });
     const lines = [...pages.map(p => `${p.name}: ${p.title}`),
       owed.length ? `Skills at level 2+ that no chapter page links: ${owed.join('; ')}. Start or extend a chapter page when you next teach there.` : null,
       lead ? `Main page lead: pages/${LEAD}.md (written ${lead.mtime.slice(0, 10)}; keep it true as the topic grows)`
-        : pages.length >= 2 ? `Main page lead: none yet. pages/${LEAD}.md is the opening prose of the wiki's front page (docs/formats.md); a short one is worth writing now that there are chapters.` : null].filter(Boolean);
+        : pages.length >= 2 ? `Main page lead: none yet. pages/${LEAD}.md is the opening prose of the wiki's front page (docs/formats.md); a short one is worth writing now that there are chapters.` : null,
+      // the cheat sheet goes stale unless someone's step keeps it (the learner, 2026-12-04): its state, every resume
+      (() => { try { return W.cheatsheetLine(W.cheatsheetState(slug)); } catch (e) { return `Cheat sheet: (could not be checked: ${e.message})`; } })()].filter(Boolean);
     if (lines.length) sec('Wiki pages (wiki:page/<name>; you write and extend them: docs/protocol.md)', lines.join('\n'));
   }
   sec('Visual language: draw these things in these colours, always (ctx.color(key), {{text|key}}, ctx.legend([keys]); add with `bin/learn legend set`)',
@@ -899,6 +901,8 @@ commands.level = async () => {
   const e = await viaServer('POST', '/api/level', { topic, skill, level: Number(lvl), reason: reason.join(' ') }, () => S.setLevel(topic, skill, lvl, reason.join(' ')));
   console.log(`${topic} ${skill}: ${e.from} → ${e.to}`);
   nowReady();
+  // a rise is when the cheat sheet falls behind (app/wikireview.js cheatsheetState): said here, where the attention is
+  if (Number(e.to) > Number(e.from)) try { const W = require('../app/wikireview'), c = W.cheatsheetState(topic); if (W.cheatsheetBehind(c)) console.log(W.cheatsheetLine(c)); } catch {}
 };
 
 commands.focus = () => {

@@ -305,6 +305,18 @@ is what puts it under its chapter on the wiki's main page. Sentences needed to m
 hang together about things not yet covered go in `:::fog`; when you later teach one of them,
 move it out of the fog. `resume` lists the taught skills that no chapter page links.
 
+**The cheat sheet** (`cheatsheet.md`, Notebook → Cheat sheet; the page they print): the few
+facts, tables and pictures worth a glance while learning ("I keep forgetting whether right or left
+is oxygenated"). It went stale for days because no step of the process owned it after the first
+lessons, and the learner noticed (2026-12-04: "very nice but not up to date, the process must be
+such that they are up to date, these are useful as I'm learning about the topic"). So it is yours
+like the term pages: when a skill rises a level, something new is known well enough to be worth a
+glance; at the next pause, add its one line, row or embed (a `visual:` or `msg:#table` already
+made, not a copy), and drop what has become second nature. `level` prints the sheet's state when
+it is behind, `resume` always does ("Cheat sheet: last changed …, BEHIND: …"), and the wiki job
+brings it current when a run finds it behind (`docs/jobs/wiki.md`). Keep it short enough to print
+on a sheet or two: the wiki is where the whole story goes.
+
 **The main page** (Wiki → Main page) is generated: the skill tree with the levels, the chapter
 pages, the terms, and what isn't reached yet as fog, so there is nothing to maintain. Its one
 written part is the lead, `pages/index.md` (optional; `docs/formats.md`): a few sentences on
