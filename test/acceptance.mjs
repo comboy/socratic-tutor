@@ -4933,6 +4933,87 @@ async function main() {
     }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
+    const slug = 'qone', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', slug, ...a], { env: ENV, input, encoding: 'utf8' });
+    const jl = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const Q = name => `${name} intro.\n\n:::question\n${name} QUESTION?\n:::`;
+    const box = () => page.eval(`document.querySelector('#composer .box-q')?.innerText || ''`);
+    const answer = async (text, next) => {
+      await page.click('#answerBox'); await page.type(text); await page.key('Enter', { meta: true });
+      const a = await until(() => jl().find(e => e.role === 'user' && e.text === text), text);
+      await page.waitFor(`!!document.querySelector('[id="m-${next}"]')`, { timeout: 5000 });   // (released by the answer: shown right after it)
+      return a;
+    };
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic');
+      learn('track', slug, 'open', 'Lesson', 'Review');
+      // as on 12-04: thread a has nothing open, thread b runs on review questions prepared ahead
+      for (const n of ['one', 'two', 'three', 'four']) assert(run(Q('Held-' + n), '--queue', '--expect', 'rubric ' + n).status === 0, 'queued ' + n);
+      const qs = jl().filter(e => e.queue);
+      // one box, one conversation (the defaults), "Stay here" on
+      await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox'); localStorage['learn:trackStay:${slug}'] = 'true'; for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k);`);
+      await page.nav(`${BASE}/#/${slug}/learn`, 1200);
+      // (what the page sends is written to the journal, not put in a tutor's inbox)
+      await page.eval(`(() => { window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => {
+        if (!String(u).endsWith('/api/send')) return of(u, o);
+        const b = JSON.parse(o.body); window.__sent.push(b); const { topic, cid, ...e } = b;
+        const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
+        return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 5000 });
+      const a1 = await answer('answer to held one', qs[1].id);
+      // the send revealed the next one: the box answers it (it stood at "a reply in thread B", no question)
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-two QUESTION')`, { timeout: 3000 }).catch(async () => { throw new Error('the box does not answer the review question the send revealed: ' + JSON.stringify(await box())); });
+      const a2 = await answer('answer to held two', qs[2].id);
+      const sent = await page.eval(`window.__sent`);
+      assert(sent[0].replyTo === qs[0].id && sent[1].replyTo === qs[1].id && a1.replyTo === qs[0].id && a2.replyTo === qs[1].id && a2.track === 'b', 'each answer names the review question it was typed under: ' + JSON.stringify(sent));
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'B', 'stayed in b');
+      assert((await box()).includes('Held-three QUESTION') && await page.eval(`document.querySelector('.msg.pending-q')?.dataset.id`) === qs[2].id, 'the next held one is in the box');
+
+      // ---- the net: an answer that arrives with no question linked (the 12-04 entries had none)
+      const loose = (await api('/api/append', { topic: slug, entries: [{ role: 'user', kind: 'answer', track: 'b', text: 'sent with no question linked' }] }))[0];
+      await page.waitFor(`document.querySelector('#thread').innerText.includes('sent with no question linked')`, { timeout: 5000 });
+      // `wait` (in a copy of the data: no tutor of this run takes the message) says which question it most likely answers
+      const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-qone-'));
+      try {
+        fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 334) };
+        execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...loose, topic: slug })], { env: cenv });
+        const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 15000 });
+        const out = w.stdout + w.stderr;
+        assert(!out.includes('replying-to=') && out.includes(`while review question ${qs[2].id} was the one open on the learner's screen in thread b`) && out.includes('rubric: rubric three') && out.includes(`--grade-of ${loose.id}`) && /1 held; the next is shown to the learner once your grade closes this one/.test(out), 'wait names the question on screen: ' + out);
+      } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+      // its grade closes that question (it said "no open question … to close"), and the next held one appears
+      const g = run('Right.', '--track', 'b', '--grade', 'correct', '--grade-of', loose.id);
+      assert(g.status === 0 && g.stderr.includes(`closes review question ${qs[2].id}`) && jl().find(e => e.kind === 'grade' && e.target === loose.id)?.questionId === qs[2].id, g.stderr + g.stdout);
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${qs[3].id}'`, { timeout: 5000 });
+      // an answer that named its question keeps it
+      const g2 = run('Thanks.', '--track', 'b', '--grade', 'correct', '--grade-of', a2.id);
+      assert(g2.status === 0 && jl().filter(e => e.kind === 'grade' && e.target === a2.id).pop()?.questionId === qs[1].id, 'a linked answer keeps its question: ' + g2.stderr);
+
+      // ---- "Stay here" off, the learner picks thread B while nothing is open there; a review question then arrives: the box takes it
+      await page.click('#answerBox'); await page.type('answer to held four'); await page.key('Enter', { meta: true });
+      assert((await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held four'), 'answer four')).replyTo === qs[3].id, 'answer four');
+      await page.waitFor(`!document.querySelector('.msg.pending-q')`, { timeout: 5000 });   // (the last held one: nothing is open in b now)
+      await page.eval(`localStorage.removeItem('learn:trackStay:${slug}')`);
+      await page.click('.track-tab:not(.on)'); await page.click('.track-tab:not(.on)');   // (to A and back to B: b has nothing open)
+      assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'B' && !(await box()), 'on b, a plain reply');
+      assert(run(Q('Held-five'), '--queue', '--expect', 'rubric five').status === 0, 'queued five');
+      const q5 = jl().filter(e => e.queue).at(-1);
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-five QUESTION')`, { timeout: 5000 });
+      await page.click('#answerBox'); await page.type('answer to held five'); await page.key('Enter', { meta: true });
+      const a5 = await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held five'), 'answer five');
+      assert(a5.replyTo === q5.id, 'the answer names the question that arrived in the picked thread: ' + JSON.stringify(a5));
+      assert(/qone: ok/.test(learn('check', slug)), 'check');
+    } finally {
+      await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; for (const k of Object.keys(localStorage)) if (/^learn:(track|trackStay|draft|qpick)/.test(k) && k.includes('${slug}')) localStorage.removeItem(k); localStorage.removeItem('learn:topic')`).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });

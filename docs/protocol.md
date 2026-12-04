@@ -164,7 +164,10 @@ learner one at a time (`post --queue`, below).
   held or shown at once. The answer arrives as `ANSWER … replying-to=<the question>`, and `wait`
   prints the question, its rubric, the grade command and whether the learner already has the
   next one: grade each on its own with `--grade … --grade-of <answer id> --track b` and a line
-  or two of feedback, then top the queue up. `resume` and `pending` say which one is on the
+  or two of feedback, then top the queue up. An answer that comes with no `replying-to` while a
+  review question was the one on their screen (#166: the one box once sent them so) is marked
+  so by `wait`, and `--grade-of` it closes that question: no `question withdraw` for an
+  answered one, which would show it "withdrawn" to them. `resume` and `pending` say which one is on the
   learner's screen and which are held. "skip" on one closes it; `post --corrects` fixes one in
   place; `track close` drops what is still held (it prints their ids).
 - `--meta`: a reply about the app (to a META message), not the lesson: shown dimmed and foldable,

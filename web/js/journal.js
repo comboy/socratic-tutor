@@ -288,6 +288,25 @@ export function queueState(J, meta = metaIds(J)) {
   }
   return out;
 }
+// The review question an answer most likely answers when it names none: the one on the learner's
+// screen in its thread when it was sent, the thread having no question of its own open then (so
+// the answer closed nothing), and still open now. An answer typed in the one box went out with no
+// question twice in a row (2026-12-04, #166): the box had been left on "a reply in
+// thread b" and didn't take the review question the send itself revealed. The question stayed
+// open, the queue behind it stopped, and the tutor could only withdraw an answered question. The
+// box is fixed (learn.js pendingChoice); this is the net for whatever else sends one unlinked:
+// `post --grade-of` closes this question with the grade, and `wait` names it. Not guessed when the
+// learner sent it in reply to something else, or when another question was open in the thread.
+// -> the question entry, or null
+export function onScreenWhenSent(J, a, meta = metaIds(J)) {
+  if (!a || a.role !== 'user' || a.kind !== 'answer' || a.replyTo || a.imported || meta.has(a.id)) return null;
+  const i = J.findIndex(e => e.id === a.id);
+  if (i < 0) return null;
+  const before = J.slice(0, i), t = trackOf(a);
+  if (pendingQuestion(before, t, meta)) return null;
+  const q = queueState(before, meta).open.find(x => trackOf(x) === t);
+  return q && queueState(J, meta).open.some(x => x.id === q.id) ? q : null;
+}
 // Questions the tutor withdrew (`bin/learn question withdraw <id> --note why`): question id -> the
 // withdraw entry. An open question nobody will answer (passed over for days, or no longer what
 // the lesson needs) used to stay open, and the review questions held behind it with it: the only

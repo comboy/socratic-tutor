@@ -105,7 +105,17 @@ function pendingChoice() {
     // only by a message that names it). The thread's own question does: a message without a
     // question closes it in the journal anyway, so the box says what will happen. (One
     // conversation: the thread is in the pin; picked there by the learner, it holds without text.)
-    if (pin.id === '' && (draft() || (m && pin.auto === false))) return { q: app.d.pendingBy[m ? pin.track || 'a' : t] || null, pinned: true };
+    if (pin.id === '' && (draft() || (m && pin.auto === false))) {
+      const tt = m ? pin.track || 'a' : t;
+      // Nothing written yet in the thread they are on (a tab, t, or "Stay here" after a send): the
+      // box takes the thread's open question, a review question from the queue too, as it would
+      // with no pin. It took only the thread's own question, so the review question the send itself
+      // revealed was on screen and the box answered nothing: the answer typed under it went with no
+      // question, the question stayed open and the queue stopped (twice on 2026-12-04, #166).
+      // (drawComposer pins the question so taken, as any it shows)
+      if (m && pin.auto === false && !draft()) { const oq = openQs(tt); if (oq.length) return { q: curOpen(oq), pinned: false }; }
+      return { q: app.d.pendingBy[tt] || null, pinned: true };
+    }
   }
   if (m) return { q: firstChoice(qs), pinned: false };
   // nothing pinned: the question shown last, which is the one at the end of the conversation the

@@ -716,11 +716,14 @@ commands.wait = async () => {
     if (m.toTutor) text += `${only ? '' : '── INSTRUCTION TO YOU in the same message (not part of the answer) ──\n'}${m.toTutor}\n${TO_TUTOR_HOW}\n`;
     if (m.files?.length) text += extra(() => `── ${m.files.length > 1 ? `${m.files.length} FILES` : 'A FILE'} THE LEARNER ATTACHED (part of this message: read ${m.files.length > 1 ? 'each' : 'it'} with your file tool before you reply; kept on this computer only, out of the data repo) ──\n${require('../app/uploads').describe(m.topic, m.files).map(l => '  ' + l).join('\n')}\n`) || '';
     // an answer to (or a skip of) a queued review question: which one, its rubric, how to grade it
-    const q = m.replyTo && m.kind !== 'meta' ? J.find(e => e.id === m.replyTo) : null;
+    // (sent with no question linked while one was on the learner's screen: that one, said so; #166)
+    const unlinked = !m.replyTo && m.kind === 'answer' ? extra(() => S.onScreenWhenSent(J, J.find(e => e.id === m.id) || m)) : null;
+    if (unlinked) text += `(sent with no question linked, while review question ${unlinked.id} was the one open on the learner's screen in thread ${S.trackOf(unlinked)}: read it as their answer to that unless it plainly isn't. Grading it with --grade-of closes that question; if it is a remark, not an answer, don't grade it and the question stays open)\n`;
+    const q = m.kind === 'meta' ? null : m.replyTo ? J.find(e => e.id === m.replyTo) : unlinked;
     if (q?.queue) text += extra(() => {
       // what is left for the learner: the one the app showed them the moment they sent this, and the ones it holds
-      const qs = S.queueState(J), mine = e => S.trackOf(e) === S.trackOf(q), shown = qs.open.filter(mine).length, held = qs.held.filter(mine).length;
-      const left = shown ? `The learner already has the next one on screen (${held} more held)` : held ? `${held} held; none is on the learner's screen (the thread's own question is open: they come after it)` : 'The queue is empty now: nothing is held ready for the learner in this thread';
+      const qs = S.queueState(J), mine = e => S.trackOf(e) === S.trackOf(q) && e.id !== q.id, shown = qs.open.filter(mine).length, held = qs.held.filter(mine).length;
+      const left = q === unlinked ? (held ? `${held} held; the next is shown to the learner once your grade closes this one` : 'Nothing else is held ready in this thread') : shown ? `The learner already has the next one on screen (${held} more held)` : held ? `${held} held; none is on the learner's screen (the thread's own question is open: they come after it)` : 'The queue is empty now: nothing is held ready for the learner in this thread';
       return `(${m.kind === 'answer' ? 'answers' : 'about'} review-queue question ${q.id}${q.skills?.length ? ` [skill ${q.skills.join(',')}]` : ''}: ${firstLine(S.questionText(q.text) || q.text, 160)}
  rubric: ${q.expect || '(none stored)'}
  ${m.kind === 'answer' ? `Grade this answer on its own: post --track ${S.trackOf(q)} --grade <verdict> --grade-of ${m.id} --grade-skill <id>, with short feedback. ` : ''}${left}${shown + held < 2 ? '. Top it up (post --queue --expect "…", one question per message)' : ''}.)\n`;
@@ -914,9 +917,13 @@ commands.post = async () => {
       // the question it answered: its own, when it was sent as an answer in this thread; otherwise
       // the open question of the thread being graded (--track), which this grade then closes
       const own = target.kind === 'answer' && target.replyTo && (!track || S.trackOf(target) === track);
-      const pend = S.pendingQuestion(J, track);
-      questionId = own ? target.replyTo : pend ? pend.id : null;
-      if (!own && !pend) console.error(`note: no open question${track ? ` in thread ${track}` : ''} for this grade to close; it is stored on ${id} only`);
+      // sent with no question linked while a review question was on the learner's screen in its
+      // thread and nothing else was open there: that one (journal.js onScreenWhenSent, #166)
+      const shown = !own && (!track || S.trackOf(target) === track) ? S.onScreenWhenSent(J, target) : null;
+      const pend = shown ? null : S.pendingQuestion(J, track);
+      questionId = own ? target.replyTo : shown ? shown.id : pend ? pend.id : null;
+      if (shown) console.error(`note: ${id} was sent with no question linked; this grade closes review question ${shown.id}, the one on the learner's screen in thread ${S.trackOf(target)} when it was sent (the next held one is shown now)`);
+      if (!own && !shown && !pend) console.error(`note: no open question${track ? ` in thread ${track}` : ''} for this grade to close; it is stored on ${id} only`);
     } else {
       target = S.lastEntry(e => e.topic === topic && e.role === 'user' && e.kind === 'answer' && inTrack(e), [topic]);
       if (!target) die('no answer to grade' + (track ? ` in thread ${track}` : '') + ' (an answer sent from the Ask box or in the other thread: name it with --grade-of <its id>)');
