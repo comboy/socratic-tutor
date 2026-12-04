@@ -66,6 +66,10 @@ followed by the text. Kinds:
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
   A question that should no longer wait for an answer (passed over, overtaken by the lesson) is
   closed with `bin/learn question withdraw <id> --note "why"`, without asking a new one.
+  With two threads, `wait` adds `── THREAD b: ITS QUESTION IS NOT BEING ANSWERED ──` when a
+  thread's open question has stood an hour and 8 answers went past it (in either thread), and
+  again every 8 more: the reviews held behind it reach nobody (12-01: one stood all day while
+  thread a took 80 messages). Settle it as the line says.
   With `quote=<id>`, the learner selected text in that message (quoted in a `>` block) and asks
   about exactly that.
 - **action**: a button: `just tell me`, `skip`, `harder`, `easier`, `example`, `show progress`,

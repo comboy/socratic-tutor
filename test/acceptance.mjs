@@ -1399,6 +1399,43 @@ async function main() {
     assert(by['21:00']?.s === 60 && !by['21:00'].hidden, 'b had nothing new to read then (the review was held): ' + JSON.stringify(by['21:00']));
     assert(by['30:00']?.s === 60, 'a review revealed by the answer is not its reply: ' + JSON.stringify(by['30:00']));
   });
+  await test('wait says when a thread\'s question is not being answered: once per 8 answers that went past it, after an hour, with the reviews held behind it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-unvisited-'));
+    fs.cpSync(path.join(HOME, 'topics', 'cells'), path.join(home, 'topics', 'cells'), { recursive: true });
+    fs.rmSync(path.join(home, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 345) };
+    delete cenv.LEARN_SESSION;
+    const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
+    const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
+    const t0 = Date.now() - 3 * 3600e3, at = min => new Date(t0 + min * 60e3).toISOString();
+    const [, qa, qb] = append([
+      { role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' }, ts: at(0) },
+      { role: 'tutor', kind: 'message', track: 'a', question: true, text: 'Thread a asks', ts: at(1) },
+      { role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nThe question of thread b nobody gets to\n:::', ts: at(2) },
+      { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: ':::question\nA review held behind it\n:::', ts: at(3) },
+    ]);
+    // the learner answers in thread a, again and again; the tutor asks again there each time
+    const answerInA = n => { let last; for (let i = 0; i < n; i++) { const m = at(10 + i * 5); [last] = append([{ role: 'user', kind: 'answer', track: 'a', text: 'an answer in a', ts: m }, { role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: m }]); } return last; };
+    const waitFor = entry => {
+      execFileSync(process.execPath, ['-e', `${store} S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...entry, text: entry.text })], { env: cenv });
+      const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+      assert(w.status === 0 && w.stdout.includes(`id=${entry.id}`), `wait: ${w.status} ${w.stdout}${w.stderr}`);
+      return w.stdout;
+    };
+    try {
+      answerInA(6);
+      const seventh = append([{ role: 'user', kind: 'answer', track: 'a', text: 'the seventh', ts: at(60) }])[0];
+      assert(!/NOT BEING ANSWERED/.test(waitFor(seventh)), 'said after 7 answers');
+      const eighth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(61) }, { role: 'user', kind: 'answer', track: 'a', text: 'the eighth', ts: at(62) }])[1];
+      const out = waitFor(eighth);
+      const line = out.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
+      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers went past it \(8 in thread a\), and 1 review question is held behind it/.test(line)
+        && line.includes(`bin/learn question withdraw ${qb.id}`) && !line.includes(qa.id), 'the line: ' + out);
+      assert(out.indexOf('the eighth') < out.indexOf('NOT BEING ANSWERED'), 'after the message');
+      const ninth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(63) }, { role: 'user', kind: 'answer', track: 'a', text: 'the ninth', ts: at(64) }])[1];
+      assert(!/NOT BEING ANSWERED/.test(waitFor(ninth)), 'said again at 9: once per step');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);
