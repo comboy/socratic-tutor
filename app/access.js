@@ -36,7 +36,7 @@ function token(create = OPEN) {
 // The data home is a git repo the jobs commit to: the token must never be in it.
 function ignoreInGit() {
   const gi = path.join(S.ROOT, '.gitignore');
-  const g = S.readText(gi, null) ?? 'state/\n.DS_Store\n';   // (what S.ensureHome() would write)
+  const g = S.readText(gi, null) ?? S.GITIGNORE;   // (what S.ensureHome() would write)
   if (!/^\/?\.access-token$/m.test(g)) fs.writeFileSync(gi, g + (g && !g.endsWith('\n') ? '\n' : '') + '.access-token\n');
 }
 const digest = s => crypto.createHash('sha256').update(String(s)).digest();

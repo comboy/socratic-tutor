@@ -11,6 +11,7 @@ import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToT
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
+import { attachBox, clearAttached, filesNode } from './attach.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
@@ -448,6 +449,7 @@ export function messageNode(e, opts = {}) {
     art.append(body);
     renderInto(body, (vi >= 0 ? e.versions[vi].text : e.text) || '', { scope: false });
   }
+  if (e.files?.length) art.append(filesNode(e, app.topic.slug));
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
   return art;
@@ -823,6 +825,7 @@ function drawComposer(keepFocus) {
       : pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.')
       + '\n> a line that starts with > is a note to the tutor, not part of your ' + (mode === 'ask' ? 'question' : 'answer') });
   ta.value = store.get(key, '');
+  const att = attachBox(key, app.topic.slug);   // files that go with this message (attach.js)
   // lines begun with ">" go to the tutor as instructions: tinted while they are typed (a backdrop
   // behind the transparent box), and counted in the header
   const back = h('div', { class: 'ta-back', 'aria-hidden': 'true' }, h('div', { class: 'ta-back-in' }));
@@ -876,9 +879,11 @@ function drawComposer(keepFocus) {
   const sendIt = async () => {
     let text = ta.value.trim();
     if (sending) return;
-    if (mode === 'answer') { if (text) await doSend('answer', text, pend ? { replyTo: pend.id } : {}, ta, key); return; }
-    if (!text && !quote) return;
-    const extra = {};
+    await att.ready();
+    const files = att.list(), withFiles = files.length ? { files } : {};
+    if (mode === 'answer') { if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key); return; }
+    if (!text && !quote && !files.length) return;
+    const extra = { ...withFiles };
     if (quote) { text = quote.text.split('\n').map(l => '> ' + l).join('\n') + '\n\n' + (text || 'Can you explain this part?'); extra.quote = quote.id; }
     const ok = await doSend('ask', text, extra, ta, key);
     if (ok) { quote = null; drawComposer(); }
@@ -915,6 +920,7 @@ function drawComposer(keepFocus) {
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
+    att.tray,
     h('div', { class: 'ta-wrap' }, back, ta),
     h('div', { class: 'box-f' },
       h('div', { class: 'quick' }, ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3], onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' })),
@@ -926,10 +932,12 @@ function drawComposer(keepFocus) {
         app.topic.glossary.length ? h('button', { class: 'btn btn-small find-term', id: 'findTermBtn', onmousedown: ev => ev.preventDefault(),
           onclick: () => findTerm(ta, [app.topic.meta.focus, ...(pend?._skills || [])].filter(Boolean)),
           title: 'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)' }, icon('book'), h('span', { class: 'lbl', text: 'Find term' })) : null),
+      att.button,
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), 'Sending…')
       : mode === 'ask'
         ? h('button', { class: 'btn btn-ask send-btn', onclick: sendIt, title: `Send the side question  ${MOD}↵` }, 'Ask ', h('kbd', { text: MOD + '↵' }))
         : h('button', { class: 'btn btn-primary send-btn', onclick: sendIt, title: (pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' }, pend ? 'Send answer ' : 'Send ', h('kbd', { text: MOD + '↵' }))));
+  att.wire(box);
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
   for (const c of [...composer.children]) if (c !== g) c.remove();
@@ -1019,6 +1027,7 @@ async function doSend(kind, text, extra, box, key) {
   }
   sending = null;
   store.set(key, '');
+  clearAttached(key);
   if (kind === 'answer') { store.set(pickKey(t), null); markPending(); }   // sent: the next answer goes to the question shown then
   drawComposer(true);
   afterSend(t);

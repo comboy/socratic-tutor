@@ -216,6 +216,15 @@ async function main() {
       assert(!fb().includes('remote feedback'), 'a refused POST got through');
       assert((await req('POST', '/api/feedback', { ...json, origin: `http://tutor.lan:${rport}` }, body)).status === 200, 'same-origin POST with the cookie');
       assert(fb().includes('remote feedback'), 'feedback not saved');
+      // a file attached from another machine: the same rules, and the same for reading it back
+      const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+      const png = { 'content-type': 'image/png', origin: `http://tutor.lan:${rport}` };
+      assert((await req('POST', '/api/upload?topic=demo&name=a.png', png, PNG1)).status === 401, 'upload without token');
+      assert((await req('POST', '/api/upload?topic=demo&name=a.png', { cookie, 'content-type': 'image/png' }, PNG1)).status === 403, 'cookie upload without Origin');
+      const upd = await req('POST', '/api/upload?topic=demo&name=a.png', { ...png, cookie }, PNG1);
+      const upName = JSON.parse(upd.body).name;
+      assert(upd.status === 200 && fs.existsSync(path.join(rhome, 'topics/demo/uploads', upName)), 'same-origin upload with the cookie: ' + upd.status + ' ' + upd.body);
+      assert((await req('GET', `/uploads/demo/${upName}`)).status === 401 && (await req('GET', `/uploads/demo/${upName}`, { cookie })).status === 200, 'reading it back');
       // the CLI isn't on loopback either (here: counts as remote): it sends the token, and status prints the link
       const st = execFileSync(process.execPath, [BIN, 'status'], { env: renv, encoding: 'utf8' });
       assert(/server: up/.test(st) && st.includes(`?token=${tok}`) && /SSH tunnel|ssh -L/.test(st), 'status: ' + st);
@@ -1279,6 +1288,87 @@ async function main() {
     const q = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${quoted.id}"]'); return m && m.querySelector('.to-tutor') && { quote: m.querySelector('.msg-body blockquote')?.innerText.trim(), slip: m.querySelector('.tt-text').textContent }; })()`, { timeout: 5000 });
     assert(/the selected words/.test(q.quote || '') && q.slip === 'answer in one line', JSON.stringify(q));
     await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
+  });
+  await test('attached files: a photo or PDF dropped, pasted or picked in the box is stored in the topic\'s uploads/ (out of the data repo), named by the server, its bytes checked; the message carries files, wait gives the tutor the paths, the thread shows them; what is not an image or PDF, too large, cross-origin or outside the folder is refused', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
+    const host = `localhost:${PORT}`, origin = `http://${host}`;
+    const raw = (method, p, headers, body) => new Promise((resolve, reject) => {
+      const r = http.request({ host: '127.0.0.1', port: PORT, path: p, method, agent: false, headers: { host, ...headers } }, res => { const c = []; res.on('data', d => c.push(d)); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c) })); });
+      r.on('error', e => resolve({ status: 0, error: e.message, headers: {}, body: Buffer.alloc(0) })); if (body) r.write(body); r.end();
+    });
+    const up = (name, type, body, extra = {}, topic = 'demo') => raw('POST', `/api/upload?topic=${topic}&name=${encodeURIComponent(name)}`, { origin, 'content-type': type, ...extra }, body);
+    const dir = path.join(HOME, 'topics/demo/uploads'), gi = path.join(HOME, '.gitignore');
+    // a data home from before uploads existed: the line is added before the first file is stored
+    fs.writeFileSync(gi, 'state/\n.access-token\n');
+    const a = await up('Lab results (März) ../../etc.PNG', 'image/png', PNG);
+    const got = JSON.parse(a.body);
+    assert(a.status === 200 && /^\d{4}-\d{2}-\d{2}-lab-results-marz-etc\.png$/.test(got.name) && got.type === 'image/png' && got.size === PNG.length && got.orig === 'Lab results (März) ../../etc.PNG', 'upload: ' + a.status + ' ' + a.body);
+    assert(fs.readFileSync(path.join(dir, got.name)).equals(PNG), 'not stored in uploads/');
+    assert(/^topics\/\*\/uploads\/$/m.test(fs.readFileSync(gi, 'utf8')) && fs.readFileSync(gi, 'utf8').startsWith('state/\n.access-token\n'), 'not ignored: ' + fs.readFileSync(gi, 'utf8'));
+    const again = JSON.parse((await up('Lab results (März) ../../etc.PNG', 'image/png', PNG)).body);
+    assert(again.name === got.name.replace('.png', '-2.png'), 'the same name again overwrote it: ' + again.name);
+    // what the bytes are decides, not the declared type or the name; refused before anything is stored
+    const n0 = fs.readdirSync(dir).length;
+    assert((await up('evil.png', 'image/png', Buffer.from('<html><script>alert(1)</script></html>'))).status === 415, 'HTML declared as an image');
+    assert((await up('x.svg', 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status === 403, 'SVG');
+    assert((await up('x.txt', 'text/plain', Buffer.from('hello'))).status === 403, 'text/plain');
+    assert((await up('x.png', 'image/png', PNG, { origin: 'https://evil.example' })).status === 403, 'cross-origin upload');
+    assert((await up('x.png', 'image/png', PNG, {}, '..%2f..%2fetc')).status === 404 && (await up('x.png', 'image/png', PNG, {}, 'nope')).status === 404, 'an unknown topic');
+    const big = await up('big.png', 'image/png', Buffer.concat([PNG, Buffer.alloc(21 * 1024 * 1024)]));
+    assert(big.status === 413 || big.status === 0, 'too large: ' + big.status);
+    const fbImg = await raw('POST', '/api/feedback', { origin, 'content-type': 'image/png' }, PNG);
+    assert(fbImg.status === 403, 'an image body anywhere else: ' + fbImg.status + ' ' + fbImg.body + (fbImg.error || '') + ' big: ' + big.status + (big.error || ''));
+    assert(fs.readdirSync(dir).length === n0, 'a refused upload left a file: ' + fs.readdirSync(dir));
+    // served back to the app: only names of the stored shape, as what they are
+    const g = await raw('GET', `/uploads/demo/${got.name}`, {});
+    assert(g.status === 200 && g.headers['content-type'] === 'image/png' && g.headers['x-content-type-options'] === 'nosniff' && g.body.equals(PNG), 'served: ' + g.status + ' ' + JSON.stringify(g.headers));
+    for (const bad of ['/uploads/demo/..%2ftopic.json', '/uploads/demo/%2e%2e%2f%2e%2e%2fconfig.json', '/uploads/demo/topic.json', `/uploads/cells/${got.name}`, '/uploads/demo/2026-01-01-x.html'])
+      assert((await raw('GET', bad, {})).status === 404, 'served: ' + bad);
+    assert((await raw('GET', `/uploads/demo/${got.name}`, { host: 'rebound.example:' + PORT })).status === 403, 'served to a foreign Host');
+    // a message names only files stored for its topic
+    for (const files of [[{ name: 'nope.png' }], [{ name: '../topic.json' }], ['2026-01-01-x.png'], [{ name: got.name }]]) {
+      const r = await fetch(BASE + '/api/send', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: 'cells', kind: 'answer', text: 'x', files }) });
+      assert(r.status === 400, 'a message named a file that is not in its topic: ' + JSON.stringify(files));
+    }
+    // in the box: a drop and a paste, chips above the text; sent with the answer
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.waitFor(`document.querySelector('#answerBox') && document.querySelector('#composer .attach-btn')`, { timeout: 3000 });
+    await page.eval(`(() => {
+      const b64 = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
+      const dt = new DataTransfer(); dt.items.add(new File([b64('${PNG.toString('base64')}')], 'IMG_0042.png', { type: 'image/png' }));
+      document.querySelector('#composer .box').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
+      const pd = new DataTransfer(); pd.items.add(new File([b64('${PDF.toString('base64')}')], 'blood panel.pdf', { type: 'application/pdf' }));
+      document.querySelector('#answerBox').dispatchEvent(new ClipboardEvent('paste', { clipboardData: pd, bubbles: true, cancelable: true }));
+      const no = new DataTransfer(); no.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }));
+      document.querySelector('#composer .box').dispatchEvent(new DragEvent('drop', { dataTransfer: no, bubbles: true, cancelable: true }));
+    })()`);
+    const chips = await page.waitFor(`(() => { const c = [...document.querySelectorAll('#composer .att-chip')]; return c.length === 3 && !document.querySelector('#composer .att-up') && c.map(x => x.className + ':' + x.textContent); })()`, { timeout: 5000 });
+    assert(chips.some(c => /IMG_0042\.png/.test(c)) && chips.some(c => /PDF.*blood panel\.pdf/.test(c)) && chips.some(c => /att-err.*notes\.txt: not attached/.test(c)), 'chips: ' + JSON.stringify(chips));
+    await page.click('#composer .att-err .att-x');
+    // they survive a reload of the page
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.waitFor(`document.querySelectorAll('#composer .att-chip').length === 2 && document.querySelector('#composer .att-thumb')?.naturalWidth === 1`, { timeout: 4000 });
+    await page.shot('attach-box');
+    await page.click('#answerBox');
+    await page.type('my working is on the photo\n> the PDF is from last week');
+    await page.key('Enter', { meta: true });
+    const sent = await until(() => journal().find(e => e.role === 'user' && e.files && /working is on the photo/.test(e.text)), 'the entry');
+    const img = sent.files.find(f => f.type === 'image/png'), pdf = sent.files.find(f => f.type === 'application/pdf');
+    assert(sent.kind === 'answer' && sent.files.length === 2 && img?.orig === 'IMG_0042.png' && pdf?.size === PDF.length && pdf.orig === 'blood panel.pdf' && sent.toTutor === 'the PDF is from last week', JSON.stringify(sent));
+    const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
+    for (const f of sent.files) assert(waited.out.includes(`  ${path.join(HOME, 'topics/demo/uploads', f.name)}  (`), 'wait does not give the path of ' + f.name + ':\n' + waited.out);
+    assert(/── 2 FILES THE LEARNER ATTACHED \(part of this message: read each with your file tool/.test(waited.out), waited.out);
+    const shown = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); const img = m?.querySelector('.msg-files img'); return img && img.naturalWidth === 1 && { img: img.getAttribute('src'), pdf: m.querySelector('.msg-files a.att-file')?.getAttribute('href'), tray: document.querySelectorAll('#composer .att-chip').length }; })()`, { timeout: 5000 });
+    assert(shown.img === `/uploads/demo/${img.name}` && shown.pdf === `/uploads/demo/${pdf.name}` && shown.tray === 0, JSON.stringify(shown));
+    await page.eval(`document.querySelector('[id="m-${sent.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
+    await page.shot('attach-message');
+    // a photo alone is an answer too; the CLI readers list the files
+    const alone = await api('/api/send', { topic: 'demo', kind: 'answer', text: '', files: [{ name: again.name }] });
+    assert(alone.kind === 'answer' && alone.text === '' && alone.files[0].name === again.name, JSON.stringify(alone));
+    assert(learn('show', `demo/${alone.id}`).includes(path.join(HOME, 'topics/demo/uploads', again.name)), 'show');
+    assert(learn('recent', '8', '--topic', 'demo').includes(`[attached file, read it with your file tool] ${path.join(HOME, 'topics/demo/uploads', img.name)}`), 'recent');
+    await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.ts > alone.ts), 'the reply to the photo');
   });
   await test('two threads (experiment): the tutor opens a second thread; sending in one takes you to the other, where the reply waits; post needs --track; latency; back to one thread', async () => {
     // if this fails half-way, the second thread must not stay open: every later post in demo would be refused for want of --track

@@ -21,6 +21,7 @@ never contains any. Layout:
 | `questions.md` | decisions for the learner (format below); the UI shows the open ones on "Waiting on you" with Yes / No / Not now | `bin/learn ask-learner`; the learner answers in the UI |
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
+| `topics/<slug>/uploads/` | files the learner attached to a message (images, PDFs), named `<date>-<words>.<ext>`; on this computer only: the data repo ignores the folder (`topics/*/uploads/` in its `.gitignore`), so they are in no commit and no pushed backup | the server (`app/uploads.js`), never by hand |
 | `topics/<slug>/visuals/` | drawings and animations prepared ahead: `<name>.js`, the topic's drawing kit `_kit.js`, `STYLE.md`, `requests.md` (the queue), generated `index.json` (`docs/visuals.md`) | the visuals job, you; `bin/learn visuals` |
 | `topics/<slug>/journal/YYYY-MM-DD.jsonl` | every message both ways, grades, level changes, tags (format below) | `bin/learn` only, never by hand |
 | `learner/profile.md` | who the learner is, how they like to be taught (all topics) | tutors, reviewer job, the learner |
@@ -552,6 +553,14 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   message that was only such lines is saved as an `ask` with an empty `text` (it answers nothing:
   the open question stays open, nothing to grade) and counts as app talk, below (`noteOnly`).
   Entries from before this (2026-11-30) keep such lines in `text`; they are not rewritten.
+  `files` (an answer or ask): what the learner attached in the box, `[{ "name":
+  "2026-12-04-lab-sheet.png", "type": "image/png", "size": 183214, "orig": "IMG_0042.png" }]`.
+  `name` is the file in the topic's `uploads/` (made by the server: date, words of the original
+  name, a number when taken; only PNG, JPEG, GIF, WebP and PDF, told by their bytes, 20 MB at
+  most), `orig` what the file was called on the learner's side. A message with files may have an
+  empty `text` (a photo of their working is an answer), and with files it is never `noteOnly`.
+  The UI shows images small under the message (a click enlarges) and a PDF as a chip that opens
+  it; `/uploads/<slug>/<name>` serves them under the same access rules as the API.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
   after the entry that closed the one before; `queueState` in `web/js/journal.js` replays which

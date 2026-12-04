@@ -10,6 +10,7 @@ const J = require('./jobs');
 const A = require('./access');
 const Y = require('./sysstats');
 const U = require('./update');
+const F = require('./uploads');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -313,8 +314,11 @@ const routes = {
     if (had) { log(`send ${b.topic} ${had.id}: retry, already saved (before a restart)`); sentByCid.set(cid, had); return had; }
     if (!['answer', 'ask', 'action', 'start', 'meta'].includes(b.kind)) throw new Error('bad kind');
     const text = String(b.text || '').trim();
-    if (!text) throw new Error('empty');
+    // files attached in the box (app/uploads.js): an answer may be a photo alone
+    const files = ['answer', 'ask'].includes(b.kind) ? F.forMessage(b.topic, b.files) : [];
+    if (!text && !files.length) throw new Error('empty');
     const e = { role: 'user', kind: b.kind, text };
+    if (files.length) e.files = files;
     if (cid) e.cid = cid;
     if (b.kind === 'meta') e.meta = true;
     if (b.replyTo) e.replyTo = b.replyTo;
@@ -326,7 +330,7 @@ const routes = {
       const sp = S.splitToTutor(String(b.text || '').replace(/^(\s*\n)+/, '').trimEnd(), { quoted: !!b.quote });
       if (sp.toTutor) {
         e.text = sp.text; e.toTutor = sp.toTutor;
-        if (!sp.text) { e.kind = 'ask'; delete e.replyTo; }
+        if (!sp.text && !files.length) { e.kind = 'ask'; delete e.replyTo; }   // (a photo with a note is still an answer)
       }
     }
     if (b.quote) e.quote = b.quote;
@@ -337,7 +341,7 @@ const routes = {
     // started before this code existed prints `text`, and would otherwise never see the ">" lines
     S.enqueue(saved.toTutor ? { ...saved, text, answer: saved.text } : saved);
     if (cid) { sentByCid.set(cid, saved); if (sentByCid.size > 500) sentByCid.delete(sentByCid.keys().next().value); }
-    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''})`);
+    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''}${saved.files ? `, ${saved.files.length} file(s)` : ''})`);
     announce(b.topic, [saved]);
     // app remarks for the tutor ("Tell the tutor now"): the tutor gets it (labelled META), and it is also an open item in
     // feedback.md, so later interface work can mine what the learner wanted
@@ -458,8 +462,31 @@ function refused(req) {
   const origin = req.headers.origin ? String(req.headers.origin).replace(/^https?:\/\//, '').toLowerCase() : null;
   if (local ? origin && !LOCAL_HOSTS.has(origin) : origin ? origin !== host : via === 'cookie') return [403, 'cross-origin request'];
   const type = req.headers['content-type'];
+  // (the one exception: a file attached to a message, its bytes as the body, of a type a cross-site
+  // form can't send either: a page elsewhere needs a CORS preflight for it, which nothing here answers)
+  if (isUpload(req) && F.TYPES[String(type || '').split(';')[0].trim().toLowerCase()]) return null;
   if ((type || Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(type || '')) return [403, 'expected application/json'];
   return null;
+}
+const isUpload = req => req.method === 'POST' && new URL(req.url, 'http://x').pathname === '/api/upload';
+// POST /api/upload?topic=<slug>&name=<the file's own name>, the file as the body: stored in the
+// topic's uploads/ (app/uploads.js), answered with what a message's `files` names. The size is
+// checked while it arrives: a body over the limit is cut off, not read to the end.
+function upload(req, res, url) {
+  const slug = url.searchParams.get('topic') || '', orig = url.searchParams.get('name') || '';
+  if (!S.listTopics().includes(slug)) { req.resume(); return send(res, 404, { error: 'unknown topic' }); }
+  if (Number(req.headers['content-length']) > F.MAX_BYTES) { req.resume(); return send(res, 413, { error: `too large (the limit is ${F.MAX_BYTES >> 20} MB)` }); }
+  const chunks = []; let n = 0, over = false;
+  req.on('data', c => { if (over) return; n += c.length; if (n > F.MAX_BYTES) { over = true; chunks.length = 0; send(res, 413, { error: `too large (the limit is ${F.MAX_BYTES >> 20} MB)` }); req.destroy(); } else chunks.push(c); });
+  req.on('end', () => {
+    if (over) return;
+    try {
+      const saved = F.save(slug, Buffer.concat(chunks), orig);
+      log(`upload ${slug} ${saved.name} ${saved.type} ${saved.size} bytes`);
+      send(res, 200, saved);
+    } catch (e) { log(`upload ${slug}: refused: ${e.message}`); send(res, e.status || 400, { error: e.message }); }
+  });
+  req.on('error', () => {});
 }
 
 async function handle(req, res) {
@@ -496,8 +523,19 @@ async function handle(req, res) {
     // a background run's progress log, from byte ?from= on (the log view follows a running one)
     const lp = p.match(/^\/api\/jobs\/log\/([\w.-]+)$/);
     if (lp && req.method === 'GET') { const l = J.readLog(lp[1], url.searchParams.get('from')); return l ? send(res, 200, l) : send(res, 404, { error: 'no such log' }); }
+    if (isUpload(req)) return upload(req, res, url);
     const r = routes[`${req.method} ${p}`];
     if (r) return send(res, 200, await r(req, url));
+    // a file attached to a message (app/uploads.js): only names of the stored shape, in that topic's
+    // uploads/; told not to be read as anything but what it is
+    if (p.startsWith('/uploads/') && req.method === 'GET') {
+      const um = p.match(/^\/uploads\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
+      const file = um && F.file(um[1], um[2]);
+      if (!file) return send(res, 404, 'no such file', 'text/plain');
+      res.writeHead(200, { 'content-type': F.MIME[path.extname(file).slice(1)], 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff',
+        'content-disposition': `inline; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'" }) });
+      return fs.createReadStream(file).pipe(res);
+    }
     // a topic's downloaded images (bin/learn image)
     if (p.startsWith('/media/') && req.method === 'GET') {
       const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
@@ -581,7 +619,8 @@ function watch() {
   // (a progress log grows a line every few seconds for an hour: a debounce could wait for ever; this runs at most every `ms`, and once after the last change)
   const throttle = (key, fn, ms) => { if (!timers.has(key)) timers.set(key, setTimeout(() => { timers.delete(key); fn(); }, ms)); };
   // topics/<slug>/<file> and one folder level below (journal/, media/, terms/, pages/)
-  watchTree(S.TOPICS, () => walk(S.TOPICS, 3), rel => {
+  // (not uploads/: the learner's files change nothing the browsers show, and a folder of photos is a lot to stat every 2 s)
+  watchTree(S.TOPICS, () => walk(S.TOPICS, 3, r => r.split(path.sep)[1] === 'uploads'), rel => {
     const parts = rel.split(path.sep);
     const slug = parts[0];
     if (!slug || !S.listTopics().includes(slug)) { debounce('topics', () => broadcast({ type: 'topics' })); return; }

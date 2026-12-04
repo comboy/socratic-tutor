@@ -1,0 +1,105 @@
+// Files attached to a message: a photo of a lab sheet, a page of working, a PDF (feedback #105, the
+// learner said yes 2026-12-03, and "it shouldn't impact learning negatively"). So it stays out of
+// the way: one small clip button in the box's footer, and a drop or a paste on the box does the
+// same; nothing else on screen until a file is there. A file is uploaded the moment it is added
+// (app/uploads.js keeps it in the topic's uploads/, on this computer only), shown as a chip above
+// the text, and goes with the next message sent from that box. Each box (mode and thread, as the
+// drafts) keeps its own files, in the store, so a redraw, a reload or a view change keeps them.
+//
+// learn.js uses: attachBox(key, slug) when it draws the box, clearAttached(key) once a message
+// went, and filesNode(e) under a message that has files.
+import { h, store } from './util.js';
+import { icon } from './icons.js';
+
+const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'];
+const MAX = 20 * 1024 * 1024;   // (app/uploads.js MAX_BYTES)
+const saved = key => store.get('att:' + key, []);
+const save = (key, list) => store.set('att:' + key, list);
+// uploads on their way or refused, per box: key -> [{ id, orig, error?, promise }]
+const going = new Map();
+const trays = new Map();   // key -> the tray on screen now (the box is redrawn often)
+const url = (slug, name) => `/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
+const kb = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+const isPdf = f => f.type === 'application/pdf' || /\.pdf$/.test(f.name || '');
+
+function redraw(key, slug) {
+  const t = trays.get(key);
+  if (!t?.isConnected) return;
+  fillTray(t, key, slug);
+}
+function add(key, slug, file) {
+  const list = going.get(key) || going.set(key, []).get(key);
+  const item = { id: Math.random().toString(36).slice(2), orig: file.name || 'file' };
+  list.push(item);
+  const drop = () => { list.splice(list.indexOf(item), 1); redraw(key, slug); };
+  if (!TYPES.includes(file.type)) item.error = 'only images (PNG, JPEG, GIF, WebP) and PDFs';
+  else if (file.size > MAX) item.error = `${kb(file.size)}: the limit is ${MAX >> 20} MB`;
+  if (item.error) { item.drop = drop; redraw(key, slug); return; }
+  item.promise = fetch(`/api/upload?topic=${encodeURIComponent(slug)}&name=${encodeURIComponent(item.orig)}`, { method: 'POST', headers: { 'content-type': file.type }, body: file })
+    .then(async r => {
+      const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+      if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+      save(key, [...saved(key), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
+      drop();
+    })
+    .catch(e => { item.error = e.message || 'not uploaded'; item.drop = drop; item.promise = null; redraw(key, slug); });
+  redraw(key, slug);
+}
+function fillTray(tray, key, slug) {
+  const done = saved(key), list = going.get(key) || [];
+  tray.hidden = !done.length && !list.length;
+  const remove = name => { save(key, saved(key).filter(f => f.name !== name)); redraw(key, slug); };
+  tray.replaceChildren(
+    ...done.map(f => h('span', { class: 'att-chip', title: `${f.orig || f.name} · ${kb(f.size)} · goes with your next message` },
+      isPdf(f) ? h('span', { class: 'att-pdf', text: 'PDF' }) : h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }),
+      h('span', { class: 'att-name', text: f.orig || f.name }),
+      h('button', { class: 'icon-btn att-x', title: 'Remove it from this message', onclick: () => remove(f.name) }, icon('close')))),
+    ...list.map(it => h('span', { class: 'att-chip' + (it.error ? ' att-err' : ' att-up'), role: it.error ? 'alert' : 'status', title: it.error || 'Uploading…' },
+      it.error ? null : h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
+      h('span', { class: 'att-name', text: it.error ? `${it.orig}: not attached (${it.error})` : it.orig }),
+      it.error ? h('button', { class: 'icon-btn att-x', title: 'Dismiss', onclick: it.drop }, icon('close')) : null)));
+}
+const wanted = dt => [...(dt?.files || [])];
+// -> { tray, button, wire(box), ready(), list() }
+export function attachBox(key, slug) {
+  const tray = h('div', { class: 'att-tray', hidden: '' });
+  trays.set(key, tray);
+  fillTray(tray, key, slug);
+  const input = h('input', { type: 'file', accept: TYPES.join(','), multiple: '', hidden: '' });
+  input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
+  // (the input beside the button, not in it: its click would reach the button again)
+  const button = h('span', { class: 'attach' }, input,
+    h('button', { class: 'icon-btn attach-btn', title: 'Attach a photo or a PDF (or drop / paste it on the box): it goes with this message, and stays on this computer', onclick: () => input.click() }, icon('clip')));
+  return {
+    tray, button,
+    // drop and paste on the box: a file is attached, text is left to the box
+    wire(box) {
+      box.addEventListener('dragover', ev => { if ([...(ev.dataTransfer?.types || [])].includes('Files')) { ev.preventDefault(); box.classList.add('att-drop'); } });
+      box.addEventListener('dragleave', ev => { if (!box.contains(ev.relatedTarget)) box.classList.remove('att-drop'); });
+      box.addEventListener('drop', ev => {
+        box.classList.remove('att-drop');
+        const fs = wanted(ev.dataTransfer);
+        if (!fs.length) return;
+        ev.preventDefault();
+        for (const f of fs) add(key, slug, f);
+      });
+      box.addEventListener('paste', ev => {
+        const fs = wanted(ev.clipboardData);
+        if (!fs.length) return;
+        ev.preventDefault();
+        for (const f of fs) add(key, slug, f);
+      });
+    },
+    // every upload of this box has finished (or failed)
+    ready: () => Promise.all((going.get(key) || []).map(it => it.promise).filter(Boolean)).then(() => true, () => true),
+    list: () => saved(key).map(({ name, orig }) => ({ name, ...(orig ? { orig } : {}) })),
+  };
+}
+export function clearAttached(key) { save(key, []); going.delete(key); }
+// under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens it
+export function filesNode(e, slug) {
+  if (!e.files?.length) return null;
+  return h('div', { class: 'md msg-files' }, ...e.files.map(f => isPdf(f)
+    ? h('a', { class: 'att-file', href: url(slug, f.name), target: '_blank', rel: 'noopener', title: `${f.orig || f.name} · ${kb(f.size)} · opens in a new tab` }, h('span', { class: 'att-pdf', text: 'PDF' }), h('span', { class: 'att-name', text: f.orig || f.name }))
+    : h('img', { class: 'msg-file-img', src: url(slug, f.name), alt: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)}`, loading: 'lazy' })));
+}

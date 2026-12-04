@@ -88,6 +88,17 @@ and a line that you've taken it in is reply enough (a normal `post`, no `--grade
 may not have recorded one. This is not the `>` block of an ask with `quote=<id>`: that one is the
 tutor's text the learner selected, it stays in the message, and what follows it is the question.
 
+**Files the learner attached.** The learner can attach a photo or a PDF to an answer or a
+question (a lab sheet, a page of working, a diagram they drew). `wait` prints them after the
+text, under `── A FILE THE LEARNER ATTACHED (part of this message: read it with your file tool …) ──`,
+one absolute path per file with its type and size. They are part of what the learner said: read
+each with your own file tool (images and PDFs both) before you reply, and answer what is in them;
+an answer may be the picture alone (empty text). `show`, `recent` and `resume` list a message's
+files as `[attached file, read it with your file tool] <path>`. They stay on this computer, out of
+the data repo (the learner's choice: a lab sheet is health data), so don't copy them into
+`media/`, a wiki page or a commit; if something in one is worth keeping in the lesson, say it in
+words in your message or a note. Format: `docs/formats.md` (`files`).
+
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.

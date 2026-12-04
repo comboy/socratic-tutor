@@ -90,7 +90,8 @@ function localDate(d = new Date()) {
 function ensureHome() {
   ensureDir(TOPICS); ensureDir(LEARNER); ensureDir(STATE);
   const gi = path.join(ROOT, '.gitignore');
-  if (!fs.existsSync(gi)) fs.writeFileSync(gi, 'state/\n.DS_Store\n');
+  if (!fs.existsSync(gi)) fs.writeFileSync(gi, GITIGNORE);
+  ignoreUploads();
   const prof = path.join(LEARNER, 'profile.md');
   if (!fs.existsSync(prof)) fs.writeFileSync(prof, PROFILE_TEMPLATE);
   const know = path.join(LEARNER, 'knowledge.md');
@@ -106,6 +107,18 @@ function ensureHome() {
   if (!dataRepo(ROOT) && !process.env.LEARN_NO_GIT) {
     try { execFileSync('git', ['init', '-q'], { cwd: realish(ROOT), stdio: 'ignore' }); } catch {}
   }
+}
+// What a new data home's .gitignore holds. topics/*/uploads/: files the learner attached to a message
+// (app/uploads.js) stay on this computer, out of the data repo and so out of its pushed backup: a
+// photo of a lab sheet is health data, and the learner chose to keep them out (feedback, 2026-12-03).
+const GITIGNORE = 'state/\n.DS_Store\ntopics/*/uploads/\n';
+const UPLOADS_IGNORE = 'topics/*/uploads/';
+// (a data home made before uploads existed gets the line too: at every start, and before the first upload)
+function ignoreUploads() {
+  const gi = path.join(ROOT, '.gitignore');
+  const g = readText(gi, null);
+  if (g == null) { try { ensureDir(ROOT); fs.writeFileSync(gi, GITIGNORE, { flag: 'wx' }); } catch (e) { if (e.code !== 'EEXIST') throw e; else ignoreUploads(); } return; }
+  if (!g.split('\n').some(l => l.trim().replace(/^\//, '') === UPLOADS_IGNORE)) fs.appendFileSync(gi, (g && !g.endsWith('\n') ? '\n' : '') + UPLOADS_IGNORE + '\n');
 }
 // The git repo (its top folder) that versions `dir`, or null. The code checkout doesn't count: the
 // default data/ sits inside it, gitignored, and must get a repo of its own rather than commits here.
@@ -912,7 +925,7 @@ module.exports = {
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
-  listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, loadTopicMeta, saveTopicMeta,
+  listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, withdrawn,

@@ -66,6 +66,7 @@ Code and personal data are kept apart so the code can be shared:
   agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
+  files the learner attaches to a message (`uploads.js`),
   the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
   app from its remote (`update.js`), access from other machines (`access.js`), personal traces
   before sharing (`share.js`), the commands' client to the local server (`client.js`). No
