@@ -2385,11 +2385,11 @@ async function main() {
       assert(/^  residual-stream +\d+ w  \d{4}-\d\d-\d\d  4\.1:2 4\.4:0$/m.test(out), 'chapter pages with skills and levels:\n' + out);
       assert(/Skills at level 2\+ that no chapter page links \(\d+\): .*3\.2 Softmax & temperature \(level 4, \d+ lessons\)/.test(out) && !/links \(\d+\):[^\n]*4\.1 Q\/K\/V/.test(out), 'uncovered skills:\n' + out);
       const sec = (out.match(/^  terms\/softmax\.md \("softmax"\)[^\n]*\n((?:    · [^\n]*\n?)+)/m) || [])[1] || '';
-      assert(/fog names skill 4\.1 \(line 6\), and \d+ lessons on it came since this page was written \(2026-01-06\.\d+ … /.test(sec), 'fog, a skill link:\n' + sec);
-      assert(/fog names skill 4\.4 \(line 7\), and \d+ lessons? on it came since/.test(sec) && !/skill 4\.2/.test(sec), 'fog, a skill named in words; code is no link:\n' + sec);
+      assert(/fog, line 6, names skill 4\.1, and \d+ lessons? on it came since this page was written \(2026-01-06\.\d+[ ;]/.test(sec), 'fog, a skill link:\n' + sec);
+      assert(/fog, line 7, names skill 4\.4, and \d+ lessons? on it came since/.test(sec) && !/skill 4\.2/.test(sec), 'fog, a skill named in words; code is no link:\n' + sec);
       assert(/fog, line 7, names "KV cache", first taught after this page was written \(2026-01-0[68]\.\d+\)/.test(sec), 'fog, a term taught since:\n' + sec);
       assert(/links skill 3\.3 \(Decoding strategies: level 0, no lesson tagged\) outside fog, line 3/.test(sec) && !/links skill 4\.1 \(/.test(sec), 'ahead of the lessons:\n' + sec);
-      assert(/broken link term:no-such-term \(not in the glossary\)/.test(sec) && /its term came up in \d+ lessons since it was written/.test(sec), 'broken link, stale:\n' + sec);
+      assert(/broken link term:no-such-term \(not in the glossary\)/.test(sec) && /its term was taught again in \d+ lessons? since this page was written/.test(sec), 'broken link, stale:\n' + sec);
       assert(/terms\/sampling\.md[^\n]*\n(    · [^\n]*\n)*    · a stub: 1 words/.test(out), 'stub:\n' + out);
       assert(/pages\/notes-on-softmax\.md[^\n]*\n(    · [^\n]*\n)*    · its title is close to pages\/zz-softmax-more\.md/.test(out), 'close titles:\n' + out);
       assert(!/terms\/temperature\.md/.test(out.split('To look at')[1]), 'a page with nothing to say about is not listed:\n' + out);
@@ -2400,7 +2400,7 @@ async function main() {
       // the tutor's start: chapter pages are theirs, and what is owed is said; the planner sees what a wiki run would review
       const res = learn('resume', 'demo');
       assert(/## Wiki pages \(wiki:page\/<name>; you write and extend them/.test(res) && /Skills at level 2\+ that no chapter page links: [^\n]*3\.2 Softmax & temperature/.test(res) && /Main page lead: pages\/index\.md \(written/.test(res) && !/^index: /m.test(res), res.slice(res.indexOf('## Wiki pages'), res.indexOf('## Wiki pages') + 600));
-      assert(/- wiki to review: \d+ fog lines that may have lifted, 1 links to untaught skills outside fog, 1 broken links, 1 possible duplicate pages/.test(learn('away', '--snapshot')), learn('away', '--snapshot').match(/- wiki[^\n]*/g).join('\n'));
+      assert(/- wiki to review: \d+ fog lines that may have lifted, 1 links to untaught skills outside fog, 1 broken links, 1 possible duplicates/.test(learn('away', '--snapshot')), learn('away', '--snapshot').match(/- wiki[^\n]*/g).join('\n'));
       fs.renameSync(path.join(T, 'pages/index.md'), path.join(T, 'pages/index.md.off'));
       assert(/Main page lead: none \(pages\/index\.md/.test(learn('wiki', 'demo')) && /Main page lead: none yet\. pages\/index\.md is the opening prose/.test(learn('resume', 'demo')), 'no lead');
     } finally {
@@ -2419,7 +2419,9 @@ async function main() {
     try {
       const same = 'This paragraph was pasted as it is: ' + 'the scores are exponentiated and divided by their sum, so they add up to one. '.repeat(4).trim();
       put('terms/softmax.md', 'Softmax turns [logits](term:logits) into probabilities.\n\n' + same + '\n\n'
-        + ':::fog\n- How attention uses it over the scores ([skill 4.1](skill:4.1)).\n- What the KV cache saves (skill 4.4).\n- Why gradients matter here (skill 6.1).\n:::\n');
+        + ':::fog\n- How attention uses it over the scores ([skill 4.1](skill:4.1)).\n- What the KV cache saves (skill 4.4).\n- Why gradients matter here (skill 6.1).\n'
+        + '- Why paged memory blocks fragment less (skill 4.4).\n- How temperature reshapes it.\n- What the logits look like after it.\n:::\n');
+      fs.writeFileSync(path.join(T, 'terms/logits.md'), 'Logits are the raw scores before softmax.\n');   // a page begun now, after softmax.md
       put('terms/sampling.md', 'Sampling picks the next token.\n\n' + same + '\n\n:::fog\n- More later.\n:::\n');
       put('pages/zz-chapter.md', '# A chapter written on the first day\n\nAbout [attention](skill:4.1) and [the loss](skill:6.1).\n\n' + same + '\n');
       // a later day: on 4.4 a queued review question, a question with a greeting, and a lesson about something
@@ -2434,14 +2436,32 @@ async function main() {
       ].join('\n') + '\n');
       const out = run('wiki', 'demo', '--all');
       const sec = (out.match(/^  terms\/softmax\.md \("softmax"\)[^\n]*\n((?:    · [^\n]*\n?)+)/m) || [])[1] || '';
-      assert(/fog names skill 4\.4 \(line 7\), and 1 lesson on it came since this page was written \(2026-01-08\.13; in common with the line: [^;)]*cache[^;)]*; not counted: 2 that only asked a review question, 1 that shares no word with the fog line\)/.test(sec), 'review questions and a lesson on something else are not counted:\n' + sec);
-      assert(/fog names skill 4\.1 \(line 6\), and \d lessons on it came since this page was written \(2026-01-06\.5 … [^;]*; in common with the line: [^;)]*attention[^;)]*; not counted: 1 that only asked a review question/.test(sec), 'the fixture\'s own review question on 4.1:\n' + sec);
-      assert(!/fog names skill 6\.1/.test(sec), 'a word most lessons use is no match, and none says "matter":\n' + sec);
+      assert(/fog, line 7, names skill 4\.4, and 1 lesson on it came since this page was written \(2026-01-08\.13; in common with the line: [^;)]*cache[^;)]*; not counted: 2 that only asked a review question, 1 that shares no word with the line\)/.test(sec), 'review questions and a lesson on something else are not counted:\n' + sec);
+      assert(/fog, line 6, names skill 4\.1, and \d lessons? on it came since this page was written \(2026-01-06\.5[^;]*; in common with the line: [^;)]*attention[^;)]*; not counted: 1 that only asked a review question/.test(sec), 'the fixture\'s own review question on 4.1:\n' + sec);
+      assert(!/names skill 6\.1/.test(sec), 'a word most lessons use is no match, and none says "matter":\n' + sec);
+      // each line on its own: the paged-memory line shares one word ("memory") with a lesson on 4.4, which is not enough
+      // for a line with three words of its own, and the KV-cache line's match no longer carries it
+      assert(!/line 9, names skill 4\.4/.test(sec), 'a line is matched on its own words, two of them when it has three or more:\n' + sec);
+      // a term whose page was begun after this page (temperature: named in the lessons before, its page written later) is
+      // flagged; one the page uses outside its fog (logits) is not, whenever its page was begun
+      assert(/fog, line 10, names "temperature", whose page \(terms\/temperature\.md\) was begun after this page was written/.test(sec) && !/names "logits"/.test(sec), 'a term given a page since:\n' + sec);
+      // the counts are of lines and blocks: the paragraph on three pages is one duplicate; a line found two ways one fog line
+      const dupOnly = run('wiki', 'demo', '--only', 'dup');
+      assert(/To look at: 3 of \d+ pages \(1 possible duplicates/.test(dupOnly), 'a block on three pages counts once: ' + dupOnly.split('\n').find(l => /To look at/.test(l)));
       assert(/a paragraph of \d+ words stands word for word on 3 pages \(also terms\/sampling\.md, pages\/zz-chapter\.md|a paragraph of \d+ words stands word for word on 3 pages \(also pages\/zz-chapter\.md, terms\/sampling\.md/.test(sec)
         && (out.match(/stands word for word on 3 pages/g) || []).length === 3, 'a pasted paragraph, said on each of its pages:\n' + out);
       assert(/pages\/zz-chapter\.md[^\n]*\n(    · [^\n]*\n)*    · 3\d lessons on the skills it links came since it was written \(4\.1: \d, 6\.1: 3\d; review questions not counted\)/.test(out), 'a chapter page behind the lessons:\n' + out);
       assert(/To look at: 1 of \d+ pages \(1 chapter pages behind the lessons\)/.test(run('wiki', 'demo', '--only', 'behind')), run('wiki', 'demo', '--only', 'behind'));
       assert(/- wiki to review: \d fog lines that may have lifted,[^\n]*1 chapter pages behind the lessons/.test(run('away', '--snapshot')), 'the planner reads the smaller count: ' + (run('away', '--snapshot').match(/- wiki[^\n]*/g) || []).join('\n'));
+      // --read: a page read against the lessons and left as it is no longer flagged for what came before; the rest of its flags stay
+      const rd = spawnSync(process.execPath, [BIN, 'wiki', 'demo', '--read', 'softmax', 'pages/zz-chapter.md'], { env: cenv, encoding: 'utf8' });
+      assert(rd.status === 0 && /read: terms\/softmax\.md, pages\/zz-chapter\.md/.test(rd.stdout), rd.stdout + rd.stderr);
+      const stamps = JSON.parse(fs.readFileSync(path.join(T, 'wiki-read.json'), 'utf8'));
+      assert(Object.keys(stamps).join() === 'pages/zz-chapter.md,terms/softmax.md' && stamps['terms/softmax.md'] > '2026-01-10', JSON.stringify(stamps));
+      const after = run('wiki', 'demo', '--all'), sec2 = (after.match(/^  terms\/softmax\.md \("softmax"\)[^\n]*\n((?:    · [^\n]*\n?)+)/m) || [])[0] || '';
+      assert(/\(read \d{4}-\d\d-\d\d\)/.test(sec2) && !/fog, line|taught again/.test(sec2) && /stands word for word on 3 pages/.test(sec2) && !/pages\/zz-chapter\.md[^\n]*\n(    · [^\n]*\n)*    · \d+ lessons on the skills it links/.test(after), 'read: no since-flags, the duplicate stays:\n' + sec2);
+      const bad = spawnSync(process.execPath, [BIN, 'wiki', 'demo', '--read', 'terms/no-such.md'], { env: cenv, encoding: 'utf8' });
+      assert(bad.status === 1 && /no terms\/no-such\.md in demo/.test(bad.stderr) && Object.keys(JSON.parse(fs.readFileSync(path.join(T, 'wiki-read.json'), 'utf8'))).length === 2, 'an unknown page: ' + bad.stderr);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {

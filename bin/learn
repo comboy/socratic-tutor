@@ -180,6 +180,8 @@ bin/learn check [t]                      validate topic files (JSON, skill ids, 
 bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
                                          and sizes, fog that may have lifted (review questions don't count), untaught skills outside fog, broken
                                          links, likely duplicates, chapter pages behind the lessons
+bin/learn wiki <t> --read <file>…        pages read against the lessons and rightly left as they are: what came
+                                         before no longer flags them (wiki-read.json in the topic)
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
                                          tutor don't commit each other's files; then pushed in the background when the repo has a remote

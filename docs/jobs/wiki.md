@@ -33,16 +33,19 @@ page probably needs a reader. Each line is a pointer, not a verdict; the lessons
 (`bin/learn show <id>`: the reading view, a drawing folded to one line, `--raw` when you want its
 code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
 
-- **Fog that may have lifted.** A fog line names a skill that had lessons since the page was
-  written, or a term first taught since. Read those lessons: what they taught moves out of the
+- **Fog that may have lifted.** Line by line: a fog line names a skill that had lessons since the
+  page was written, a term first taught since, or a term whose own page was begun since (and
+  that the page doesn't use outside its fog: then it was known when the page was written).
+  The counts are of lines, however many ways a line was found. Read those lessons: what they taught moves out of the
   fog into the text (with the lesson link), what they didn't stays. A skill at level 2 can still
   have most of its fog standing, so the count of lessons says where to read, not what to delete.
   What counts as a lesson here is narrower than "tagged with the skill", because counting every
   tagged message flagged fog by the hundred, most of it false (a wiki job saw one review question
   flag six term pages): a message that only asks a review question doesn't count (`post --queue`,
   or a `:::question` with under 25 words around it), and neither does a lesson that shares no
-  word with the fog line. The line says what it left out ("not counted: …") and which words it
-  matched on. Both filters are guesses that lean toward silence: a lesson that lifts the fog in
+  word with that fog line (two words, when the line has three or more of its own; the words of
+  the page's own title don't count: every lesson near the Golgi says "Golgi"). The flag
+  says what it left out ("not counted: …") and which words it matched on. Both filters are guesses that lean toward silence: a lesson that lifts the fog in
   other words than the fog line's is missed, so when you are on a page anyway, read its fog
   against `bin/learn msgs --skill <id>` rather than trusting an empty list.
 - **Links to untaught skills outside fog.** The text around such a link may run ahead of the
@@ -63,8 +66,9 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
 - **Long pages and stubs.** A chapter past some thousands of words has usually become two
   subjects; a term page that long has usually become a chapter, or repeats one. A stub either
   gets its article (below, "pages a tutor owed") or shows that the term needs none.
-- **Term pages whose term came up again since**, and **term pages without fog**: the least
-  pressing kind, and the largest; see "How much to do".
+- **Term pages whose term was taught again since** (a lesson on the term's skill that names
+  it twice or more; a word in passing doesn't count), and **term pages without fog**: the least
+  pressing kinds; see "How much to do".
 - **Broken links** are also in `bin/learn check <topic>`, which must be clean when you finish.
 - The header lists the chapter pages with the skills they link and each skill's level now,
   taught skills that no chapter page links, terms from the lessons without a page, and whether
@@ -78,7 +82,14 @@ name on it; a name the list shows three times or more, or one the learner has st
 themselves, has probably become a glossary term.
 
 "Since the page was written" is the file's time, or its last commit when the file hasn't changed
-since. The tool doesn't read prose: two pages that say the same thing under different titles, a
+since, or the last time an editor read it and left it as it was. That last one is yours to
+record: when you read a flagged page against the lessons and it was right (the fog still
+stands, the term page says what the later lessons said), run `bin/learn wiki <topic> --read
+<file>…` (`terms/x.md`, `pages/y.md`, or a name) and commit `topics/<t>/wiki-read.json` with
+your pages. Otherwise the page is flagged again on every run, since only an edit moves its date,
+and the next editor reads it again for nothing (the 12-01 report's pages left alone were all
+still listed on 12-03). Stamp only what you read against the lessons, not what you skipped: a
+stamp silences everything that came before it. The tool doesn't read prose: two pages that say the same thing under different titles, a
 page that reads as a list of links, an explanation that a later lesson corrected (the skill's `misconceptions` in topic.json, the
 open notes) are yours to notice while you read.
 
@@ -123,7 +134,7 @@ the report what you left, so the next run starts there.
 - A tutor may be teaching and writing pages right now. Read a page again just before you write
   it, and commit only your own paths.
 - `bin/learn check <topic>` (fix every problem), then
-  `bin/learn commit "wiki: …" -- topics/<t>/pages topics/<t>/terms` (the files you changed).
+  `bin/learn commit "wiki: …" -- topics/<t>/pages topics/<t>/terms topics/<t>/wiki-read.json` (the files you changed).
 
 Report: per page, what you changed and why, one line each; the pages you wrote that a tutor
 owed; what you looked at and left alone on purpose; what is still to do; and anything about how

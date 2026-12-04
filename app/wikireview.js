@@ -15,9 +15,11 @@
 // and what isn't there: taught skills no chapter page covers, a main page without a lead.
 // Every line is a pointer for a reader, not a verdict: the levels and dates say where to read,
 // the lessons (`bin/learn show <id>`) say what is true. "Since the page was written" is the
-// file's modification time, so in a fresh clone (every file dated at the checkout) those lines
-// are empty rather than wrong.
+// file's modification time (or its last commit, see writtenAt), or the last time an editor said
+// they read it and left it as it was (`bin/learn wiki <t> --read <files>`, wiki-read.json): a page
+// rightly left alone was otherwise flagged again on every run, since only an edit moved its date.
 'use strict';
+const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const S = require('./store');
@@ -51,17 +53,69 @@ function splitFog(text) {
 // The modification time, except that a file unchanged since its last commit can't be newer than
 // that commit: after a clone or a checkout every file is dated "now", and every "taught since"
 // below would silently come out empty.
+// Also when each term page was first written (created): the first commit that added it, else the
+// file's birth time (or its modification time, where the file system has no birth time).
+// (GIT_OPTIONAL_LOCKS=0: a `git status` that only looks must not take the index lock a tutor's commit may need)
 function writtenAt(slug) {
-  const dir = S.topicDir(slug), committed = new Map(), dirty = new Set();
+  const dir = S.topicDir(slug), committed = new Map(), added = new Map(), dirty = new Set();
   if (!process.env.LEARN_NO_GIT) try {
-    const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000 });
+    const git = (...a) => execFileSync('git', a, { cwd: dir, encoding: 'utf8', maxBuffer: 64 << 20, stdio: ['ignore', 'pipe', 'ignore'], timeout: 20000, env: { ...process.env, GIT_OPTIONAL_LOCKS: '0' } });
     for (const ln of git('status', '--porcelain', '--', 'pages', 'terms').split('\n')) if (ln) dirty.add(path.basename(ln.slice(3).replace(/^"|"$/g, '')));
     let at = null;
     for (const ln of git('log', '--format=%x01%cI', '--name-only', '--relative', '--', 'pages', 'terms').split('\n')) {
       if (ln.startsWith('\x01')) at = ln.slice(1); else if (ln && at && !committed.has(ln)) committed.set(ln, new Date(at).toISOString());
     }
+    // newest first: the last date seen for a file is the commit that added it
+    for (const ln of git('log', '--diff-filter=A', '--format=%x01%cI', '--name-only', '--relative', '--', 'terms').split('\n')) {
+      if (ln.startsWith('\x01')) at = ln.slice(1); else if (ln && at) added.set(ln, new Date(at).toISOString());
+    }
   } catch {}
-  return (file, mtime) => { const c = committed.get(file); return c && c < mtime && !dirty.has(path.basename(file)) ? c : mtime; };
+  const at = (file, mtime) => { const c = committed.get(file); return c && c < mtime && !dirty.has(path.basename(file)) ? c : mtime; };
+  at.created = (file, mtime) => {
+    if (added.has(file)) return added.get(file);
+    try { const st = fs.statSync(path.join(dir, file)); return new Date(Math.min(st.birthtimeMs > 0 ? st.birthtimeMs : Infinity, st.mtimeMs)).toISOString(); } catch { return mtime; }
+  };
+  return at;
+}
+// wiki-read.json in the topic's folder: { "terms/dna.md": "2026-12-04T10:00:00.000Z", … }, when an
+// editor last read the page against the lessons and left it as it was (`bin/learn wiki <t> --read`).
+// For the checks of what came since, a page counts as written then, if that is later than its date.
+const READ_FILE = 'wiki-read.json';
+function readStamps(slug) {
+  try { const j = S.readJSON(path.join(S.topicDir(slug), READ_FILE), {}); return j && typeof j === 'object' && !Array.isArray(j) ? j : {}; } catch { return {}; }
+}
+// -> the files as the topic names them (pages/x.md, terms/x.md), from what an editor may type: that,
+// a path to the file, or a bare name when only one of the two folders has it
+function pageFiles(slug, args) {
+  const dir = S.topicDir(slug), out = [];
+  for (const a of args) {
+    let rel = String(a).trim();
+    if (!rel) continue;
+    const abs = path.resolve(rel);
+    if (abs.startsWith(dir + path.sep)) rel = path.relative(dir, abs);
+    rel = rel.split(path.sep).join('/');
+    const m = rel.match(/(?:^|\/)((?:pages|terms)\/[^/]+?)(?:\.md)?$/);
+    let file;
+    if (m) file = m[1] + '.md';
+    else if (!rel.includes('/')) {
+      const name = rel.replace(/\.md$/, ''), have = ['pages', 'terms'].map(d => `${d}/${name}.md`).filter(f => fs.existsSync(path.join(dir, f)));
+      if (have.length > 1) throw new Error(`${a}: both ${have.join(' and ')} exist; say which`);
+      file = have[0] || `terms/${name}.md`;
+    } else throw new Error(`${a}: not a page of ${slug} (pages/<name>.md or terms/<name>.md)`);
+    if (!fs.existsSync(path.join(dir, file))) throw new Error(`${a}: no ${file} in ${slug}`);
+    if (!out.includes(file)) out.push(file);
+  }
+  return out;
+}
+function markRead(slug, args, now = new Date().toISOString()) {
+  const files = pageFiles(slug, args);
+  if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, or a name)');
+  const dir = S.topicDir(slug), stamps = readStamps(slug);
+  for (const f of files) stamps[f] = now;
+  // (a page that is gone leaves its line)
+  const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => fs.existsSync(path.join(dir, f))).sort(([a], [b]) => a.localeCompare(b)));
+  S.writeJSON(path.join(dir, READ_FILE), kept);
+  return files;
 }
 // Did this message teach anything? A review question (prepared ahead with `post --queue`, or a
 // message that is a :::question block and a line of greeting) is tagged with its skill like any
@@ -100,10 +154,11 @@ function reviewTopic(slug) {
   const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
   const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !metaIds.has(e.id));
   // per skill: the lessons tagged with it; per term: the lessons that mention it (the UI's matcher)
-  const bySkill = new Map(), byTerm = new Map(), m = termMatcher(G);
+  const bySkill = new Map(), byTerm = new Map(), timesNamed = new Map(), m = termMatcher(G);
   for (const e of lessons) {
     for (const s of new Set([...(e.skills || []), ...(tags[e.id] || [])].map(String))) { if (!bySkill.has(s)) bySkill.set(s, []); bySkill.get(s).push(e); }
-    for (const t of new Set(m.find(noCode(e.text)).map(x => x.entry.term))) { if (!byTerm.has(t)) byTerm.set(t, []); byTerm.get(t).push(e); }
+    const named = new Map(); for (const x of m.find(noCode(e.text))) named.set(x.entry.term, (named.get(x.entry.term) || 0) + 1);
+    for (const [t, n] of named) { if (!byTerm.has(t)) byTerm.set(t, []); byTerm.get(t).push(e); timesNamed.set(`${e.id}\0${t}`, n); }
   }
   // what a fog line is compared with: the lessons that taught something, and the words that tell one
   // lesson from another (a word in more than half of them is the topic's "the": the subject's own
@@ -122,36 +177,58 @@ function reviewTopic(slug) {
     ...allPages.map(p => ({ kind: p.name === LEAD ? 'lead' : 'page', file: `pages/${p.name}.md`, name: p.name, title: p.title, text: p.text, mtime: p.mtime })),
     ...termPages.map(p => ({ kind: 'term', file: `terms/${p.name}.md`, name: p.name, title: owner.get(p.name)?.term || p.name, term: owner.get(p.name) || null, text: p.text, mtime: p.mtime })),
   ];
-  const at = writtenAt(slug);
-  for (const d of docs) d.mtime = at(d.file, d.mtime);
+  const at = writtenAt(slug), stamps = readStamps(slug);
+  for (const d of docs) {
+    d.mtime = at(d.file, d.mtime);
+    d.read = typeof stamps[d.file] === 'string' && stamps[d.file] > d.mtime ? stamps[d.file] : null;
+    d.seen = d.read || d.mtime;   // what "since" counts from: written, or read and left as it was
+    if (d.kind === 'term') d.created = at.created(d.file, d.mtime);
+  }
+  // a term -> its page and when that was first written: a term given a page after another page was
+  // written was taught after it, even when the lessons had mentioned it before (the matcher's "first
+  // taught" is its first mention, often in passing)
+  const termPage = new Map(); for (const d of docs) if (d.kind === 'term' && d.term) termPage.set(d.term.term, d);
 
   for (const d of docs) {
     const f = d.findings = [];
     const { fog, out, blocks } = splitFog(d.text);
     d.words = words(d.text);
     d.skills = [...new Set([...noCode(d.text).matchAll(/\]\(skill:([^)\s]+)\)/g)].map(x => x[1]))].filter(id => skills.has(id));
-    // fog that may have lifted: a fog line names a skill taught since, or a term first taught since
-    // (one line per skill, not per fog line: a page's fog often names one skill five times)
-    const fogSkills = new Map();
+    // Fog that may have lifted, line by line: a fog line names a term taught since the page was
+    // written (or read), or a skill with lessons since that share a word with that line. Matched
+    // per line: with the words of all the lines naming a skill pooled, one generic word ("take",
+    // "line") flagged every line of the page that named the skill (a wiki job, 2026-12-03: four
+    // lines flagged for one skill, one of them lifted). The page's own subject (its title) is no
+    // match either: every lesson near the Golgi says "Golgi". Each line is one flag (`key`),
+    // however many ways it was found, so the counts are of lines.
+    const when = d.read ? 'last read' : 'written';
+    // terms the page uses outside its fog: known when it was written, so not what its fog is about
+    const known = new Set(m.find(out.map(x => x.text).join('\n')).map(x => x.entry.term));
     for (const ln of fog) {
-      for (const id of new Set(skillRefs(ln.text))) { if (!fogSkills.has(id)) fogSkills.set(id, []); fogSkills.get(id).push(ln.line); }
+      const key = `${d.file}#${ln.line}`, quote = clip(ln.text.replace(/^\s*[-*]\s*/, ''));
       for (const t of new Set(m.find(ln.text).map(x => x.entry.term))) {
         if (d.term && t === d.term.term) continue;
-        const first = byTerm.get(t)?.[0];
-        if (first && first.ts > d.mtime) f.push({ type: 'fog', weight: 1, text: `fog, line ${ln.line}, names "${t}", first taught after this page was written (${first.id}): "${clip(ln.text.replace(/^\s*[-*]\s*/, ''))}"` });
+        const first = byTerm.get(t)?.[0], tp = termPage.get(t);
+        if (first && first.ts > d.seen) f.push({ type: 'fog', key, weight: 1, text: `fog, line ${ln.line}, names "${t}", first taught after this page was ${when} (${first.id}): "${quote}"` });
+        else if (tp && tp !== d && tp.created > d.seen && !known.has(t)) f.push({ type: 'fog', key, weight: 1, text: `fog, line ${ln.line}, names "${t}", whose page (${tp.file}) was begun after this page was ${when} (${tp.created.slice(0, 10)}): taught since? "${quote}"` });
       }
-    }
-    // A lesson counts for a fog line when it taught something (not a review question) and shares a
-    // word with the line: fog says "how X does Y (skill 4.1)", and a lesson on another corner of 4.1
-    // doesn't lift that. Counting every message tagged with the skill gave hundreds of fog lines on
-    // a topic, most of them false, and the maintenance run reads the count. A line with no word of its own
-    // (only the skill's number) is compared by the skill alone.
-    for (const [id, lines] of fogSkills) {
-      const all = since(bySkill.get(id), d.mtime), real = all.filter(teaches);
-      const want = new Set(fog.filter(ln => lines.includes(ln.line)).flatMap(ln => [...keyWords(ln.text)]).filter(w => !common.has(w)));
-      const shared = new Set(), after = want.size ? real.filter(e => { let hit = false; for (const w of kw.get(e.id)) if (want.has(w)) { shared.add(w); hit = true; } return hit; }) : real;
-      const left = [all.length - real.length ? `${all.length - real.length} that only asked a review question` : null, real.length - after.length ? `${real.length - after.length} that share${real.length - after.length === 1 ? 's' : ''} no word with the fog line${lines.length > 1 ? 's' : ''}` : null].filter(Boolean).join(', ');
-      if (after.length) f.push({ type: 'fog', weight: after.length, text: `fog names skill ${id} (line${lines.length > 1 ? 's' : ''} ${lines.join(', ')}), and ${after.length} lesson${after.length > 1 ? 's' : ''} on it came since this page was written (${after[0].id}${after.length > 1 ? ' … ' + after.at(-1).id : ''}${shared.size ? `; in common with the line: ${[...shared].slice(0, 4).join(', ')}` : ''}${left ? `; not counted: ${left}` : ''}): if they taught it, it leaves the fog and goes into the text` });
+      const ids = [...new Set(skillRefs(ln.text))].filter(id => skills.has(id));
+      if (!ids.length) continue;
+      // A lesson counts for a fog line when it taught something (not a review question) and shares a
+      // word with the line: fog says "how X does Y (skill 4.1)", and a lesson on another corner of 4.1
+      // doesn't lift that. Counting every message tagged with the skill gave hundreds of fog lines on
+      // a topic, most of them false, and the maintenance run reads the count. A line with no word of
+      // its own (only the skill's number, or only its name) is compared by the skill alone.
+      const all = [...new Map(ids.flatMap(id => since(bySkill.get(id), d.seen)).map(e => [e.id, e])).values()].sort((a, b) => (a.ts < b.ts ? -1 : 1));
+      const real = all.filter(teaches);
+      const subject = keyWords(d.title);
+      const want = new Set([...keyWords(ln.text)].filter(w => !common.has(w) && !subject.has(w)));
+      // (two words in common when the line has three or more of its own: one alone was often a generic
+      // word, "coat" of sugars for the coats of vesicles, and lifted every line that had it)
+      const need = want.size >= 3 ? 2 : 1, shared = new Set();
+      const after = want.size ? real.filter(e => { const hit = [...kw.get(e.id)].filter(w => want.has(w)); if (hit.length < need) return false; for (const w of hit) shared.add(w); return true; }) : real;
+      const left = [all.length - real.length ? `${all.length - real.length} that only asked a review question` : null, real.length - after.length ? `${real.length - after.length} that share${real.length - after.length === 1 ? 's' : ''} ${need > 1 ? 'fewer than two words' : 'no word'} with the line` : null].filter(Boolean).join(', ');
+      if (after.length) f.push({ type: 'fog', key, weight: after.length, text: `fog, line ${ln.line}, names skill ${ids.join(', ')}, and ${after.length} lesson${after.length > 1 ? 's' : ''} on it came since this page was ${when} (${after[0].id}${after.length > 1 ? ' … ' + after.at(-1).id : ''}${shared.size ? `; in common with the line: ${[...shared].slice(0, 4).join(', ')}` : ''}${left ? `; not counted: ${left}` : ''}): "${quote}" If they taught it, it leaves the fog and goes into the text` });
     }
     // ahead of the lessons: a link, outside fog, to a skill never taught
     const ahead = new Map();
@@ -163,8 +240,12 @@ function reviewTopic(slug) {
     if (d.kind !== 'lead' && d.words < STUB) f.push({ type: 'size', text: `a stub: ${d.words} words` });
     if (d.kind === 'term' && !d.term) f.push({ type: 'orphan', text: 'no glossary term or alias has this name, so it is not shown' });
     if (d.kind === 'term' && d.term) {
-      const after = since(byTerm.get(d.term.term), d.mtime).filter(teaches);
-      if (after.length) f.push({ type: 'stale', n: after.length, text: `its term came up in ${after.length} lesson${after.length > 1 ? 's' : ''} since it was written (${after[0].id}${after.length > 1 ? ' … ' + after.at(-1).id : ''})` });
+      // Taught again, not merely named: a lesson on the term's own skill (or one above or below it)
+      // that names it twice or more. Every lesson that named it once flagged 152 of a topic's 244
+      // pages, most of them a word in passing (wiki job, 2026-12-03). A term with no skill: named twice.
+      const own = (d.term.skills || []).map(String), onSkill = e => !own.length || [...(e.skills || []), ...(tags[e.id] || [])].map(String).some(s => own.some(k => s === k || s.startsWith(k + '.') || k.startsWith(s + '.')));
+      const after = since(byTerm.get(d.term.term), d.seen).filter(e => teaches(e) && timesNamed.get(`${e.id}\0${d.term.term}`) >= 2 && onSkill(e));
+      if (after.length) f.push({ type: 'stale', n: after.length, text: `its term was taught again in ${after.length} lesson${after.length > 1 ? 's' : ''} since this page was ${d.read ? 'last read' : 'written'} (${after[0].id}${after.length > 1 ? ' … ' + after.at(-1).id : ''}; lessons on its skill that name it twice or more)` });
       if (!blocks && d.words >= STUB) f.push({ type: 'nofog', text: 'no fog block: where does what the learner knows about it end?' });
     }
     // a chapter page the lessons have moved past: tutors write term pages while they teach, and a
@@ -173,10 +254,10 @@ function reviewTopic(slug) {
       const per = [], seen = new Set();
       for (const id of d.skills) {
         const ids = new Set(); S.walkSkills([skills.get(id)], x => ids.add(String(x.id)));
-        const mine = new Set(); for (const x of ids) for (const e of since(bySkill.get(x), d.mtime)) if (teaches(e)) { mine.add(e.id); seen.add(e.id); }
+        const mine = new Set(); for (const x of ids) for (const e of since(bySkill.get(x), d.seen)) if (teaches(e)) { mine.add(e.id); seen.add(e.id); }
         if (mine.size) per.push(`${id}: ${mine.size}`);
       }
-      if (seen.size >= BEHIND) f.push({ type: 'behind', n: seen.size, text: `${seen.size} lessons on the skills it links came since it was written (${per.join(', ')}; review questions not counted): does the chapter still tell the story as far as it has gone?` });
+      if (seen.size >= BEHIND) f.push({ type: 'behind', n: seen.size, text: `${seen.size} lessons on the skills it links came since it was ${d.read ? 'last read' : 'written'} (${per.join(', ')}; review questions not counted): does the chapter still tell the story as far as it has gone?` });
     }
   }
 
@@ -201,9 +282,14 @@ function reviewTopic(slug) {
   // one long block, word for word, on three pages or more (said once on each page, with the others)
   const where = new Map();
   for (const d of docs) for (const b of new Set(blocksOf(d.text).map(b => b.replace(/\s+/g, ' ')))) { if (!where.has(b)) where.set(b, []); where.get(b).push(d); }
-  for (const [b, ds] of where) if (ds.length >= DUP_PAGES) for (const d of ds) {
+  let nBlock = 0;
+  for (const [b, ds] of where) {
+    if (ds.length < DUP_PAGES) continue;
+    const key = `block ${++nBlock}`;   // one block, however many pages hold it: counted once
+    for (const d of ds) {
     const others = ds.filter(x => x !== d).map(x => x.file);
-    d.findings.push({ type: 'dup', text: `${/^\s*\|/.test(b) ? 'a table' : 'a paragraph'} of ${words(b)} words stands word for word on ${ds.length} pages (also ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}): "${clip(b, 70)}". Say it on one and link to it?` });
+    d.findings.push({ type: 'dup', key, text: `${/^\s*\|/.test(b) ? 'a table' : 'a paragraph'} of ${words(b)} words stands word for word on ${ds.length} pages (also ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}): "${clip(b, 70)}". Say it on one and link to it?` });
+    }
   }
 
   // what isn't there
@@ -215,7 +301,20 @@ function reviewTopic(slug) {
   return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, noPage, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
 }
 
-const weight = d => d.findings.reduce((n, f) => n + (f.weight || f.n || 0), 0);   // lessons since: the more, the more the page has to catch up with
+const weight = d => d.findings.reduce((n, f) => n + (f.weight || f.n || 0), 0);
+// How many of each kind, as a reader would count them: findings that share a key are one (a fog line
+// found two ways is one line; a block pasted on five pages is one block, listed on each of them).
+// 56 duplicate flags were 17 blocks on one topic, and the maintenance run plans from these numbers.
+function counts(docs) {
+  const n = {}, seen = new Set();
+  let i = 0;
+  for (const d of docs) for (const f of d.findings) {
+    const k = `${f.type}\0${f.key || '#' + i++}`;
+    if (seen.has(k)) continue;
+    seen.add(k); n[f.type] = (n[f.type] || 0) + 1;
+  }
+  return n;
+}   // lessons since: the more, the more the page has to catch up with
 const ORDER = ['link', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
 function report(r, { all = false, limit = 40 } = {}) {
   const L = [];
@@ -232,12 +331,12 @@ function report(r, { all = false, limit = 40 } = {}) {
   if (r.noPage.length) L.push('', `Terms from the lessons without a page (${r.noPage.length}): ${r.noPage.slice(0, all ? Infinity : 30).map(t => `${t.term} (${t.lessons})`).join(', ')}${!all && r.noPage.length > 30 ? `, … ${r.noPage.length - 30} more with --all` : ''}`);
   const flagged = r.docs.filter(d => d.findings.length).map(d => ({ d, rank: Math.min(...d.findings.map(f => ORDER.indexOf(f.type))) }))
     .sort((a, b) => a.rank - b.rank || weight(b.d) - weight(a.d) || b.d.findings.length - a.d.findings.length || a.d.file.localeCompare(b.d.file));
-  const counts = {}; for (const { d } of flagged) for (const f of d.findings) counts[f.type] = (counts[f.type] || 0) + 1;
-  const NAMES = { link: 'broken links', orphan: 'pages no term owns', fog: 'fog that may have lifted', ahead: 'links to untaught skills outside fog', dup: 'possible duplicates', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'term taught again since', nofog: 'term pages without fog' };
-  L.push('', flagged.length ? `To look at: ${flagged.length} of ${r.docs.length} pages (${ORDER.filter(t => counts[t]).map(t => `${counts[t]} ${NAMES[t]}`).join(', ')})` : `Nothing flagged in ${r.docs.length} pages.`);
+  const n = counts(r.docs);
+  const NAMES = { link: 'broken links', orphan: 'pages no term owns', fog: 'fog lines that may have lifted', ahead: 'links to untaught skills outside fog', dup: 'possible duplicates (a block on several pages counted once)', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'terms taught again since', nofog: 'term pages without fog' };
+  L.push('', flagged.length ? `To look at: ${flagged.length} of ${r.docs.length} pages (${ORDER.filter(t => n[t]).map(t => `${n[t]} ${NAMES[t]}`).join(', ')})` : `Nothing flagged in ${r.docs.length} pages.`);
   const shown = all ? flagged : flagged.slice(0, limit);
   for (const { d } of shown) {
-    L.push(`  ${d.file}${d.kind === 'term' && d.term ? ` ("${d.term.term}")` : ''} · ${d.words} w · ${d.mtime.slice(0, 10)}`);
+    L.push(`  ${d.file}${d.kind === 'term' && d.term ? ` ("${d.term.term}")` : ''} · ${d.words} w · ${d.mtime.slice(0, 10)}${d.read ? ` (read ${d.read.slice(0, 10)})` : ''}`);
     for (const f of d.findings.slice().sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))) L.push(`    · ${f.text}`);
   }
   if (shown.length < flagged.length) L.push(`  … ${flagged.length - shown.length} more pages (the least pressing kinds last): --all lists every one, --only fog|ahead|link|dup|size|behind|stale|nofog one kind`);
@@ -245,7 +344,15 @@ function report(r, { all = false, limit = 40 } = {}) {
 }
 
 function cli(argv, { flags, topicOf }) {
-  const f = flags(argv, { topic: 'string', all: 'bool', only: 'string', json: 'bool' });
+  const f = flags(argv, { topic: 'string', all: 'bool', only: 'string', json: 'bool', read: 'bool' });
+  // --read <file>…: these pages were read against the lessons and rightly left as they were
+  if (f.read) {
+    const slug = topicOf(f, true);
+    let files;
+    try { files = markRead(slug, f._); } catch (e) { console.error('learn: ' + e.message); process.exit(1); }
+    console.log(`read: ${files.join(', ')} (${S.shown(path.join(S.topicDir(slug), READ_FILE))}): what came before now no longer flags them; an edit or a later lesson does. Commit it with your other changes.`);
+    return;
+  }
   const topics = f.topic || f._[0] ? [topicOf(f, true)] : S.listTopics();
   const out = [];
   for (const slug of topics) {
@@ -257,4 +364,4 @@ function cli(argv, { flags, topicOf }) {
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));
 }
 
-module.exports = { reviewTopic, report, cli, splitFog, teaches, LEAD };
+module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, LEAD, READ_FILE };
