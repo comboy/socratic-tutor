@@ -3253,6 +3253,55 @@ async function main() {
     assert(/## Term pages \(1 of \d+ terms have one/.test(r), r.slice(r.indexOf('## Term pages'), r.indexOf('## Term pages') + 300));
     fs.rmSync(path.join(HOME, 'topics/cells/terms/nucleus.md'));
   });
+  await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untaught-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 347), LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      for (const [name, short] of [['glimmer gland', 'A made-up gland that sends a signal.'], ['flux body', 'A made-up organelle.'], ['zarn factor', 'A made-up factor.'], ['plain wall', 'An everyday name.']])
+        assert(run(['term', 'add', 'cells', name, '--short', short]).status === 0, 'term add ' + name);
+      fs.mkdirSync(path.join(copy, 'topics/cells/terms'), { recursive: true });
+      fs.writeFileSync(path.join(copy, 'topics/cells/terms/zarn-factor.md'), 'What the zarn factor does.');
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'cells'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, ...a) => { const r = run(['post', '--topic', 'cells', ...tr, ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      const status = name => (run(['term', 'show', 'cells', name]).stdout.match(/^status: .*$/m) || [''])[0];
+      assert(status('glimmer gland') === 'status: not used in a lesson yet', status('glimmer gland'));
+      // used in passing (and in a hover note, which is no teaching); flux body given in bold
+      post('The glimmer gland sends its signal, and the **flux body** (a made-up organelle) takes it in. A [plain wall](tip:the glimmer gland is behind it) too.');
+      assert(/^status: mentioned, not explained: used in 1 lesson message since \S+, none gave it in bold, no page$/m.test(run(['term', 'show', 'cells', 'glimmer gland']).stdout), status('glimmer gland'));
+      assert(/^status: explained in \S+ \(in bold\)$/.test(status('flux body')) && /^status: explained on its page only, never in a lesson$/.test(status('zarn factor')), status('flux body') + ' / ' + status('zarn factor'));
+      // a question box that leans on it, and only there: said, once; terms explained (bold, a page), and an everyday name, are not
+      let out = post('Next step.\n\n:::question\nWhat does the glimmer gland send to the flux body, past the zarn factor and the plain wall?\n:::', '--expect', 'the signal');
+      const id = (out.match(/posted message (\S+)/) || [])[1];
+      assert(new RegExp(`^untaught: the question box leans on "glimmer gland", which no lesson has explained \\(never given in bold, no page; used in 2 lesson messages\\).*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      assert(!/flux body|zarn factor|plain wall/.test(out.match(/^untaught:.*$/m)[0]), 'only the untaught term: ' + out);
+      out = post('Again.\n\n:::question\nAnd what does the glimmer gland do at night?\n:::', '--expect', 'rests');
+      assert(!/^untaught:/m.test(out), 'said once a term: ' + out);
+      // a box whose message explains the term above it (in bold) is fine
+      assert(run(['term', 'add', 'cells', 'mote cell', '--short', 'A made-up cell.']).status === 0);
+      out = post('A **mote cell** is a made-up cell that floats.\n\n:::question\nWhere does the mote cell float?\n:::', '--expect', 'up');
+      assert(!/^untaught:/m.test(out), 'explained in the same message: ' + out);
+      // resume lists it among the terms used and never explained, most used first
+      const r = run(['resume', 'cells']).stdout;
+      assert(/^Used in lessons, never explained \(no lesson gave it in bold, no page; the learner's card says "mentioned, not explained yet"\), most used first: glimmer gland \(3\)[,.]/m.test(r) && !/never explained[^\n]*(flux body|zarn factor|mote cell)/.test(r), r.slice(r.indexOf('## Glossary'), r.indexOf('## Glossary') + 900));
+      // bold once in a lesson, and it is explained from then on
+      post('The **glimmer gland** is a made-up gland at the base of the cell.');
+      assert(/^status: explained in /.test(status('glimmer gland')) && !/never explained[^\n]*glimmer gland/.test(run(['resume', 'cells']).stdout), status('glimmer gland'));
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+    // the learner's side: the card, the term's panel and the glossary rows say it
+    learn('term', 'add', 'cells', 'quillon body', '--short', 'A made-up body.');
+    post('cells', 'The quillon body sits next to it.');
+    await page.nav(`${BASE}/#/cells/wiki/term/quillon body`, 1200);
+    const p = await page.waitFor(`(() => { const s = document.querySelector('.sheet'); const c = s && s.querySelector('.chip-untaught'); if (!c) return null;
+      return { chip: c.textContent, heads: [...s.querySelectorAll('.group-h')].map(g => g.textContent), btn: [...s.querySelectorAll('.actions .btn')].map(b => b.textContent).join('|') }; })()`, { timeout: 5000 });
+    assert(p.chip === 'mentioned, not explained yet' && p.heads.some(x => /^Mentioned in/.test(x)) && /Explain this(?! again)/.test(p.btn), JSON.stringify(p));
+    await page.nav(`${BASE}/#/cells/wiki/glossary`, 1200);
+    const marks = await page.waitFor(`(() => { const rows = [...document.querySelectorAll('.gl-row')]; return rows.length ? rows.filter(r => r.querySelector('.gl-untaught')).map(r => r.querySelector('.gl-name').textContent) : null; })()`, { timeout: 5000 });
+    assert(marks.some(x => x.includes('quillon body')) && !marks.some(x => /nucleus|DNA polymerase/.test(x)), 'marked rows: ' + marks);
+    await page.shot('term-untaught');
+  });
   await test('post nudges for what fast lessons miss: a question box pointing outside itself, a word the lessons lean on with no term, the wiki behind a skill, a shorthand for a part of a visual; resume and wiki show the debt and the open rubrics', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nudge-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
@@ -5434,6 +5483,7 @@ async function main() {
     const t0 = Date.now();
     const hung = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', loop], { env: { ...ENV, LEARN_VIZ_DEADLINE: '6' }, encoding: 'utf8', timeout: 60000 });
     assert(hung.status === 1 && /gave up after 6 s/.test(hung.stderr + hung.stdout) && Date.now() - t0 < 30000, `a hanging drawing ends the check with a message (${Date.now() - t0} ms, status ${hung.status}): ` + hung.stdout + hung.stderr);
+    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && !/first try|fresh Chrome/.test(hung.stderr + hung.stdout), 'a drawing that loops from its start is the drawing\'s, not drawn again: ' + hung.stderr);
     // Chrome itself dying (killed under load) is not the drawing's fault: drawn again once in a fresh Chrome, and said;
     // twice in a row is an error that names both
     const goodFile = path.join(HOME, 'good-drawing.md');
@@ -5442,6 +5492,10 @@ async function main() {
     assert(killed.status === 0 && /^\(headless Chrome failed on the first try \([^\n]*(exited|went away)[^\n]*\); drawn again in a fresh Chrome\)$/m.test(killed.stdout) && /nothing measurable is wrong/.test(killed.stdout), 'a Chrome that dies is replaced once: ' + killed.stdout + killed.stderr);
     const twice = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '2' }, encoding: 'utf8', timeout: 120000 });
     assert(twice.status !== 0 && /a first try had failed in Chrome too: /.test(twice.stderr + twice.stdout), 'twice is an error: ' + twice.stdout + twice.stderr);
+    // nor is a Chrome that never got going: the deadline came before the page had its drawings (here the check
+    // page is never served), so no drawing code had run: drawn again once, and said (a full run, 12-04, #163)
+    const held = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_HOLD: '1' }, encoding: 'utf8', timeout: 120000 });
+    assert(held.status === 0 && /^\(headless Chrome failed on the first try \(viz-check gave up after 6 s, before the drawing had started \(the check page was asked for and never got as far as asking for its drawings\)[^\n]*; drawn again in a fresh Chrome\)$/m.test(held.stdout) && /nothing measurable is wrong/.test(held.stdout), 'a Chrome that never got going is replaced once: ' + held.stdout + held.stderr);
     // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
     // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
     const later = path.join(HOME, 'later-loop-drawing.md');

@@ -163,7 +163,9 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   fixture, would cure the first; a retry of a drawing when Chrome itself exits (not when the
   drawing is wrong) would cure the third where it happens, in `app/vizcheck.js`.
   2026-12-04: that retry is in (`check` draws once more in a fresh Chrome when Chrome would not
-  start, went away, or stopped answering after the page had drawn, and says so); the test browser
+  start, went away, or stopped answering after the page had drawn, and says so; since 12-04 also
+  whatever went wrong before the page had asked for its drawings, #163, and a page whose own
+  thread still answers when the deadline comes); the test browser
   is replaced when it dies between tests; and the driver no longer guesses a DevTools port
   (9300-9800 at random, with several runs and checks at once on one machine two Chromes could
   draw the same one, and one run then drove and closed the other's browser: a likely cause of
