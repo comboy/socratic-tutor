@@ -218,7 +218,7 @@ function reviewTopic(slug) {
       // word with the line: fog says "how X does Y (skill 4.1)", and a lesson on another corner of 4.1
       // doesn't lift that. Counting every message tagged with the skill gave hundreds of fog lines on
       // a topic, most of them false, and the maintenance run reads the count. A line with no word of
-      // its own (only the skill's number, or only its name) is compared by the skill alone.
+      // its own (only the skill's number, or only words of the page's title) is compared by the skill alone.
       const all = [...new Map(ids.flatMap(id => since(bySkill.get(id), d.seen)).map(e => [e.id, e])).values()].sort((a, b) => (a.ts < b.ts ? -1 : 1));
       const real = all.filter(teaches);
       const subject = keyWords(d.title);
