@@ -4587,16 +4587,22 @@ async function main() {
     for (const f of ['4-dark.png', 'with-upto-2-light.png', 'with-upto-2-dark.png', 'with-step-3-hl-ball-dark.png']) assert(fs.statSync(path.join(dir, f)).size > 1000, 'an earlier variant\'s PNG was deleted: ' + f);
     assert(!fs.existsSync(path.join(dir, '9-dark.png')), 'a numbered PNG this run did not draw is gone');
     assert(/#1 as embedded[^\n]*\n(  · lit[^\n]*\n)?  · in the picture: \d+ labels, \d+ words/.test(again.stdout) && /\(and once at 640px\)/.test(again.stdout), 'each frame says how much there is to read in it: ' + again.stdout);
-    // … and only while what draws the file is the same: at another width (or after a change to the app's drawing code, its styles, the legend) they go
+    // … and only while what draws the file is the same: at another width (or after a change to the app's drawing code, its styles,
+    // the legend) the old PNGs go, and the variants the last check measured are drawn again, so their counts stay (#131)
     const otherWidth = run('visuals', 'cells', 'check', 'ball-crosses', '--width', '860');
-    assert(otherWidth.status === 0 && !/still there from earlier/.test(otherWidth.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')), 'a variant drawn at another width is not kept as current: ' + otherWidth.stdout + otherWidth.stderr);
+    const dens = () => (JSON.parse(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/index.json'), 'utf8'))['ball-crosses'].density || []).map(d => d.q).sort().join(' ');
+    assert(otherWidth.status === 0 && !/still there from earlier/.test(otherWidth.stdout) && !fs.existsSync(path.join(dir, 'with-step-3-hl-ball-dark.png'))
+      && /6 frame\(s\)/.test(otherWidth.stdout) && /\(2 variant\(s\) the last check measured drawn again/.test(otherWidth.stdout) && /#5 with upto=2   \(drawn again: the last check measured it\): ok/.test(otherWidth.stdout)
+      && fs.statSync(path.join(dir, 'with-upto-2-dark.png')).size > 1000 && fs.statSync(path.join(dir, 'with-hl-ball-step-3-light.png')).size > 1000
+      && dens() === ' hl=ball&step=3 step=1 step=2 step=3 upto=2', 'the variants are drawn again at the new width, the old PNGs gone: ' + dens() + '\n' + otherWidth.stdout + otherWidth.stderr);
     assert(!/changed since/.test(learn('visuals', 'cells', 'show', 'ball-crosses')), 'the check stays valid for the file');
     run('visuals', 'cells', 'check', 'ball-crosses', '--with', 'upto=2');
     const ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), ballSrc = fs.readFileSync(ballFile, 'utf8');
     fs.writeFileSync(ballFile, ballSrc + '\n// changed since the variants were drawn\n');
-    const changed = run('visuals', 'cells', 'check', 'ball-crosses');
+    const changed = run('visuals', 'cells', 'check', 'ball-crosses', '--no-earlier');
     fs.writeFileSync(ballFile, ballSrc);
-    assert(changed.status === 0 && !/still there from earlier/.test(changed.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')) && fs.existsSync(path.join(dir, '4-dark.png')), 'PNGs of the file as it was are not left to be taken for current ones: ' + changed.stdout + changed.stderr);
+    assert(changed.status === 0 && !/still there from earlier|drawn again/.test(changed.stdout) && !fs.existsSync(path.join(dir, 'with-upto-2-dark.png')) && fs.existsSync(path.join(dir, '4-dark.png'))
+      && dens() === ' step=1 step=2 step=3', 'PNGs of the file as it was are not left to be taken for current ones; --no-earlier draws only what was asked: ' + dens() + '\n' + changed.stdout + changed.stderr);
     // drive: the embed opened live, its slider moved and its buttons pressed in the order given, a PNG after each;
     // an action that can't be done (the last step switches the slider off) is said, and the ones after it are not tried
     const drv = run('visuals', 'cells', 'drive', 'ball-crosses', '--with', 'step=2', '--drag', 'Push=1', '--click', 'Next', '--drag', 'Push=0', '--click', 'Back');

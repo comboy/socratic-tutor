@@ -186,7 +186,7 @@ What makes one good (from the first batch):
 
 ## Checking and marking ready
 
-    bin/learn visuals [t] check <name>… | --all [--mid] [--live 20] [--width 900] [--narrow 640] [--with "upto=2"]…    # ~5 s, ~20 s with six steps
+    bin/learn visuals [t] check <name>… | --all [--mid] [--live 20] [--width 900] [--narrow 640] [--with "upto=2"]… [--no-earlier]    # ~5 s, ~20 s with six steps
     bin/learn visuals [t] ready <name> --reviewed "who looked at what"
 
 `check` draws the visual headless as the app does, in both themes: as embedded with no
@@ -250,6 +250,11 @@ always a picture of the file as it is now. The same when what draws it has chang
 drawing code or styles (`web/viz/`, `app.css`, the renderer), the topic's legend, or the widths
 of the check (`drawn` in `index.json`). That does not make the visual's check stale, only its
 old PNGs: a change to the app would otherwise send every ready visual back to be checked.
+In both cases the variants the last check measured (the `?…` entries of its `density`) are drawn
+again in the same run, as if each had been given with `--with`, and the report says how many: a
+`check --all` after a kit change used to leave every variant tutors embed (`?ask=1&note=0`,
+`?plain=1`) reading "not measured" until someone re-ran each by hand. `--no-earlier` draws only
+what you asked (a variant you mean to drop is then gone from the counts).
 
 `--live 20` also presses Play all (on a scene too short to have that button: Next, step after
 step) and lets it really run for 20 seconds before one more picture: a still can't show an error
