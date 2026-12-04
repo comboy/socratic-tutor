@@ -558,8 +558,10 @@ commands.wait = async () => {
   // (the trail stays small: the newer half is kept once it passes half a megabyte)
   try { if (fs.statSync(WAITLOG).size > 512 * 1024) fs.writeFileSync(WAITLOG, fs.readFileSync(WAITLOG, 'utf8').slice(-256 * 1024).replace(/^[^\n]*\n/, '')); } catch {}
   trace(`listening stdout=${at0.kind}${at0.name.startsWith('/') ? ':' + at0.name : ''}${at0.unlinked ? ' (no name)' : ''}`);
+  let handedOn = false;   // a fresh wait on newer code took over (below): its exit is this one's
   process.on('exit', code => {
     const back = putBack(); unregister();
+    if (handedOn) return trace(`ended code=${code}: handed on to a wait on the newer code`);
     // the one ending a tutor can't tell from "nothing happened": an error, whatever path led here
     if (!code && !printed) { code = process.exitCode = 1; err('wait ended without printing anything (a bug in bin/learn: state/wait.log has the trail). Any message it had taken is back in the queue; run `bin/learn wait` again.'); }
     trace(`ended code=${code} printed=${printed}b${back ? ` put back ${back}` : ''}`);
@@ -583,6 +585,35 @@ commands.wait = async () => {
   };
   const recover = () => { try { return T.recoverLost(); } catch (e) { return []; } };
   recover();
+  // A wait can listen for hours (one started at 15:56 on 12-03 got its message at 04:29 the next
+  // day) and it runs the code it started with: that one printed a block the code had dropped at
+  // 16:27, and the tutor got two instructions that disagreed (#147). So when bin/learn or app/
+  // changed while it listens, with nothing claimed yet, a fresh wait on the new code takes over,
+  // on the same stdout, and this one ends with its exit code. Only once the files have been still
+  // for a few seconds: not halfway through an edit or a merge.
+  const codeStamp = () => {
+    let t = 0;
+    const app = path.join(__dirname, '..', 'app');
+    for (const f of [__filename, ...fs.readdirSync(app).filter(x => x.endsWith('.js')).map(x => path.join(app, x))]) { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} }
+    return t;
+  };
+  let stamp0 = 0; try { stamp0 = codeStamp(); } catch {}
+  let lastCode = Date.now();
+  // (a wait started this way says so by exiting with HAND_ON; the first one starts the next, so
+  // a day of commits under one long wait is one extra process, not a chain of them)
+  const HAND_ON = 75;
+  const handOn = async () => {
+    handedOn = true; unregister();
+    trace('the code changed while it listened: a fresh wait takes over');
+    if (process.env.LEARN_WAIT_HANDED) process.exit(HAND_ON);
+    let child = null;
+    for (const sig of ['SIGTERM', 'SIGINT', 'SIGHUP']) { process.removeAllListeners(sig); process.on(sig, () => { try { child?.kill(sig); } catch {} process.exit(130); }); }
+    for (;;) {
+      child = spawn(process.execPath, [__filename, 'wait', ...argv], { stdio: 'inherit', env: { ...process.env, LEARN_WAIT_HANDED: '1' } });
+      const code = await new Promise(res => { child.on('exit', n => res(n ?? 130)); child.on('error', () => res(1)); });
+      if (code !== HAND_ON) process.exit(code);
+    }
+  };
   let msgs = claim(), lastCheck = Date.now();
   while (!msgs.length) {
     await new Promise(res => {
@@ -593,6 +624,11 @@ commands.wait = async () => {
     if (stale()) { out('(this tutor session was replaced by a newer one; stop listening)'); return; }
     { const why = unreadable(); if (why) deaf(why); }   // right before claiming: nothing is in hand yet
     if (Date.now() - lastCheck > Math.min(10e3, T.redeliverMs() / 2)) { lastCheck = Date.now(); recover(); }
+    if (stamp0 && Date.now() - lastCode > 2000) {
+      lastCode = Date.now();
+      let s = 0; try { s = codeStamp(); } catch {}
+      if (s > stamp0 && Date.now() - s > 3000) return handOn();
+    }
     msgs = claim();
   }
   // which topic is this session for? A message for another topic means a topic switch.

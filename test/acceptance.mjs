@@ -1742,6 +1742,35 @@ async function main() {
       fs.rmSync(copy, { recursive: true, force: true });
     }
   });
+  await test('a wait that listens while the code changes hands on to a fresh wait on the new code (same stdout, one extra process however many changes); what it prints is the new code\'s', async () => {
+    // a copy of the code, so changing it touches nothing else that runs
+    const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-newcode-')), code = path.join(root, 'code'), home = path.join(root, 'home');
+    for (const d of ['bin', 'app', 'web']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
+    fs.cpSync(path.join(HOME, 'topics'), path.join(home, 'topics'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 344) };
+    delete cenv.LEARN_SESSION;
+    const bin = path.join(code, 'bin', 'learn'), listeners = () => { try { return fs.readdirSync(path.join(home, 'state/listeners')); } catch { return []; } };
+    const trail = () => { try { return fs.readFileSync(path.join(home, 'state/wait.log'), 'utf8'); } catch { return ''; } };
+    const mark = tag => fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace(/\(reply(?: \[[a-z ]+\])?: bin\/learn post/, `(reply [${tag}]: bin/learn post`));
+    const c = spawn(process.execPath, [bin, 'wait'], { env: cenv, stdio: ['ignore', 'pipe', 'pipe'] });
+    let o = '', e = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => e += d);
+    const done = new Promise(res => c.on('exit', status => res(status)));
+    try {
+      await until(() => listeners().includes(String(c.pid)), 'wait is listening');
+      mark('newer code');
+      await until(() => (trail().match(/a fresh wait takes over/g) || []).length === 1 && listeners().length === 1 && !listeners().includes(String(c.pid)), 'the first hand-on', 20000);
+      mark('newest code');
+      await until(() => (trail().match(/a fresh wait takes over/g) || []).length === 2 && listeners().length === 1, 'the second hand-on', 20000).catch(err => { throw new Error(err.message + '\n' + trail() + o + e + listeners()); });
+      const procs = execFileSync('ps', ['-eo', 'args'], { encoding: 'utf8' }).split('\n').filter(l => l.includes(bin) && / wait$/.test(l.trim()));
+      assert(procs.length === 2, 'one wait listening and the first one waiting on it, no chain: ' + procs.join(' | '));
+      execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
+        JSON.stringify({ id: 'newcode-1', topic: 'demo', role: 'user', kind: 'ask', text: 'arrived after two code changes', ts: new Date().toISOString() })], { env: cenv });
+      const status = await Promise.race([done, sleep(15000).then(() => 'timeout')]);
+      assert(status === 0 && o.includes('arrived after two code changes') && o.includes('(reply [newest code]: bin/learn post') && !e, `wait: ${status} ${o}${e}`);
+      assert(/ended code=0: handed on to a wait on the newer code/.test(trail()) && /ended code=75: handed on/.test(trail()), 'wait.log: ' + trail());
+      assert(!listeners().length, 'a listener left: ' + listeners());
+    } finally { for (const p of [c.pid, ...listeners()]) try { process.kill(Number(p), 'SIGKILL'); } catch {} fs.rmSync(root, { recursive: true, force: true }); }
+  });
   await test('a running tutor learns from its next wait what other agents finished meanwhile: a visual made ready, a job report; once, and not what resume already showed', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-news-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
