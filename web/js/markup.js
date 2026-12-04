@@ -23,3 +23,21 @@ export function visualHeader(src) {
   }
   return out;
 }
+
+// A text without its `:::private` blocks (personal health content, docs/formats.md), for a view of
+// the learner's learning that others may see. Fenced code is left as it is; a block nested inside
+// goes with it. `mark`: what stands in a removed block's place ('' leaves nothing).
+export function withoutPrivate(src, mark = '') {
+  const out = [];
+  let fence = null, depth = 0;
+  for (const line of String(src || '').split('\n')) {
+    const f = !depth && line.match(/^ {0,3}(`{3,}|~{3,})/);
+    if (f) { if (!fence) fence = f[1]; else if (line.trim().startsWith(fence)) fence = null; out.push(line); continue; }
+    if (fence) { out.push(line); continue; }
+    const open = line.match(/^:::\s*([a-z]+)/);
+    if (open && (depth || open[1] === 'private')) { if (!depth && mark) out.push(mark); depth++; continue; }
+    if (depth) { if (/^:::\s*$/.test(line)) depth--; continue; }
+    out.push(line);
+  }
+  return out.join('\n').replace(/\n{3,}/g, '\n\n');
+}

@@ -7,9 +7,12 @@
 // where the learner said they were lost and to count reply lengths (2026-12-03). These are cheap
 // heuristics, not verdicts: a "miss" is a learner line that reads like one (false positives are
 // cheap to skim), word counts leave drawing code out (folded to a line); tables and code still count.
+// A reply's length is what the learner meets on screen: its folded parts (`:::nitty`, the optional
+// nitty-gritty the learner asked for on 2026-12-04, and `:::details`) open only on a click, so they
+// are counted apart ("folded"), not in the median, or asking for depth would read as a reply too long.
 'use strict';
 const S = require('./store');
-const { readingView } = require('./reading');
+const { readingView, foldedSplit } = require('./reading');
 
 // A learner line that says something didn't land, or asks what a question pointed at.
 const MISS = new RegExp([
@@ -21,7 +24,10 @@ const MISS = new RegExp([
   String.raw`\brepeat the question\b`, String.raw`\bfull context\b`, String.raw`\blost me\b`,
 ].join('|'), 'i');
 
-const words = text => (readingView(text, { fold: true }).replace(/^\s*\[(?:drawing|picture|viz|visual)[^\n]*$/gim, '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+const count = text => (readingView(text, { fold: true }).replace(/^\s*\[(?:drawing|picture|viz|visual)[^\n]*$/gim, '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
+// the words a reply shows unfolded; foldedWords: the words in its folded parts
+const words = text => count(foldedSplit(text).open);
+const foldedWords = text => count(foldedSplit(text).folded);
 const median = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const p75 = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[Math.floor(s.length * 0.75)] : null; };
 
@@ -41,12 +47,12 @@ function topicSignals(slug, since = 0) {
     const to = (u.replyTo && byId.get(u.replyTo)) || lesson.slice(0, i).reverse().find(e => e.role === 'tutor' && e.kind === 'message' && S.trackOf(e) === S.trackOf(u));
     misses.push({ id: u.id, line: line.trim().slice(0, 160), to: to ? { id: to.id, words: words(to.text), question: /:::question/.test(to.text || '') } : null });
   }
-  const lens = tutor.map(e => words(e.text));
+  const lens = tutor.map(e => words(e.text)), folds = tutor.map(e => foldedWords(e.text)).filter(n => n > 0);
   const waits = require('./sysstats').replyWaits(J, since);
   const felt = waits.filter(r => !r.hidden).map(r => r.s);
   return {
     topic: slug, learner: learner.length, replies: tutor.length,
-    words: { median: median(lens), p75: p75(lens), over400: lens.filter(n => n > 400).length },
+    words: { median: median(lens), p75: p75(lens), over400: lens.filter(n => n > 400).length, folded: folds.reduce((a, n) => a + n, 0), foldedReplies: folds.length },
     waits: { n: waits.length, median: median(waits.map(r => r.s)), p75: p75(waits.map(r => r.s)), feltMedian: median(felt), hidden: waits.length - felt.length },
     handoffs: after.filter(e => e.kind === 'session' && e.handoff).length,
     misses,
@@ -61,7 +67,7 @@ function snapshotLines(since = 0) {
     if (!x.learner && !x.replies) continue;
     const parts = [`${x.learner} learner message(s), ${x.replies} tutor repl${x.replies === 1 ? 'y' : 'ies'}`];
     if (x.waits.n) parts.push(`waited median ${r(x.waits.median)} s, p75 ${r(x.waits.p75)} s${x.waits.hidden ? ` (${x.waits.hidden === x.waits.n ? 'all' : x.waits.hidden} hidden by the other thread${x.waits.hidden < x.waits.n ? `; felt median ${r(x.waits.feltMedian)} s` : ''})` : ''}`);
-    if (x.replies) parts.push(`replies median ${r(x.words.median)} words, p75 ${r(x.words.p75)}${x.words.over400 ? `, ${x.words.over400} over 400` : ''} (drawings folded)`);
+    if (x.replies) parts.push(`replies median ${r(x.words.median)} words, p75 ${r(x.words.p75)}${x.words.over400 ? `, ${x.words.over400} over 400` : ''} (drawings folded${x.words.foldedReplies ? `; ${x.words.folded} more words folded away in ${x.words.foldedReplies}, nitty-gritty or details` : ''})`);
     if (x.handoffs) parts.push(`${x.handoffs} tutor handoff(s)`);
     parts.push(x.misses.length ? `${x.misses.length} learner message(s) read like a miss (${x.misses.slice(0, 8).map(m => m.id).join(', ')}${x.misses.length > 8 ? ', …' : ''}): \`bin/learn signals ${slug} --since ${S.localDate(new Date(since))}\`` : 'no learner message reads like a miss');
     out.push(`- ${slug}: ${parts.join('; ')}`);
@@ -86,10 +92,10 @@ function cli(argv, { flags, topicOf }) {
   }
   for (const t of topics) {
     const x = topicSignals(t, since);
-    console.log(`${t} since ${new Date(since).toISOString().slice(0, 16).replace('T', ' ')}: ${x.learner} learner messages, ${x.replies} tutor replies (median ${x.words.median ?? '-'} words, p75 ${x.words.p75 ?? '-'}, ${x.words.over400} over 400; drawings folded to a line)`);
+    console.log(`${t} since ${new Date(since).toISOString().slice(0, 16).replace('T', ' ')}: ${x.learner} learner messages, ${x.replies} tutor replies (median ${x.words.median ?? '-'} words, p75 ${x.words.p75 ?? '-'}, ${x.words.over400} over 400; drawings folded to a line${x.words.foldedReplies ? `; folded parts not counted: ${x.words.folded} words in ${x.words.foldedReplies} replies` : ''})`);
     if (!x.misses.length) { console.log('  no learner message reads like a miss'); continue; }
     for (const m of x.misses) console.log(`  ${m.id}  "${m.line}"${m.to ? `\n      answers ${m.to.id} (${m.to.words} words${m.to.question ? ', with a question box' : ''})` : ''}`);
   }
 }
 
-module.exports = { topicSignals, snapshotLines, cli, MISS, words };
+module.exports = { topicSignals, snapshotLines, cli, MISS, words, foldedWords };

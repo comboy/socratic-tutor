@@ -162,7 +162,7 @@ learner one at a time (`post --queue`, below).
   skill that way).
 
 Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`):
-`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` callouts ·
+`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::private` callouts ·
 `$…$` and `$$…$$` KaTeX with `\k{key}{tex}` highlight keys · `{{text|key}}` linked highlighting
 (everything sharing a key lights up together, so connect prose ↔ formula ↔ matrix rows) ·
 `[text](msg:2026-11-13.42)` (`msg:<topic>/<id>` for another topic's), `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·
@@ -171,6 +171,17 @@ Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`
 ```` ```viz matrix|vector|bars|tokens|flow|plot|steps|residual|figure|js ```` blocks (`figure`: a real
 image with focus regions, numbered callouts and arrows) (`post` refuses one that
 doesn't parse; in `viz js`, `el`, `ctx` and `d3` are already in scope).
+
+Two of those blocks carry a promise to the learner, so they have rules of use (`docs/formats.md`
+has the reasons). `:::nitty Title` is the nitty-gritty they asked for (2026-12-04): the full
+mechanism, folded, optional, "assumed I remember nothing from them". Keep what they should
+remember outside and before it, never test or grade what is only inside it, and say inside where
+a step isn't known or understood yet. It doesn't count toward your reply's length in the
+signals, so depth there costs them nothing unless they open it. `:::private` wraps personal health
+content (their illnesses, medication, supplements; their lab results are fine): drawn as plain
+text, so nothing changes for them, and left out by a view of their learning that others may one day
+see. Mark it yourself, as you write (they will not), and a message of theirs that tells such things
+with `bin/learn private <id>`; when unsure, mark it.
 
 ## Prepared visuals: look before you draw
 
@@ -251,6 +262,7 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn commit "message" [-- paths…]          # the data home is its own git repo; paths: only those
                                                     # (pass them while a background job runs: it warns)
     bin/learn meta [t] <id>… [--off]               # tag past entries as app talk (append-only)
+    bin/learn private [t] <id>… [--off]            # the learner's messages about their own health (:::private for yours)
     bin/learn track [t] open "a title" "b title" · track [t] rename a|b "title" · track [t] close   # two threads (docs/method.md)
     bin/learn latency [t] [--days n]               # how long the learner waited for replies
     bin/learn recent [n] · show <id> [--previous] · grep <regex> · pending · msgs --skill <id> · term show <name>

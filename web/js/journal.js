@@ -18,6 +18,17 @@ export function metaIds(J) {
   return out;
 }
 
+// Personal health content in the learner's own messages (their illnesses, medication, supplements;
+// docs/formats.md, ":::private"): a tag entry { kind: "tag", tag: "private", ids } names them
+// (`bin/learn private <id>…`), "off": true takes it back. Nothing on screen changes; a view of
+// their learning shown to others leaves these out (and, in any text, the :::private blocks:
+// markup.js withoutPrivate).
+export function privateIds(J) {
+  const out = new Set();
+  for (const e of J) if (e.kind === 'tag' && e.tag === 'private') for (const id of e.ids || []) { if (e.off) out.delete(id); else out.add(id); }
+  return out;
+}
+
 // Instructions to the tutor inside a message. A line the learner begins with ">" is said to the
 // tutor ("> shorter explanations please"), not part of their answer (the learner, 2026-11-29:
 // keep them out of the stored answer, so later tutors and the wiki have less noise). The server

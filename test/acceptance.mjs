@@ -3593,6 +3593,50 @@ async function main() {
     await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
     await page.shot('aside');
   });
+  await test('nitty-gritty: folded, its fold names what is inside and that nothing is to be remembered; not counted in a reply\'s length, folded first when shortened', async () => {
+    const steps = Array.from({ length: 60 }, (_, i) => `step${i}`).join(' ');
+    post('cells', ['What to keep: the signal crosses the membrane by a relay.', '', ':::nitty The relay, step by step', `${steps}.`, '', ':::note', 'A nested note inside.', ':::', '', 'Nobody knows yet how the last step is switched off.', ':::', '', 'Back on the main line.'].join('\n'));
+    const id = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"] .msg-body'), d = m?.querySelector('details.callout-nitty'); if (!d) return null;
+      const s = d.querySelector('summary');
+      return { open: d.open, label: s.querySelector('.nitty-label')?.textContent, title: s.querySelector('.nitty-title')?.textContent, note: s.querySelector('.nitty-note')?.textContent,
+        hidden: !d.querySelector('.callout-body').checkVisibility(), nested: !!d.querySelector('.callout-note'), raw: /:::/.test(m.textContent), after: /Back on the main line/.test(m.textContent) }; })()`, { timeout: 5000 });
+    assert(!r.open && r.hidden && r.label === 'Nitty-gritty' && r.title === 'The relay, step by step' && /nothing here to remember/.test(r.note) && r.nested && !r.raw && r.after, JSON.stringify(r));
+    await page.eval(`(() => { const d = document.querySelector('[id="m-${id}"] details.callout-nitty'); d.open = true; d.scrollIntoView({ block: 'center' }); })()`);
+    await page.shot('nitty-open');
+    await page.eval(`document.querySelector('[id="m-${id}"] details.callout-nitty').open = false`);
+    await page.shot('nitty-folded');
+    const sig = learn('signals', 'cells', '--days', '1');
+    assert(/folded parts not counted: \d+ words in 1 repl/.test(sig), 'signals: ' + sig);
+    const { words, foldedWords } = (await import(path.join(CODE, 'app/signals.js'))).default;
+    const text = lastTutor('cells').text;
+    assert(words(text) < 30 && foldedWords(text) > 60, `open ${words(text)}, folded ${foldedWords(text)}`);
+    const { shorten } = (await import(path.join(CODE, 'app/reading.js'))).default;
+    const short = shorten(text, 200);
+    assert(/\[folded :::nitty "The relay, step by step", [\d.]+ (chars|KB) left out\]/.test(short) && /What to keep/.test(short) && /Back on the main line/.test(short) && !/step30/.test(short), short);
+  });
+  await test('private: personal health content looks exactly like the text around it; withoutPrivate drops it for a shared view; bin/learn private marks a learner message (append-only, --off)', async () => {
+    post('cells', ['Insulin moves glucose into the cells.', '', ':::private', 'For you, with the PRIVATE-WORDS you mentioned, this matters more.', ':::', '', 'Next: the liver.'].join('\n'));
+    const e = lastTutor('cells');
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${e.id}"] .msg-body'), pv = m?.querySelector('.private-part'); if (!pv) return null;
+      const ps = [...m.querySelectorAll('p')], cs = x => getComputedStyle(x);
+      return { display: cs(pv).display, same: ps.length === 3 && new Set(ps.map(p => cs(p).color + cs(p).fontSize + cs(p).marginLeft)).size === 1, shown: /PRIVATE-WORDS/.test(m.innerText), raw: /:::/.test(m.textContent) }; })()`, { timeout: 5000 });
+    assert(r.display === 'contents' && r.same && r.shown && !r.raw, JSON.stringify(r));
+    const { withoutPrivate } = await import(path.join(CODE, 'web/js/markup.js'));
+    const out = withoutPrivate(e.text);
+    assert(!/PRIVATE-WORDS/.test(out) && /Insulin moves/.test(out) && /Next: the liver/.test(out) && !/:::/.test(out), out);
+    assert(withoutPrivate('```\n:::private\nkept\n```') === '```\n:::private\nkept\n```', 'code was changed');
+    const J = () => fs.readdirSync(path.join(HOME, 'topics/demo/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/demo/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const mine = J().find(x => x.role === 'user' && x.text);
+    const o1 = learn('private', 'demo', mine.id);
+    assert(/marked private/.test(o1) && /already marked/.test(learn('private', 'demo', mine.id)), o1);
+    const { privateIds } = await import(path.join(CODE, 'web/js/journal.js'));
+    assert(privateIds(J()).has(mine.id), 'not marked');
+    learn('private', 'demo', mine.id, '--off');
+    assert(!privateIds(J()).has(mine.id), 'not taken back');
+  });
   await test('sidebar skills: the name gets the row (thin indent, no fold slot on sub-skills); a chapter\'s progress is a thin bar under its title', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     const r = await page.waitFor(`(() => { const p = document.querySelector('#left .trow.parent'), c = document.querySelector('#left .trow.child'); if (!p || !c) return null;
