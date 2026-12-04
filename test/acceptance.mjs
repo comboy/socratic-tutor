@@ -1251,7 +1251,7 @@ async function main() {
     assert(learn('recent', '4', '--topic', 'demo').includes(`${sent.id} [instruction]\n  [instruction to the tutor`), 'recent');
     assert(/\(only an instruction to the tutor\)/.test(learn('show', `demo/${sent.id}`)), 'show');
     const sess = await page.eval(`(async () => { location.hash = '#/demo/wiki/sessions'; await new Promise(r => setTimeout(r, 900)); return document.querySelector('#center').innerText; })()`);
-    assert(!/one example fewer/.test(sess), 'the session pages show it');
+    assert(!/one example fewer/.test(sess), 'the session pages show it: ' + sess.slice(0, 600));
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('">" inside a code fence, ">=" and the quoted selection of an Ask are not instructions; a message without such lines is stored as before', async () => {
