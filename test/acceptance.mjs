@@ -3847,6 +3847,16 @@ async function main() {
       assert(c.status === 1 && /#1 viz bars \(line 1\): ok/.test(c.stdout) && /#2 viz js \(line 5\): 1 problem/.test(c.stdout) && /bars not aligned: the bars of one chart start at different x/.test(c.stdout), `viz-check at ${w}px: ` + c.stdout + c.stderr);
       for (const t of ['light', 'dark']) fs.copyFileSync(path.join(dir, `1-${t}.png`), path.join(OUT, `bars-${w}-${t}.png`));
     }
+    {
+      // --out names a folder of the caller's: its neighbours are left alone (the check used to prune
+      // all but the newest dozen folders next to it, as it does in its own state/viz-check)
+      const parent = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-out-'));
+      for (let i = 0; i < 14; i++) fs.mkdirSync(path.join(parent, 'mine-' + i));
+      vc('cells', file, '--out', path.join(parent, 'check'));
+      const left = fs.readdirSync(parent).filter(f => f.startsWith('mine-')).length;
+      fs.rmSync(parent, { recursive: true, force: true });
+      assert(left === 14, `viz-check --out removed ${14 - left} folders next to its own`);
+    }
   });
   await test('post refuses a message that ends with a question outside :::question (--force for a rhetorical one)', async () => {
     const n = lastTutor('cells').id;

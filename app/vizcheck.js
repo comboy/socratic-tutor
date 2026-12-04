@@ -549,7 +549,9 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
     try { await page?.close(); } catch {}
     server.close(); server.closeAllConnections?.();
   }
-  pruneOld(path.dirname(dir), dir);
+  // only the app's own folder of checks: with --out <dir> the folder's neighbours are someone else's
+  // (a test's home lost its other folders, and `--out /tmp/x` would have cleared older ones in /tmp)
+  if (path.resolve(path.dirname(dir)) === path.resolve(S.STATE, 'viz-check')) pruneOld(path.dirname(dir), dir);
   return { drawings, errors, dir, width, narrow: narrowAt, scenes, slow, live: liveState };
 }
 // state/viz-check keeps the last few checks; older folders go. Not by count for a prepared visual's
