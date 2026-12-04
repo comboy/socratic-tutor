@@ -7,7 +7,8 @@
 // drafts) keeps its own files, in the store, so a redraw, a reload or a view change keeps them.
 //
 // learn.js uses: attachBox(key, slug) when it draws the box, clearAttached(key) once a message
-// went, and filesNode(e) under a message that has files.
+// went, moveAttached(from, to) when a box's draft goes into another, and filesNode(e) under a
+// message that has files.
 import { h, store } from './util.js';
 import { icon } from './icons.js';
 
@@ -28,6 +29,7 @@ function redraw(key, slug) {
   fillTray(t, key, slug);
 }
 function add(key, slug, file) {
+  movedTo.delete(key);   // (a file added here again: this box is in use again)
   const list = going.get(key) || going.set(key, []).get(key);
   const item = { id: Math.random().toString(36).slice(2), orig: file.name || 'file' };
   list.push(item);
@@ -39,8 +41,10 @@ function add(key, slug, file) {
     .then(async r => {
       const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      save(key, [...saved(key), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
-      drop();
+      // (the box's files moved to another box meanwhile, moveAttached: this one goes there too)
+      let k = key; for (let i = 0; i < 4 && movedTo.has(k); i++) k = movedTo.get(k);
+      save(k, [...saved(k), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
+      drop(); if (k !== key) redraw(k, slug);
     })
     .catch(e => { item.error = e.message || 'not uploaded'; item.drop = drop; item.promise = null; redraw(key, slug); });
   redraw(key, slug);
@@ -134,6 +138,18 @@ document.addEventListener('drop', ev => {
   if (current?.tray.isConnected) for (const f of wanted(ev.dataTransfer)) add(current.key, current.slug, f);
 });
 export function clearAttached(key) { save(key, []); going.delete(key); }
+// A box's files go into another box, with its text (learn.js takeOverDrafts: thread B's box when the
+// learner switches to one conversation, an Ask box's into the one box), uploads still on their way too.
+const movedTo = new Map();
+export function moveAttached(from, to) {
+  if (from === to) return;
+  const have = saved(from);
+  if (going.get(from)?.some(it => it.promise)) movedTo.set(from, to);
+  if (!have.length) return;
+  const into = saved(to), names = new Set(into.map(f => f.name));
+  save(to, [...into, ...have.filter(f => !names.has(f.name))]);
+  save(from, []);
+}
 // under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens it
 export function filesNode(e, slug) {
   if (!e.files?.length) return null;

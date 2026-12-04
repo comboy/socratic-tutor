@@ -11,7 +11,7 @@ import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToT
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
-import { attachBox, clearAttached, filesNode } from './attach.js';
+import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
@@ -374,14 +374,16 @@ function comeBack(p) {
 // "?" lines after the answer, so nothing written is left where the learner can no longer see it.
 function takeOverDrafts() {
   // One conversation has one draft (per mode) for both threads: what was half-written in the
-  // second thread's box under the tabs comes into it.
+  // second thread's box under the tabs comes into it, with the files attached there (#158).
   if (merged()) for (const m of ['answer', 'ask']) {
+    moveAttached(rawDraftKey(m, 'b'), rawDraftKey(m, null));
     const b = store.get(rawDraftKey(m, 'b'), ''), a = store.get(rawDraftKey(m, null), '');
     if (b.trim()) { store.set(rawDraftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(rawDraftKey(m, 'b'), ''); }
   }
   if (!oneBox() || quote) return;   // (with a quote, the ask draft is the question about it)
   for (const t of [null, 'b']) {
     const ak = rawDraftKey('ask', t), a = store.get(ak, '');
+    moveAttached(ak, rawDraftKey('answer', t));
     if (!a.trim()) continue;
     const k = rawDraftKey('answer', t), d = store.get(k, '');
     const asks = a.trim().split('\n').map(l => (!l.trim() || /^[?>]/.test(l) ? l : '? ' + l)).join('\n');

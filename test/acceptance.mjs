@@ -1391,6 +1391,50 @@ async function main() {
     assert(learn('recent', '8', '--topic', 'demo').includes(`[attached file, read it with your file tool] ${path.join(HOME, 'topics/demo/uploads', img.name)}`), 'recent');
     await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.ts > alone.ts), 'the reply to the photo');
   });
+  await test('attached files not sent are not kept: taken out of the box they leave the computer (a file a message names stays), a sweep removes week-old ones no message names, a box whose file went says so; thread B\'s files come into one conversation with its text (#157, #158)', async () => {
+    const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    const up = async (name, topic = 'cells') => { const r = await fetch(`${BASE}/api/upload?topic=${topic}&name=${encodeURIComponent(name)}`, { method: 'POST', headers: { 'content-type': 'image/png' }, body: PNG }); assert(r.ok, 'upload ' + r.status); return r.json(); };
+    const dir = path.join(HOME, 'topics/cells/uploads'), there = n => fs.existsSync(path.join(dir, n));
+    const remove = (body, headers = {}) => fetch(BASE + '/api/upload/remove', { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+    // the route: only a stored name of a listed topic, not one a message names, not from another origin
+    const x = await up('taken out.png');
+    assert((await remove({ topic: 'cells', name: x.name }, { origin: 'https://evil.example' })).status === 403 && there(x.name), 'removed from another origin');
+    for (const bad of [{ topic: 'cells', name: '../topic.json' }, { topic: 'cells', name: 'topic.json' }, { topic: 'nope', name: x.name }, { topic: '../cells', name: x.name }])
+      { const r = await remove(bad); assert(r.status >= 400 || !(await r.json()).removed, 'removed ' + JSON.stringify(bad)); }
+    assert((await (await remove({ topic: 'cells', name: x.name })).json()).removed === true && !there(x.name), 'not removed');
+    const sent = await up('sent.png');
+    await api('/api/send', { topic: 'cells', kind: 'ask', text: 'with a file', files: [{ name: sent.name }] });
+    assert((await remove({ topic: 'cells', name: sent.name })).status === 400 && there(sent.name), 'a file a message names was removed');
+    // the sweep at server start: a week-old file no message names goes; a fresh one, and a sent one, stay
+    const old = await up('left behind.png'), fresh = await up('fresh.png');
+    const week = new Date(Date.now() - 8 * 864e5);
+    for (const n of [old.name, sent.name]) fs.utimesSync(path.join(dir, n), week, week);
+    const swept = execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app/uploads.js'))}).sweep()))`], { env: ENV, encoding: 'utf8' });
+    assert(JSON.parse(swept).join() === `cells/${old.name}` && !there(old.name) && there(fresh.name) && there(sent.name), 'swept: ' + swept);
+    // in the box: the x takes it off the computer; a file that went meanwhile says so instead of failing the send
+    learn('track', 'cells', 'open', 'Main', 'Side');
+    try {
+      const inB = await up('in thread b.png');
+      await page.nav(`${BASE}/#/cells/learn`, 300);
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:att:draft:answer:cells'] = ${JSON.stringify(JSON.stringify([{ name: fresh.name, type: 'image/png', size: PNG.length, orig: 'fresh.png' }, { name: old.name, type: 'image/png', size: PNG.length, orig: 'left behind.png' }]))};
+        localStorage['learn:att:draft:answer:cells:b'] = ${JSON.stringify(JSON.stringify([{ name: inB.name, type: 'image/png', size: PNG.length, orig: 'in thread b.png' }]))}; localStorage['learn:draft:answer:cells:b'] = '""'`);
+      await page.nav(`${BASE}/#/cells/learn`, 900);
+      const gone = await page.waitFor(`(() => { const c = [...document.querySelectorAll('#composer .att-chip')]; return c.some(x => x.classList.contains('att-err')) && c.map(x => x.className + ':' + x.textContent); })()`, { timeout: 5000 });
+      assert(gone.some(c => /att-err.*left behind\.png: not attached \(no longer on this computer/.test(c)) && gone.some(c => /^att-chip:fresh\.png/.test(c)) && gone.length === 2, 'the box: ' + JSON.stringify(gone));
+      assert(!JSON.parse(await page.eval(`localStorage['learn:att:draft:answer:cells']`)).some(f => f.name === '${old.name}'), 'the missing file is still in the box');
+      // thread B's box held a file alone (no text): one conversation takes it into its box
+      await page.eval(`localStorage.removeItem('learn:threadsView')`);
+      await page.nav(`${BASE}/#/cells/learn`, 900);
+      const one = await page.waitFor(`(() => { const c = [...document.querySelectorAll('#composer .att-chip:not(.att-err)')].map(x => x.textContent); return c.length === 2 && c; })()`, { timeout: 5000 });
+      assert(one.some(t => /in thread b\.png/.test(t)) && one.some(t => /fresh\.png/.test(t)), 'one conversation: ' + JSON.stringify(one));
+      assert(await page.eval(`JSON.parse(localStorage['learn:att:draft:answer:cells:b']).length === 0`), 'still in B');
+      await page.click(`#composer .att-chip:not(.att-err) .att-x`);
+      await until(() => !there(fresh.name), 'the file taken out of the box, on disk');
+    } finally {
+      learn('track', 'cells', 'close');
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage.removeItem('learn:att:draft:answer:cells'); localStorage.removeItem('learn:att:draft:answer:cells:b')`);
+    }
+  });
   await test('the answer box is not rebuilt when something arrives: the same box keeps its focus, caret and undo history (#135)', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     await page.waitFor(`document.querySelector('#answerBox')`, { timeout: 3000 });
