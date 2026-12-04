@@ -180,7 +180,9 @@ learner one at a time (`post --queue`, below).
   refuses a text with a folded line, or with a line as the reading view prints it). `show` prints
   a rubric apart, on stderr, and `post` refuses any text with a "rubric:" line or a run of an open
   question's rubric: copied from `show`'s old output, six corrections in one day put their
-  question's rubric on the learner's screen (2026-12-04). The journal stays append-only: a
+  question's rubric on the learner's screen (2026-12-04). `show`'s own header line (`<id> tutor
+  message <time>`, and the "(corrected …)" line) is taken off the top of a text you post, with a
+  note, and refused anywhere else in it: one correction put it on screen (the same day). The journal stays append-only: a
   `correction` entry is added, and the UI, `resume`, `show`, `grep`, the wiki and the stats read
   the corrected text from then on. The learner sees the message change where it stands, marked
   "corrected" with your note, and the earlier version is one click away (`show <id> --previous`

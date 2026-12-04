@@ -3390,6 +3390,18 @@ async function main() {
       assert(flat.status !== 0 && /as the reading view prints it[\s\S]*show 2026-01-09\.1 --raw/.test(flat.stderr), 'refused: ' + flat.stderr + flat.stdout);
       const ok = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'typo'], body(run(['show', `demo/${D}.1`, '--raw']).stdout));
       assert(ok.status === 0 && run(['show', `demo/${D}.1`, '--raw']).stdout.includes(`${first}\n\nA second paragraph with a typo.`), 'from --raw it goes through, note and mark kept: ' + ok.stderr);
+      // show's own lines in the text (#169): its header and "(corrected …)" at the top are taken off,
+      // with a word; such a line further down is refused
+      const whole = run(['show', `demo/${D}.1`, '--raw']).stdout;
+      assert(/^2026-01-09\.1 tutor message \S+\n\(corrected /.test(whole), 'show --raw header: ' + whole.slice(0, 200));
+      const top = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'one word'], whole.replace('typo.', 'typo, fixed.'));
+      const nowRaw = run(['show', `demo/${D}.1`, '--raw']).stdout;
+      assert(top.status === 0 && /took off the first lines/.test(top.stderr) && nowRaw.split('\n').slice(3).join('\n').startsWith(first) && (nowRaw.match(/tutor message/g) || []).length === 1, 'header at the top: ' + top.stderr + nowRaw);
+      const mid = run(['post', '--topic', 'demo', '--corrects', `${D}.1`, '--note', 'x'], `${first}\n\n${D}.3 tutor message 2026-01-09T10:00:00.000Z\n\nmore`);
+      assert(mid.status !== 0 && /not posted: the text has a line that `show` prints/.test(mid.stderr), 'header further down: ' + mid.stderr);
+      const fresh = run(['post', '--topic', 'demo', '--meta'], `${D}.1 tutor message 2026-01-09T10:00:00.000Z\n\nfresh words`);
+      const posted = fs.readdirSync(path.join(copy, 'topics/demo/journal')).flatMap(f => fs.readFileSync(path.join(copy, 'topics/demo/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => /fresh words/.test(e.text || ''));
+      assert(fresh.status === 0 && /took off the first line /.test(fresh.stderr) && posted.length === 1 && posted[0].text === 'fresh words', 'a new post: ' + fresh.stderr + JSON.stringify(posted));
       // six long asks after one message: each is cut in its middle (one pasted document must not empty the section), and together
       // they still push the oldest out; the first one left was said after the same message as those gone, which now has to be named
       const r = run(['resume', 'demo']).stdout, own = r.slice(r.indexOf('## The learner\'s own words'), r.indexOf('## Last 6 journal entries'));
