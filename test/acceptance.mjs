@@ -5432,6 +5432,7 @@ async function main() {
     const t0 = Date.now();
     const hung = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', loop], { env: { ...ENV, LEARN_VIZ_DEADLINE: '6' }, encoding: 'utf8', timeout: 60000 });
     assert(hung.status === 1 && /gave up after 6 s/.test(hung.stderr + hung.stdout) && Date.now() - t0 < 30000, `a hanging drawing ends the check with a message (${Date.now() - t0} ms, status ${hung.status}): ` + hung.stdout + hung.stderr);
+    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && !/first try|fresh Chrome/.test(hung.stderr + hung.stdout), 'a drawing that loops from its start is the drawing\'s, not drawn again: ' + hung.stderr);
     // Chrome itself dying (killed under load) is not the drawing's fault: drawn again once in a fresh Chrome, and said;
     // twice in a row is an error that names both
     const goodFile = path.join(HOME, 'good-drawing.md');
@@ -5440,6 +5441,10 @@ async function main() {
     assert(killed.status === 0 && /^\(headless Chrome failed on the first try \([^\n]*(exited|went away)[^\n]*\); drawn again in a fresh Chrome\)$/m.test(killed.stdout) && /nothing measurable is wrong/.test(killed.stdout), 'a Chrome that dies is replaced once: ' + killed.stdout + killed.stderr);
     const twice = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_KILL: '2' }, encoding: 'utf8', timeout: 120000 });
     assert(twice.status !== 0 && /a first try had failed in Chrome too: /.test(twice.stderr + twice.stdout), 'twice is an error: ' + twice.stdout + twice.stderr);
+    // nor is a Chrome that never got going: the deadline came before the page had its drawings (here the check
+    // page is never served), so no drawing code had run: drawn again once, and said (a full run, 12-04, #163)
+    const held = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_HOLD: '1' }, encoding: 'utf8', timeout: 120000 });
+    assert(held.status === 0 && /^\(headless Chrome failed on the first try \(viz-check gave up after 6 s, before the drawing had started \(the check page was asked for and never got as far as asking for its drawings\)[^\n]*; drawn again in a fresh Chrome\)$/m.test(held.stdout) && /nothing measurable is wrong/.test(held.stdout), 'a Chrome that never got going is replaced once: ' + held.stdout + held.stderr);
     // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
     // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
     const later = path.join(HOME, 'later-loop-drawing.md');

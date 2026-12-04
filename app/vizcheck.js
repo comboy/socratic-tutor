@@ -322,10 +322,10 @@ const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: the column with the
 // to answer: a full test run lost one in five on 12-01, the 12-03 runs each needed a re-run, a
 // three-drawing check gave up after 168 s and passed in 10 s when run again). That is not the
 // drawing's doing, so the check draws once more in a fresh Chrome and says so in its result
-// (`retried`). Not when the drawing is what failed: a page that never finishes loading, a JS error,
-// a drawing in an endless loop (the deadline before the page ever drew is that case, and after it, a
-// page whose thread no longer answers while the browser does: see the end of checkOnce). Not a drive
-// either: its actions have already been done once.
+// (`retried`), as it does for anything that went wrong before the page had its drawings (the
+// drawing had not run yet). Not when the drawing is what failed: a set-up that outlasts the load
+// limit, a JS error, a drawing in an endless loop (a page whose thread no longer answers while the
+// browser does: see the end of checkOnce). Not a drive either: its actions have already been done once.
 async function check(opts) {
   try { return await checkOnce(opts); }
   catch (e) {
@@ -338,10 +338,12 @@ async function check(opts) {
     return r;
   }
 }
-const tries = { drawn: 0 };
+const tries = { drawn: 0, checks: 0 };
 async function checkOnce({ text, topic = null, label = 'check', outDir = null, width = 900, narrow = NARROW, live = 0, names = null, parts = null, labels = null, keep = null, drive = null, log = () => {} }) {
   const blocks = parts ? parts.map(p => blocksOf(p)[0] || { type: 'not a drawing', line: null }) : blocksOf(text);
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
+  // (tests: LEARN_VIZ_TEST_HOLD=n: in the first n checks of this process the check page is never served, as a Chrome that never gets going)
+  const hold = ++tries.checks <= (Number(process.env.LEARN_VIZ_TEST_HOLD) || 0);
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
   const meta = topic ? S.loadTopicMeta(topic) : {};
@@ -349,9 +351,9 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
-    if (p === '/__check.html') return send(200, PAGE, MIME['.html']);
+    if (p === '/__check.html') { progress.asked++; if (hold) return; return send(200, PAGE, MIME['.html']); }   // (hold: a test's page that never loads)
     if (p === '/__at') { const q = new URL(req.url, 'http://x').searchParams; if (q.get('run') === String(progress.run)) progress.at = Number(q.get('i')); return send(200, 'ok', 'text/plain'); }
-    if (p === '/__data') return send(200, JSON.stringify(data), MIME['.json']);
+    if (p === '/__data') { progress.data++; return send(200, JSON.stringify(data), MIME['.json']); }
     if (p.startsWith('/visuals/')) { const src = require('./visuals').serve(p); return src == null ? send(404, 'not found', 'text/plain') : send(200, src, MIME['.js']); }
     const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
     let file = mm ? (topic && mm[1] === topic && S.MEDIA_NAME.test(mm[2]) ? path.join(S.mediaDir(topic), mm[2]) : null) : path.normalize(path.join(WEB, p));
@@ -367,10 +369,13 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   else fs.rmSync(dir, { recursive: true, force: true });
   fs.mkdirSync(dir, { recursive: true });
   let page, late = null;
-  const progress = { run: 0, at: -1 };   // which part the page said it is drawing (GET /__at), in which load of the page
+  // which part the page said it is drawing (GET /__at), in which load of the page; how often the page
+  // was asked for (asked) and asked for its drawings (data: from then on its drawing code may run)
+  const progress = { run: 0, at: -1, asked: 0, data: 0 };
   // The whole check has a deadline: whatever goes wrong in Chrome (a drawing in an endless loop, a
   // page that never settles), the caller gets an error in bounded time, never a silent hang.
-  const limit = (Number(process.env.LEARN_VIZ_DEADLINE) || 150 + 2 * live + Math.min(240, 6 * blocks.length)) * 1000;
+  // (a test's held page has 6 s: the check after it has the usual time)
+  const limit = (hold ? 6 : Number(process.env.LEARN_VIZ_DEADLINE) || 150 + 2 * live + Math.min(240, 6 * blocks.length)) * 1000;
   let giveUp;
   const gaveUp = new Promise((_, rej) => { giveUp = rej; });
   gaveUp.catch(() => {});
@@ -513,18 +518,30 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   } catch (e) {
     if (page && !page.dead && !late) await sleep(300);   // (an error on a closing connection can come just before the exit is seen)
     const err = late ? new Error(late) : e;
-    // Chrome's fault rather than the drawing's: it would not start, or it went away. When the page
-    // drew once and then the deadline came or a command got no answer, Chrome is asked who still
-    // answers. A drawing that draws its first frame and then loops (a tick, a timer, a later pass)
-    // leaves the page's thread silent for seconds while the browser answers: that is the drawing's,
+    // Chrome's fault rather than the drawing's: it would not start, or it went away. And whatever
+    // went wrong before the page had asked for its drawings: no drawing code had run yet, so a
+    // deadline that came then, a command Chrome never answered or a page that never loaded was
+    // Chrome's or the machine's (a full test run, 12-04: "gave up after 162 s … nothing was checked",
+    // passed in 11 s alone right after). Those are drawn again in a fresh Chrome.
+    // Once the drawing code may have run, a deadline or a command with no answer asks Chrome who
+    // still answers. A drawing that loops (from its start, or after its first frame: a tick, a timer,
+    // a later pass) leaves the page's thread silent while the browser answers: that is the drawing's,
     // and drawing it again only doubled the wait (12-04), so it is said and not retried. A page that
-    // answers was not held by the drawing (a screenshot Chrome never took, a machine too busy), and
-    // a Chrome that answers nothing or whose page crashed is Chrome's: those are drawn again.
+    // answers was not held by the drawing (a screenshot Chrome never took, a machine too busy), and a
+    // Chrome that answers nothing or whose page crashed is Chrome's: those are drawn again.
     err.chromeFailed = launching || !!page?.dead;
-    if (!err.chromeFailed && drewOnce && (!!late || /no answer from headless Chrome/.test(e.message))) {
+    const first = (late ? `viz-check gave up after ${Math.round(limit / 1000)} s` : e.message).split('\n')[0];
+    // (not the page's own error: one before it asked for its drawings is the app's code, and the same again)
+    if (!err.chromeFailed && !progress.data && !/^the check page did not load/.test(err.message)) {
+      err.chromeFailed = true;
+      err.message = `${first}, before the drawing had started (${progress.asked ? 'the check page was asked for and never got as far as asking for its drawings' : 'Chrome never asked for the check page'}): not the drawing's doing; nothing was checked.`;
+    } else if (!err.chromeFailed && (!!late || /no answer from headless Chrome/.test(e.message))) {
       const who = await page.answers(5000).catch(() => 'gone');
-      if (who !== 'stuck') err.chromeFailed = true;
-      else err.message = `${late ? `viz-check gave up after ${Math.round(limit / 1000)} s` : e.message.split('\n')[0]} ${stuckOn()}: the page drew, then stopped answering while Chrome itself still answered. A drawing that loops after its first frame (an animation tick, a timer or a handler that never returns): the drawing's doing, not Chrome's, so not drawn again; nothing was checked.`;
+      if (who !== 'stuck') {
+        err.chromeFailed = true;
+        err.message = `${first} ${stuckOn()}: the page had ${drewOnce ? 'drawn' : 'started drawing'}, and ${who === 'page' ? 'it still answered (a machine too busy, or a command Chrome dropped)' : who === 'crashed' ? 'its page had crashed' : 'Chrome answered nothing'}: not the drawing's doing; nothing was checked.`;
+      } else if (drewOnce) err.message = `${first} ${stuckOn()}: the page drew, then stopped answering while Chrome itself still answered. A drawing that loops after its first frame (an animation tick, a timer or a handler that never returns): the drawing's doing, not Chrome's, so not drawn again; nothing was checked.`;
+      else err.message = `${first} ${stuckOn()}: the page started drawing and stopped answering before its first frame, while Chrome itself still answered. A drawing that loops from its start (a loop that never ends, a simulation run to its end before drawing): the drawing's doing, not Chrome's, so not drawn again; nothing was checked.`;
     }
     throw err;
   } finally {
