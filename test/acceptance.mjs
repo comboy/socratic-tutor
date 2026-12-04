@@ -2723,6 +2723,54 @@ async function main() {
     assert(/## Term pages \(1 of \d+ terms have one/.test(r), r.slice(r.indexOf('## Term pages'), r.indexOf('## Term pages') + 300));
     fs.rmSync(path.join(HOME, 'topics/cells/terms/nucleus.md'));
   });
+  await test('post nudges for what fast lessons miss: a question box pointing outside itself, a word the lessons lean on with no term, the wiki behind a skill, a shorthand for a part of a visual; resume and wiki show the debt and the open rubrics', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nudge-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343), LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      // every page of the topic written long ago, and a day of 64 synthetic lessons on 4.2 since
+      for (const d of ['pages', 'terms']) for (const f of fs.readdirSync(path.join(copy, 'topics/demo', d))) fs.utimesSync(path.join(copy, 'topics/demo', d, f), new Date('2025-01-01'), new Date('2025-01-01'));
+      const D = '2026-01-20', filler = i => `Lesson ${i}: we look again at how the model picks the next word from the scores it gives, and why a small change in one score can move the whole picture of what comes out next.`;
+      const lines = Array.from({ length: 64 }, (_, i) => JSON.stringify({ id: `${D}.${i + 1}`, ts: `${D}T08:${String(i).padStart(2, '0')}:00.000Z`, topic: 'demo', role: 'tutor', kind: 'message', skills: ['4.2'],
+        text: filler(i) + (i >= 62 ? ' The zorbitol in it matters here.' : '') }));
+      fs.writeFileSync(path.join(copy, 'topics/demo/journal', `${D}.jsonl`), lines.join('\n') + '\n');
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'demo'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, ...a) => { const r = run(['post', '--topic', 'demo', ...tr, ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      // a word new to the topic, no term, now in three lessons: said once, by the third
+      let out = post(filler(70) + ' And zorbitol once more.', '--skill', '4.1');
+      assert(/^words: "zorbitol" is now in 3 of your last 30 lesson messages/m.test(out), out);
+      assert(!/^words:/m.test(post(filler(71) + ' Zorbitol, a fourth time.', '--skill', '4.1')), 'said again at four');
+      // the question box: "the rule" with no rule outside it, "in bold", "Of the two," flagged; a table that is there, "each of the two helices", not
+      out = post('Some text with **a bold claim**.\n\n:::question\nBy the rule in bold, what happens next? Of the two, softmax and argmax, which one keeps the order?\n:::', '--expect', 'x');
+      assert(/^question box: the learner reads it on its own.*"the rule" \("rule" is not in this message outside the box\); "in bold".*"Of the two" \(two of what/m.test(out) && /^  The box alone: By the rule in bold/m.test(out), out);
+      out = post('| a | b |\n|---|---|\n| 1 | 2 |\n\n:::question\nFrom the table, which row is larger, and in each of the two helices?\n:::', '--expect', 'the RUBRICMARK', '--skill', '4.2');
+      const qid = (out.match(/posted message (\S+)/) || [])[1];
+      assert(!/question box:/.test(out), 'a table that is in the message, or two helices: ' + out);
+      // the wiki behind 4.2: said at 8 lessons since its pages were written, then every 4 (not between)
+      const debt = () => JSON.parse(spawnSync(process.execPath, ['-e', `console.log(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app', 'wikireview.js'))}).debt('demo', ['4.2'])[0].n))`], { env: cenv, encoding: 'utf8' }).stdout);
+      let n = debt(), said = [], line = '';
+      assert(n >= 8, 'lessons on 4.2 since its pages: ' + n);
+      for (let k = 0; k < 5; k++) { out = post(filler(80 + k), '--skill', '4.2'); n++; const m = out.match(/^wiki: (\d+) lessons on 4\.2 \(.*$/m); if (m) { said.push(n); line = m[0]; assert(+m[1] === n, line); } }
+      assert(said.length >= 1 && said.every(x => (x - 8) % 4 === 0) && /its pages were last written \(\S+\.md/.test(line), 'wiki debt said at ' + said.join(',') + ' (n now ' + n + '): ' + line);
+      // resume: the terms used lately with no page (whatever their skill), the words, the skills behind
+      const r = run(['resume', 'demo']).stdout, tp = r.slice(r.indexOf('## Term pages'), r.indexOf('## Term pages') + 1500);
+      assert(/Used in the last \d+ lessons and without a page/.test(tp) && /Words the last 30 lessons keep using that are no glossary term.*zorbitol \(\d\)/.test(tp) && /Wiki behind: \d+ lessons on 4\.2/.test(tp), tp);
+      // the wiki report: the open question's rubric, so an editor knows what not to write yet
+      const w = run(['wiki', 'demo']).stdout;
+      assert(new RegExp(`Open questions \\(\\d+\\)[\\s\\S]*${qid.replace('.', '\\.')}[\\s\\S]*answer needs: the RUBRICMARK[\\s\\S]*pages near it: [^\\n]*pages/`).test(w), w.slice(w.indexOf('Open questions'), w.indexOf('Open questions') + 600));
+      // a part of an embedded visual called by a shorthand; one written in the drawing (its parts: line), a colour or a definition is fine
+      const vf = path.join(copy, 'topics/cells/visuals/ball-crosses.js');
+      fs.writeFileSync(vf, fs.readFileSync(vf, 'utf8').replace(/^use: .*$/m, '$&\nparts: the names written in it: "gate" (the gap in the wall), "left room"'));
+      const ctr = /--track a or --track b/.test(run(['post', '--topic', 'cells'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const cpost = t => { const x = run(['post', '--topic', 'cells', ...ctr], t); assert(x.status === 0, x.stderr); return x.stdout; };
+      out = cpost('Look.\n\n![The ball\'s arrow turns round](visual:ball-crosses)');
+      assert(/^visual ball-crosses: the caption of ball-crosses names "The ball's arrow", a part the learner can find only by what is drawn.*written in the drawing \(its `parts:` line\): "gate", "left room"/m.test(out), out);
+      out = cpost('Look.\n\n![The gate band is where it squeezes; the blue arrow leaves](visual:ball-crosses)');
+      assert(!/^visual ball-crosses: the caption/m.test(out), 'a name written in the drawing, or a colour: ' + out);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('show: ids repeat across topics, so show takes --topic t or t/<id> and says when an id is in two topics', async () => {
     const ids = topic => fs.readdirSync(path.join(HOME, 'topics', topic, 'journal')).flatMap(f => fs.readFileSync(path.join(HOME, 'topics', topic, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).id));
     const demo = new Set(ids('demo')), both = ids('cells').find(id => demo.has(id));

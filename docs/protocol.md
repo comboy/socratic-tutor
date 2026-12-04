@@ -156,6 +156,14 @@ learner one at a time (`post --queue`, below).
   And the words in your question it linked through a short form of a term's name ("chain",
   "tail") when the message never gives the full name: if you meant another sense, the learner
   will read the term, so reword and `post --corrects`.
+  A few more lines, each rare by design (a few posts in a hundred on the real lessons), about what
+  fast lessons kept missing: `question box:` the box points at something outside it ("the table"
+  in a message without one, "the rule", "of the two,") and is printed alone, as the learner reads
+  it above the answer box; `words:` a word new to the topic is now in three of your last 30
+  messages and is no term (a card, if the learner needs it); `wiki:` eight lessons on this skill
+  since its pages were last written (then every four), with the terms they used that have no
+  page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
+  by what is written on it (the visual's `parts:` line), its colour or panel.
 - A refused post says `not posted: …` and exits 1. When you send several posts in one command,
   join them with `&&`, not `;` or new lines: after a refusal the later ones would still go out,
   and the refusal is easy to miss above their output (a review question went under the wrong
@@ -278,7 +286,8 @@ new page or extend the existing one), then `bin/learn check`. A background subag
 if you hand it the facts, but now rather than "later": the learner opens these pages when a lesson
 links back to something they've forgotten, and an article that just says "explained
 [here](msg:…)" fails them. A reply still comes first; if a message arrives meanwhile, answer it
-and finish the page after. `resume` lists the focus terms that still have no page.
+and finish the page after. `resume` lists the focus terms that still have no page, the terms
+the last 30 lessons used that have none, and the skills whose pages are eight lessons behind.
 
 **Chapter pages** (`pages/<name>.md`): term pages answer "what is X"; a learner looking something
 up after a few days often wants the story that ties ten terms together. These are yours to write

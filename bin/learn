@@ -420,8 +420,23 @@ commands.resume = () => {
     const TP = S.readTermPages(slug), has = g => !!S.pageForTerm(g, TP);
     const near = new Set(); if (meta.focus) { const fs0 = S.findSkill(meta, meta.focus); if (fs0) S.walkSkills([fs0], x => near.add(String(x.id))); }
     const todo = G.filter(g => !has(g) && g.skills.some(x => near.has(String(x)))).map(g => g.term);
-    sec(`Term pages (${G.filter(has).length} of ${G.length} terms have one; \`bin/learn term pages\` for the most-mentioned without)`,
-      todo.length ? `Focus ${meta.focus} terms without a page: ${todo.join(', ')}. Write each when you next teach it (after replying).` : 'Every focus term has a page.');
+    // The focus's terms are not all the lessons use: a term tagged with another skill, or with
+    // none, used in every message of a session had no page while this said "every focus term has
+    // one" (2026-12-04). So also what the last lessons used, whatever its tag.
+    const RECENT = 30, mi = S.metaIds(J), M = require('../web/js/terms.js').termMatcher(G);
+    const recent = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !mi.has(e.id) && !e.meta).slice(-RECENT), used = new Map();
+    for (const e of recent) for (const g of new Set(M.find(R.readingView(e.text)).map(h => h.entry))) if (!has(g) && !todo.includes(g.term)) used.set(g.term, (used.get(g.term) || 0) + 1);
+    const usedL = [...used].sort((a, b) => b[1] - a[1]);
+    // words those lessons lean on with no term at all (app/check.js recurringWords), and the skills whose pages are behind them
+    let words = [], behind = [];
+    try { words = require('../app/check').recurringWords(slug, { J }); } catch {}
+    try { behind = require('../app/wikireview').debt(slug, [...new Set(recent.flatMap(e => e.skills || []))], { J }).filter(d => d.n >= 8); } catch {}
+    sec(`Term pages (${G.filter(has).length} of ${G.length} terms have one; \`bin/learn term pages\` for the most-mentioned without)`, [
+      todo.length ? `Focus ${meta.focus} terms without a page: ${todo.join(', ')}. Write each when you next teach it (after replying).` : `Every focus ${meta.focus || ''} term has a page.`.replace('  ', ' '),
+      usedL.length ? `Used in the last ${recent.length} lessons and without a page (lessons): ${usedL.slice(0, 12).map(([t, n]) => `${t} (${n})`).join(', ')}${usedL.length > 12 ? ` (+${usedL.length - 12})` : ''}.` : null,
+      words.length ? `Words the last ${Math.min(recent.length, 30)} lessons keep using that are no glossary term (new to this topic, not everyday English): ${words.slice(0, 10).map(w => `${w.word} (${w.n})`).join(', ')}. If the learner needs one, \`bin/learn term add\`.` : null,
+      ...behind.map(d => `Wiki behind: ${d.n} lessons on ${d.id} (${d.name}) since ${d.newest ? `its pages were last written (${d.newest.file}, ${d.newest.mtime.slice(0, 16).replace('T', ' ')} UTC)` : 'the start; no page is about it yet'}${d.terms.length ? `; terms used with no page: ${d.terms.slice(0, 8).join(', ')}` : ''}.`),
+    ].filter(Boolean).join('\n'));
   }
   // chapter pages are the tutor's to write (docs/protocol.md): what exists, which taught skills have none, and the main page's lead
   {
@@ -833,8 +848,37 @@ commands.post = async () => {
     // a prepared visual that is busy as embedded, or new to the learner under a question (app/visuals.js)
     if (shownBefore) try { for (const l of require('../app/visuals').postNotes(topic, text, shownBefore, { question, id: saved.find(e => e.kind === 'message')?.id })) console.log(l); } catch {}
     if (taught.length) console.log(`term pages (after re-arming wait; docs/protocol.md "Term pages"): put what this message taught into the article of ${taught.map(t => `"${t.term}" (${t.page ? 'extend ' + rel(t.path) : 'new: ' + rel(t.path)})`).join(', ')}${miss.length ? ', and of the new terms above' : ''}. Skip a term only if this message added nothing about it.`);
+    try { for (const l of postNudges(topic, text, saved.find(e => e.kind === 'message'), question)) console.log(l); } catch (e) { if (process.env.LEARN_DEBUG) console.error(e); }
   }
 };
+
+// What `post` says after the fact about things fast lessons kept missing, though method.md said
+// them (each costs the learner round trips). Measured on real lessons before they were written, so
+// each says something in a few posts in a hundred, not in most: a nudge that is always there is
+// not read. What each would have said on the real journals is in its own comment (app/check.js,
+// app/wikireview.js, app/visuals.js).
+function postNudges(topic, text, msg, question) {
+  const C = require('../app/check'), out = [], id = msg?.id || '<id>';
+  // a question box that points at something outside it (app/check.js questionPointers)
+  if (question) {
+    const ptr = C.questionPointers(text);
+    if (ptr.length) {
+      const box = S.questionText(text).replace(/\s+/g, ' ').trim();
+      out.push(`question box: the learner reads it on its own, above the answer box, and it points outside itself: ${ptr.map(p => `"${p.phrase}" (${p.why})`).join('; ')}.\n  The box alone: ${box.length > 400 ? box.slice(0, 399) + '…' : box}\n  Can it be answered from these words? If not, name the thing in the box (or link it: [the table](msg:<id>#table)) and put it right where it stands: \`bin/learn post --corrects ${id} --note "…"\`.`);
+    }
+  }
+  // a part of an embedded prepared visual named by a shorthand of one's own ("the X's arrow")
+  if (/\]\(visual:/.test(text)) out.push(...require('../app/visuals').partNotes(topic, text, { question, id }));
+  if (!msg) return out;
+  const J = S.readJournal(topic);
+  // words this lesson keeps using that are no term: listed once, by the message that makes it three
+  const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
+  if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\`; a word in passing, leave it.`);
+  // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
+  for (const d of require('../app/wikireview').debt(topic, msg.skills || [], { J }))
+    if (d.n >= 8 && (d.n - 8) % 4 === 0) out.push(`wiki: ${d.n} lessons on ${d.id} (${d.name}) since ${d.newest ? `its pages were last written (${d.newest.file}, ${d.newest.mtime.slice(5, 16).replace('T', ' ')} UTC)` : 'the start, and no page is about it yet'}${d.terms.length ? `; terms they used with no page: ${d.terms.slice(0, 8).join(', ')}${d.terms.length > 8 ? ` (+${d.terms.length - 8})` : ''}` : ''}. Write it down while the lesson is still in your context (after re-arming wait): the wiki job only has the journal.`);
+  return out;
+}
 
 // A drawing can only be judged drawn: remind the tutor to check the hand-made ones right after
 // posting (the learner's order: post first, check in the background, correct in place).
