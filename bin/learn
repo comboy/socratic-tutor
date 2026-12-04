@@ -588,14 +588,15 @@ commands.wait = async () => {
   recover();
   // A wait can listen for hours (one started at 15:56 on 12-03 got its message at 04:29 the next
   // day) and it runs the code it started with: that one printed a block the code had dropped at
-  // 16:27, and the tutor got two instructions that disagreed (#147). So when bin/learn or app/
-  // changed while it listens, with nothing claimed yet, a fresh wait on the new code takes over,
-  // on the same stdout, and this one ends with its exit code. Only once the files have been still
-  // for a few seconds: not halfway through an edit or a merge.
+  // 16:27, and the tutor got two instructions that disagreed (#147). So when bin/learn, app/ or
+  // web/js (the store reads the journal through web/js/journal.js) changed while it listens, with
+  // nothing claimed yet, a fresh wait on the new code takes over, on the same stdout, and this one
+  // ends with its exit code. Only once the files have been still for a few seconds: not halfway
+  // through an edit or a merge.
   const codeStamp = () => {
     let t = 0;
-    const app = path.join(__dirname, '..', 'app');
-    for (const f of [__filename, ...fs.readdirSync(app).filter(x => x.endsWith('.js')).map(x => path.join(app, x))]) { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} }
+    const dirs = ['app', 'web/js'].map(d => path.join(__dirname, '..', d));
+    for (const f of [__filename, ...dirs.flatMap(d => fs.readdirSync(d).filter(x => x.endsWith('.js')).map(x => path.join(d, x)))]) { try { t = Math.max(t, fs.statSync(f).mtimeMs); } catch {} }
     return t;
   };
   let stamp0 = 0; try { stamp0 = codeStamp(); } catch {}

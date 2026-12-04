@@ -43,10 +43,10 @@ you need when you need it.
    learner once waited 50 minutes on a message whose `wait` printed nothing (2026-11-26). So that
    they never have to send something to unstick you: with a message waiting, no `wait` running
    and nothing from you for five minutes, the server replaces you with a fresh session.
-   A `wait` that is still listening when `bin/learn` or `app/` changes hands on to a fresh one
-   on the new code by itself (same output, nothing for you to do): what it prints is always
-   today's code, not the code of the hour it started (one that listened overnight printed an
-   instruction removed the afternoon before, 2026-12-04).
+   A `wait` that is still listening when `bin/learn`, `app/` or `web/js/` changes hands on to a
+   fresh one on the new code by itself (same output, nothing for you to do): what it prints is
+   always today's code, not the code of the hour it started (one that listened overnight printed
+   an instruction removed the afternoon before, 2026-12-04).
 5. When `wait` output ends with a `── HANDOFF ──` or `── TOPIC SWITCH ──` block, follow it
    instead of re-arming the listener. (`── TOPIC SWITCH AFTER REPLY ──`: messages wait in another
    topic as well as yours; answer yours, then switch as it says.) An `── INSTRUCTIONS CHANGED ──` block means the learner
