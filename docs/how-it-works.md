@@ -47,9 +47,9 @@ humans.
   gaps, links between topics, process ideas), the wiki editor (the tutor writes the pages as it
   teaches; the editor splits, merges and tidies them as they grow), visuals, the janitor (code
   tidying). It waits for them, has an independent agent review every app change, runs the whole
-  test suite, and leaves one report. About once a week the run is an open one instead
+  test suite, and leaves one report. About once a week an open run comes first
   (`docs/jobs/open.md`): no work list, a fresh look at your goals and real conversations, and
-  what would teach better. `bin/learn away builder wiki` still runs chosen jobs directly.
+  what would teach better; the maintenance session follows it in the same away run. `bin/learn away builder wiki` still runs chosen jobs directly.
 - **When something needs you:** an agent that needs your OK on a change (a decision about your
   goals or your taste), or runs into what only you can fix (a login that expired, a permission, a
   tool to install), leaves a few lines, and the away button shows a number. Clicking it opens

@@ -549,7 +549,7 @@ async function main() {
       const next = () => (run(['away', '--list']).stdout.match(/the next away run: (\w+)/) || [])[1];
       setHist([]); assert(next() === 'maintain', 'the first run is a maintenance one');
       setHist([{ name: 'open', endedAt: day(3), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'maintain', 'open 3 days ago');
-      setHist([{ name: 'open', endedAt: day(8), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'open 8 days ago');
+      setHist([{ name: 'open', endedAt: day(8), exit: 0 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'open 8 days ago'); assert(/the next away run: open then maintain/.test(run(['away', '--list']).stdout), 'an open run is followed by maintenance, never in its place');
       setHist([{ name: 'maintain', endedAt: day(9), exit: 0 }, { name: 'open', endedAt: day(8), exit: 0 }, { name: 'reviewer', via: 'open', endedAt: day(1), exit: 0 }]); assert(next() === 'maintain', 'no maintenance run since the last open one');
       setHist([{ name: 'open', endedAt: day(8), exit: 1 }, { name: 'maintain', endedAt: day(1), exit: 0 }]); assert(next() === 'open', 'a failed open run is not one');
       fs.writeFileSync(path.join(copy, 'config.json'), JSON.stringify({ openEvery: 0 })); assert(next() === 'maintain', 'openEvery 0');

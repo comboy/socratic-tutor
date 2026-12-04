@@ -11,8 +11,8 @@ thinking how is it going, and can it be going better." In another project of the
 valuable insights came from a session given no task, told to just look around. Their reading of
 why: work passes from intent to instructions and rules to doing, and doing the job is what shows
 where the instructions miss the intent; an agent busy following them may never notice. So this run
-is free of them. It comes about once a week, in place of a maintenance run; the feedback queue
-waits for the next one, and that is fine.
+is free of them. It comes about once a week, and a maintenance session follows it in the same away
+run: leave the queue to that one, and file what you find as items it can act on (one per piece).
 
 ## What you have
 

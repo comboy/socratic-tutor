@@ -12,12 +12,15 @@
 // session (docs/jobs/maintain.md, given snapshot() of what's waiting and what the system cost since
 // the last run) decides what's worth doing, does the small things itself and hands larger work to
 // subagents briefed with the other guides (builder, wiki, …), awaits and merges them, and writes one
-// report. About once a week (config "openEvery", days; 0: never) it is an open run instead
-// (docs/jobs/open.md): no work list, a look at the whole thing. Why one session and not a planner
+// report. About once a week (config "openEvery", days; 0: never) an open run comes first
+// (docs/jobs/open.md): no work list, a look at the whole thing; the maintenance session follows it
+// in the same away run and clears the queue, the open run's findings included. (Until 2026-12-04
+// the open run replaced the maintenance one: the owner came back to 18 open items after a run they
+// had been told would leave none.) Why one session and not a planner
 // followed by fixed jobs: after planning nobody held the whole picture, and nobody's first duty was
 // the system itself (the owner's request, 2026-12-02).
 //
-//   bin/learn away                     maintain, or open when one is due (config "awayJobs" overrides)
+//   bin/learn away                     maintain, or open then maintain when one is due (config "awayJobs" overrides)
 //   bin/learn away builder wiki        these jobs, in this order, each a fresh headless run
 //   bin/learn away did <job> "what"    (the maintenance session) record that a kind of work was done, so
 //                                      "last reviewed" and the like stay true when a subagent did it
@@ -62,7 +65,7 @@ function openDue(st = readState()) {
   const due = every > 0 && maintSince && (!last || Date.now() - Date.parse(last.endedAt) >= every * 86400e3);
   return { due, last: last?.endedAt || null, every };
 }
-function defaultRun(st) { return S.config().awayJobs || [openDue(st).due ? OPEN : MAINTAIN]; }
+function defaultRun(st) { return S.config().awayJobs || (openDue(st).due ? [OPEN, MAINTAIN] : [MAINTAIN]); }
 
 // The history keeps the last 50 entries, and the last of each job besides: "when was it last done"
 // and openDue() read it, and `away did` entries would otherwise push a week-old run out.
@@ -141,7 +144,7 @@ function snapshot({ needs = true } = {}) {
     '(measured from the journals; a "miss" is a learner line that reads like one: skim them with the command shown)', ...processSignals(st, since));
   const od = openDue(st);
   if (running(st) && st.current?.name === OPEN) out.push('- open runs: this run is one');
-  else out.push(`- open runs: ${od.every > 0 ? `the last: ${od.last ? ago(od.last) : 'never'}; one is ${od.due ? 'due: the next away run is one' : `due about every ${od.every} days`}` : 'off (config "openEvery": 0)'}`);
+  else out.push(`- open runs: ${od.every > 0 ? `the last: ${od.last ? ago(od.last) : 'never'}; one is ${od.due ? 'due: the next away run starts with one, then maintains' : `due about every ${od.every} days`}` : 'off (config "openEvery": 0)'}`);
   // the learner's answers come first: an answer is what unblocks an item, and the reason they answer
   // in the app at all is that the next run acts on it without anything more from them
   const qb = S.questionsBrief(S.localDate(new Date(since)));
@@ -461,7 +464,7 @@ function cli(argv) {
   if (argv.includes('--list')) {
     const s = status();
     for (const j of s.available) console.log(`${j.name.padEnd(10)} ${j.title}: ${j.desc.slice(0, 120)}`);
-    console.log(`\n${s.running ? `running: ${s.current?.name || 'starting'}${s.queue.length ? ', then ' + s.queue.join(', ') : ''}` : `nothing running; the next away run: ${s.next}`} · agent ${s.agent} · ${s.counts.feedback} open feedback item(s)`);
+    console.log(`\n${s.running ? `running: ${s.current?.name || 'starting'}${s.queue.length ? ', then ' + s.queue.join(', ') : ''}` : `nothing running; the next away run: ${s.next}${s.next === OPEN ? ' then ' + MAINTAIN : ''}`} · agent ${s.agent} · ${s.counts.feedback} open feedback item(s)`);
     if (s.tail?.line) console.log(`  last step, ${Math.round((Date.now() - Date.parse(s.tail.at)) / 1000)} s ago: ${s.tail.line}  (the whole log: ${s.current.log})`);
     for (const h of s.history.slice(0, 5)) console.log(`  ${h.endedAt.slice(0, 16).replace('T', ' ')} ${h.name}${h.via ? ` (by ${h.via})` : ` exit ${h.exit}`}${h.report ? ' → reports/' + h.report : ''}`);
     return;
