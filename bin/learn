@@ -875,7 +875,9 @@ function postNudges(topic, text, msg, question) {
   const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
   if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\`; a word in passing, leave it.`);
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
-  for (const d of require('../app/wikireview').debt(topic, msg.skills || [], { J }))
+  const W = require('../app/wikireview');
+  // (only a message that counts, so a run of review questions doesn't say the same number again)
+  if (W.teaches(msg)) for (const d of W.debt(topic, msg.skills || [], { J }))
     if (d.n >= 8 && (d.n - 8) % 4 === 0) out.push(`wiki: ${d.n} lessons on ${d.id} (${d.name}) since ${d.newest ? `its pages were last written (${d.newest.file}, ${d.newest.mtime.slice(5, 16).replace('T', ' ')} UTC)` : 'the start, and no page is about it yet'}${d.terms.length ? `; terms they used with no page: ${d.terms.slice(0, 8).join(', ')}${d.terms.length > 8 ? ` (+${d.terms.length - 8})` : ''}` : ''}. Write it down while the lesson is still in your context (after re-arming wait): the wiki job only has the journal.`);
   return out;
 }
