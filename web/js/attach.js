@@ -7,7 +7,8 @@
 // drafts) keeps its own files, in the store, so a redraw, a reload or a view change keeps them.
 //
 // learn.js uses: attachBox(key, slug) when it draws the box, clearAttached(key) once a message
-// went, and filesNode(e) under a message that has files.
+// went, moveAttached(from, to) when a box's draft goes into another, and filesNode(e) under a
+// message that has files.
 import { h, store } from './util.js';
 import { icon } from './icons.js';
 
@@ -28,6 +29,7 @@ function redraw(key, slug) {
   fillTray(t, key, slug);
 }
 function add(key, slug, file) {
+  movedTo.delete(key);   // (a file added here again: this box is in use again)
   const list = going.get(key) || going.set(key, []).get(key);
   const item = { id: Math.random().toString(36).slice(2), orig: file.name || 'file' };
   list.push(item);
@@ -39,8 +41,10 @@ function add(key, slug, file) {
     .then(async r => {
       const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
-      save(key, [...saved(key), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
-      drop();
+      // (the box's files moved to another box meanwhile, moveAttached: this one goes there too)
+      let k = key; for (let i = 0; i < 4 && movedTo.has(k); i++) k = movedTo.get(k);
+      save(k, [...saved(k), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
+      drop(); if (k !== key) redraw(k, slug);
     })
     .catch(e => { item.error = e.message || 'not uploaded'; item.drop = drop; item.promise = null; redraw(key, slug); });
   redraw(key, slug);
@@ -48,7 +52,11 @@ function add(key, slug, file) {
 function fillTray(tray, key, slug) {
   const done = saved(key), list = going.get(key) || [];
   tray.hidden = !done.length && !list.length;
-  const remove = name => { save(key, saved(key).filter(f => f.name !== name)); redraw(key, slug); };
+  // taken out of the box: gone from the computer too (the server keeps one a message names, #157)
+  const remove = name => {
+    save(key, saved(key).filter(f => f.name !== name)); redraw(key, slug);
+    fetch('/api/upload/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: slug, name }) }).catch(() => {});
+  };
   tray.replaceChildren(
     ...done.map(f => h('span', { class: 'att-chip', title: `${f.orig || f.name} · ${kb(f.size)} · goes with your next message` },
       isPdf(f) ? h('span', { class: 'att-pdf', text: 'PDF' }) : h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }),
@@ -60,11 +68,29 @@ function fillTray(tray, key, slug) {
       it.error ? h('button', { class: 'icon-btn att-x', title: 'Dismiss', onclick: it.drop }, icon('close')) : null)));
 }
 const wanted = dt => [...(dt?.files || [])];
+// Once per box and page: a file it holds that is no longer on the computer (removed in another tab,
+// or left unsent long enough for the server's sweep, app/uploads.js) leaves the box and says so,
+// rather than the send failing on it.
+const checked = new Set();
+function verify(key, slug) {
+  if (checked.has(key) || !saved(key).length) return;
+  checked.add(key);
+  for (const f of saved(key)) fetch(url(slug, f.name), { method: 'HEAD' }).then(r => {
+    if (r.status !== 404) return;
+    save(key, saved(key).filter(x => x.name !== f.name));
+    const list = going.get(key) || going.set(key, []).get(key);
+    const it = { id: f.name, orig: f.orig || f.name, error: 'no longer on this computer: attach it again' };
+    it.drop = () => { list.splice(list.indexOf(it), 1); redraw(key, slug); };
+    list.push(it);
+    redraw(key, slug);
+  }, () => {});
+}
 // -> { tray, button, wire(box), ready(), list() }
 export function attachBox(key, slug) {
   const tray = h('div', { class: 'att-tray', hidden: '' });
   trays.set(key, tray); current = { key, slug, tray };
   fillTray(tray, key, slug);
+  verify(key, slug);
   const input = h('input', { type: 'file', accept: TYPES.join(','), multiple: '', hidden: '' });
   input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
   // (the input beside the button, not in it: its click would reach the button again)
@@ -112,6 +138,18 @@ document.addEventListener('drop', ev => {
   if (current?.tray.isConnected) for (const f of wanted(ev.dataTransfer)) add(current.key, current.slug, f);
 });
 export function clearAttached(key) { save(key, []); going.delete(key); }
+// A box's files go into another box, with its text (learn.js takeOverDrafts: thread B's box when the
+// learner switches to one conversation, an Ask box's into the one box), uploads still on their way too.
+const movedTo = new Map();
+export function moveAttached(from, to) {
+  if (from === to) return;
+  const have = saved(from);
+  if (going.get(from)?.some(it => it.promise)) movedTo.set(from, to);
+  if (!have.length) return;
+  const into = saved(to), names = new Set(into.map(f => f.name));
+  save(to, [...into, ...have.filter(f => !names.has(f.name))]);
+  save(from, []);
+}
 // under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens it
 export function filesNode(e, slug) {
   if (!e.files?.length) return null;
