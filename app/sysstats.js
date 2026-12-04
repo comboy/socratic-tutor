@@ -25,14 +25,17 @@ const day = ts => S.localDate(new Date(ts));
 // and one still held never was. Counted at its post, a held question read as the reply to whatever
 // the learner had just sent and as "something to read" in the other thread, and the waits came out
 // shorter than they felt (#136), in the numbers the maintenance run judges the tutor by. So each
-// tutor message counts from when it could be seen; a held one doesn't count.
+// tutor message counts from when it could be seen; a held one doesn't count. The same for a reply
+// the app held while the learner worked on a question (journal.js, "Held replies"): it counts from
+// the send that showed it, so the time they spent on the other thread is not a wait, and it shows as
+// hidden when the other thread had something for them.
 function replyWaits(J, since = 0) {
   const meta = S.metaIds(J);
-  const qs = J.some(e => e.queue) ? S.queueState(J, meta) : null;
+  const qs = J.some(e => e.queue || e.hold) ? S.queueState(J, meta) : null;
   const tsOf = qs && new Map(J.map(e => [e.id, e.ts]));
-  // when the learner could first see it: ISO time, or null for a queued question never shown
+  // when the learner could first see it: ISO time, or null for one never shown
   const seenAt = e => {
-    if (!e.queue || !qs) return e.ts;
+    if (!(e.queue || e.hold) || !qs) return e.ts;
     if (qs.hidden.has(e.id)) return null;
     const by = qs.after.has(e.id) && tsOf.get(qs.after.get(e.id));
     return by && by > e.ts ? by : e.ts;
@@ -55,7 +58,7 @@ function replyWaits(J, since = 0) {
       const x = lesson[j];
       if (x.e.role !== 'tutor' || S.trackOf(x.e) !== t) continue;
       if (!reply || x.at < reply) reply = x.at;
-      if (!x.e.queue) break;
+      if (x.at === x.e.ts) break;
     }
     if (!reply) return;
     // two threads: did the other one have a tutor message waiting (the last entry the learner
