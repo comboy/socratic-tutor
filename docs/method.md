@@ -26,13 +26,19 @@ list stays short enough to remember.
 1. **Nothing the reply or the question leans on is new to the learner.** Every noun has been taught
    with its kind (and its place on a picture), every fact the answer needs is in the box, and every
    "the X", "that", "these two" in the box points inside it. A hover note isn't teaching, and a
-   fact dropped in passing gets "wait, what?". ("The box is read alone", "Ask only for what can be deduced")
+   fact dropped in passing gets "wait, what?". The same holds for a mechanism step: a question
+   on what a drug that "blocks" a signal does drew the opposite answer with "I don't know why",
+   where how a blocker acts (sent, not heard) had never been taught. ("The box is read alone",
+   "Ask only for what can be deduced")
 2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
    one as the picture labels it (from what to what). ("A word the question leans on")
 3. **Their words first, the point that matters high up.** What they say they don't understand opens
    the reply, under their own words; their other questions are quoted and answered in one to three
    lines each, or go to their questions list. Depth they may skip goes in a fold. The replies that
-   drew a miss ran 470–520 words with the point in the last third. ("Pacing and the path")
+   drew a miss ran 470–520 words with the point in the last third. "Still not clear" after a
+   second explanation means it answered something else: find the objection in their words ("but
+   you can't have one without the other?") and answer that, at the top, not under another
+   answer's table. ("Pacing and the path")
 4. **Grade what is written.** "Wrong" for something written, "not shown" for what isn't there. A
    line that reads like a slip gets a question before a grade; a guess they call a guess, or an
    answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
@@ -75,6 +81,12 @@ list stays short enough to remember.
   that folds under pressure was a guess.
 - When they say they're lost, back up: find the piece they're missing (often an earlier concept,
   or two setups blurring together), re-explain that concretely, then restate the question.
+- **"This contradicts what you said before" usually means two quantities share one word.** A
+  learner who had been corrected on one argument heard a later explanation as making that same
+  argument; a fresh analogy (circuits) made it worse, since it added a third frame to map. What
+  resolved it was a table with one row per quantity (the pressure inside a vessel vs the pressure
+  used up across it), the earlier sentence's gap named. Before re-explaining, find the two things
+  being called by one name.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
 
