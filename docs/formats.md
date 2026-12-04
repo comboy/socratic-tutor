@@ -401,7 +401,10 @@ session can grade an answer to a question it didn't ask.
 ### progress.md and log.md
 
 `progress.md` holds only "## Resume here (read first)": where we are, the plan, the learner's
-state of mind, small debts ("msg X linked the wrong id"). It is the free-form part of the hand-over;
+state of mind, small debts ("msg X linked the wrong id"). It is one current picture, rewritten
+in place: dated "Update … read first" paragraphs stacked by successive sessions grew one topic's
+to 21 KB (2026-12-04), read in full at every tutor start, with the newest state buried among
+older ones. Keep it under ~4 KB (`resume` flags it past 6); history goes in `log.md`. It is the free-form part of the hand-over;
 structured things live elsewhere (pending question + rubric in the journal, reviews/holes/parked and the learner's questions in
 notes.json, focus and levels in topic.json). It goes stale quietly, because notes change every
 lesson and this file only when someone rewrites it: `check` warns, and `resume` flags under "Resume

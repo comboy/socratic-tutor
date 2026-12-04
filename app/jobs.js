@@ -188,6 +188,7 @@ function snapshot({ needs = true } = {}) {
     try { const n = S.readNotes(slug).items.filter(x => x.status === 'open'); out.push(`- open notes: ${n.length} (${S.NOTE_KINDS.map(k => `${n.filter(x => x.kind === k).length} ${k}`).join(', ')})`); } catch {}
     try { const vl = require('./visuals').snapshotLine(slug, meta); if (vl) out.push(vl); } catch {}
     try { const sr = check?.staleNoteRefs(slug) || []; if (sr.length) out.push(`- progress.md names closed notes: ${sr.map(r => r.id).join(', ')} (stale "Resume here")`); } catch {}
+    try { const kb = Math.round(S.readText(path.join(S.topicDir(slug), 'progress.md'), '').length / 1000); if (kb > 6) out.push(`- progress.md is ${kb} KB (read at every tutor start; meant as one current picture under ~4 KB)`); } catch {}
   }
   try {
     const lastJ = lastRun('janitor')?.endedAt;
