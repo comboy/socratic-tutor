@@ -112,7 +112,7 @@ function checkTopic(slug) {
     if (!S.LEGEND_KEY.test(x?.key || '')) { bad('topic.json', `legend entry ${JSON.stringify(x)}: key must be a word (no spaces)`); continue; }
     if (lkeys.has(x.key)) bad('topic.json', `legend key ${x.key} is used twice`);
     lkeys.add(x.key);
-    if (!S.COLOR.test(x.color || '')) bad('topic.json', `legend ${x.key}: bad colour "${x.color}"`);
+    if (!S.COLOR.test(x.color || '')) bad('topic.json', `legend ${x.key}: bad colour "${x.color}" (a #hex colour, rgb(…), hsl(…) or var(--name); a bare word isn't taken since it let a key stand in for a colour: \`bin/learn legend set ${x.key} <#color> "label"\`)`);
     const c = String(x.color).toLowerCase();
     if (lcolors.has(c)) warn('topic.json', `legend: ${x.key} and ${lcolors.get(c)} share the colour ${x.color}; one colour should mean one thing`);
     lcolors.set(c, x.key);
