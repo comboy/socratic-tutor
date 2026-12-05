@@ -223,25 +223,40 @@ function want(slug, text, { skill, ref } = {}) {
   return line;
 }
 
-// ---------- what a tutor sees in `resume`: the visuals for where the lesson is, each with its line
+// ---------- what a tutor sees in `resume`: the visuals for where the lesson is
+// -> { now, next }: skill ids. now: the focus and the pending questions' skills (what is on the table);
+// next: the focus's siblings, what builds on it, and the skills of open review and misconception notes.
 function near(slug, meta) {
-  const ids = new Set();
-  const add = id => { if (id) ids.add(String(id)); };
-  add(meta.focus);
+  const now = new Set(), next = new Set();
+  const add = (set, id) => { if (id) set.add(String(id)); };
+  add(now, meta.focus);
+  try { const J = S.readJournal(slug); for (const t of ['a', 'b', null]) for (const s of S.pendingQuestion(J, t)?.skills || []) add(now, s); } catch {}
   // the focus's siblings and what builds on it next
-  S.walkSkills(meta.skills || [], (s, parent) => { if (parent && (parent.children || []).some(c => String(c.id) === String(meta.focus))) add(s.id); if ((s.needs || []).map(String).includes(String(meta.focus))) add(s.id); });
-  try { for (const n of S.readNotes(slug).items) if (n.status === 'open' && ['review', 'misconception'].includes(n.kind)) add(n.skill); } catch {}
-  try { const J = S.readJournal(slug); for (const t of ['a', 'b', null]) for (const s of S.pendingQuestion(J, t)?.skills || []) add(s); } catch {}
-  return ids;
+  S.walkSkills(meta.skills || [], (s, parent) => { if (parent && (parent.children || []).some(c => String(c.id) === String(meta.focus))) add(next, s.id); if ((s.needs || []).map(String).includes(String(meta.focus))) add(next, s.id); });
+  try { for (const n of S.readNotes(slug).items) if (n.status === 'open' && ['review', 'misconception'].includes(n.kind)) add(next, n.skill); } catch {}
+  for (const id of now) next.delete(id);
+  return { now, next };
 }
+// The section grew with every visual made, each printed whole (what it shows, when to use it, its
+// parts, parameters, counts): 16-18 KB of a topic's start print once ~15 were ready, where a lesson
+// uses one or two at a time. Whole only for the skills on the table now (the focus, the pending
+// questions; at most NOW_MAX); one line each (name, skills, title: what it is for) for what comes
+// next and the open reviews; names alone for the rest. `visuals show <name>` prints any one whole.
+const NOW_MAX = 4;
+const busyMark = v => (Array.isArray(v.check?.density) ? v.check.density : []).some(isBusy) ? ' (has busy frames)' : '';
 function resumeSection(slug, meta) {
   const all = list(slug), ready = all.filter(v => v.status === 'ready');
   const style = (S.readText(path.join(dir(slug), 'STYLE.md'), '').match(/^## In short[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || [])[1];
   if (!all.length && !style) return null;
-  const ids = near(slug, meta), hit = ready.filter(v => v.skills.some(s => ids.has(s))), rest = ready.filter(v => !hit.includes(v));
+  const { now, next } = near(slug, meta), on = ids => v => v.skills.some(s => ids.has(s));
+  const whole = ready.filter(on(now)).slice(0, NOW_MAX);
+  const brief = ready.filter(v => !whole.includes(v) && (on(now)(v) || on(next)(v)));
+  const rest = ready.filter(v => !whole.includes(v) && !brief.includes(v));
   const out = [];
-  if (hit.length) out.push('For the focus, what comes next and the open reviews:', ...hit.map(v => describe(v)));
-  if (rest.length) out.push(`Others (\`bin/learn visuals show <name>\`): ${rest.map(v => `${v.name} [${v.skills.join(',')}]${(Array.isArray(v.check?.density) ? v.check.density : []).some(isBusy) ? ' (has busy frames)' : ''}`).join(', ')}`);
+  if (ready.length) out.push('Embed one on its own line: ![your caption](visual:<name>). Those listed in one line or by name: `bin/learn visuals show <name>` prints one whole (what it shows, when to use it, its parameters, how much there is to read); look before you embed it.');
+  if (whole.length) out.push('For the focus and the pending question:', ...whole.map(v => describe(v)));
+  if (brief.length) out.push(`For what comes next and the open reviews${whole.length < ready.filter(on(now)).length ? ' (and more for the focus)' : ''}:`, ...brief.map(v => `  ${v.name}  [${v.skills.join(', ')}]  ${v.title || ''}${v.steps.length ? `  (${v.steps.length} steps)` : ''}${busyMark(v)}`));
+  if (rest.length) out.push(`Others: ${rest.map(v => `${v.name} [${v.skills.join(',')}]${busyMark(v)}`).join(', ')}`);
   if (!ready.length) out.push('(none ready yet)');
   const drafts = all.filter(v => v.status === 'draft').length, reqs = requests(slug).length;
   out.push(`Find one: \`bin/learn visuals find <words>\`. Wished you had one? \`bin/learn visuals want "an animation of X, because Y" --skill <id>\` (one line; the visuals job builds it while the learner is away${reqs || drafts ? `; ${reqs} wanted, ${drafts} in draft` : ''}).`);
@@ -252,7 +267,7 @@ function resumeSection(slug, meta) {
 function snapshotLine(slug, meta) {
   const all = list(slug), reqs = requests(slug);
   if (!all.length && !reqs.length && !fs.existsSync(dir(slug))) return null;
-  const ids = near(slug, meta), have = new Set(all.filter(v => v.status !== 'retired').flatMap(v => v.skills));
+  const { now, next } = near(slug, meta), ids = new Set([...now, ...next]), have = new Set(all.filter(v => v.status !== 'retired').flatMap(v => v.skills));
   const without = [...ids].filter(i => !have.has(i));
   const stale = all.filter(v => v.status === 'ready' && !v.fresh).map(v => v.name);
   return `- visuals: ${all.filter(v => v.status === 'ready').length} ready, ${all.filter(v => v.status === 'draft').length} draft, ${reqs.length} wanted by tutors${without.length ? `; focus, next and review skills without one: ${without.join(', ')}` : ''}${stale.length ? `; changed since their check: ${stale.join(', ')}` : ''}`;

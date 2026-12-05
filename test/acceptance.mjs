@@ -5977,6 +5977,27 @@ async function main() {
       assert(/to read: [^\n]*\(counted before the file or the kit changed\)/.test(run(['visuals', 'cells', 'show', 'ball-crosses']).stdout), 'stale counts are marked');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('resume\'s prepared visuals stay short as they grow: whole for the focus and the pending question, one line for what comes next and the open reviews, names for the rest', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-vislist-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343) }, encoding: 'utf8', timeout: 60000 });
+    const V = path.join(copy, 'topics/cells/visuals'), src = fs.readFileSync(path.join(V, 'ball-crosses.js'), 'utf8');
+    const make = (name, skill, title) => fs.writeFileSync(path.join(V, name + '.js'), src.replace(/^title: .*$/m, 'title: ' + title).replace(/^skills: .*$/m, 'skills: ' + skill));
+    try {
+      make('sibling-one', '1.2', 'A sibling of the focus');
+      make('review-one', '2.2', 'One for an open review');
+      make('far-one', '3.2', 'Far from the lesson');
+      assert(/focus: 1\.1/.test(run('focus', 'cells', '1.1').stdout), 'focus set');
+      assert(run('note', 'review', '--topic', 'cells', '--skill', '2.2', 'a review').status === 0, 'review note');
+      const r = run('resume', 'cells').stdout, sec = r.slice(r.indexOf('## Prepared visuals'), r.indexOf('\n## ', r.indexOf('## Prepared visuals') + 5));
+      assert(/visuals show <name>` prints one whole/.test(sec), 'how to see one whole: ' + sec);
+      assert(/For the focus and the pending question:\n  ball-crosses  \[1\.1\][^\n]*\n      shows: [^]*use: +a synthetic test fixture[^]*\n      !\[caption\]\(visual:ball-crosses\)/.test(sec), 'the focus visual whole: ' + sec);
+      assert(/For what comes next and the open reviews:\n  review-one  \[2\.2\]  One for an open review\n  sibling-one  \[1\.2\]  A sibling of the focus\n/.test(sec), 'one line each for next and reviews: ' + sec);
+      assert(/^Others: far-one \[3\.2\]$/m.test(sec) && !/Far from the lesson/.test(sec), 'the rest by name: ' + sec);
+      assert((sec.match(/shows: /g) || []).length === 1, 'only one whole: ' + sec);
+      assert(/far-one  \[3\.2\]  Far from the lesson[^]*shows: /.test(run('visuals', 'cells', 'show', 'far-one').stdout), 'show prints any one whole');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('glossary cards on a drawing\'s labels: tool labels (the term\'s words in a tspan), hand-drawn text, names by their legend key, bars, legend, figure; highlight keys and controls keep working; labels keep their terms through redraws', async () => {
     fs.writeFileSync(path.join(HOME, 'topics/cells/visuals/term-labels.js'), ['/* visual', 'title: Term labels', 'skills: 1.2', 'status: draft', '*/',
       `const sc = ctx.scene({ w: 600, h: 220, steps: [{ id: 'one', title: 'First', text: 'It works.', dur: 0.3 }, { id: 'two', title: 'Second', text: 'It rests.', dur: 0.3 }] });`,
