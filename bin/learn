@@ -343,8 +343,11 @@ commands.resume = () => {
   // drop the title and intro paragraph, demote headings so they nest under this section
   const body = t => t.replace(/^# [^\n]*\n[\s\S]*?(?=^## )/m, '').replace(/^## /gm, '### ').replace(/^### [^\n]*\n\s*(?=### |$(?![\s\S]))/gm, '');
   const lp = f => S.shown(path.join(S.LEARNER, f));
-  sec(`Learner profile (${lp('profile.md')}, all topics)`, meaty(prof) ? body(prof) : '(empty: add what you learn about how they like to be taught)');
-  if (meaty(know)) sec(`Knowledge across topics (${lp('knowledge.md')})`, body(know));
+  // printed whole at every start of every topic, and agents append by default: past ~16 KB the
+  // points that matter drown (both had grown to 66 KB together by 2026-12-05)
+  const LP_MAX = 16000, longNote = t => t.length > LP_MAX ? `\n\n⚠ Long: ${Math.round(t.length / 1000)} KB, read at every tutor start of every topic. When you next update it, merge into the existing points and drop what's superseded (git keeps the history), under ~15 KB.` : '';
+  sec(`Learner profile (${lp('profile.md')}, all topics)`, meaty(prof) ? body(prof) + longNote(prof) : '(empty: add what you learn about how they like to be taught)');
+  if (meaty(know)) sec(`Knowledge across topics (${lp('knowledge.md')})`, body(know) + longNote(know));
 
   const prog = S.readText(path.join(dir, 'progress.md'), '');
   const rh = prog.match(/^## Resume here[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);

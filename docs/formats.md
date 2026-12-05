@@ -421,14 +421,17 @@ hides a "rubric: …" span, not a paraphrase).
 ### learner/profile.md, learner/knowledge.md
 
 Short markdown files shared by every topic. `profile.md`: background and how the learner likes to
-be taught (sections In my own words / Background / Observations so far / Working with this
-workspace / Interface preferences; the knowledge pill quotes the first three, so keep what's about
-how they learn apart from what's about this app).
+be taught (sections In my own words / Background / derived sections by subject, such as how to
+explain or questions and grading / Working with this workspace / Interface preferences; the
+knowledge pill quotes the learning sections, so keep what's about how they learn apart from what's
+about this app).
 "In my own words" is written by the learner and agents never edit it; the other sections are
 derived, so write them as observations with the reason behind each, not as hard rules. `knowledge.md`:
 Solid / Shaky foundations / Connections worth making / Suggested topics, one line each with
-topic and skill ids, guesses marked "(hypothesis)". `bin/learn resume` prints both, so keep them
-under ~2 KB each.
+topic and skill ids, guesses marked "(hypothesis)". `bin/learn resume` prints both whole at every
+tutor start of every topic, so each is one current picture under ~15 KB: merge a new observation
+into the point it refines rather than appending, and drop what later evidence superseded (git keeps
+the history; resume warns past 16 KB).
 
 ### learner/pills/<slug>.md
 
