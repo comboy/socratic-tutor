@@ -901,11 +901,13 @@ function hasQuestion(md) { return /^:::question\b/m.test(md || ''); }
 // ---------- legend: the topic's visual language (topic.json "legend") ----------
 // [{ key, color, label, term? }]: one colour per recurring thing (a base, a strand, an enzyme), used
 // by {{text|key}} highlights, ctx.color(key) and ctx.legend() in drawings, in every message and page.
-const COLOR = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|(rgb|rgba|hsl|hsla|oklch)\([^()]*\)|var\(--[a-z0-9-]+\)|[a-z]{3,20})$/i;
+// No bare words: any word passed as a colour name, so an argument in the wrong place (the key where
+// the colour goes) was stored as a colour and drawn in whatever the browser made of it.
+const COLOR = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|(rgb|rgba|hsl|hsla|oklch)\([^()]*\)|var\(--[a-z0-9-]+\))$/i;
 const LEGEND_KEY = /^[A-Za-z0-9][\w.-]*$/;
 function setLegend(slug, { key, color, label, term }) {
   if (!LEGEND_KEY.test(key || '')) throw new Error(`bad key "${key}" (letters, digits, - _ . ; no spaces: it's what {{text|key}} uses)`);
-  if (!COLOR.test(color || '')) throw new Error(`bad colour "${color}" (use #rrggbb, rgb(…), hsl(…) or var(--name))`);
+  if (!COLOR.test(color || '')) throw new Error(`bad colour "${color}": expected a CSS hex colour like #e07a5f (or rgb(…), hsl(…), var(--name)); usage: legend [t] set <key> <#color> "label"`);
   const meta = loadTopicMeta(slug);
   const L = Array.isArray(meta.legend) ? meta.legend : [];
   const clash = L.find(x => x.key !== key && String(x.color).toLowerCase() === String(color).toLowerCase());

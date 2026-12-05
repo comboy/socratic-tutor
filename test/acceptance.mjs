@@ -669,6 +669,23 @@ async function main() {
     assert(/a test log line/.test(fs.readFileSync(path.join(HOME, 'topics/demo/log.md'), 'utf8')), 'log');
     assert(/^demo: ok/m.test(learn('check', 'demo')), 'still valid');
   });
+  await test('a topic in the wrong place is refused, not stored as data; a legend colour must be a colour', async () => {
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });
+    const meta = () => fs.readFileSync(path.join(HOME, 'topics/cells/topic.json'), 'utf8');
+    const before = meta(), journalBefore = journal().length;
+    let r = run('legend', 'set', 'cells', 'blockA', '#e07a5f', 'label');
+    assert(r.status === 1 && /"cells" is a topic, but in that place it would be taken as data[^\n]*--topic cells/.test(r.stderr), 'legend set <topic> refused: ' + r.stderr);
+    r = run('track', 'open', 'demo', 'title a', 'title b');
+    assert(r.status === 1 && /"demo" is a topic/.test(r.stderr), 'track open <topic> refused: ' + r.stderr);
+    r = run('legend', 'cells', 'set', 'blockA', 'blockB', 'label');
+    assert(r.status === 1 && /bad colour "blockB": expected a CSS hex colour like #e07a5f/.test(r.stderr), 'a word is not a colour: ' + r.stderr);
+    assert(meta() === before && journal().length === journalBefore, 'nothing written');
+    // the topic given: a slug elsewhere is only a warning (it may be meant as text)
+    r = run('legend', '--topic', 'cells', 'set', 'demo', '#e07a5f', 'label');
+    assert(r.status === 0 && /warning: "demo" is also a topic's name; it is taken here as data/.test(r.stderr) && /"key": "demo"/.test(meta()), 'warned: ' + r.stderr);
+    learn('legend', 'cells', 'rm', 'demo');
+    assert(/added blockA #e07a5f/.test(learn('legend', 'cells', 'set', 'blockA', '#e07a5f', 'label')) && !/warning/.test(run('legend', 'cells', 'rm', 'blockA').stderr), 'the right order works, quietly');
+  });
   await test('the learner\'s questions: note question with needs, where asked and a short answer; update in place; a skill or message that does not exist is refused; resume and level say when the blocks are in place; done --by closes it', async () => {
     const fail = (...a) => { try { learn(...a); return ''; } catch (e) { return String(e.stderr); } };
     const notes = () => JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/notes.json'), 'utf8')).items;

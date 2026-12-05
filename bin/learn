@@ -73,13 +73,21 @@ function defaultTopic() {
 }
 // Topic for a command: --topic, else a leading positional that names a topic, else the default.
 // strict: the first positional is a topic or a skill id, so a word that isn't a topic is a mistake.
+// A topic's name anywhere else among the positionals was meant as the topic, put in the wrong place
+// (`legend set <topic> key …` stored the topic as the key and the key as the colour; `track open
+// <topic> "a" "b"` titled thread a with it): with no topic given, refused before anything is written;
+// with one given, a warning (it may really be meant as text).
 function topicOf(f, strict = false) {
-  let t = f.topic;
-  if (!t && f._.length && S.listTopics().includes(f._[0])) t = f._.shift();
-  else if (!t && strict && /^[a-z][a-z0-9-]*$/.test(f._[0] || '')) die(`unknown topic ${f._[0]} (topics: ${S.listTopics().join(', ') || 'none'})`);
+  const topics = S.listTopics();
+  let t = f.topic, given = !!t;
+  if (!t && f._.length && topics.includes(f._[0])) { t = f._.shift(); given = true; }
+  else if (!t && strict && /^[a-z][a-z0-9-]*$/.test(f._[0] || '')) die(`unknown topic ${f._[0]} (topics: ${topics.join(', ') || 'none'})`);
   t = t || defaultTopic();
   if (!t) die('no topic yet; pass --topic');
-  if (!S.listTopics().includes(t)) die(`unknown topic ${t}`);
+  if (!topics.includes(t)) die(`unknown topic ${t}`);
+  const stray = f._.find(a => topics.includes(a));
+  if (stray && !given) die(`"${stray}" is a topic, but in that place it would be taken as data, not as the topic; nothing was changed. Name the topic with --topic ${stray} (\`bin/learn help\` shows where each command takes it)`);
+  if (stray) console.error(`learn: warning: "${stray}" is also a topic's name; it is taken here as data, not as the topic (${t})`);
   return t;
 }
 const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 60e3)} min ago` : ms < 36 * 3600e3 ? `${Math.round(ms / 3600e3)} h ago` : `${Math.round(ms / 86400e3)} days ago`;
