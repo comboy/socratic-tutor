@@ -611,7 +611,8 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
   after the entry that closed the one before; `hold: true` (on a message and its grade, put by
   `post` while two threads are open, not with `--now`): held while the learner has a question open
-  on screen and shown right after their next send. `queueState` in `web/js/journal.js` replays which
+  on screen and shown right after their next send, unless its `replyTo` is an `ask` or `action`
+  of theirs in its thread, not replied to yet (they wait on it). `queueState` in `web/js/journal.js` replays which
   are shown, held or closed, and where each stands in the conversation; `shownOrder` gives the
   journal in the order the learner saw it)
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what

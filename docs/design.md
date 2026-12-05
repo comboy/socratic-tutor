@@ -58,7 +58,9 @@ a minimalist "modern web" page.
 - **Replies arrive at the learner's send, not in the middle of their work.** With two threads,
   a reply posted while they have a question open is held and shown right after their next send
   (`journal.js`, "Held replies"; the learner, 2026-12-04: "you push it after I send answer; if
-  you send it earlier it's distracting and confusing"). A held reply is said in one quiet line
+  you send it earlier it's distracting and confusing"). Not the reply to a question they asked
+  or a button they pressed: that is the thing they are waiting on, and comes at once (#175,
+  #176). A held reply is said in one quiet line
   under the conversation, with "Show it now", so a ready reply never reads as a lost one. The
   same test as above for anything new that appears on its own: does it land while they work?
 - **Two threads read as one conversation.** With tabs, the learner came back to a thread to

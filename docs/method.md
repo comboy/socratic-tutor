@@ -419,7 +419,8 @@ a time and, after they send, goes to the other thread's question, scrolling to y
 they haven't read it. Their model of the two threads, said several times (12-04): "you prepare
 something so I don't have to wait; you push it after I send answer; if you send it earlier it's
 distracting". The app does the pushing: a reply you post while they have a question open is held
-and shown right after their next send (`docs/protocol.md`, "Held replies"), so post each reply as
+and shown right after their next send (`docs/protocol.md`, "Held replies"), except the reply to
+a question or a button of theirs, which they wait on and get at once; so post each reply as
 soon as it is ready and don't time your posts. (They had tabs before, and paid for them: back in a thread they saw "Right,
 …" and hunted for their own answer and the question under it.) So messages of the two threads
 interleave on their screen: a reply that leans on "above" may have the other thread's message
