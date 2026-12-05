@@ -138,6 +138,7 @@ bin/learn post --corrects <msg-id> --note "what changed"  < markdown   put right
                                          learner sees the new text there, marked "corrected", the earlier version one click away
 bin/learn post --track a|b …             with two threads open: the thread this message belongs to (required then). The app
                                          holds a reply while the learner has a question open and shows it at their next send
+                                         (not the reply to their ask or button: shown at once)
 bin/learn post --now --track a|b …       not held: shown at once (a correction of what they are working on right now)
 bin/learn post --queue --expect "…" …    a review question prepared ahead (thread b): the app holds them and shows the
                                          learner one at a time, at their next send; each answer is graded on its own (--grade-of)
@@ -1013,7 +1014,8 @@ commands.post = async () => {
 // What `post` says of a reply the app may hold (journal.js queueState, "Held replies")
 function heldNote(topic, saved) {
   const J = S.readJournal(topic), qs = S.queueState(J), m = saved.find(e => e.kind === 'message') || saved[0];
-  if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : 'they had no question open, or it continues your message just before'})`;
+  const to = m.replyTo && J.find(e => e.id === m.replyTo && e.role === 'user');
+  if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : to && ['ask', 'action'].includes(to.kind) ? `it replies to their ${to.kind === 'ask' ? 'question' : 'button'} ${to.id}, which they wait on, or continues your message just before` : 'they had no question open, or it continues your message just before'})`;
   const open = [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
   return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)`;
 }

@@ -5216,7 +5216,7 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
-  await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, or in a burst, it shows at once; a reload shows the same; one thread holds nothing', async () => {
+  await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, in a burst, or in reply to a question of theirs (#176), it shows at once; a reload shows the same; one thread holds nothing', async () => {
     const slug = 'hold', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
     fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
@@ -5303,8 +5303,15 @@ async function main() {
       const rows = JSON.parse(execFileSync(process.execPath, ['-e', `const S = require('./app/store'); console.log(JSON.stringify(require('./app/sysstats').replyWaits(S.readJournal(${JSON.stringify(slug)}))))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
       const w = rows.find(r => r.at === a1.ts);
       assert(w && Math.abs(w.s - (Date.parse(b1.ts) - Date.parse(a1.ts)) / 1000) < 0.01 && w.hidden, 'the reply to A-one counts from the send that showed it, hidden: ' + JSON.stringify(w));
+      // ---- a question of theirs in B while A-two is open (#176): the reply to it comes at once, and post says why
+      const ask = (await api('/api/append', { topic: slug, entries: [{ role: 'user', kind: 'ask', track: 'b', text: 'a question of mine in B' }] }))[0];
+      const p6 = run('The answer to your question in B.', '--track', 'b');
+      const rb = last();
+      assert(p6.status === 0 && /^shown to the learner now \(it replies to their question/m.test(p6.stdout) && rb.replyTo === ask.id, 'the reply to an ask is not held by the other thread\'s question: ' + p6.stdout);
+      await page.waitFor(`!!document.querySelector('[id="m-${rb.id}"]') && !document.querySelector('.held-note')`, { timeout: 5000 });
+      assert((await box()).includes('A-two QUESTION'), 'the box stays on A-two');
       // ---- a reply held at the fold into one thread is shown there; with one thread nothing is held
-      assert(/^held:/m.test(run('A note for later, in B.', '--track', 'b').stdout), 'held: A-two is on screen');
+      assert(/^held:/m.test(run('A note for later, in A.', '--track', 'a').stdout), 'held: A-two is on screen, and the last send was in B');
       const nb = last();
       learn('track', slug, 'close');
       await page.waitFor(`!!document.querySelector('[id="m-${nb.id}"]')`, { timeout: 5000 });
@@ -5320,7 +5327,7 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
-  await test('held replies, the replay (journal.js queueState): what the learner left in the thread they wrote in does not hold back the reply they wait for; a question passed over twice holds nothing; a held question withdrawn is shown closed; "Show it now" shows; a review question queued before replies were held goes as it went', async () => {
+  await test('held replies, the replay (journal.js queueState): what the learner left in the thread they wrote in does not hold back the reply they wait for; the reply to an ask or a button is never held by the other thread (#175, #176); a question passed over twice holds nothing; a held question withdrawn is shown closed; "Show it now" shows; a review question queued before replies were held goes as it went', async () => {
     const code = "const S = require('./app/store'); let n = 0, s = 0; const id = () => 'h.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
       + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
       + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
@@ -5337,11 +5344,24 @@ async function main() {
       + " { const qa = q('a', { hold: undefined }), old = q('b', { queue: true, hold: undefined }), now = q('b', { queue: true }); out.legacy = [st([T, qa, old]).open.map(e => e.id).join() === old.id, st([T, qa, now]).held.length]; }"
       // a reply held while b's question was open, a --now note shown meanwhile, then a grade (held, with its feedback) closes b's question, the last one open:
       // the held reply stands after the grade, below the note, not back where it was posted (and so the live view draws it: it has an entry that showed it)
+      // (x names no entry it replies to: a reply to the ask itself is shown at once, below)
       + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), ask = u('a', 'ask'), x = m('a', { ts: '2026-01-01T02:00:00.000Z' }), y = m('a', { hold: undefined, ts: '2026-01-01T02:10:00.000Z' }),"
       + "   g = { id: id(), ts: '2026-01-01T02:20:00.000Z', role: 'tutor', kind: 'grade', track: 'b', target: ask.id, questionId: qb.id, verdict: 'correct', hold: true }, f = m('b', { ts: g.ts }); const J = [T, qa, qb, ask, x, y, g, f]; const s = st(J), o = S.shownOrder(J, s).map(e => e.id);"
       + "   out.byGrade = [s.hidden.size, s.after.get(x.id) === g.id, o.indexOf(x.id) > o.indexOf(y.id), o.indexOf(f.id) > o.indexOf(x.id)]; }"
+      // #176: an ask in a while b's question is on screen: the reply to it comes at once, a follow-up in its burst too; a later message is held again; a reply to an answer is held as before
+      + " { const qb = q('b', { hold: undefined }), ask = u('a', 'ask'), r = m('a', { replyTo: ask.id, ts: '2026-01-01T03:00:00.000Z' }), f = m('a', { replyTo: ask.id, ts: '2026-01-01T03:01:00.000Z' }), l = m('a', { replyTo: ask.id, ts: '2026-01-01T03:30:00.000Z' }),"
+      + "   an = { ...u('a', 'answer'), ts: '2026-01-01T03:40:00.000Z' }, ra = m('a', { replyTo: an.id, ts: '2026-01-01T03:50:00.000Z' }); const s = st([T, qb, ask, r, f, l]), s2 = st([T, qb, ask, r, f, l, an, ra]); out.toAsk = [...[r, f, l].map(e => s.hidden.has(e.id)), s2.hidden.has(ra.id)].join(); }"
+      // #175: a button pressed in a, the same send revealing a review question in b: the reply to the button comes at once, b's question stays on screen
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), act = { ...u('a', 'action', qa.id), text: 'show progress' }, r = m('a', { replyTo: act.id, ts: '2026-01-01T04:00:00.000Z' }), g = { id: id(), ts: '2026-01-01T04:10:00.000Z', role: 'tutor', kind: 'grade', track: 'a', target: act.id, verdict: 'skipped', hold: true }, gm = m('a', { replyTo: act.id, ts: g.ts });"
+      + "   const J = [T, qa, rq, act, r]; const s = st(J); out.toAction = [s.hidden.has(rq.id), s.after.get(rq.id) === act.id, s.hidden.has(r.id)].join();"
+      + "   const J2 = [T, qa, rq, act, g, gm]; const s2 = st(J2); out.gradeToAction = [s2.hidden.has(g.id), s2.hidden.has(gm.id)].join(); }"
+      // "skip" on a review question asks for nothing: the next one is what it brings, and the reply to the skip is held behind it
+      + " { const q1 = q('b', { queue: true }), q2 = q('b', { queue: true }), sk = { ...u('b', 'action', q1.id), text: 'skip' }, r = m('b', { replyTo: sk.id, ts: '2026-01-01T05:00:00.000Z' }); const s = st([T, q1, q2, sk, r]); out.skip = [s.open.map(e => e.id).join() === q2.id, s.hidden.has(r.id)].join(); }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.toAsk === 'false,false,true,true', 'the reply to an ask and its burst come at once with the other thread\'s question open; a later message, or a reply to an answer, is held (#176): ' + JSON.stringify(r));
+    assert(r.toAction === 'false,true,false' && r.gradeToAction === 'false,false', 'the reply to a button comes at once though the same send showed a review question in b; with a grade, the two go together (#175): ' + JSON.stringify(r));
+    assert(r.skip === 'true,true', '"skip" on a review question: the next one shows, the reply to the skip is held: ' + JSON.stringify(r));
     assert(r.byGrade.join() === '0,true,true,true', 'a reply released by a held grade that closed the last open question stands after it, below what was shown meanwhile: ' + JSON.stringify(r));
     assert(r.ask === false, 'a question of their own in the thread whose question stands open: its answer comes at once: ' + JSON.stringify(r));
     assert(r.once === true && r.reveal === true && r.twice === false, 'held behind b\'s question passed over once; "Show it now" shows it there; passed over twice it holds nothing: ' + JSON.stringify(r));

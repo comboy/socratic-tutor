@@ -42,7 +42,8 @@ humans.
   one conversation (each message marked A or B; tabs in Settings). After you send in one, the box
   goes to the other's question, whose reply is usually ready, so you don't wait while it writes
   (`t` switches). A reply that comes while you have a question open waits, and appears right
-  after your next send (a line under the conversation says it is ready; "Show it now" shows it).
+  after your next send (a line under the conversation says it is ready; "Show it now" shows it);
+  the answer to a question you asked or a button you pressed comes at once.
   The tutor can prepare review questions for the second thread ahead: you get them one at a
   time, the next right after your answer. While you are typing, nothing that arrives moves the
   view, your text or the question it answers.
