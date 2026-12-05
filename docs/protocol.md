@@ -161,8 +161,10 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   shows it right after their next send, in its thread, the question and answer it grades shown
   above it when they aren't right there. Posted while they have nothing open, it shows at once.
   The reply to an ASK or an ACTION of theirs (a question, a button), in the thread they sent it
-  in, shows at once too, whatever is open in the other thread: they wait on it (#175, #176). The
-  app tells it by the reply link `post` sets; you do nothing different.
+  in, shows at once too, whatever is open in the other thread: they wait on it (#175, #176). Only
+  your first message after it (and what follows within 3 minutes); "skip" on a review question
+  isn't such a request (the next review question is what it brings), so its reply is held like
+  any other. The app tells it by the reply link `post` sets; you do nothing different.
   The learner asked for exactly this, more than once (#164, #170): a reply arriving while they
   read or answer the other thread's question is "distracting and confusing"; and the way round it
   tried on 12-04, feedback put on top of the next queued question, made each grade appear one
