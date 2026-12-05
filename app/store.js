@@ -371,6 +371,7 @@ function readPages(slug) {
 const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
 const ASKED = require('../web/js/asked.js');
+const { roundState, roundLine } = require('../web/js/rounds.js');
 const { metaIds, privateIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, withdrawn, finalGrades } = require('../web/js/journal.js');
 function termPagesDir(slug) { return path.join(topicDir(slug), 'terms'); }
 function readTermPages(slug) {
@@ -901,11 +902,13 @@ function hasQuestion(md) { return /^:::question\b/m.test(md || ''); }
 // ---------- legend: the topic's visual language (topic.json "legend") ----------
 // [{ key, color, label, term? }]: one colour per recurring thing (a base, a strand, an enzyme), used
 // by {{text|key}} highlights, ctx.color(key) and ctx.legend() in drawings, in every message and page.
-const COLOR = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|(rgb|rgba|hsl|hsla|oklch)\([^()]*\)|var\(--[a-z0-9-]+\)|[a-z]{3,20})$/i;
+// No bare words: any word passed as a colour name, so an argument in the wrong place (the key where
+// the colour goes) was stored as a colour and drawn in whatever the browser made of it.
+const COLOR = /^(#[0-9a-f]{3,4}|#[0-9a-f]{6}|#[0-9a-f]{8}|(rgb|rgba|hsl|hsla|oklch)\([^()]*\)|var\(--[a-z0-9-]+\))$/i;
 const LEGEND_KEY = /^[A-Za-z0-9][\w.-]*$/;
 function setLegend(slug, { key, color, label, term }) {
   if (!LEGEND_KEY.test(key || '')) throw new Error(`bad key "${key}" (letters, digits, - _ . ; no spaces: it's what {{text|key}} uses)`);
-  if (!COLOR.test(color || '')) throw new Error(`bad colour "${color}" (use #rrggbb, rgb(…), hsl(…) or var(--name))`);
+  if (!COLOR.test(color || '')) throw new Error(`bad colour "${color}": expected a CSS hex colour like #e07a5f (or rgb(…), hsl(…), var(--name)); usage: legend [t] set <key> <#color> "label"`);
   const meta = loadTopicMeta(slug);
   const L = Array.isArray(meta.legend) ? meta.legend : [];
   const clash = L.find(x => x.key !== key && String(x.color).toLowerCase() === String(color).toLowerCase());
@@ -989,5 +992,5 @@ module.exports = {
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn,
-  hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
+  roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
 };

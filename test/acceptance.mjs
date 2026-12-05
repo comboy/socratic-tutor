@@ -669,6 +669,23 @@ async function main() {
     assert(/a test log line/.test(fs.readFileSync(path.join(HOME, 'topics/demo/log.md'), 'utf8')), 'log');
     assert(/^demo: ok/m.test(learn('check', 'demo')), 'still valid');
   });
+  await test('a topic in the wrong place is refused, not stored as data; a legend colour must be a colour', async () => {
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });
+    const meta = () => fs.readFileSync(path.join(HOME, 'topics/cells/topic.json'), 'utf8');
+    const before = meta(), journalBefore = journal().length;
+    let r = run('legend', 'set', 'cells', 'blockA', '#e07a5f', 'label');
+    assert(r.status === 1 && /"cells" is a topic, but in that place it would be taken as data[^\n]*--topic cells/.test(r.stderr), 'legend set <topic> refused: ' + r.stderr);
+    r = run('track', 'open', 'demo', 'title a', 'title b');
+    assert(r.status === 1 && /"demo" is a topic/.test(r.stderr), 'track open <topic> refused: ' + r.stderr);
+    r = run('legend', 'cells', 'set', 'blockA', 'blockB', 'label');
+    assert(r.status === 1 && /bad colour "blockB": expected a CSS hex colour like #e07a5f/.test(r.stderr), 'a word is not a colour: ' + r.stderr);
+    assert(meta() === before && journal().length === journalBefore, 'nothing written');
+    // the topic given: a slug elsewhere is only a warning (it may be meant as text)
+    r = run('legend', '--topic', 'cells', 'set', 'demo', '#e07a5f', 'label');
+    assert(r.status === 0 && /warning: "demo" is also a topic's name; it is taken here as data/.test(r.stderr) && /"key": "demo"/.test(meta()), 'warned: ' + r.stderr);
+    learn('legend', 'cells', 'rm', 'demo');
+    assert(/added blockA #e07a5f/.test(learn('legend', 'cells', 'set', 'blockA', '#e07a5f', 'label')) && !/warning/.test(run('legend', 'cells', 'rm', 'blockA').stderr), 'the right order works, quietly');
+  });
   await test('the learner\'s questions: note question with needs, where asked and a short answer; update in place; a skill or message that does not exist is refused; resume and level say when the blocks are in place; done --by closes it', async () => {
     const fail = (...a) => { try { learn(...a); return ''; } catch (e) { return String(e.stderr); } };
     const notes = () => JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/notes.json'), 'utf8')).items;
@@ -2824,6 +2841,59 @@ async function main() {
     await page.shot('notebook');
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
     await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
+    // the commands, on a copy without a server (level appends to the journal)
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-rounds-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 347) }, encoding: 'utf8', timeout: 60000 });
+    try {
+      assert(/cells: no rounds \(one target: 4\)/.test(run('round', 'cells').stdout), 'none yet');
+      const before = run('resume', 'cells').stdout;
+      assert(/## Skill tree \(target 4; focus -; /.test(before) && !/Round /.test(before), 'resume without a round is as before');
+      assert(/no round yet/.test(run('round', 'cells', 'next').stderr) && /a whole level from 1 to the target \(4\)/.test(run('round', 'cells', 'to', '5').stderr), 'refusals');
+      assert(/Round 1 \(since \d{4}-\d\d-\d\d\), every skill to level 1: 0 of 7 skills there\. Below it: 1\.1 \(0\), 1\.2 \(0\)/.test(run('round', 'cells', 'to', '1').stdout), 'round 1 started');
+      for (const s of ['1.1', '1.2', '2.1', '2.2', '2.3', '3.1']) assert(!/Round/.test(run('level', 'cells', s, '1', 'x').stdout), 'quiet until the last');
+      assert(/Round 1 is done\. Tell the learner[^\n]*every skill to 2[^\n]*bin\/learn round next/.test(run('level', 'cells', '3.2', '1', 'x').stdout), 'the level that completes the round says so');
+      assert(/Round 2 [^\n]*every skill to level 2: 0 of 7/.test(run('round', 'cells', 'next').stdout), 'next');
+      run('level', 'cells', '1.1', '2', 'x');
+      assert(/note: 1\.1 is at 2, already at round 2's level \(2\), while 6 skill\(s\) are still below it/.test(run('focus', 'cells', '1.1').stdout), 'focus past the round is said');
+      const r = run('resume', 'cells').stdout;
+      assert(/## Skill tree \(target 4; round 2 \(every skill to 2\): 1 of 7 there; focus 1\.1;/.test(r) && /^Round 2 [^\n]*1 of 7 skills there\. Below it: 1\.2 \(1\), 2\.1 \(1\)/m.test(r), 'resume: ' + r.slice(r.indexOf('## Skill tree'), r.indexOf('## Skill tree') + 700));
+      const tj = path.join(copy, 'topics/cells/topic.json'), m = JSON.parse(fs.readFileSync(tj, 'utf8'));
+      fs.writeFileSync(tj, JSON.stringify({ ...m, round: { n: 1, level: 7 } }));
+      assert(/round: level must be a whole level from 1 to the target/.test(run('check', 'cells').stdout + run('check', 'cells').stderr), 'check');
+      fs.writeFileSync(tj, JSON.stringify(m));
+      assert(/no rounds; the target \(4\) alone/.test(run('round', 'cells', 'off').stdout) && !('round' in JSON.parse(fs.readFileSync(tj, 'utf8'))), 'off');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+    // the UI, on the demo topic: a round under way, then done
+    const T = path.join(HOME, 'topics/demo/topic.json'), saved = fs.readFileSync(T, 'utf8');
+    const served = fn => until(async () => fn(await api('/api/topic/demo')), 'the server serves the change');
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert(!(await page.eval(`!!document.querySelector('#left .prog-round, #left .meter .tgt.rnd')`)), 'no round: the sidebar as before');
+      learn('round', 'demo', 'to', '3');
+      const st = JSON.parse(fs.readFileSync(T, 'utf8')), leaves = [];
+      const walk = ss => { for (const s of ss || []) s.children?.length ? walk(s.children) : leaves.push(s); }; walk(st.skills);
+      const there = leaves.filter(s => (s.level || 0) >= 3).length;
+      const row = await page.waitFor(`document.querySelector('#left .prog-round')?.textContent`, { timeout: 8000 });
+      assert(row === `Round 1 · every skill to 3${there} of ${leaves.length}` && await page.eval(`!!document.querySelector('#left .prog .meter .tgt.rnd')`), 'sidebar: ' + row);
+      await page.shot('rounds-sidebar');
+      await page.nav(`${BASE}/#/demo/notebook/progress`, 900);
+      assert(new RegExp(`Round 1: every skill to 3 \\(can do with help\\) before any goes deeper · ${there} of ${leaves.length} there`).test(await page.waitFor(`document.querySelector('.ov-grid')?.textContent`)), 'progress: under way');
+      // done: every leaf at 3 or more
+      const done = JSON.parse(fs.readFileSync(T, 'utf8')); const raise = ss => { for (const s of ss || []) s.children?.length ? raise(s.children) : (s.level = Math.max(s.level || 0, 3)); }; raise(done.skills);
+      fs.writeFileSync(T, JSON.stringify(done, null, 2));
+      await served(t => !(function low(ss) { return (ss || []).some(s => s.children?.length ? low(s.children) : (s.level || 0) < 3); })(t.meta.skills));
+      const btn = await page.waitFor(`[...document.querySelectorAll('.ov-grid .round-done button')].map(b => b.textContent + '|' + b.title).join()`, { timeout: 8000 });
+      assert(/^Go deeper: round 2\|Ask the tutor to start round 2: every skill to level 4/.test(btn) && /Round 1 is done: every skill is at 3 or above/.test(await page.eval(`document.querySelector('.ov-grid .round-done').textContent`)), 'the next round offered: ' + btn);
+      assert(/done$/.test(await page.eval(`document.querySelector('#left .prog-round').textContent`)), 'sidebar: done');
+      await page.shot('rounds-progress-done');
+    } finally {
+      fs.writeFileSync(T, saved);
+      await served(t => !t.meta.round);
+      await page.nav(`${BASE}/#/demo/learn`, 600);
+    }
   });
   await test('wiki main page: the lead on top; every skill, page and term once, under its chapter of the tree; what was not reached is fog; the questions link', async () => {
     const T = path.join(HOME, 'topics/demo'), topicJson = fs.readFileSync(path.join(T, 'topic.json'), 'utf8');
@@ -5978,6 +6048,27 @@ async function main() {
       // the file changed since the count: said, not hidden
       fs.appendFileSync(path.join(V, 'ball-crosses.js'), '\n// changed\n');
       assert(/to read: [^\n]*\(counted before the file or the kit changed\)/.test(run(['visuals', 'cells', 'show', 'ball-crosses']).stdout), 'stale counts are marked');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+  await test('resume\'s prepared visuals stay short as they grow: whole for the focus and the pending question, one line for what comes next and the open reviews, names for the rest', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-vislist-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343) }, encoding: 'utf8', timeout: 60000 });
+    const V = path.join(copy, 'topics/cells/visuals'), src = fs.readFileSync(path.join(V, 'ball-crosses.js'), 'utf8');
+    const make = (name, skill, title) => fs.writeFileSync(path.join(V, name + '.js'), src.replace(/^title: .*$/m, 'title: ' + title).replace(/^skills: .*$/m, 'skills: ' + skill));
+    try {
+      make('sibling-one', '1.2', 'A sibling of the focus');
+      make('review-one', '2.2', 'One for an open review');
+      make('far-one', '3.2', 'Far from the lesson');
+      assert(/focus: 1\.1/.test(run('focus', 'cells', '1.1').stdout), 'focus set');
+      assert(run('note', 'review', '--topic', 'cells', '--skill', '2.2', 'a review').status === 0, 'review note');
+      const r = run('resume', 'cells').stdout, sec = r.slice(r.indexOf('## Prepared visuals'), r.indexOf('\n## ', r.indexOf('## Prepared visuals') + 5));
+      assert(/visuals show <name>` prints one whole/.test(sec), 'how to see one whole: ' + sec);
+      assert(/For the focus and the pending question:\n  ball-crosses  \[1\.1\][^\n]*\n      shows: [^]*use: +a synthetic test fixture[^]*\n      !\[caption\]\(visual:ball-crosses\)/.test(sec), 'the focus visual whole: ' + sec);
+      assert(/For what comes next and the open reviews:\n  review-one  \[2\.2\]  One for an open review\n  sibling-one  \[1\.2\]  A sibling of the focus\n/.test(sec), 'one line each for next and reviews: ' + sec);
+      assert(/^Others: far-one \[3\.2\]$/m.test(sec) && !/Far from the lesson/.test(sec), 'the rest by name: ' + sec);
+      assert((sec.match(/shows: /g) || []).length === 1, 'only one whole: ' + sec);
+      assert(/far-one  \[3\.2\]  Far from the lesson[^]*shows: /.test(run('visuals', 'cells', 'show', 'far-one').stdout), 'show prints any one whole');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('glossary cards on a drawing\'s labels: tool labels (the term\'s words in a tspan), hand-drawn text, names by their legend key, bars, legend, figure; highlight keys and controls keep working; labels keep their terms through redraws', async () => {

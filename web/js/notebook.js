@@ -10,6 +10,7 @@
 import { h, store, flatSkills, levelOf, lvChip, meter, fmtLevel, fmtDate, skillById, overall, LEVEL_NAMES, lvClass, relDays } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { plain } from './md.js';
+import { roundState } from './rounds.js';
 import { icon } from './icons.js';
 import { app, go, learner, getJSON } from './app.js';
 import { group, noteRow, NOTE_KIND, openDock, termEntry } from './panels.js';
@@ -123,9 +124,10 @@ const P = {
 
 // ---------------------------------------------------------------- Progress: where you stand, what's next, the numbers
 const leaves = () => flatSkills(app.topic.meta.skills).filter(s => !s.children?.length);
-// next up: unfinished skills whose needs are at level 2+, focus branch first
+// next up: unfinished skills whose needs are at level 2+, focus branch first; in a round (rounds.js),
+// unfinished means below the round's level
 function nextUp(n = 5) {
-  const m = app.topic.meta, target = m.target || 4;
+  const m = app.topic.meta, r = roundState(m), target = r && !r.done ? r.level : m.target || 4;
   const focusBranch = m.focus ? String(m.focus).split('.')[0] : null;
   const ready = s => (s.needs || []).every(id => { const f = (m.foundations || []).find(x => x.id === id); const k = f ? null : skillById(m, id); return f ? (f.level ?? 0) >= 2 : k ? levelOf(k.node) >= 2 : true; });
   return leaves().filter(s => (s.level || 0) < Math.min(target, 3) && s.id !== m.focus && ready(s))
@@ -140,7 +142,7 @@ function skillLine(s, extra) {
 const allRow = (label, to, ic) => h('button', { class: 'ov-row ov-all', onclick: () => go(...to) }, icon(ic), h('span', { class: 'ov-name', text: label }), h('span', { class: 'muted', text: '›' }));
 
 function progress(el) {
-  const m = app.topic.meta, ov = overall(m), J = app.topic.journal.filter(e => !e._meta);
+  const m = app.topic.meta, ov = overall(m), J = app.topic.journal.filter(e => !e._meta), rnd = roundState(m);
   const focus = m.focus ? skillById(m, m.focus) : null;
   const notes = (app.topic.notes?.items || []).filter(n => n.status === 'open');
   const today = new Date().toISOString().slice(0, 10);
@@ -149,13 +151,20 @@ function progress(el) {
     h('div', { class: 'group-b ov-head' },
       h('div', { class: 'ov-big ' + lvClass(ov) }, h('b', { text: fmtLevel(Math.round(ov * 10) / 10) }), h('small', { text: ' / 5' }), h('div', { class: 'muted small', text: LEVEL_NAMES[Math.round(ov)] })),
       h('div', { class: 'ov-goal' },
-        meter(ov, m.target, 'big'),
+        meter(ov, m.target, 'big', rnd?.level),
         m.goal ? h('p', {}, h('span', { class: 'muted', text: 'Your goal: ' }), m.goal) : null,
-        h('p', { class: 'muted small', text: `${leaves().length} skills · ${leaves().filter(s => (s.level || 0) >= (m.target || 4)).length} at target · ${app.topic.glossary.length} terms · ${new Set(J.map(e => e.ts.slice(0, 10))).size} days of sessions` }))))));
+        h('p', { class: 'muted small', text: `${leaves().length} skills · ${leaves().filter(s => (s.level || 0) >= (m.target || 4)).length} at target${rnd && !rnd.final ? ` · ${rnd.there} at ${rnd.level} (round ${rnd.n})` : ''} · ${app.topic.glossary.length} terms · ${new Set(J.map(e => e.ts.slice(0, 10))).size} days of sessions` }))))));
   const grid = h('div', { class: 'ov-grid' });
   el.append(sheet(grid));
   const nx = nextUp();
-  grid.append(group([icon('learn'), 'Now and next'], h('div', { class: 'ov-list' },
+  // the round (rounds.js): how far, and once it is done, the next one offered
+  const roundRow = !rnd ? null : rnd.done && !rnd.final
+    ? h('div', { class: 'group-b round-done' }, h('b', { text: `Round ${rnd.n} is done: ` }), h('span', { text: `every skill is at ${rnd.level} or above. ` }),
+      h('button', { class: 'btn btn-small', title: `Ask the tutor to start round ${rnd.n + 1}: every skill to level ${rnd.level + 1} (${LEVEL_NAMES[rnd.level + 1]})`,
+        onclick: () => learnView.quickAction(`next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}`) }, icon('down'), `Go deeper: round ${rnd.n + 1}`))
+    : h('div', { class: 'group-b muted small', text: rnd.done ? `The last round is done: every skill is at the target, ${rnd.level}.`
+      : `Round ${rnd.n}${rnd.final ? ', the last' : ''}: every skill to ${rnd.level} (${LEVEL_NAMES[rnd.level]}) before any goes deeper · ${rnd.there} of ${rnd.total} there` });
+  grid.append(group([icon('learn'), 'Now and next'], h('div', { class: 'ov-list' }, roundRow,
     focus ? skillLine(focus, h('span', { class: 'focus-tag', text: 'now' })) : h('div', { class: 'empty-row', text: 'No focus set yet.' }),
     ...nx.map(s => skillLine(s, h('span', { class: 'muted small', text: 'ready' }))),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), 'Skill tree')))));

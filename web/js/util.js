@@ -41,9 +41,10 @@ export function lvClass(l) { return 'l' + Math.max(0, Math.min(5, Math.round(Num
 export function lvChip(l, title) {
   return h('span', { class: 'lv ' + lvClass(l), title: title || `level ${fmtLevel(l)}/5 · ${LEVEL_NAMES[Math.round(l)] || ''}`, text: fmtLevel(l) });
 }
-// thin bar coloured by level, optional target marker
-export function meter(l, target = null, cls = '') {
+// thin bar coloured by level, optional target marker (and the current round's level, dashed: web/js/rounds.js)
+export function meter(l, target = null, cls = '', round = null) {
   const m = h('span', { class: `meter ${lvClass(l)} ${cls}`, title: `level ${fmtLevel(l)}/5` }, h('i', { style: { width: Math.max(0, Math.min(1, l / 5)) * 100 + '%' } }));
+  if (round && round < target) m.append(h('span', { class: 'tgt rnd', style: { left: `calc(${round / 5 * 100}% - 1px)` } }));
   if (target) m.append(h('span', { class: 'tgt', style: { left: `calc(${target / 5 * 100}% - 1px)` } }));
   return m;
 }

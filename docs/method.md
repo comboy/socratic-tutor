@@ -552,7 +552,8 @@ integrative problem. If they pass, summarise their weakest areas and suggest wha
 `easier`/`harder`, `show progress` (summarise the skill map in prose; the UI already draws it),
 `review <skill>` (a review question on that skill),
 `recap <skill>` (a short recap of what they covered, linking the earlier explanations),
-`two threads: on` / `two threads: off` (above, "Two threads").
+`two threads: on` / `two threads: off` (above, "Two threads"),
+`next round: …` (Progress, once a round is done: `bin/learn round next`; docs/protocol.md "Rounds").
 There's no pause button (removed at the learner's request): notes are kept current after every
 reply, so they can leave or close the session whenever it's idle. A `pause` in older journals, or
 typed, needs only a short goodbye.

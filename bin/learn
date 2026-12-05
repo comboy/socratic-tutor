@@ -73,13 +73,21 @@ function defaultTopic() {
 }
 // Topic for a command: --topic, else a leading positional that names a topic, else the default.
 // strict: the first positional is a topic or a skill id, so a word that isn't a topic is a mistake.
+// A topic's name anywhere else among the positionals was meant as the topic, put in the wrong place
+// (`legend set <topic> key …` stored the topic as the key and the key as the colour; `track open
+// <topic> "a" "b"` titled thread a with it): with no topic given, refused before anything is written;
+// with one given, a warning (it may really be meant as text).
 function topicOf(f, strict = false) {
-  let t = f.topic;
-  if (!t && f._.length && S.listTopics().includes(f._[0])) t = f._.shift();
-  else if (!t && strict && /^[a-z][a-z0-9-]*$/.test(f._[0] || '')) die(`unknown topic ${f._[0]} (topics: ${S.listTopics().join(', ') || 'none'})`);
+  const topics = S.listTopics();
+  let t = f.topic, given = !!t;
+  if (!t && f._.length && topics.includes(f._[0])) { t = f._.shift(); given = true; }
+  else if (!t && strict && /^[a-z][a-z0-9-]*$/.test(f._[0] || '')) die(`unknown topic ${f._[0]} (topics: ${topics.join(', ') || 'none'})`);
   t = t || defaultTopic();
   if (!t) die('no topic yet; pass --topic');
-  if (!S.listTopics().includes(t)) die(`unknown topic ${t}`);
+  if (!topics.includes(t)) die(`unknown topic ${t}`);
+  const stray = f._.find(a => topics.includes(a));
+  if (stray && !given) die(`"${stray}" is a topic, but in that place it would be taken as data, not as the topic; nothing was changed. Name the topic with --topic ${stray} (\`bin/learn help\` shows where each command takes it)`);
+  if (stray) console.error(`learn: warning: "${stray}" is also a topic's name; it is taken here as data, not as the topic (${t})`);
   return t;
 }
 const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 60e3)} min ago` : ms < 36 * 3600e3 ? `${Math.round(ms / 3600e3)} h ago` : `${Math.round(ms / 86400e3)} days ago`;
@@ -153,6 +161,8 @@ bin/learn question withdraw [t] <id> [--note "why"]   close an open question nob
                                          needed) without asking a new one; review questions held behind it come through
 bin/learn level [t] <skill> <0-5> "reason"
 bin/learn focus [t] <skill>              set the current focus
+bin/learn round [t] [to <level> | next | off]   rounds: the topic in passes, every skill to a level, then deeper
+                                         (docs/protocol.md "Rounds"); no argument: how far the current one is
 bin/learn note <review|hole|parked|misconception> [--skill id|@foundation] [--ref msg] [--due 3d] "text"
 bin/learn note question [--needs 2.1,2.3,@chem] [--ref msg[,msg]] [--short "the answer in a line"] [--answer msg] [--remark "…"] [--skill id] [--by msg] "the question"
                                          a question of the learner's, kept until answered properly; --needs: the skills the
@@ -355,7 +365,8 @@ commands.resume = () => {
     const open = notes.items.filter(n => n.status === 'open' && n.skill === String(s.id)).length;
     tree.push(`${parent ? '    ' : '  '}${s.id}  ${s.name}  ${lv}${s.needs?.length ? `  needs ${s.needs.join(',')}` : ''}${open ? `  (${open} note${open > 1 ? 's' : ''})` : ''}${meta.focus === s.id ? '   ◀ FOCUS' : ''}`);
   });
-  sec(`Skill tree (target ${meta.target}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n'));
+  const round = S.roundState(meta);
+  sec(`Skill tree (target ${meta.target}${round ? `; ${S.roundLine(round)}` : ''}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n') + (round ? '\n' + roundSummary(meta) : ''));
 
   const tracks = S.tracksState(J);
   if (tracks.open) sec('Two threads are open (experiment against latency: docs/method.md "Two threads")',
@@ -1165,6 +1176,9 @@ commands.level = async () => {
   const e = await viaServer('POST', '/api/level', { topic, skill, level: Number(lvl), reason: reason.join(' ') }, () => S.setLevel(topic, skill, lvl, reason.join(' ')));
   console.log(`${topic} ${skill}: ${e.from} → ${e.to}`);
   nowReady();
+  // the level that completes a round is the moment to say so (web/js/rounds.js)
+  const r0 = S.roundState(meta);
+  if (r0 && !r0.done && S.roundState(S.loadTopicMeta(topic))?.done) console.log(roundSummary(S.loadTopicMeta(topic)));
   // a rise is when the cheat sheet falls behind (app/wikireview.js cheatsheetState): said here, where the attention is
   if (Number(e.to) > Number(e.from)) try { const W = require('../app/wikireview'), c = W.cheatsheetState(topic); if (W.cheatsheetBehind(c)) console.log(W.cheatsheetLine(c)); } catch {}
 };
@@ -1182,6 +1196,50 @@ commands.focus = () => {
   // reach (a drug acting on a synapse, asked with neurons at level 1, 2026-12-04): say so here.
   const low = (S.findSkill(meta, f._[0]).needs || []).map(id => S.findSkill(meta, id)).filter(n => n && (n.level || 0) < 2);
   if (low.length) console.log(`note: it builds on ${low.map(n => `${n.id} ${n.name} (level ${n.level || 0})`).join(', ')}: teach what it needs from there first, or keep its questions off it.`);
+  // in a round, a skill already at the round's level is depth before breadth
+  const r = S.roundState(meta), sk = S.findSkill(meta, f._[0]);
+  if (r && !r.done && !sk.children?.length && (Number(sk.level) || 0) >= r.level)
+    console.log(`note: ${sk.id} is at ${sk.level}, already at round ${r.n}'s level (${r.level}), while ${r.below.length} skill(s) are still below it (${belowList(r, 6)}): fine if the learner asked for it; otherwise the round comes first.`);
+};
+
+// Rounds (web/js/rounds.js, docs/protocol.md "Rounds"): the topic in passes, every skill to a level
+// before any goes deeper; the last round's level is the target.
+const belowList = (r, n = 12) => r.below.slice(0, n).map(s => `${s.id} (${Number(s.level) || 0})`).join(', ') + (r.below.length > n ? ` and ${r.below.length - n} more` : '');
+function roundSummary(meta) {
+  const r = S.roundState(meta);
+  if (!r) return null;
+  const head = `Round ${r.n}${r.since ? ` (since ${r.since})` : ''}, ${r.final ? `the last: every skill to the target, ${r.level}` : `every skill to level ${r.level}`}: ${r.there} of ${r.total} skills there.`;
+  if (!r.done) return `${head} Below it: ${belowList(r)}. Teach across these before taking any skill past ${r.level}, unless the learner asks to.`;
+  if (r.final) return `${head} The last round is done: every skill is at the target; the final assessment comes next (docs/method.md "Finishing a topic").`;
+  return `${head} Round ${r.n} is done. Tell the learner in a line, when the lesson reaches a pause, that the next round takes every skill to ${r.level + 1}, and start it: \`bin/learn round next\` (or stay, if they would rather).`;
+}
+commands.round = () => {
+  const f = flags(argv, {});
+  const topic = topicOf(f);
+  const meta = S.loadTopicMeta(topic), target = Number(meta.target) || 4;
+  const [op, arg] = f._;
+  const usage = 'usage: round [t] [to <level> | next | off]';
+  const r = S.roundState(meta);
+  if (!op) { console.log(r ? roundSummary(meta) : `${topic}: no rounds (one target: ${target}). Start one: bin/learn round ${topic} to <level>, e.g. to 2: every skill to level 2 first.`); return; }
+  let level, n;
+  if (op === 'to') {
+    level = Number(arg);
+    if (!Number.isInteger(level) || level < 1 || level > target) die(`round to: a whole level from 1 to the target (${target}), got ${arg ?? 'nothing'}\n${usage}`);
+    n = r ? (level > r.level ? r.n + 1 : r.n) : 1;
+  } else if (op === 'next') {
+    if (!r) die(`no round yet in ${topic}: start one with \`bin/learn round ${topic} to <level>\``);
+    if (r.final) die(`round ${r.n} is already the last (to the target, ${target})`);
+    level = r.level + 1; n = r.n + 1;
+    if (!r.done) console.log(`note: round ${r.n} is not done: ${r.below.length} skill(s) still below ${r.level} (${belowList(r, 6)}).`);
+  } else if (op === 'off') {
+    if (!r) { console.log(`${topic}: no rounds already`); return; }
+    delete meta.round; S.saveTopicMeta(topic, meta);
+    console.log(`${topic}: no rounds; the target (${target}) alone.`);
+    return;
+  } else die(usage);
+  meta.round = { n, level, since: r && r.n === n ? r.since : S.localDate() };
+  S.saveTopicMeta(topic, meta);
+  console.log(`${topic}: ` + roundSummary(meta));
 };
 
 // The learner's own questions (note kind "question"; web/js/asked.js has what "ready" means).

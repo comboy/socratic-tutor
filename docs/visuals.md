@@ -42,9 +42,12 @@ at, or ask. Parameters go after `?`, joined by `&`:
   motion beside text pulls the eye off the text.
 - anything else is the visual's own (its `params:` line says).
 
-`bin/learn resume` lists the ready visuals for the focus, what comes next and the open reviews,
-each with what it shows, when to use it and its steps. `bin/learn visuals find <words>` searches
-all of them; `visuals show <name>` prints everything about one. `post` refuses a `visual:` that
+`bin/learn resume` prints the ready visuals for the focus and the pending question whole (what
+each shows, when to use it, its steps and parameters), those for what comes next and the open
+reviews in one line each (name, skills, title), and the rest by name: printed whole, every visual
+made the section grow without end (18 KB for 15 visuals). `bin/learn visuals find <words>` searches
+all of them; `visuals show <name>` prints everything about one: look there before embedding one
+you saw only by name. `post` refuses a `visual:` that
 doesn't exist and tells you when one is still a draft.
 
 Wished you had one? One line, then carry on teaching:
@@ -230,7 +233,7 @@ Two things it measures came from one visual that passed every check and still fa
   parameters that give it), because a tutor picks a visual mid-lesson and never reads a check
   report: one embedded a busy visual twice in a message, the second time as a question's only
   source, on its first showing, and the learner couldn't read it. So `bin/learn visuals`,
-  `visuals show`, `find` and `resume` print a line per visual ("to read: as embedded 12
+  `visuals show`, `find` and `resume` (for the visuals it prints whole) print a line per visual ("to read: as embedded 12
   labels/40 words · step 1 8/20 · step 2 45/210 BUSY · ?upto=2 …"), and `post` says so after a
   message that embeds a busy frame, or that asks a question over a visual no earlier message
   showed this learner (it reads the journal for that). A frame that was never drawn (a visual

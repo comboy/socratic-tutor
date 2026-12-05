@@ -2,6 +2,7 @@
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
 import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
+import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
@@ -377,13 +378,15 @@ export function renderLeft() {
   due.splice(0, due.length, ...noteDue.map(n => ({ note: n, s: (n.skill && flatSkills(m.skills).find(x => x.id === n.skill)) || { id: n.skill || '', name: '', level: 0 } })),
     ...due.filter(x => !noteSkills.has(x.s.id)));
   due.length = Math.min(due.length, 8);
-  const anyCollapsed = Object.values(collapsed).some(Boolean);
+  const anyCollapsed = Object.values(collapsed).some(Boolean), rnd = roundState(m);
   el.replaceChildren(
     group('Progress', h('div', { class: 'prog ' + lvClass(ov) },
       h('div', { class: 'prog-title', text: m.title, title: m.title }),
       h('div', { class: 'prog-row' }, h('span', { class: 'prog-big' }, fmtLevel(Math.round(ov * 10) / 10), h('small', { text: ' / 5' })), h('span', { class: 'prog-name', text: LEVEL_NAMES[Math.round(ov)] })),
-      meter(ov, m.target, 'big'),
-      h('div', { class: 'prog-sub' }, h('span', { text: `Target ${m.target} · ${LEVEL_NAMES[m.target]}` }), h('span', { text: `${Math.round(ov / 5 * 100)}%` })))),
+      meter(ov, m.target, 'big', rnd?.level),
+      h('div', { class: 'prog-sub' }, h('span', { text: `Target ${m.target} · ${LEVEL_NAMES[m.target]}` }), h('span', { text: `${Math.round(ov / 5 * 100)}%` })),
+      rnd ? h('div', { class: 'prog-round' + (rnd.done ? ' done' : ''), title: `Taught in rounds: every skill to level ${rnd.level} (${LEVEL_NAMES[rnd.level]}) before any goes deeper${rnd.final ? '; this is the last round, to the target' : `, then the next round; the last one is the target, ${rnd.target}`}. ${rnd.there} of ${rnd.total} skills are there.` },
+        h('span', {}, h('b', { text: `Round ${rnd.n}` }), ` · every skill to ${rnd.level}`), h('span', { text: rnd.done ? 'done' : `${rnd.there} of ${rnd.total}` })) : null)),
     group(['Skills', h('span', { class: 'count', text: String(flatSkills(m.skills).filter(s => !s.children?.length).length) }), h('span', { class: 'spacer' }),
       h('button', { class: 'linkish small', text: anyCollapsed ? 'Expand all' : 'Collapse all', onclick: () => {
         const next = {}; if (!anyCollapsed) for (const s of m.skills) if (s.children?.length) next[s.id] = true;

@@ -100,6 +100,11 @@ function checkTopic(slug) {
     if (String(n) === String(s.id)) bad('topic.json', `skill ${s.id} needs itself`);
   }
 
+  if (meta.round != null) {
+    const r = meta.round, t = Number(meta.target) || 4;
+    if (!Number.isInteger(Number(r?.level)) || r.level < 1 || r.level > t) bad('topic.json', `round: level must be a whole level from 1 to the target (${t}), is ${JSON.stringify(r?.level)} (bin/learn round)`);
+    else if (r.n != null && !(Number.isInteger(r.n) && r.n >= 1)) bad('topic.json', `round: n must be the round's number (1, 2, …), is ${JSON.stringify(r.n)}`);
+  }
   const glossary = S.readGlossary(slug);
   if (meta.legend != null && !Array.isArray(meta.legend)) bad('topic.json', 'legend must be a list of { key, color, label, term }');
   const lkeys = new Set(), lcolors = new Map();
