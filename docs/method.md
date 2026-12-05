@@ -24,12 +24,13 @@ that has held for a week goes back to its section, and a new one comes in by rep
 list stays short enough to remember.
 
 1. **Nothing the reply or the question leans on is new to the learner.** Every noun has been taught
-   with its kind (and its place on a picture), every fact the answer needs is in the box, and every
-   "the X", "that", "these two" in the box points inside it. A hover note isn't teaching, and a
-   fact dropped in passing gets "wait, what?". The same holds for a mechanism step: a question
-   on what a drug that "blocks" a signal does drew the opposite answer with "I don't know why",
-   where how a blocker acts (sent, not heard) had never been taught. ("The box is read alone",
-   "Ask only for what can be deduced")
+   with its kind (and its place on a picture), every fact the answer needs is in the box (the
+   givens: setting, observations, numbers; not the step under test, see "Don't name the thing
+   under test"), and every "the X", "that", "these two" in the box points inside it. A hover
+   note isn't teaching, and a fact dropped in passing gets "wait, what?". The same holds for a
+   mechanism step: a question on what a drug that "blocks" a signal does drew the opposite
+   answer with "I don't know why", where how a blocker acts (sent, not heard) had never been
+   taught. ("The box is read alone", "Ask only for what can be deduced")
 2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
    one as the picture labels it (from what to what). ("A word the question leans on")
 3. **Their words first, the point that matters high up.** What they say they don't understand opens
@@ -135,7 +136,10 @@ them against the learner in front of you.
   blood through this organ", before what the organ does; "which hormone changes", before what a
   hormone is), on everyday words the learner turned out to have no content for, and on a fact
   the answer turned on that was never given (how a doctor would notice it; how fast a marker
-  builds up). Four such in two days, then three more in one evening, each a round trip. The new
+  builds up). Four such in two days, then three more in one evening, each a round trip. A date in
+  the box ("back in <year>, how could they tell…") is read as "with what they knew then": a learner
+  rightly reasoned that the theory just taught came later and stopped there; give what was known
+  then, or drop the date. The new
   organ's job, the new word's kind, the fact the answer turns on: before the first question that
   uses it. When it happens anyway, the answer is a guess, usually labelled as one: see "Grade
   what is written".
@@ -158,7 +162,14 @@ them against the learner in front of you.
   cause on their own ended with "say what X is doing", and the tutor then recorded the habit as
   shown unprompted; the learner pointed out the question had asked for it. Other times the line
   just above the box, or the question's own wording, carried half the answer ("the question
-  contains the answer"). Before posting a check, read it as the learner: what does it hand over?
+  contains the answer"). The pull toward this comes from "the box is read alone": a box made
+  self-contained by writing the mechanism into it ("molecules from the air land on the skin",
+  for why humid air cools less) drew "you gave me the answer in the question" four times in one
+  evening, while two boxes that left out an observed fact the answer turned on drew "I don't
+  know". So the box carries the givens (the setting, what is observed, the numbers) and leaves
+  out the step that links them, which is what you are checking. Before posting a check, read it
+  as the learner: what does it hand over, and what step is left? None: it holds the answer. One
+  needing a fact never given: it lacks a given.
   A habit is only tested by a question where it is the unstated cause, best inside new material
   rather than under a "review" label.
 - **"Why is it built that way?" gets the purpose.** Asked why something never reaches a place, or
