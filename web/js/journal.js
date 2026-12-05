@@ -249,6 +249,13 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    in the other thread (after a send the box goes there). Not one that stood in the thread they
 //    last sent in when they sent: they wrote there without answering it (a question of their own,
 //    a button) and wait for the reply;
+//  - the reply to a question of theirs or a button they pressed (an ask or an action; its replyTo,
+//    which `post` sets to their latest entry in the thread) is shown at once in that thread, whatever
+//    is open in the other one: they asked for it and wait on it. A reply held there made them answer
+//    something else first or find "Show it now" (#175: "show progress" while the same send revealed a
+//    review question in b; #176: an "ask about this" in a with b's review question on screen). Only
+//    the first message that replies to it (and its burst); "skip" on a review question is no such
+//    request: the next one is what it brings;
 //  - what is held is shown at their next send, in either thread (any message of theirs: an
 //    instruction or an app remark too), right after it, in post order, its grade mark with it; or
 //    the moment nothing is open any more (a withdrawal, a grade closing the last open question);
@@ -293,6 +300,7 @@ export function queueState(J, meta = metaIds(J)) {
   const gone = new Set();   // withdrawn
   let burst = { a: null, b: null };   // the tutor's last lesson message per thread since the learner's last send
   const decided = new Map();   // a message its grade decided for (they go together): id -> held
+  const awaited = new Map();   // the learner's asks and buttons not replied to yet: id -> its thread
   const onScreen = () => [st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean);
   const blocking = () => onScreen().some(q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED);
   // a send of the learner: where they are now (what was on screen in that thread is behind them), then what is held comes
@@ -330,6 +338,7 @@ export function queueState(J, meta = metaIds(J)) {
   const holds = x => {
     const b = burst[trackOf(x)];
     if (b && Date.parse(x.ts) - Date.parse(b.ts) <= BURST_MS) return hidden.has(b.id);
+    if (x.replyTo && awaited.get(x.replyTo) === trackOf(x)) return false;
     return blocking();
   };
   for (let i = 0; i < J.length; i++) {
@@ -380,6 +389,7 @@ export function queueState(J, meta = metaIds(J)) {
         if (held) { hidden.add(e.id); holding.push(e); }
         else if (e.question && !gone.has(e.id)) { s.pending = s.lastQ = e; past.set(e.id, 0); }
         if (tracksOpen) burst[t] = e;
+        if (e.replyTo) awaited.delete(e.replyTo);
       }
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
@@ -395,6 +405,7 @@ export function queueState(J, meta = metaIds(J)) {
       // the questions on screen this answer didn't close, in either thread: passed over once more
       if (e.kind === 'answer' && !e.imported) for (const x of was) if (x !== q && x !== closedBy.get(e.id)) past.set(x.id, (past.get(x.id) || 0) + 1);
       if (isSend(e)) sent(e, tracksOpen);
+      if (tracksOpen && !e.imported && (e.kind === 'ask' || (e.kind === 'action' && !(q?.queue && /^skip\b/i.test(e.text || ''))))) awaited.set(e.id, t);
       if (!tracksOpen || !isSend(e)) release(t, e);
     }
     // nothing open on the learner's screen any more: what is held comes now
