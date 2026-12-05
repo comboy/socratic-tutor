@@ -371,6 +371,7 @@ function readPages(slug) {
 const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
 const ASKED = require('../web/js/asked.js');
+const { roundState, roundLine } = require('../web/js/rounds.js');
 const { metaIds, privateIds, pendingQuestion, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, withdrawn, finalGrades } = require('../web/js/journal.js');
 function termPagesDir(slug) { return path.join(topicDir(slug), 'terms'); }
 function readTermPages(slug) {
@@ -991,5 +992,5 @@ module.exports = {
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn,
-  hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
+  roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
 };

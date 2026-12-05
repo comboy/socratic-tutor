@@ -323,6 +323,7 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
 
     bin/learn level [t] <skill> <0-5> "reason"     # levels: earned, see docs/method.md
     bin/learn focus [t] <skill>                    # the current focus (shown in the UI)
+    bin/learn round [t] [to <level> | next | off]  # rounds: every skill to a level, then deeper (below)
     bin/learn note review|hole|parked|misconception [--skill id|@foundation] [--ref msg] [--due 3d] "text"
     bin/learn note done <id> ["outcome"] [--by msg] # close a note (a review passed, a hole fixed, a question answered in full by msg)
     bin/learn note question [--needs 2.1,2.3,@chem] [--ref msg[,msg]] [--short "answer in a line"] [--answer msg] [--remark "…"] "their question"
@@ -359,6 +360,18 @@ reuse a drawing. Where `recent` and `resume` shorten a long message they do it b
 what went (`… 412 chars …`, `… 6 more rows`, `… 2 paragraphs, 900 chars`): a `:::question` is
 always whole and a table keeps its header and first rows, because the next message usually
 refers to exactly those. The learner's own messages are never shortened or changed.
+
+**Rounds.** A broad topic taught straight at its target gets one branch deep while the rest of
+the tree is still unknown, and the learner then meets questions that rest on branches never
+taught; the learner asked for passes instead (2026-12-05: once the basics are in place,
+"upgrade" to a deeper round). `bin/learn round [t] to 2` makes it a thing the app knows: round 1
+takes every skill to 2, `round next` starts the next one a level deeper, and the last round's
+level is the target. `resume` says how far the round is and which skills are still below it,
+`focus` and `level` say when a skill goes past the round or the round is done, and the learner
+sees it in the sidebar and on Progress, where a finished round offers "Go deeper" (an action
+`next round: …` that reaches you: run `round next` and say what the round will cover). A topic
+without a round is taught to its target as before; a narrow one rarely needs rounds. Use your
+judgment within a round too: a learner who asks to go deep on one thing should get to.
 
 **Term pages** (`terms/<name>.md`: one per glossary term, what goes in them in `docs/method.md`,
 format in `docs/formats.md`) are written *during* the lesson, by you, because you have the context: right

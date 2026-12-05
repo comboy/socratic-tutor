@@ -69,6 +69,8 @@ evidently know and to probe the foundations that looked shaky elsewhere.
 When the diagnostic is done, say so in the thread you stop feeding (an empty thread reads as a
 bug), then post in a a short summary: what they already know (be specific), the gaps, and the proposed order
 (branch by branch, with one line of why), plus any weak foundation worth a short side topic.
+For a broad topic (many branches, most at 0-1), propose doing it in rounds: every skill to 2
+first, then deeper (`bin/learn round to 2`; docs/protocol.md, "Rounds").
 Ask whether to start there or somewhere else. Set the focus (`bin/learn focus`), write "Resume
 here" in progress.md, add what you learned about them to `data/learner/knowledge.md` (and to
 `profile.md` if they told you how they like to learn), commit. Then start teaching

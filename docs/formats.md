@@ -269,6 +269,10 @@ have to hold in their head. Use concrete small numbers (d=3 or 4), with labelled
 A parent with children shows the average of its children. Its own `level` is ignored.
 Ids are stable strings. Don't renumber; append new ids.
 
+Optional `"round": { "n": 1, "level": 2, "since": "2026-12-05" }`: the topic is taught in rounds
+and round n takes every leaf skill to `level` (1 to the target) before any goes deeper; set with
+`bin/learn round` (docs/protocol.md, "Rounds"). Absent: the target alone.
+
 Optional per-skill fields (all rendered as markdown, so `msg:` links work everywhere):
 - `summary`: markdown recap of what the learner has actually covered for this skill, in a
   few bullets with `msg:` links to the explanations. It's the "refresh my memory" text on

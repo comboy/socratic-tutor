@@ -2842,6 +2842,59 @@ async function main() {
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
+  await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
+    // the commands, on a copy without a server (level appends to the journal)
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-rounds-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 347) }, encoding: 'utf8', timeout: 60000 });
+    try {
+      assert(/cells: no rounds \(one target: 4\)/.test(run('round', 'cells').stdout), 'none yet');
+      const before = run('resume', 'cells').stdout;
+      assert(/## Skill tree \(target 4; focus -; /.test(before) && !/Round /.test(before), 'resume without a round is as before');
+      assert(/no round yet/.test(run('round', 'cells', 'next').stderr) && /a whole level from 1 to the target \(4\)/.test(run('round', 'cells', 'to', '5').stderr), 'refusals');
+      assert(/Round 1 \(since \d{4}-\d\d-\d\d\), every skill to level 1: 0 of 7 skills there\. Below it: 1\.1 \(0\), 1\.2 \(0\)/.test(run('round', 'cells', 'to', '1').stdout), 'round 1 started');
+      for (const s of ['1.1', '1.2', '2.1', '2.2', '2.3', '3.1']) assert(!/Round/.test(run('level', 'cells', s, '1', 'x').stdout), 'quiet until the last');
+      assert(/Round 1 is done\. Tell the learner[^\n]*every skill to 2[^\n]*bin\/learn round next/.test(run('level', 'cells', '3.2', '1', 'x').stdout), 'the level that completes the round says so');
+      assert(/Round 2 [^\n]*every skill to level 2: 0 of 7/.test(run('round', 'cells', 'next').stdout), 'next');
+      run('level', 'cells', '1.1', '2', 'x');
+      assert(/note: 1\.1 is at 2, already at round 2's level \(2\), while 6 skill\(s\) are still below it/.test(run('focus', 'cells', '1.1').stdout), 'focus past the round is said');
+      const r = run('resume', 'cells').stdout;
+      assert(/## Skill tree \(target 4; round 2 \(every skill to 2\): 1 of 7 there; focus 1\.1;/.test(r) && /^Round 2 [^\n]*1 of 7 skills there\. Below it: 1\.2 \(1\), 2\.1 \(1\)/m.test(r), 'resume: ' + r.slice(r.indexOf('## Skill tree'), r.indexOf('## Skill tree') + 700));
+      const tj = path.join(copy, 'topics/cells/topic.json'), m = JSON.parse(fs.readFileSync(tj, 'utf8'));
+      fs.writeFileSync(tj, JSON.stringify({ ...m, round: { n: 1, level: 7 } }));
+      assert(/round: level must be a whole level from 1 to the target/.test(run('check', 'cells').stdout + run('check', 'cells').stderr), 'check');
+      fs.writeFileSync(tj, JSON.stringify(m));
+      assert(/no rounds; the target \(4\) alone/.test(run('round', 'cells', 'off').stdout) && !('round' in JSON.parse(fs.readFileSync(tj, 'utf8'))), 'off');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+    // the UI, on the demo topic: a round under way, then done
+    const T = path.join(HOME, 'topics/demo/topic.json'), saved = fs.readFileSync(T, 'utf8');
+    const served = fn => until(async () => fn(await api('/api/topic/demo')), 'the server serves the change');
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert(!(await page.eval(`!!document.querySelector('#left .prog-round, #left .meter .tgt.rnd')`)), 'no round: the sidebar as before');
+      learn('round', 'demo', 'to', '3');
+      const st = JSON.parse(fs.readFileSync(T, 'utf8')), leaves = [];
+      const walk = ss => { for (const s of ss || []) s.children?.length ? walk(s.children) : leaves.push(s); }; walk(st.skills);
+      const there = leaves.filter(s => (s.level || 0) >= 3).length;
+      const row = await page.waitFor(`document.querySelector('#left .prog-round')?.textContent`, { timeout: 8000 });
+      assert(row === `Round 1 · every skill to 3${there} of ${leaves.length}` && await page.eval(`!!document.querySelector('#left .prog .meter .tgt.rnd')`), 'sidebar: ' + row);
+      await page.shot('rounds-sidebar');
+      await page.nav(`${BASE}/#/demo/notebook/progress`, 900);
+      assert(new RegExp(`Round 1: every skill to 3 \\(can do with help\\) before any goes deeper · ${there} of ${leaves.length} there`).test(await page.waitFor(`document.querySelector('.ov-grid')?.textContent`)), 'progress: under way');
+      // done: every leaf at 3 or more
+      const done = JSON.parse(fs.readFileSync(T, 'utf8')); const raise = ss => { for (const s of ss || []) s.children?.length ? raise(s.children) : (s.level = Math.max(s.level || 0, 3)); }; raise(done.skills);
+      fs.writeFileSync(T, JSON.stringify(done, null, 2));
+      await served(t => !(function low(ss) { return (ss || []).some(s => s.children?.length ? low(s.children) : (s.level || 0) < 3); })(t.meta.skills));
+      const btn = await page.waitFor(`[...document.querySelectorAll('.ov-grid .round-done button')].map(b => b.textContent + '|' + b.title).join()`, { timeout: 8000 });
+      assert(/^Go deeper: round 2\|Ask the tutor to start round 2: every skill to level 4/.test(btn) && /Round 1 is done: every skill is at 3 or above/.test(await page.eval(`document.querySelector('.ov-grid .round-done').textContent`)), 'the next round offered: ' + btn);
+      assert(/done$/.test(await page.eval(`document.querySelector('#left .prog-round').textContent`)), 'sidebar: done');
+      await page.shot('rounds-progress-done');
+    } finally {
+      fs.writeFileSync(T, saved);
+      await served(t => !t.meta.round);
+      await page.nav(`${BASE}/#/demo/learn`, 600);
+    }
+  });
   await test('wiki main page: the lead on top; every skill, page and term once, under its chapter of the tree; what was not reached is fog; the questions link', async () => {
     const T = path.join(HOME, 'topics/demo'), topicJson = fs.readFileSync(path.join(T, 'topic.json'), 'utf8');
     const served = fn => until(async () => fn(await api('/api/topic/demo')), 'the server serves the change');
