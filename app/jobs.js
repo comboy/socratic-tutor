@@ -123,6 +123,13 @@ function processSignals(st, since) {
     try { const txt = execFileSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8', timeout: 30000, stdio: ['ignore', 'pipe', 'ignore'] }); const n = Buffer.byteLength(txt); sizes.push(`${slug} ${Math.round(n / 1024)} KB (~${Math.round(n / 4000)}k tokens)`); } catch {}
   }
   if (sizes.length) out.push(`- a tutor's start: \`bin/learn resume\` prints ${sizes.join(', ')}`);
+  // the learner's profile and knowledge are printed whole at every start of every topic: when they
+  // grow past ~25 KB together, appended rules are drowning the ones that matter (12-05: 66 KB)
+  try {
+    const kb = f => Math.round(Buffer.byteLength(S.readText(path.join(S.LEARNER, f), '')) / 1024);
+    const p = kb('profile.md'), k = kb('knowledge.md');
+    out.push(`- of which the same in every topic: learner/profile.md ${p} KB, learner/knowledge.md ${k} KB${p + k > 25 ? ' (over ~25 KB together: worth condensing into one current picture)' : ''}`);
+  } catch {}
   try {
     const recs = require('./sysstats').readSessions().filter(r => r.startedAt >= since && r.tokens);
     if (recs.length) { const t = recs.map(r => r.tokens).sort((a, b) => a - b); out.push(`- tutor sessions started since: ${recs.length}, context at their last look median ${Math.round(t[t.length >> 1] / 1000)}k tokens, largest ${Math.round(t.at(-1) / 1000)}k`); }
