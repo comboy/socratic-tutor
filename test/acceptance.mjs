@@ -56,7 +56,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, ...Array.from({ length: 15 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, ...Array.from({ length: 16 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -3415,6 +3415,23 @@ async function main() {
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.fast, 'the second call read every lesson again: ' + JSON.stringify(r));
     assert(r.before === 'mentioned' && r.after === 'explained', 'a corrected message is read again: ' + JSON.stringify(r));
+  });
+  await test('asked before: post says when a question box is close to one the learner answered hours or days ago, and not for a new one', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asked-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'demo'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, ...a) => { const r = run(['post', '--topic', 'demo', ...tr, ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      // the fixture's 2026-01-06.5, answered then: "Why do q and k come from different matrices, instead of just scoring x_bank · x_river directly?"
+      let out = post('Back to attention.\n\n:::question\nWhy would q and k come from two different matrices, rather than scoring x_bank · x_river directly?\n:::', '--expect', 'asymmetry');
+      const id = (out.match(/posted message (\S+)/) || [])[1];
+      assert(new RegExp(`^asked before: this question box is close to 2026-01-06\\.5 \\(2026-01-06\\), which the learner answered in \\S+: "Why do q and k.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
+      assert(!/^asked before:/m.test(out), 'a new question: ' + out);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untaught-'));

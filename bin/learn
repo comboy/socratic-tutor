@@ -1069,6 +1069,9 @@ function postNudges(topic, text, msg, question) {
   // glossary terms the question box leans on that no lesson explained (app/check.js unexplainedUse)
   const unexpl = C.unexplainedUse(topic, msg, { J });
   if (unexpl.length) out.push(`untaught: the question box leans on ${unexpl.map(x => `"${x.term}"`).join(', ')}, which no lesson has explained (never given in bold, no page; used in ${unexpl.map(x => x.n).join(', ')} lesson message${unexpl.length === 1 && unexpl[0].n === 1 ? '' : 's'}): the learner has only seen ${unexpl.length > 1 ? 'them' : 'it'} in passing, and the card says "mentioned, not explained yet". If the answer needs ${unexpl.length > 1 ? 'them' : 'it'}, explain ${unexpl.length > 1 ? 'each' : 'it'} above the box in a line, the term in bold: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  // a question box the learner already answered hours or days ago (app/check.js repeatedQuestion)
+  const rep = question && C.repeatedQuestion(topic, msg, { J });
+  if (rep) { const box = rep.text.replace(/\s+/g, ' ').trim(); out.push(`asked before: this question box is close to ${rep.id} (${rep.ts.slice(0, 10)}), which the learner answered in ${rep.answer}: "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (shared: ${rep.shared.slice(0, 8).join(', ')}). Asked again, it reads as a test of what they already showed. Unless it's a deliberate review, replace it with a new angle before they answer: \`bin/learn post --corrects ${id} --note "…"\`.`); }
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
   const W = require('../app/wikireview');
   // (only a message that counts, so a run of review questions doesn't say the same number again)
