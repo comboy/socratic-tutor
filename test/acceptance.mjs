@@ -781,6 +781,14 @@ async function main() {
     } finally { fs.writeFileSync(f, orig); }
     assert(!/Possibly stale/.test(learn('resume', 'demo')), 'clean progress.md: no warning');
   });
+  await test('a term page with text after its :::fog block: check says to put it above (the fog closes the page)', async () => {
+    const f = path.join(HOME, 'topics/demo/terms/temperature.md'), orig = fs.readFileSync(f, 'utf8');
+    try {
+      assert(/^:::fog/m.test(orig) && !/after the :::fog/.test(learn('check', 'demo')), 'the fixture page ends with its fog: no warning');
+      fs.writeFileSync(f, orig + '\nAppended in a later lesson.\n');
+      assert(/terms\/temperature\.md: text after the :::fog block/.test(learn('check', 'demo')), 'warned');
+    } finally { fs.writeFileSync(f, orig); }
+  });
   await test('share check finds personal traces in a code repo (topic titles, home path, data files in history); share export makes a fresh one-commit repo', async () => {
     const R = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-share-')), X = path.join(os.tmpdir(), 'learn-share-x-' + process.pid);
     const g = (...a) => execFileSync('git', a, { cwd: R, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });

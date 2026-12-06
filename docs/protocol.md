@@ -382,7 +382,8 @@ judgment within a round too: a learner who asks to go deep on one thing should g
 format in `docs/formats.md`) are written *during* the lesson, by you, because you have the context: right
 after each reply, once `wait` is re-armed (so the learner reads while you write), put what that
 reply taught into the article of each term it taught (`post` lists them, with the file to write:
-new page or extend the existing one), then `bin/learn check`. A background subagent may write it
+new page or extend the existing one; new text goes above the page's closing `:::fog`, and what it
+answered comes out of the fog), then `bin/learn check`. A background subagent may write it
 if you hand it the facts, but now rather than "later": the learner opens these pages when a lesson
 links back to something they've forgotten, and an article that just says "explained
 [here](msg:…)" fails them. A reply still comes first; if a message arrives meanwhile, answer it
