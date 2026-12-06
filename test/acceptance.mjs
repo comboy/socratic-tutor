@@ -3433,6 +3433,27 @@ async function main() {
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-corr-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'demo'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, ...a) => { const r = run(['post', '--topic', 'demo', ...tr, ...a], text); assert(r.status === 0, r.stderr); return (r.stdout.match(/posted message (\S+)/) || [])[1]; };
+      const a = post('Temperature divides every logit.\n\n:::question\nWhat does T = 2 do?\n:::', '--expect', 'flattens'), b = post('Temperature also scales the gradient.');
+      const f = path.join(copy, 'topics/demo/terms/temperature.md');
+      fs.appendFileSync(f, `\nAs taught in [one lesson](msg:${a}) and [another](msg:${b}).\n`);
+      const old = new Date(Date.now() - 60e3); fs.utimesSync(f, old, old);
+      let r = run(['post', '--topic', 'demo', '--corrects', a, '--note', 'new question'], 'Temperature divides every logit.\n\n:::question\nWhat does T = 3 do?\n:::');
+      assert(r.status === 0, r.stderr);
+      r = run(['post', '--topic', 'demo', '--corrects', b, '--note', 'it was wrong'], 'Temperature does not touch the weights.');
+      assert(r.status === 0, r.stderr);
+      const w = run(['wiki', 'demo', '--only', 'stale', '--all']).stdout;
+      assert(new RegExp(`cites ${b.replace('.', '\\.')}, corrected since`).test(w) && !new RegExp(`cites ${a.replace('.', '\\.')}, corrected`).test(w), w);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untaught-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });

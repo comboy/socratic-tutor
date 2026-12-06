@@ -169,6 +169,11 @@ function reviewTopic(slug) {
   const taught = id => { const s = skills.get(String(id)); return !!s && ((s.level || 0) > 0 || (bySkill.get(String(id)) || []).length > 0); };
   const since = (list, mtime) => (list || []).filter(e => e.ts > mtime);
   const check = linkChecker(slug);
+  // the messages corrected in place, with their latest correction: what pages citing them may not have caught up with
+  // (only where the teaching changed: a question box replaced before it was answered changes no page)
+  const body = t => noCode(String(t || '')).replace(/^:::question[\s\S]*?^:::\s*$/gm, '').replace(/\s+/g, ' ').trim();
+  const corrected = new Map();
+  for (const e of J) if (e.corrected && (e.versions || []).some(v => body(v.text) !== body(e.text))) corrected.set(e.id, { id: e.corrected.ids.at(-1), ts: e.corrected.ts, note: e.corrected.note });
 
   const allPages = S.readPages(slug);
   const termPages = S.readTermPages(slug);
@@ -239,6 +244,9 @@ function reviewTopic(slug) {
     if (d.kind === 'term' && d.words > LONG_TERM) f.push({ type: 'size', text: `long for a term page: ${d.words} words (has it become a chapter, or does it repeat one?)` });
     if (d.kind !== 'lead' && d.words < STUB) f.push({ type: 'size', text: `a stub: ${d.words} words` });
     if (d.kind === 'term' && !d.term) f.push({ type: 'orphan', text: 'no glossary term or alias has this name, so it is not shown' });
+    // a lesson this page cites was corrected after the page was written: the page may still give
+    // what the lesson said before (a term page kept both versions side by side, 2026-12-06)
+    for (const [id, c] of corrected) if (c.ts > d.seen && d.text.includes(`msg:${id}`)) f.push({ type: 'stale', n: 1, text: `cites ${id}, corrected since this page was ${d.read ? 'last read' : 'written'} (${c.id}: ${clip(c.note || '', 80)}): does the page still say what it said before?` });
     if (d.kind === 'term' && d.term) {
       // Taught again, not merely named: a lesson on the term's own skill (or one above or below it)
       // that names it twice or more. Every lesson that named it once flagged 152 of a topic's 244
