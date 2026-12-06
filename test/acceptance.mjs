@@ -3416,7 +3416,7 @@ async function main() {
     assert(r.fast, 'the second call read every lesson again: ' + JSON.stringify(r));
     assert(r.before === 'mentioned' && r.after === 'explained', 'a corrected message is read again: ' + JSON.stringify(r));
   });
-  await test('asked before: post says when a question box is close to one the learner answered hours or days ago, and not for a new one', async () => {
+  await test('asked before: post says when a question box is close to one the learner answered (correctly) hours or days ago; not for one they got wrong, nor a new one', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asked-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
@@ -3425,10 +3425,13 @@ async function main() {
     try {
       const tr = /--track a or --track b/.test(run(['post', '--topic', 'demo'], 'probe').stderr) ? ['--track', 'a'] : [];
       const post = (text, ...a) => { const r = run(['post', '--topic', 'demo', ...tr, ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
-      // the fixture's 2026-01-06.5, answered then: "Why do q and k come from different matrices, instead of just scoring x_bank · x_river directly?"
-      let out = post('Back to attention.\n\n:::question\nWhy would q and k come from two different matrices, rather than scoring x_bank · x_river directly?\n:::', '--expect', 'asymmetry');
+      // the fixture's 2026-01-08.8, answered and graded correct: "What goes wrong if the learning rate is far too large? And far too small?"
+      let out = post('Back to training.\n\n:::question\nWhat goes wrong when the learning rate is much too large, and when it is much too small?\n:::', '--expect', 'diverges / crawls');
       const id = (out.match(/posted message (\S+)/) || [])[1];
-      assert(new RegExp(`^asked before: this question box is close to 2026-01-06\\.5 \\(2026-01-06\\), which the learner answered in \\S+: "Why do q and k.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      assert(new RegExp(`^asked before: this question box is close to 2026-01-08\\.8 \\(2026-01-08\\), which the learner answered in \\S+: "What goes wrong.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      // 2026-01-06.5 was answered wrong: coming back to it is spaced review, not a repeat
+      out = post('Back to attention.\n\n:::question\nWhy would q and k come from two different matrices, rather than scoring x_bank · x_river directly?\n:::', '--expect', 'asymmetry');
+      assert(!/^asked before:/m.test(out), 'a question they got wrong: ' + out);
       out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
@@ -3445,13 +3448,16 @@ async function main() {
       const a = post('Temperature divides every logit.\n\n:::question\nWhat does T = 2 do?\n:::', '--expect', 'flattens'), b = post('Temperature also scales the gradient.');
       const f = path.join(copy, 'topics/demo/terms/temperature.md');
       fs.appendFileSync(f, `\nAs taught in [one lesson](msg:${a}) and [another](msg:${b}).\n`);
-      const old = new Date(Date.now() - 60e3); fs.utimesSync(f, old, old);
+      const g = path.join(copy, 'topics/demo/terms/softmax.md');   // cites a longer id that begins with b's
+      fs.writeFileSync(g, `# softmax\n\nSee [a lesson](msg:${b}9).\n`);
+      const old = new Date(Date.now() - 60e3); fs.utimesSync(f, old, old); fs.utimesSync(g, old, old);
       let r = run(['post', '--topic', 'demo', '--corrects', a, '--note', 'new question'], 'Temperature divides every logit.\n\n:::question\nWhat does T = 3 do?\n:::');
       assert(r.status === 0, r.stderr);
       r = run(['post', '--topic', 'demo', '--corrects', b, '--note', 'it was wrong'], 'Temperature does not touch the weights.');
       assert(r.status === 0, r.stderr);
       const w = run(['wiki', 'demo', '--only', 'stale', '--all']).stdout;
       assert(new RegExp(`cites ${b.replace('.', '\\.')}, corrected since`).test(w) && !new RegExp(`cites ${a.replace('.', '\\.')}, corrected`).test(w), w);
+      assert((w.match(/corrected since/g) || []).length === 1, 'only the page that cites it, not one citing a longer id: ' + w);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {

@@ -246,7 +246,7 @@ function reviewTopic(slug) {
     if (d.kind === 'term' && !d.term) f.push({ type: 'orphan', text: 'no glossary term or alias has this name, so it is not shown' });
     // a lesson this page cites was corrected after the page was written: the page may still give
     // what the lesson said before (a term page kept both versions side by side, 2026-12-06)
-    for (const [id, c] of corrected) if (c.ts > d.seen && d.text.includes(`msg:${id}`)) f.push({ type: 'stale', n: 1, text: `cites ${id}, corrected since this page was ${d.read ? 'last read' : 'written'} (${c.id}: ${clip(c.note || '', 80)}): does the page still say what it said before?` });
+    for (const [id, c] of corrected) if (c.ts > d.seen && new RegExp(`msg:${id.replace(/\./g, '\\.')}(?![0-9])`).test(d.text)) f.push({ type: 'stale', n: 1, text: `cites ${id}, corrected since this page was ${d.read ? 'last read' : 'written'} (${c.id}: ${clip(c.note || '', 80)}): does the page still say what it said before?` });
     if (d.kind === 'term' && d.term) {
       // Taught again, not merely named: a lesson on the term's own skill (or one above or below it)
       // that names it twice or more. Every lesson that named it once flagged 152 of a topic's 244

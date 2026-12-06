@@ -537,22 +537,27 @@ function vizProblems(text) {
 // longer had it in context (a new session, a handoff), and the learner reads the repeat as being
 // tested on what they showed ("move around a bit instead of repeating … N-th time"; physics
 // 2026-12-06.87 re-asked 12-05.203, noticed only by a wiki agent). Queued questions are reviews,
-// asked again on purpose, so they're left out, as is anything within 3 hours (a re-ask after a miss
-// is the method). Closeness: the rare words both boxes share, weighted by how few of the topic's
-// question boxes use them, over the smaller box's weight. On the real journals at 0.5 (2026-12-06):
-// physics 0 of 130 boxes (with the repeat itself, 0.65), human-body 5 of 149, cell-biology 6 of 228
-// (two of them re-posts after a handoff), llms 0 of 26.
+// asked again on purpose, so they're left out, as is anything within 3 hours of their answer (a re-ask after a miss
+// is the method), and so is a box they got wrong or only partly right, or skipped (coming back to it
+// is spaced review). Closeness: the rare words both boxes share, weighted by how few of the topic's
+// question boxes use them, over the smaller box's weight. On the real journals at 0.6 (2026-12-06,
+// each box as of its own time): physics 0 of 119 (the repeat itself: 0.63), human-body 2 of 102,
+// cell-biology 0 of 196, llms 0 of 26; at 0.5, three more, all new questions on one case
+// study sharing its words (a person with heart failure).
 const Q_STOP = new Set(`what which does when where would could should their there these those this that with from into than
   then they them have will about your more less most much many some each only just also very same other another both before
   after between because while doesnt isnt dont answer question explain think give make made take sure tell know first second
   three thing things like whats keep keeps still even happen happens instead without every`.split(/\s+/));
-const qWords = t => new Set((S.questionText(t) || '').toLowerCase().match(/\p{L}{4,}/gu)?.map(w => w.replace(/(ies|es|s)$/, '')).filter(w => !Q_STOP.has(w)) || []);
+const qWords = t => new Set((S.questionText(t) || '').replace(/\]\([^)]*\)/g, ' ').toLowerCase().match(/\p{L}{4,}/gu)?.filter(w => !Q_STOP.has(w)).map(w => w.replace(/(ies|es|s)$/, '')).filter(w => w.length > 3 && !Q_STOP.has(w)) || []);
 // -> { id, ts, answer, score, shared } of the closest earlier answered box, or null
 function repeatedQuestion(slug, msg, { J } = {}) {
   if (!msg?.question || msg.queue) return null;
   J = J || S.readJournal(slug);
-  const answered = new Map();
-  for (const e of J) if (e.role === 'user' && e.replyTo && !answered.has(e.replyTo)) answered.set(e.replyTo, e.id);
+  // answered: a written answer (a button such as skip or "just tell me" isn't one), and not missed:
+  // coming back days later to a question they got wrong is the spaced review the method wants
+  const answered = new Map(), missed = new Set();
+  for (const e of J) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && !answered.has(e.replyTo)) answered.set(e.replyTo, e);
+  for (const g of S.finalGrades(J)) if (g.questionId && g.verdict !== 'correct') missed.add(g.questionId);
   const boxes = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.question && e.id !== msg.id).map(e => ({ e, w: qWords(e.text) }));
   const mine = qWords(msg.text), df = new Map();
   for (const b of [...boxes.map(b => b.w), mine]) for (const w of b) df.set(w, (df.get(w) || 0) + 1);
@@ -560,9 +565,11 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   const at = Date.parse(msg.ts || new Date().toISOString());
   let best = null;
   for (const { e, w } of boxes) {
-    if (!answered.has(e.id) || at - Date.parse(e.ts) < 3 * 3600e3) continue;
+    // 3 hours from their answer, not from the box: a late answer's follow-up is the method (a re-ask after a miss)
+    const a = answered.get(e.id);
+    if (!a || missed.has(e.id) || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
     const shared = [...mine].filter(x => w.has(x)), score = mass(shared) / (Math.min(mass(mine), mass(w)) || 1);
-    if (score >= 0.5 && (!best || score > best.score)) best = { id: e.id, ts: e.ts, answer: answered.get(e.id), score, shared, text: S.questionText(e.text) };
+    if (score >= 0.6 && (!best || score > best.score)) best = { id: e.id, ts: e.ts || '', answer: a.id, score, shared, text: S.questionText(e.text) };
   }
   return best;
 }
