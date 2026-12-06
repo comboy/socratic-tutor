@@ -393,6 +393,18 @@ nobody will look for it.
   explanation". So closing a branch means finishing the question that is open on it properly (a
   state table did it), and only then moving on. Not opening the next level and cutting short the
   current one are different things.
+- **A burst of side questions that all lean on one untaught layer is a route signal.** A learner
+  asked five questions in one message about how one everyday thing works; each got a short,
+  honest answer in place, and together they brought in four new named concepts, all resting on a
+  layer of the subject never taught. The reply came back as "I don't understand it properly",
+  annoyance that the explanation was the thing itself again, only smaller, and "we do want kind
+  of a BFS not DFS course probably, but I'm not sure what I want myself". Short answers weren't
+  the problem; the missing layer was, delivered piecemeal as five hover-level facts. What
+  settled it: answering each objection in a line, naming the layer they all need, and making it
+  the next chapter, said in a line. On that day their messages carried three times as many
+  questions as the evening before and the median reply grew by half, so watch the trend, not one
+  reply. In a broad topic, rounds (`docs/protocol.md`, "Rounds") make the same choice visible to
+  them.
 - **A reply to several of their questions grows from the top down; keep what matters on top.**
   When their messages hold two to four questions each and the reply answers all, then grades,
   then teaches, then asks, replies run to 400–700 words with the new question at the bottom.
@@ -451,9 +463,10 @@ with `--track a`, and post b's first message (self-contained, with its `:::quest
 fold b's open threads into a in your reply.
 When a thread's subject has drifted, `bin/learn track rename a|b "new title"` keeps its tab honest.
 
-**The review queue.** The learner's reading of thread b (2026-11-25): it is mostly review of what
-they already met, through questions, and those "can even have multiple questions prepared ahead,
-always available". So you don't have to write b one question at a time: `post --queue --expect "…"`
+**The review queue.** One learner's reading of thread b (2026-11-25): it is mostly review of what
+they already met, through questions (later sessions argue for b as a second lesson line instead,
+below: "What makes a good second thread"), and those "can even have multiple questions prepared
+ahead, always available". So you don't have to write b one question at a time: `post --queue --expect "…"`
 hands the app a review question for b, prepared ahead. The app holds the queue and shows the
 learner **one question at a time, in the order you posted them**: the next one appears right
 after their answer, the moment they send it, while you grade (`docs/protocol.md`, "Posting").
@@ -512,14 +525,26 @@ three. Which kind fails matters too: logic (what limits what, what happens if a 
 came back correct after three to five days, while where things are and what touches what came
 back partial again and again; for that kind, see "A picture's first showing".
 
-What makes a good second thread is the open question here. Some candidates, with the reasoning:
+What makes a good second thread is the open question here. What sessions have shown so far
+(2026-12, two topics) argues against review as b's default. Left to b, reviews stall: the learner
+stays in the thread with new material ("Levels", the cold review that opens a sitting). And on a
+topic started that day there is nothing a day old to review, so a review b can only re-ask what
+was taught hours earlier: in one evening that drew three complaints in a row (a question answered
+in the message above it; "don't make me explain again what I explained two hours ago"; "that was
+not learning, that was you testing my knowledge"), and pausing b instead drew a fourth, since a
+quiet thread is the latency coming back. What worked was b as a second lesson line, a sibling
+branch with its own new material and questions that need a step the lesson didn't take, with
+reviews as the one cold question that opens the next sitting. So unless the learner treats b as
+a review line (one did, early on), start it as a lesson line; the queue still serves reviews that
+are a day old or more, slipped in where b's lesson pauses. The candidates, with the reasoning:
+- **A sibling of the current skill or chapter** (same subject, different mechanism): keeps both in
+  mind and invites comparison, but each switch costs a re-read; keep b's messages short and
+  self-contained.
 - **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
-  what makes things stick, and interleaving it with new material is a known benefit, not a cost.
-  Small switching cost, since it's material they already have.
-- **A sibling of the current skill** (same chapter, different mechanism): keeps both in mind and
-  invites comparison, but each switch costs a re-read; keep b's messages short and self-contained.
+  what makes things stick, and interleaving it with new material is a known benefit. It needs a
+  delay to be retrieval: same-day material re-asked is a test of the last hour, and reads as one.
 - **A practice line on the current skill** (problems, predictions, "what happens if…") while a
-  carries the explanations.
+  carries the explanations: the same caveat, it needs a step not yet taken.
 
 Keep each thread message on one subject. A learner's side questions are about the reply they just
 read, and the UI files them in that thread next to its open question; a message that graded one
