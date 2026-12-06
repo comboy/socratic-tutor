@@ -396,7 +396,12 @@ commands.resume = () => {
     const qs = S.queueState(J), Q = [...qs.open.map(q => [q, true]), ...qs.held.map(q => [q, false])];
     sec(`Review queue: ${qs.open.length} on the learner's screen, ${qs.held.length} held (prepared ahead with \`post --queue\`; the app shows them one at a time, in the order posted, the next the moment the one before is answered; docs/method.md "Two threads")`,
       (Q.map(([q, seen]) => `  ${q.id} ${seen ? 'SHOWN NOW' : 'held     '} (thread ${S.trackOf(q)}${q.skills?.length ? ', skill ' + q.skills.join(',') : ''}) ${firstLine(S.questionText(q.text) || q.text, 100)}\n      (${seen ? standing(J, q) : heldFor(q)})`).join('\n') || '  (empty)') +
-      (Q.length < 2 ? '\nKeep two or three ready in thread b from the due review notes below, so the next one is there the moment the learner answers, while you write.' : ''));
+      (() => {
+        // only when reviews are due: b is a second lesson line by default, and a same-day review
+        // reads as a test of the last hour (docs/method.md "What makes a good second thread", #179)
+        const day = S.localDate(), due = notes.items.filter(n => n.status === 'open' && n.kind === 'review' && n.due && n.due <= day).length;
+        return Q.length < 2 && due ? `\n${due} review note${due > 1 ? 's are' : ' is'} due (below): they can wait in b's queue, one at a time, where its lesson pauses, so the next is there the moment the learner answers.` : '';
+      })());
     const H = qs.holding.filter(e => e.kind === 'message');
     if (H.length) sec(`Held replies: ${H.length} (posted while the learner had a question open; the app shows them right after their next send, docs/protocol.md "Posting")`,
       H.map(m => `  ${m.id} (thread ${S.trackOf(m)}${m.question ? ', with a question' : ''}) ${firstLine(m.text, 100)}\n      (${heldReply(m)})`).join('\n'));
