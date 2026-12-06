@@ -17,10 +17,19 @@ import { topicSlug } from '../js/md.js';
 import { visualHeader as header } from '../js/markup.js';
 import { printFigure } from '../js/print.js';
 
-const cache = new Map();   // url -> Promise<string | null>
+// Sources are fetched afresh for every render, and shared only between the embeds mounted in the
+// same task (a page of them renders in one go): the learner keeps a tab open all day while
+// background jobs rewrite visuals and the kit, and a page-lifetime cache ran a visual written after
+// a kit change against the kit the tab had loaded hours before ("kit.chart is not a function",
+// 2026-12-06). Fetching both together means a visual never runs with a kit older than itself.
+// The files are small and the server local, so a fetch per render costs nothing that shows.
+const inflight = new Map();   // url -> Promise<string | null>, for the current task only
 function load(url) {
-  if (!cache.has(url)) cache.set(url, fetch(url, { cache: 'no-cache' }).then(r => (r.ok ? r.text() : null)).catch(() => null));
-  return cache.get(url);
+  if (!inflight.has(url)) {
+    inflight.set(url, fetch(url, { cache: 'no-store' }).then(r => (r.ok ? r.text() : null)).catch(() => null));
+    setTimeout(() => inflight.delete(url));
+  }
+  return inflight.get(url);
 }
 
 function fail(box, msg) {

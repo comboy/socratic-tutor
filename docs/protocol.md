@@ -278,7 +278,7 @@ and the pending question whole (what each shows, when to use it), those for the 
 and the open reviews in one line each, the rest by name; `visuals show <name>` gives the whole of
 one, so look there before you embed one you saw only as a line. Before writing a `viz js`
 drawing, check whether one exists. `?step=3` opens on one moment; `?upto=2`
-stops there, which makes a prediction question ("what happens next, and where do the sugars end
+shows a still of step 2 with no controls, which makes a prediction question ("what happens next, and where do the sugars end
 up?") out of the same visual; then post the full one with the answer.
 
 When you draw something yourself and think "this deserved an animation", or a review fails for the

@@ -5996,21 +5996,42 @@ async function main() {
     const arrow = at => page.eval(`(() => { const v = document.querySelector('${sel}'); v.querySelector('${at}').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); return v.querySelector('.sc-count').textContent; })()`);
     assert(await arrow('.sc-controls .slider input') === '2 / 3', 'an arrow key on the slider leaves the scene where it is');
     assert(await arrow('.sc-stage') === '1 / 3', 'an arrow key on the scene steps it');
-    // an embed that stops early has dots for its own steps only and says how many come later (no greyed dots, no later titles)
-    const up = post('Predict.\n\n![What next?](visual:ball-crosses?upto=2)\n');
-    const upId = (up.stdout.match(/posted message (\S+)/) || [])[1];
-    assert(up.status === 0 && upId, up.stdout + up.stderr);
-    const usel = `.msg[data-id="${upId}"] .viz-visual`;
-    await page.waitFor(`!!document.querySelector('${usel} .sc-svg circle')`);
-    const ust = () => page.eval(`(() => { const v = document.querySelector('${usel}'); return { dots: v.querySelectorAll('.steps-dot').length, later: v.querySelector('.sc-later')?.textContent, tip: v.querySelector('.sc-later')?.title,
-      titles: [...v.querySelectorAll('.sc-bar [title]')].map(x => x.title).join('|'), count: v.querySelector('.sc-count').textContent, btn: v.querySelector('.sc-main').textContent, plainLater: document.querySelector('${sel} .sc-later') }; })()`);
-    let u = await ust();
-    assert(u.dots === 2 && u.later === '+1 later' && /1 more step comes later/.test(u.tip) && !/It settles/.test(u.titles) && u.plainLater === null, 'upto embed: ' + JSON.stringify(u));
-    await page.click(`${usel} .sc-main`, 100); await page.waitFor(`document.querySelector('${usel} .sc-count').textContent === '1 / 3' && !document.querySelector('${usel}').querySelector('.sc-playing')`);
-    await page.click(`${usel} .sc-main`, 100); await page.waitFor(`/Replay/.test(document.querySelector('${usel} .sc-main').textContent)`);
-    u = await ust();
-    assert(u.count === '2 / 3' && /Replay/.test(u.btn), 'upto embed stops at its last step: ' + JSON.stringify(u));
-    await page.shot('visual-upto');
+    // an embed that stops early (?upto=) is a still: the end of its last allowed step and that step's caption, with no
+    // step controls and no "+N later" (controls that stopped short were read as broken, 2026-12-06), and nothing that names the steps after it
+    for (const [upto, cap, cx] of [[2, /gate lets it pass/, 330], [1, /drifts to the gate/, null]]) {
+      const up = post(`Predict.\n\n![What next?](visual:ball-crosses?upto=${upto})\n`);
+      const upId = (up.stdout.match(/posted message (\S+)/) || [])[1];
+      assert(up.status === 0 && upId, up.stdout + up.stderr);
+      const usel = `.msg[data-id="${upId}"] .viz-visual`;
+      await page.waitFor(`!!document.querySelector('${usel} .sc-svg circle')`);
+      const ust = () => page.eval(`(() => { const v = document.querySelector('${usel}'), shown = e => e.getClientRects().length > 0;
+        return { bar: shown(v.querySelector('.sc-bar')), buttons: [...v.querySelectorAll('button')].filter(b => shown(b) && !b.classList.contains('visual-print')).map(b => b.textContent),
+          cap: v.querySelector('.sc-cap.on')?.textContent.trim(), later: /It settles|later/.test([...v.querySelectorAll('[title]')].map(x => x.title).join('|') + v.querySelector('.visual-body').innerText),
+          cx: Math.round(v.querySelector('circle').getAttribute('cx')) }; })()`);
+      let u = await ust();
+      assert(!u.bar && !u.buttons.length && cap.test(u.cap) && !u.later && (cx == null || u.cx === cx), `upto=${upto} embed: ` + JSON.stringify(u));
+      await page.eval(`document.querySelector('${usel} .sc-stage').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true, cancelable: true }))`); await sleep(300);
+      u = await ust();
+      assert(cap.test(u.cap) && (cx == null || u.cx === cx), `a key does not step a capped embed (upto=${upto}): ` + JSON.stringify(u));
+      if (upto === 2) await page.shot('visual-upto');
+    }
+    // a tab left open all day runs what a background job wrote since it loaded: a visual changed to use a helper just added
+    // to the kit renders with the new kit, without a reload (a page-lifetime cache ran it against the old one: "kit.chart is not a function")
+    {
+      const kitFile = path.join(HOME, 'topics/cells/visuals/_kit.js'), ballFile = path.join(HOME, 'topics/cells/visuals/ball-crosses.js');
+      const kitSrc = fs.readFileSync(kitFile, 'utf8'), ballSrc = fs.readFileSync(ballFile, 'utf8');
+      try {
+        fs.writeFileSync(kitFile, kitSrc.replace(/return \{/, "return { fresh: g => ctx.tools.label(g, 300, 180, 'fresh kit', { size: 11, muted: true }),"));
+        fs.writeFileSync(ballFile, ballSrc.replace('if (kit.mark) kit.mark(g);', 'if (kit.mark) kit.mark(g);\nkit.fresh(g);'));
+        const nw = post('Again.\n\n![Once more](visual:ball-crosses)\n');
+        const nwId = (nw.stdout.match(/posted message (\S+)/) || [])[1];
+        assert(nw.status === 0 && nwId, nw.stdout + nw.stderr);
+        const nsel = `.msg[data-id="${nwId}"] .viz-visual`;
+        await page.waitFor(`!!document.querySelector('${nsel} .sc-svg circle') || !!document.querySelector('${nsel}.viz-error')`);
+        const fr = await page.eval(`(() => { const v = document.querySelector('${nsel}'); return { err: v.querySelector('.viz-err-msg')?.textContent || '', fresh: v.textContent.includes('fresh kit') }; })()`);
+        assert(!fr.err && fr.fresh, 'an open page uses the current kit and visual: ' + JSON.stringify(fr));
+      } finally { fs.writeFileSync(kitFile, kitSrc); fs.writeFileSync(ballFile, ballSrc); }
+    }
     assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     // check: every step rendered and measured; ready only for a file that was checked as it is
     const stale = run('visuals', 'cells', 'ready', 'ball-crosses', '--reviewed', 'test');

@@ -178,6 +178,11 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   // which steps this embed may show: ?upto=3 stops there (show the start, ask what comes next)
   const stepNo = v => { if (v == null || v === '') return null; const n = Number(v); if (Number.isFinite(n)) return clamp(Math.round(n), 1, N) - 1; const k = steps.findIndex(s => s.id === String(v)); return k < 0 ? null : k; };
   const last = N ? (stepNo(opts.upto) ?? N - 1) : 0, limit = N ? last + 1 : 0;
+  // An embed that stops early is a still: the picture at the end of its last allowed step and that
+  // step's caption, with no step controls and no marker for the rest. Controls that stopped short
+  // were read as broken, more than once: a Play that only replayed step 1 under "1 / 3", a lone dot
+  // with "+2 later" beside it ("don't do not working play buttons … just draw the picture", 2026-12-06).
+  const capped = N > 1 && last < N - 1;
 
   const stage = h('div', { class: 'sc-stage' });
   const svgEl = document.createElementNS(NS, 'svg');
@@ -190,7 +195,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const key = `${opts.name || spec.name || ''}|${opts.step ?? ''}|${opts.t ?? ''}|${opts.upto ?? ''}`;
   const st = { t: 0, playing: false, auto: false, target: 0, clock: 0, raf: 0, lastTs: 0, hold: 0, visible: true };
   const start = opts.t != null && Number.isFinite(Number(opts.t)) ? clamp(Number(opts.t), 0, limit) : stepNo(opts.step) != null ? Math.min(stepNo(opts.step), last) + 1 : null;
-  st.t = memo.has(key) && !still ? memo.get(key) : start ?? 0;
+  st.t = capped ? (start ?? limit) : memo.has(key) && !still ? memo.get(key) : start ?? 0;
   let drawFn = null;
 
   // ---- controls: the same on every scene
@@ -198,14 +203,11 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const back = B('', '◀ Back', 'Back one step (←)', () => rest(Math.ceil(st.t - 1e-6) - 1));
   const main = B('btn-primary sc-main', '', 'Play the next step (→ or space)', () => primary());
   const all = B('btn-quiet', '▶▶ Play all', 'Play every step in a row, pausing on each', () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
-  // An embed that stops early (?upto=) has dots only for the steps it shows, then "+N later": greyed
-  // dots for the rest looked broken ("6 circles but it only flips between 1/6 and 2/6"), and their
-  // tooltips gave away the titles of the steps the tutor was asking about.
-  const later = N - 1 - last;
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.slice(0, last + 1).map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })),
-    later > 0 ? h('span', { class: 'sc-later', text: `+${later} later`, title: `This picture stops here for now: ${later} more step${later > 1 ? 's' : ''} come${later > 1 ? '' : 's'} later` }) : null);
+  // one dot per step, the current one filled (click = play that step)
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
   const where = h('span', { class: 'sc-where' });
-  if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
+  if (capped) bar.hidden = true;
+  else if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
   // captions: all stacked in one grid cell, one visible, so the box never changes height between steps
   const caps = steps.map((s, k) => { const c = h('div', { class: 'sc-cap' }); if (s.text && opts.text !== 0 && opts.text !== '0') c.append(ctx.md(s.text)); text.append(c); return c; });
   if (!caps.some(c => c.firstChild)) text.hidden = true;
@@ -287,7 +289,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   box.addEventListener('keydown', e => {
     // keys a focused control uses itself stay with it: ← → move a slider, a select or the caret in a
     // text field (they stepped the scene instead, under the learner's hand on the slider); space presses a button
-    if (e.target.closest('input, select, textarea, [contenteditable]') || (e.key === ' ' && e.target.closest('button'))) return;
+    if (capped || e.target.closest('input, select, textarea, [contenteditable]') || (e.key === ' ' && e.target.closest('button'))) return;
     if (e.key === 'ArrowRight') { e.preventDefault(); if (!st.playing && st.t < limit) primary(); }
     else if (e.key === 'ArrowLeft') { e.preventDefault(); rest(Math.ceil(st.t - 1e-6) - 1); }
     else if (e.key === ' ') { e.preventDefault(); primary(); }

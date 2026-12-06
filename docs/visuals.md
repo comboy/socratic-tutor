@@ -33,9 +33,12 @@ On its own line, in a message, a term page or a wiki page. The caption is yours:
 at, or ask. Parameters go after `?`, joined by `&`:
 
 - `step=3`: open on the end of step 3 (a still of that moment; the controls still work).
-- `upto=3`: the learner can't go past step 3. Show the start and ask what happens next, then post
-  the full one. A prediction is worth more than a viewing. The later steps have no dots and no
-  titles there, only "+3 later", so nothing gives the answer away and it doesn't look stuck.
+- `upto=3`: a still of the end of step 3 with its caption, and nothing else: no step controls,
+  no count, no hint of the steps after it, so nothing gives the answer away. Ask what happens
+  next, then post the full one. Controls that stopped short (a Play that only replayed step 1
+  under "1 / 3", a lone dot with "+2 later") were read as broken, more than once (2026-12-06),
+  so a capped embed doesn't offer them; the learner asked for "just the picture". Use it only
+  when the still alone is enough to predict from.
 - `text=0`: hide the step captions (when your question is what the caption would say).
 - `hl=lumen,cargo`: light up those legend keys in the drawing and your prose.
 - `play=1`: start moving at once. The default is a still that waits for the learner, because

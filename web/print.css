@@ -68,7 +68,7 @@
   /* ---- drawings: as they stand (the step on screen), with title, legend, caption and the note
      on what is simplified; without the buttons that step and play them */
   .viz { background: none; border-color: var(--line); }
-  .sc-bar .btn, .sc-dots, .sc-later, .sc-controls, .steps-bar .btn, .viz .sliders, .viz button.btn { display: none !important; }
+  .sc-bar .btn, .sc-dots, .sc-controls, .steps-bar .btn, .viz .sliders, .viz button.btn { display: none !important; }
   .sc-cap:not(.on) { display: none; }
   .sc-text { background: none; }
   .sc-svg, .viz > svg, .viz img, .md img { max-height: 225mm; }

@@ -177,8 +177,8 @@ and `check` reports, a `media:` file that isn't in the topic's `media/` folder.
 **Prepared visuals**: `![Watch which side the sugars end on](visual:budding-and-fusion?step=3)`, on
 its own line, shows a drawing or animation made ahead of the lesson (`topics/<slug>/visuals/`):
 rendered, looked at and reviewed before you needed it, with the same step controls every time.
-Parameters after `?`: `step=3` (open on that moment), `upto=3` (the learner can't go further: show
-the start, ask what comes next), `text=0` (no captions), `hl=key,key`, and the visual's own.
+Parameters after `?`: `step=3` (open on that moment), `upto=3` (a still of step 3 with no
+controls: ask what comes next), `text=0` (no captions), `hl=key,key`, and the visual's own.
 `bin/learn visuals` lists them, `visuals find <words>` searches, `resume` shows the ones for where
 the lesson is. Works the same in term and wiki pages. Everything else: `docs/visuals.md`.
 
