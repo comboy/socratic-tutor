@@ -184,8 +184,9 @@ function checkTopic(slug) {
     links(`terms/${p.name}.md`, p.text);
     // the fog closes a term page (docs/formats.md); text appended after it during a lesson reads as
     // still unexplained, or contradicts what the fog says is coming (seven physics pages, 2026-12-06)
-    const fog = p.text.match(/^:::fog[^\n]*\n[\s\S]*?^:::\s*$/m);
-    if (fog && /^(?!:::)\S/m.test(p.text.slice(fog.index + fog[0].length))) warn(`terms/${p.name}.md`, 'text after the :::fog block: the fog closes the page, so put what a lesson taught above it (and lift from the fog what it answered)');
+    // (splitFog nests blocks and skips code the way the renderer does; required here, not at the top: wikireview requires check)
+    const { fog, out } = require('./wikireview').splitFog(p.text), lastFog = fog.length ? fog.at(-1).line : 0;
+    if (lastFog && out.some(l => l.line > lastFog && /^(?!\s*:::)\s*\S/.test(l.text))) warn(`terms/${p.name}.md`, 'text after the :::fog block: the fog closes the page, so put what a lesson taught above it (and lift from the fog what it answered)');
   }
   // old messages can't be fixed any more, so broken links in them are only warnings
   for (const e of S.readJournal(slug)) if (e.role === 'tutor' && e.text) {
