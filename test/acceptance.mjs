@@ -10,6 +10,7 @@
 import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { launch, chromePath, reapOrphans } from './lib/chrome.mjs';
@@ -35,7 +36,27 @@ const realFeedback = () => { try { return fs.readFileSync(REAL_FEEDBACK, 'utf8')
 const BASE_CONFIG = { redeliverSeconds: 100000 };
 const setConfig = (patch = {}) => fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify({ ...BASE_CONFIG, ...patch }));
 setConfig();
-const PORT = String(4800 + Math.floor(Math.random() * 150));
+// The ports of the servers the tests start: free when picked, on both loopbacks (`localhost` may be
+// either), below the range the system takes ports for outgoing connections from. Offsets from one
+// random port in 4800-4949 were not: another user's service sat on 5050, servers left behind by killed
+// runs held others for days, and a second run at the same time could pick an overlapping one; the
+// test's server then never listened ("timed out: remote server", #178).
+const canListen = (port, host) => new Promise(res => {
+  const s = net.createServer();
+  s.once('error', e => res(e.code === 'EADDRNOTAVAIL' || e.code === 'EAFNOSUPPORT'));   // (no IPv6 here: nothing can be on it either)
+  s.listen({ port, host, exclusive: true }, () => s.close(() => res(true)));
+});
+const picked = new Set();
+async function freePort() {
+  for (;;) {
+    const p = 20000 + Math.floor(Math.random() * 12000);
+    if (!picked.has(p) && await canListen(p, '127.0.0.1') && await canListen(p, '::1')) { picked.add(p); return String(p); }
+  }
+}
+const PORT = await freePort();
+// a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
+const SPARE = {};
+for (const n of [150, 151, 152, 200, ...Array.from({ length: 15 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -62,7 +83,8 @@ function codeRepos(root) {
 const UPD = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-code-'));
 const CODE_REPOS = codeRepos(UPD);
 const ENV = { ...process.env, LEARN_HOME: HOME, LEARN_NO_GIT: '1', LEARN_PORT: PORT, LEARN_CLAUDE: path.join(CODE, 'test', 'fake-tutor.mjs'),
-  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir };
+  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir,
+  LEARN_PARENT_PID: String(process.pid) };   // (the launcher and every server stop when this run is gone, even killed outright)
 delete ENV.LEARN_UPDATE;
 // stderr is captured (it is in the error when the command fails): a refusal a test expects must not read as a failure
 const learn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
@@ -77,6 +99,20 @@ const sessions = () => fakeLog().filter(l => l.args);
 async function until(fn, what, timeout = 15000) {
   const t0 = Date.now();
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('timed out: ' + what); await sleep(150); }
+}
+// `bin/learn serve` for a test of its own. srv.up(ready, what): waits until ready() is true, as long as
+// a busy machine needs (a minute), and fails at once, with what the server printed, if it exits first
+// (a port it can't have, a crash) rather than waiting out the clock on a server that is not there.
+function serveOwn(env) {
+  const srv = spawn(process.execPath, [BIN, 'serve'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+  let out = '', gone = null;
+  srv.stdout.on('data', d => out += d); srv.stderr.on('data', d => out += d);
+  srv.on('exit', (code, sig) => { gone = `exited (${sig || 'code ' + code})`; });
+  srv.up = (ready, what = 'server') => until(async () => {
+    if (gone) throw new Error(`${what}: bin/learn serve ${gone} before it answered: ${out.trim().slice(-600) || '(it printed nothing)'}`);
+    return ready();
+  }, what, 60000);
+  return srv;
 }
 
 // ---------------------------------------------------------------- tiny runner
@@ -184,14 +220,14 @@ async function main() {
   await test('reachable from other machines (--host): no token 401, ?token sets a cookie, a cross-origin POST is refused, the CLI uses the token', async () => {
     const rhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-remote-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(rhome, 'topics'), { recursive: true });
-    const rport = String(Number(PORT) + 150), renv = { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' };
-    const srv = spawn(process.execPath, [BIN, 'serve'], { env: renv, stdio: 'ignore' });
+    const rport = SPARE[150], renv = { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' };
+    const srv = serveOwn(renv);
     const req = (method, p, headers = {}, body) => new Promise((resolve, reject) => {
       const r = http.request({ host: '127.0.0.1', port: rport, path: p, method, headers: { host: `tutor.lan:${rport}`, ...headers } }, res => { let b = ''; res.on('data', c => b += c); res.on('end', () => resolve({ status: res.statusCode, headers: res.headers, body: b })); });
       r.on('error', reject); if (body) r.write(body); r.end();
     });
     try {
-      await until(() => req('GET', '/api/ping').then(r => r.status === 401).catch(() => false), 'remote server');
+      await srv.up(() => req('GET', '/api/ping').then(r => r.status === 401).catch(() => false), 'remote server');
       const tokenFile = path.join(rhome, '.access-token');
       const tok = fs.readFileSync(tokenFile, 'utf8').trim();
       assert(tok.length >= 32, 'token: ' + tok);
@@ -417,7 +453,7 @@ async function main() {
     try {
       fs.mkdirSync(home); g(dir, 'init', '-q', '--bare', bare); g(home, 'init', '-q'); g(home, 'config', 'user.email', 't@example.com'); g(home, 'config', 'user.name', 't');
       fs.writeFileSync(path.join(home, '.gitignore'), 'state/\n'); g(home, 'add', '.'); g(home, 'commit', '-qm', 'init');
-      const penv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 341) }; delete penv.LEARN_NO_GIT; delete penv.LEARN_SESSION;
+      const penv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[341] }; delete penv.LEARN_NO_GIT; delete penv.LEARN_SESSION;
       const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: penv, encoding: 'utf8', timeout: 60000 });
       const remoteLog = () => { try { return g(bare, 'log', '--format=%s', '--all'); } catch { return ''; } };
       assert(/no remote, nothing to push/.test(run('push').stdout), 'no remote: nothing to do');
@@ -446,7 +482,7 @@ async function main() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-upd-')), home = path.join(root, 'home');
     const R = codeRepos(path.join(root, 'repos')), code = R.code, up = R.upstream;
     // no server on this port: the command decides by itself (with a server it asks the server, which knows whether the tutor is mid-reply)
-    const uenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 342), LEARN_UPDATE_REPO: code.dir, LEARN_SESSION: 'upd-session' };
+    const uenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[342], LEARN_UPDATE_REPO: code.dir, LEARN_SESSION: 'upd-session' };
     const run = (args, extra = {}) => spawnSync(process.execPath, [BIN, ...args], { env: { ...uenv, ...extra }, encoding: 'utf8', timeout: 60000 });
     const head = () => code.g('rev-parse', '--short', 'HEAD').trim();
     const state = () => JSON.parse(fs.readFileSync(path.join(home, 'state/update.json'), 'utf8'));
@@ -525,7 +561,7 @@ async function main() {
   await test('a job whose turn ended early (its report is "waiting for my agents") is flagged by the runner: in the report, in the history, and for the next maintenance run, until that job has a whole run; a short whole report is not; the preamble says why; when an open run is due', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-early-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 339) };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[339] };
     delete cenv.LEARN_SESSION;
     const run = (args, extra = {}) => spawnSync(process.execPath, [BIN, ...args], { env: { ...cenv, ...extra }, encoding: 'utf8', timeout: 60000 });
     const hist = () => JSON.parse(fs.readFileSync(path.join(copy, 'state/jobs.json'), 'utf8')).history;
@@ -915,15 +951,15 @@ async function main() {
   await test('from another machine, in a browser: the token link once; a second tab, a link from another page and the link itself on another page do not ask again; a changed token asks once', async () => {
     const rhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-remote-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(rhome, 'topics'), { recursive: true });
-    const rport = String(Number(PORT) + 151), RB = `http://localhost:${rport}`;
-    const srv = spawn(process.execPath, [BIN, 'serve'], { env: { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' }, stdio: 'ignore' });
+    const rport = SPARE[151], RB = `http://localhost:${rport}`;
+    const srv = serveOwn({ ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' });
     const tokenFile = path.join(rhome, '.access-token');
     const inApp = `/· learn$/.test(document.title) && !!document.querySelector('.thread .msg')`;
     const asked = `/bin\\/learn allow/.test(document.body.innerText) && /isn't known here yet/.test(document.body.innerText)`;
     const elsewhere = href => 'data:text/html,' + encodeURIComponent(`<title>elsewhere</title><a id="go" href="${href}">the tutor</a>`);
     let tabs = [];
     try {
-      await until(() => fetch(RB + '/api/ping').then(r => r.status === 401).catch(() => false), 'remote server');
+      await srv.up(() => fetch(RB + '/api/ping').then(r => r.status === 401).catch(() => false), 'remote server');
       const tok = fs.readFileSync(tokenFile, 'utf8').trim();
       await page.nav(RB + '/#/demo/learn', 600);
       assert(await page.eval(asked), 'a browser without the token got in');
@@ -1691,7 +1727,7 @@ async function main() {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-unvisited-'));
     fs.cpSync(path.join(HOME, 'topics', 'cells'), path.join(home, 'topics', 'cells'), { recursive: true });
     fs.rmSync(path.join(home, 'topics', 'cells', 'journal'), { recursive: true, force: true });
-    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 345) };
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[345] };
     delete cenv.LEARN_SESSION;
     const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
     const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
@@ -2075,7 +2111,7 @@ async function main() {
   await test('a command never ends in silence: a server that dies mid-answer is an error for post, and wait prints its message first; a wait that cannot print puts the message back', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-cut-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const port = Number(PORT) + 334;
+    const port = Number(SPARE[334]);
     const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(port) };
     delete cenv.LEARN_SESSION;
     const enqueue = m => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(m)], { env: cenv });
@@ -2087,7 +2123,6 @@ async function main() {
       c.on('exit', status => { clearTimeout(t); res({ status, stdout: o, stderr: e }); });
     });
     // a server that answers the ping and then dies in the middle of every other answer
-    const net = await import('node:net');
     const srv = net.createServer(sock => {
       sock.on('error', () => {});
       sock.on('data', d => {
@@ -2121,7 +2156,7 @@ async function main() {
   await test('a wait nobody can read takes no message: its output file deleted while it waits (an agent harness reads that file by name) or /dev/null is an error, the message stays queued; stopped by a signal it says so; server restarts under a long wait change nothing; wait.log has the trail', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-deaf-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const port = String(Number(PORT) + 336), cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: port };
+    const port = SPARE[336], cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: port };
     delete cenv.LEARN_SESSION;
     const enqueue = m => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(m)], { env: cenv });
     const msg = (id, text) => ({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() });
@@ -2139,9 +2174,9 @@ async function main() {
     const soon = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error('timed out: ' + what); })]);
     let srv = null, srvOut = '';
     const serve = async () => {
-      srv = spawn(process.execPath, [BIN, 'serve'], { env: cenv, stdio: ['ignore', 'pipe', 'pipe'] });
+      srv = serveOwn(cenv);
       srv.stdout.on('data', d => srvOut += d); srv.stderr.on('data', d => srvOut += d);
-      await until(() => fetch(`http://localhost:${port}/api/ping`).then(r => r.ok).catch(() => false), 'server');
+      await srv.up(() => fetch(`http://localhost:${port}/api/ping`).then(r => r.ok).catch(() => false), 'server');
     };
     const stopServer = async () => { const s = srv; srv = null; s.kill(); await new Promise(r => s.once('exit', r)); };
     try {
@@ -2218,7 +2253,7 @@ async function main() {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-newcode-')), code = path.join(root, 'code'), home = path.join(root, 'home');
     for (const d of ['bin', 'app', 'web']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
     fs.cpSync(path.join(HOME, 'topics'), path.join(home, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(Number(PORT) + 344) };
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[344] };
     delete cenv.LEARN_SESSION;
     const bin = path.join(code, 'bin', 'learn'), listeners = () => { try { return fs.readdirSync(path.join(home, 'state/listeners')); } catch { return []; } };
     const trail = () => { try { return fs.readFileSync(path.join(home, 'state/wait.log'), 'utf8'); } catch { return ''; } };
@@ -2245,7 +2280,7 @@ async function main() {
   await test('a running tutor learns from its next wait what other agents finished meanwhile: a visual made ready, a job report; once, and not what resume already showed', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-news-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 338), LEARN_SESSION: 'news-session' };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[338], LEARN_SESSION: 'news-session' };
     const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
       JSON.stringify({ id, topic: 'cells', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
     const wait = () => spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
@@ -2282,15 +2317,15 @@ async function main() {
     const body = { topic: 'cells', kind: 'ask', text: 'retried across a restart', cid: 'test-cid-restart' };
     const first = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-cid-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(first, 'topics'), { recursive: true });
-    const port = String(Number(PORT) + 335), cenv = { ...ENV, LEARN_HOME: first, LEARN_PORT: port };
+    const port = SPARE[335], cenv = { ...ENV, LEARN_HOME: first, LEARN_PORT: port };
     const post = async () => (await fetch(`http://localhost:${port}/api/send`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })).json();
-    const up = () => until(() => fetch(`http://localhost:${port}/api/ping`).then(r => r.ok).catch(() => false), 'server');
-    let srv = spawn(process.execPath, [BIN, 'serve'], { env: cenv, stdio: 'ignore' });
+    const up = () => srv.up(() => fetch(`http://localhost:${port}/api/ping`).then(r => r.ok).catch(() => false), 'server');
+    let srv = serveOwn(cenv);
     try {
       await up();
       const a = await post();
       srv.kill(); await new Promise(r => srv.once('exit', r));
-      srv = spawn(process.execPath, [BIN, 'serve'], { env: cenv, stdio: 'ignore' });
+      srv = serveOwn(cenv);
       await up();
       const b = await post();
       assert(a.id && a.id === b.id, `two entries: ${a.id} ${b.id}`);
@@ -2339,12 +2374,12 @@ async function main() {
   await test('from another machine over plain http (no Web Locks): only the tab in view holds an event stream, a send with 8 more tabs open goes through, a tab shown again catches up, a request with no answer ends in a message', async () => {
     const rhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-remote-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(rhome, 'topics'), { recursive: true });
-    const rport = String(Number(PORT) + 152), RB = `http://learn.test:${rport}`, renv = { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' };
-    const srv = spawn(process.execPath, [BIN, 'serve'], { env: renv, stdio: 'ignore' });
+    const rport = SPARE[152], RB = `http://learn.test:${rport}`, renv = { ...ENV, LEARN_HOME: rhome, LEARN_PORT: rport, LEARN_TEST_REMOTE: '1' };
+    const srv = serveOwn(renv);
     const shows = text => `[...document.querySelectorAll('.thread .msg')].some(m => m.innerText.includes(${JSON.stringify(text)}))`;
     let tabs = [];
     try {
-      await until(() => fetch(`http://localhost:${rport}/api/ping`).then(r => r.status === 401).catch(() => false), 'remote server');
+      await srv.up(() => fetch(`http://localhost:${rport}/api/ping`).then(r => r.status === 401).catch(() => false), 'remote server');
       const tok = fs.readFileSync(path.join(rhome, '.access-token'), 'utf8').trim();
       const streams = async () => (await (await fetch(`http://localhost:${rport}/api/status`, { headers: { authorization: 'Bearer ' + tok } })).json()).clients;
       await page.nav(`${RB}/?token=${tok}#/demo/learn`, 600);
@@ -2519,7 +2554,7 @@ async function main() {
       // the tutor's next wait: the message first, then the question, once
       const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-ownq-'));
       fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-      const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: 'ownq-session' };
+      const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[341], LEARN_SESSION: 'ownq-session' };
       const enqueue = (id, text) => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`,
         JSON.stringify({ id, topic: 'demo', role: 'user', kind: 'ask', text, ts: new Date().toISOString() })], { env: cenv });
       const wait = () => spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
@@ -2860,7 +2895,7 @@ async function main() {
     // the commands, on a copy without a server (level appends to the journal)
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-rounds-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 347) }, encoding: 'utf8', timeout: 60000 });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[347] }, encoding: 'utf8', timeout: 60000 });
     try {
       assert(/cells: no rounds \(one target: 4\)/.test(run('round', 'cells').stdout), 'none yet');
       const before = run('resume', 'cells').stdout;
@@ -3020,7 +3055,7 @@ async function main() {
   await test('bin/learn wiki, what counts as taught: a review question (queued, or a question and a greeting) and a lesson sharing no word with the fog line lift no fog; a word in most lessons is no match; a paragraph pasted on three pages; a chapter page the lessons moved past', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wikifog-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 340) };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[340] };
     const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8', timeout: 30000 }).stdout;
     const T = path.join(copy, 'topics/demo'), day0 = new Date('2026-01-05T12:00:00Z');
     const put = (f, text) => { fs.writeFileSync(path.join(T, f), text); fs.utimesSync(path.join(T, f), day0, day0); };
@@ -3314,7 +3349,7 @@ async function main() {
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 337) };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[337] };
     delete cenv.LEARN_SESSION;
     const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8' });
     const q = body => `Some text.\n\n:::question\n${body}\n:::`;
@@ -3372,7 +3407,7 @@ async function main() {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untaught-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 347), LEARN_SESSION: '' };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[347], LEARN_SESSION: '' };
     const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
     try {
       for (const [name, short] of [['glimmer gland', 'A made-up gland that sends a signal.'], ['flux body', 'A made-up organelle.'], ['zarn factor', 'A made-up factor.'], ['plain wall', 'An everyday name.']])
@@ -3427,7 +3462,7 @@ async function main() {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nudge-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343), LEARN_SESSION: '' };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[343], LEARN_SESSION: '' };
     const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
     try {
       // every page of the topic written long ago, and a day of 64 synthetic lessons on 4.2 since
@@ -3487,7 +3522,7 @@ async function main() {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-reading-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: '' };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[341], LEARN_SESSION: '' };
     const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
     const D = '2026-01-09', long = w => Array.from({ length: 90 }, (_, i) => `${w}${i}`).join(' ') + '.';
     const code = '// CODEMARK a curve with its points\nconst pts = [' + Array.from({ length: 600 }, (_, i) => i * 7 % 101).join(', ') + '];\nctx.d3.select(el).append("svg");';
@@ -3557,7 +3592,7 @@ async function main() {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-reading2-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341), LEARN_SESSION: '' };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[341], LEARN_SESSION: '' };
     const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 20000, input });
     const D = '2026-01-09', E = (n, o) => JSON.stringify({ id: `${D}.${n}`, ts: `${D}T10:${String(n).padStart(2, '0')}:00.000Z`, topic: 'demo', ...o });
     const first = 'Plain `{{ user|upper }}` and $\\frac{{a}}{{b}}$ with [a note](tip:holds $z_i$ (twice)) on {{bank|bank k}}.', src = `${first}\n\nA second paragraph with a tpyo.`;
@@ -5136,7 +5171,7 @@ async function main() {
       const waitOn = msg => {
         const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-queue-'));
         fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 333) };
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[333] };
         execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...msg, topic: 'cells' })], { env: cenv });
         const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 15000 });
         fs.rmSync(copy, { recursive: true, force: true });
@@ -5227,19 +5262,22 @@ async function main() {
     const jl = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
     const Q = name => `${name} intro.\n\n:::question\n${name} QUESTION?\n:::`;
     const box = () => page.eval(`document.querySelector('#composer .box-q')?.innerText || ''`);
+    // (every wait is on a condition, with the ceiling a machine busy with other test runs needs: 3-5 s ones ran out, #178)
     const answer = async (text, next) => {
       await page.click('#answerBox'); await page.type(text); await page.key('Enter', { meta: true });
-      const a = await until(() => jl().find(e => e.role === 'user' && e.text === text), text);
-      await page.waitFor(`!!document.querySelector('[id="m-${next}"]')`, { timeout: 5000 });   // (released by the answer: shown right after it)
+      const a = await until(() => jl().find(e => e.role === 'user' && e.text === text), text, 60000);
+      await page.waitFor(`!!document.querySelector('[id="m-${next}"]')`, { timeout: 30000 });   // (released by the answer: shown right after it)
       return a;
     };
     try {
-      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic');
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
       learn('track', slug, 'open', 'Lesson', 'Review');
       // as on 12-04: thread a has nothing open, thread b runs on review questions prepared ahead
       for (const n of ['one', 'two', 'three', 'four']) assert(run(Q('Held-' + n), '--queue', '--expect', 'rubric ' + n).status === 0, 'queued ' + n);
       const qs = jl().filter(e => e.queue);
       // one box, one conversation (the defaults), "Stay here" on
+      // (the app's own storage: the test before may have left the page elsewhere, about:blank has none)
+      if (!(await page.eval('location.href')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 600);
       await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox'); localStorage['learn:trackStay:${slug}'] = 'true'; for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k);`);
       await page.nav(`${BASE}/#/${slug}/learn`, 1200);
       // (what the page sends is written to the journal, not put in a tutor's inbox)
@@ -5248,10 +5286,10 @@ async function main() {
         const b = JSON.parse(o.body); window.__sent.push(b); const { topic, cid, ...e } = b;
         const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
         return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
-      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 5000 });
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 30000 });
       const a1 = await answer('answer to held one', qs[1].id);
       // the send revealed the next one: the box answers it (it stood at "a reply in thread B", no question)
-      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-two QUESTION')`, { timeout: 3000 }).catch(async () => { throw new Error('the box does not answer the review question the send revealed: ' + JSON.stringify(await box())); });
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-two QUESTION')`, { timeout: 30000 }).catch(async () => { throw new Error('the box does not answer the review question the send revealed: ' + JSON.stringify(await box())); });
       const a2 = await answer('answer to held two', qs[2].id);
       const sent = await page.eval(`window.__sent`);
       assert(sent[0].replyTo === qs[0].id && sent[1].replyTo === qs[1].id && a1.replyTo === qs[0].id && a2.replyTo === qs[1].id && a2.track === 'b', 'each answer names the review question it was typed under: ' + JSON.stringify(sent));
@@ -5260,12 +5298,12 @@ async function main() {
 
       // ---- the net: an answer that arrives with no question linked (the 12-04 entries had none)
       const loose = (await api('/api/append', { topic: slug, entries: [{ role: 'user', kind: 'answer', track: 'b', text: 'sent with no question linked' }] }))[0];
-      await page.waitFor(`document.querySelector('#thread').innerText.includes('sent with no question linked')`, { timeout: 5000 });
+      await page.waitFor(`document.querySelector('#thread').innerText.includes('sent with no question linked')`, { timeout: 30000 });
       // `wait` (in a copy of the data: no tutor of this run takes the message) says which question it most likely answers
       const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-qone-'));
       try {
         fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 334) };
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[334] };
         execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...loose, topic: slug })], { env: cenv });
         const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 15000 });
         const out = w.stdout + w.stderr;
@@ -5274,29 +5312,29 @@ async function main() {
       // its grade closes that question (it said "no open question … to close"), and the next held one appears
       const g = run('Right.', '--track', 'b', '--grade', 'correct', '--grade-of', loose.id);
       assert(g.status === 0 && g.stderr.includes(`closes review question ${qs[2].id}`) && jl().find(e => e.kind === 'grade' && e.target === loose.id)?.questionId === qs[2].id, g.stderr + g.stdout);
-      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${qs[3].id}'`, { timeout: 5000 });
+      await page.waitFor(`document.querySelector('.msg.pending-q')?.dataset.id === '${qs[3].id}'`, { timeout: 30000 });
       // an answer that named its question keeps it
       const g2 = run('Thanks.', '--track', 'b', '--grade', 'correct', '--grade-of', a2.id);
       assert(g2.status === 0 && jl().filter(e => e.kind === 'grade' && e.target === a2.id).pop()?.questionId === qs[1].id, 'a linked answer keeps its question: ' + g2.stderr);
 
       // ---- "Stay here" off, the learner picks thread B while nothing is open there; a review question then arrives: the box takes it
       await page.click('#answerBox'); await page.type('answer to held four'); await page.key('Enter', { meta: true });
-      assert((await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held four'), 'answer four')).replyTo === qs[3].id, 'answer four');
-      await page.waitFor(`!document.querySelector('.msg.pending-q')`, { timeout: 5000 });   // (the last held one: nothing is open in b now)
+      assert((await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held four'), 'answer four', 60000)).replyTo === qs[3].id, 'answer four', 60000);
+      await page.waitFor(`!document.querySelector('.msg.pending-q')`, { timeout: 30000 });   // (the last held one: nothing is open in b now)
       await page.eval(`localStorage.removeItem('learn:trackStay:${slug}')`);
       await page.click('.track-tab:not(.on)'); await page.click('.track-tab:not(.on)');   // (to A and back to B: b has nothing open)
       assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'B' && !(await box()), 'on b, a plain reply');
       assert(run(Q('Held-five'), '--queue', '--expect', 'rubric five').status === 0, 'queued five');
       const q5 = jl().filter(e => e.queue).at(-1);
-      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-five QUESTION')`, { timeout: 5000 });
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-five QUESTION')`, { timeout: 30000 });
       await page.click('#answerBox'); await page.type('answer to held five'); await page.key('Enter', { meta: true });
-      const a5 = await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held five'), 'answer five');
+      const a5 = await until(() => jl().find(e => e.role === 'user' && e.text === 'answer to held five'), 'answer five', 60000);
       assert(a5.replyTo === q5.id, 'the answer names the question that arrived in the picked thread: ' + JSON.stringify(a5));
       assert(/qone: ok/.test(learn('check', slug)), 'check');
     } finally {
       await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; for (const k of Object.keys(localStorage)) if (/^learn:(track|trackStay|draft|qpick)/.test(k) && k.includes('${slug}')) localStorage.removeItem(k); localStorage.removeItem('learn:topic')`).catch(() => {});
       fs.rmSync(T, { recursive: true, force: true });
-      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone');
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
@@ -5662,7 +5700,7 @@ async function main() {
       const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-wd-'));
       try {
         fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
-        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343), LEARN_SESSION: 'wd-session' };
+        const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[343], LEARN_SESSION: 'wd-session' };
         fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
         fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'wd-session', topic: 'cells', kind: 'fresh', startedAt: new Date(Date.now() - 600e3).toISOString(), launcherPid: 0 }));
         execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify({ ...sent, topic: 'cells' })], { env: cenv });
@@ -6023,7 +6061,7 @@ async function main() {
   await test('how much there is to read in a prepared visual, before it is embedded: visuals and resume print what the last check counted per frame ("not measured" where none did); post says when a question rests on a visual the learner has not been shown, and when a frame is busy', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-density-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 341) };
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[341] };
     const run = (args, input) => spawnSync(process.execPath, [BIN, ...args], { env: cenv, encoding: 'utf8', timeout: 120000, input });
     const post = md => { const r = run(['post', '--topic', 'cells', '--expect', 'the right room'], md); assert(r.status === 0 && /posted message/.test(r.stdout), 'post: ' + r.stdout + r.stderr); return r.stdout; };
     const V = path.join(copy, 'topics/cells/visuals'), Q = '\n\n:::question\nWhere does the ball end up?\n:::\n';
@@ -6067,7 +6105,7 @@ async function main() {
   await test('resume\'s prepared visuals stay short as they grow: whole for the focus and the pending question, one line for what comes next and the open reviews, names for the rest', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-vislist-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
-    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: String(Number(PORT) + 343) }, encoding: 'utf8', timeout: 60000 });
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[343] }, encoding: 'utf8', timeout: 60000 });
     const V = path.join(copy, 'topics/cells/visuals'), src = fs.readFileSync(path.join(V, 'ball-crosses.js'), 'utf8');
     const make = (name, skill, title) => fs.writeFileSync(path.join(V, name + '.js'), src.replace(/^title: .*$/m, 'title: ' + title).replace(/^skills: .*$/m, 'skills: ' + skill));
     try {
@@ -6235,9 +6273,9 @@ async function main() {
     console.log('\nReal topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));
     fs.cpSync(path.join(CODE, 'data', 'topics'), path.join(realHome, 'topics'), { recursive: true });
-    const rport = String(Number(PORT) + 200);
-    const srv = spawn(process.execPath, [BIN, 'serve'], { env: { ...ENV, LEARN_HOME: realHome, LEARN_PORT: rport }, stdio: 'ignore' });
-    await until(() => fetch(`http://localhost:${rport}/api/ping`).then(r => r.ok).catch(() => false), 'real server');
+    const rport = SPARE[200];
+    const srv = serveOwn({ ...ENV, LEARN_HOME: realHome, LEARN_PORT: rport });
+    await srv.up(() => fetch(`http://localhost:${rport}/api/ping`).then(r => r.ok).catch(() => false), 'real server');
     for (const t of await (await fetch(`http://localhost:${rport}/api/topics`)).json()) {
       await test(`real topic ${t.slug}: every message renders cleanly`, async () => {
         await page.nav(`http://localhost:${rport}/?static#/${t.slug}/learn`, 1500);

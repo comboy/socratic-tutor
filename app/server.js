@@ -752,6 +752,11 @@ function start() {
   // after a restart the old process may still hold the port for a moment
   server.on('error', e => { if (e.code === 'EADDRINUSE' && ++tries < 40) setTimeout(listen, 100); else { log(e.message); process.exit(1); } });
   listen();
+  // started for a process it must not outlive (the tests, bin/learn demo): stop when that is gone. A
+  // test run killed outright left its servers holding their ports for days, one where a later run's
+  // server was to listen (#178)
+  const parent = Number(process.env.LEARN_PARENT_PID) || 0;
+  if (parent) setInterval(() => { try { process.kill(parent, 0); } catch (e) { if (e.code === 'ESRCH') process.exit(0); } }, 2000).unref();
   for (const slug of S.listTopics()) seenSet(slug);
   watch();
   updateChecks();
