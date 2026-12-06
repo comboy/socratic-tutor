@@ -195,14 +195,19 @@ function checkTopic(slug) {
 // progress.md is free text a tutor rewrites now and then; notes.json changes every lesson. A note id
 // in progress.md that's already closed usually means "Resume here" went stale ("link not yet made
 // (n8)" hours after it was made), and `resume` prints it first, so a fresh tutor would act on it.
-// A mention that says so itself ("n9 closed", "n12 done") is fine. -> [{ id, line, text, closed, outcome }]
+// A mention that says so itself ("n9 closed", "n12 done") is fine, and so is another topic's note
+// named with its slug. -> [{ id, line, text, closed, outcome }]
 function staleNoteRefs(slug) {
   const prog = S.readText(path.join(S.topicDir(slug), 'progress.md'), '');
   if (!prog) return [];
   const byId = new Map(S.readNotes(slug).items.map(n => [n.id, n]));
   const refs = [], said = new Set();
+  // another topic's note named by its slug ("human-body n68", "cells' n4", "cells:n4") isn't one of ours
+  const others = S.listTopics().filter(t => t !== slug).map(t => t.replace(/-/g, '\\-'));
+  const theirs = others.length ? new RegExp(`\\b(?:${others.join('|')})(?:'s?)?(?:\\s+notes?)?[\\s:]*$`, 'i') : null;
   prog.split('\n').forEach((ln, i) => {
     for (const m of ln.matchAll(/(?<![\w.\/-])(n\d+)(?![\w-])/g)) {
+      if (theirs && theirs.test(ln.slice(0, m.index))) continue;
       if (/^[\s,;:)]*(?:\w+\s+){0,2}(closed|done|resolved|fixed)\b/i.test(ln.slice(m.index + m[1].length))) said.add(m[1]);
       else refs.push({ id: m[1], line: i + 1, text: ln.trim() });
     }

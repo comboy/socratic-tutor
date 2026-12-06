@@ -772,9 +772,10 @@ async function main() {
   await test('progress.md naming a closed note: check warns, resume flags it under "Resume here"; a mention that says it is closed is fine', async () => {
     const f = path.join(HOME, 'topics/demo/progress.md'), orig = fs.readFileSync(f, 'utf8');
     try {
-      fs.writeFileSync(f, orig + '- Still to do: the residual stream link (n4).\n- n1 is open; n3 closed in .12.\n');
+      fs.writeFileSync(f, orig + '- Still to do: the residual stream link (n4).\n- n1 is open; n3 closed in .12.\n- Link to cells n4 and cells: n4 (another topic\'s note).\n');
       const out = learn('check', 'demo');
       assert(/progress\.md: line \d+ mentions n4, closed/.test(out) && !/mentions n[13]\b/.test(out), out);
+      assert((out.match(/mentions n4, closed/g) || []).length === 1, 'only the demo line, not the one naming cells\' n4: ' + out);
       const r = learn('resume', 'demo');
       assert(/Possibly stale[^\n]*\n  n4 closed/.test(r) && !/^  n[13] closed/m.test(r), r.slice(0, 2000));
     } finally { fs.writeFileSync(f, orig); }
