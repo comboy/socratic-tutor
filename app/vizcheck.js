@@ -35,7 +35,10 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
     const d = await (await fetch('/__data')).json();
     configure({ terms: d.glossary, media: { slug: d.slug || 'x', index: d.media || {} }, legend: d.legend || [] });
     const body = document.getElementById('body');
-    const loaded = async () => { for (let i = 0; i < 400 && window.__vizLoading; i++) await new Promise(r => setTimeout(r, 25)); };   // prepared visuals are fetched
+    // prepared visuals are fetched: wait for them, with no limit of its own (it gave up after 10 s and the
+    // check went on with the box still loading: an "empty" drawing blamed on the visual, and no steps
+    // found, so a stepped visual was checked as one frame). The checker's load limit decides, and retries.
+    const loaded = async () => { while (window.__vizLoading) await new Promise(r => setTimeout(r, 25)); };
     if (d.parts) {
       // A sheet of frames (visuals check): each part is its own message as far as highlighting goes,
       // so what one frame lights up (a step's hl, ?hl=) is not what the last frame on the page pinned.
@@ -103,6 +106,8 @@ function analyse() {
     out.push(r);
     const bad = (kind, text) => { if (!r.problems.some(p => p.kind === kind && p.text === text)) r.problems.push({ kind, text }); };
     if (viz.classList.contains('viz-error')) { bad('error', viz.querySelector('.viz-err-msg')?.textContent || 'error box'); continue; }
+    // (a prepared visual still being fetched is an empty box with a frame: measured, it passed as "ok", #177)
+    if (viz.classList.contains('viz-loading')) { bad('empty', 'it had not finished loading when it was measured: nothing of it was checked (run the check again; a machine this busy: LEARN_VIZ_LOAD=30)'); continue; }
     if (box.height < 8 || !viz.querySelector('svg, canvas, img, div, table, span')) { bad('empty', 'the drawing is empty (nothing was appended to el)'); continue; }
     if (viz.scrollWidth > viz.clientWidth + 2) bad('wide', `the drawing is ${viz.scrollWidth}px wide in a ${viz.clientWidth}px column: it scrolls or is cut off (use a viewBox with width 100%)`);
     // Bars are read by length, so the bars of one chart must start at the same x: a chart whose bars
@@ -354,6 +359,8 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
     if (p === '/__check.html') { progress.asked++; if (hold) return; return send(200, PAGE, MIME['.html']); }   // (hold: a test's page that never loads)
     if (p === '/__at') { const q = new URL(req.url, 'http://x').searchParams; if (q.get('run') === String(progress.run)) progress.at = Number(q.get('i')); return send(200, 'ok', 'text/plain'); }
     if (p === '/__data') { progress.data++; return send(200, JSON.stringify(data), MIME['.json']); }
+    // (tests: LEARN_VIZ_TEST_SLOW=ms: the first prepared visual each check serves comes that late, as on a busy machine)
+    if (p.startsWith('/visuals/') && Number(process.env.LEARN_VIZ_TEST_SLOW) && !progress.slowed) { progress.slowed = true; return setTimeout(() => server.emit('request', req, res), Number(process.env.LEARN_VIZ_TEST_SLOW)); }
     if (p.startsWith('/visuals/')) { const src = require('./visuals').serve(p); return src == null ? send(404, 'not found', 'text/plain') : send(200, src, MIME['.js']); }
     const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
     let file = mm ? (topic && mm[1] === topic && S.MEDIA_NAME.test(mm[2]) ? path.join(S.mediaDir(topic), mm[2]) : null) : path.normalize(path.join(WEB, p));
@@ -461,7 +468,8 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
       await page.size(pw, height);
       await new Promise(r => setTimeout(r, 150));
       const found = await page.eval(`(${analyse.toString()})()`);
-      try { scenes = await page.eval('window.__scenes || []'); } catch {}
+      // (not swallowed: a Chrome that failed here reads as a visual with no steps, checked as one frame and "fine")
+      scenes = await page.eval('window.__scenes || []');
       for (const e of page.errors) if (!errors.some(x => x.text === e)) errors.push({ text: e, themes: [theme] }); else if (!errors.find(x => x.text === e).themes.includes(theme)) errors.find(x => x.text === e).themes.push(theme);
       fs.writeFileSync(path.join(dir, `message-${pass}.png`), await page.png());
       if (slim) {
@@ -530,6 +538,12 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
     // answers was not held by the drawing (a screenshot Chrome never took, a machine too busy), and a
     // Chrome that answers nothing or whose page crashed is Chrome's: those are drawn again.
     err.chromeFailed = launching || !!page?.dead;
+    // A page that could not fetch its own parts from the checker (the app's modules, its data) failed
+    // in the network between Chrome and this process, not in the app's code: drawn again too.
+    if (/^the check page did not load: .*(Failed to fetch|NetworkError|dynamically imported module|Importing a module script failed)/.test(err.message)) {
+      err.chromeFailed = true;
+      err.message += ' (a fetch from the checker failed in Chrome: not the drawing\'s doing; nothing was checked)';
+    }
     const first = (late ? `viz-check gave up after ${Math.round(limit / 1000)} s` : e.message).split('\n')[0];
     // (not the page's own error: one before it asked for its drawings is the app's code, and the same again)
     if (!err.chromeFailed && !progress.data && !/^the check page did not load/.test(err.message)) {

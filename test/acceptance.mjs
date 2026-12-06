@@ -5829,6 +5829,12 @@ async function main() {
     // page is never served), so no drawing code had run: drawn again once, and said (a full run, 12-04, #163)
     const held = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', goodFile], { env: { ...ENV, LEARN_VIZ_TEST_HOLD: '1' }, encoding: 'utf8', timeout: 120000 });
     assert(held.status === 0 && /^\(headless Chrome failed on the first try \(viz-check gave up after 6 s, before the drawing had started \(the check page was asked for and never got as far as asking for its drawings\)[^\n]*; drawn again in a fresh Chrome\)$/m.test(held.stdout) && /nothing measurable is wrong/.test(held.stdout), 'a Chrome that never got going is replaced once: ' + held.stdout + held.stderr);
+    // a prepared visual that comes late (a busy machine) is waited for: the page gave up on it after about 10 s and
+    // the check measured an empty box with a frame, "ok" (#177). The checker's load limit is what decides.
+    const lateFile = path.join(HOME, 'late-visual.md');
+    fs.writeFileSync(lateFile, 'A prepared visual.\n\n![](visual:ball-crosses?step=2)\n');
+    const late = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', lateFile, '--narrow', '0'], { env: { ...ENV, LEARN_VIZ_TEST_SLOW: '16000', LEARN_VIZ_LOAD: '60' }, encoding: 'utf8', timeout: 240000 });
+    assert(late.status === 0 && /nothing measurable is wrong/.test(late.stdout) && /in the picture: [1-9]\d* labels/.test(late.stdout) && !/finished loading/.test(late.stdout), `a late visual is waited for (status ${late.status}, signal ${late.signal}): ` + late.stdout + late.stderr);
     // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
     // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
     const later = path.join(HOME, 'later-loop-drawing.md');
@@ -5839,7 +5845,8 @@ async function main() {
     assert(looped.status === 1 && /stopped answering while Chrome itself still answered/.test(lo) && !/first try|fresh Chrome/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's, not retried (${Date.now() - t1} ms): ` + lo);
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
-    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });
+    // (how a run ended goes with what it printed: one failed once with nothing on stdout, and nothing said whether it was killed, #177)
+    const run = (...a) => { const r = spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' }); if (r.status !== 0) r.stderr += `\n[bin/learn ${a.slice(0, 4).join(' ')}… ended: status ${r.status}, signal ${r.signal}${r.error ? ', ' + r.error.message : ''}]`; return r; };
     const post = input => spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, input, encoding: 'utf8' });
     const list = learn('visuals', 'cells');
     assert(/1 ready/.test(list) && list.includes('ball-crosses  [1.1]') && list.includes('![caption](visual:ball-crosses)') && /use: +a synthetic test fixture/.test(list), list);
