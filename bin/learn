@@ -298,6 +298,12 @@ commands.start = async () => {
 };
 
 // ---------------------------------------------------------------- resume: the startup bundle
+// progress.md's "Resume here" is read at every tutor start, and tutors add to it by default: it grew
+// into a 9-16 KB log of dated updates. `resume` says so past RH_MAX, and so does `commit` when it
+// commits a progress.md (a tutor in a session that runs all day never sees resume again).
+const RH_MAX = 6000;
+const resumeHere = prog => { const rh = prog.match(/^## Resume here[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m); return (rh ? rh[1] : prog).replace(/\s+$/, ''); };
+const resumeHereLong = text => (text.length > RH_MAX ? `Long: ${Math.round(text.length / 1000)} KB, read at every tutor start. When you next update it, rewrite it as one current picture (fold the dated updates in, drop what's done; history is in log.md), under ~4 KB.` : null);
 commands.resume = () => {
   const f = flags(argv, { topic: 'string', messages: 'string' });
   const slug = topicOf(f, true);
@@ -350,10 +356,9 @@ commands.resume = () => {
   if (meaty(know)) sec(`Knowledge across topics (${lp('knowledge.md')})`, body(know) + longNote(know));
 
   const prog = S.readText(path.join(dir, 'progress.md'), '');
-  const rh = prog.match(/^## Resume here[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
   const stale = require('../app/check').staleNoteRefs(slug);
-  const rhText = (rh ? rh[1] : prog).replace(/\s+$/, ''), RH_MAX = 6000;
-  sec('Resume here (progress.md)', rhText + (rhText.length > RH_MAX ? `\n\n⚠ Long: ${Math.round(rhText.length / 1000)} KB, read at every tutor start. When you next update it, rewrite it as one current picture (fold the dated updates in, drop what's done; history is in log.md), under ~4 KB.` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
+  const rhText = resumeHere(prog), rhLong = resumeHereLong(rhText);
+  sec('Resume here (progress.md)', rhText + (rhLong ? `\n\n⚠ ${rhLong}` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
     stale.map(r => `  ${r.id} closed ${r.closed || '?'}${r.outcome ? ': ' + r.outcome.slice(0, 120) : ''}  (line ${r.line})`).join('\n') : ''));
 
   const tree = [];
@@ -1738,6 +1743,17 @@ commands.commit = () => {
   }
   const said = S.commitData(msg || `Update learning data ${S.localDate()}`, paths);
   console.log(said);
+  // a topic's progress.md among what was committed (named, its topic's folder, or everything) whose
+  // "Resume here" has grown into a log: said here too (RH_MAX above)
+  const slugs = new Set();
+  for (const p of paths.length ? paths : ['.']) {
+    const m = String(p).match(/^topics\/([a-z0-9][a-z0-9-]*)(\/progress\.md)?\/?$/);
+    for (const s of m ? [m[1]] : ['.', 'topics', 'topics/'].includes(p) ? S.listTopics() : []) slugs.add(s);
+  }
+  for (const s of slugs) {
+    const file = path.join(S.topicDir(s), 'progress.md'), long = fs.existsSync(file) && resumeHereLong(resumeHere(S.readText(file, '')));
+    if (long) console.error(`warning: ${S.shown(file)} "Resume here": ${long}`);
+  }
   // a private backup (the learner said yes, 2026-12-01): pushed in the background, so the tutor
   // doesn't wait for the network; a failure lands on the app's "Waiting on you" page (store.js pushData)
   if (/^committed /m.test(said) && S.hasRemote()) {

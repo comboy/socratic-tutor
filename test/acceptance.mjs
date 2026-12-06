@@ -780,6 +780,20 @@ async function main() {
     } finally { fs.writeFileSync(f, orig); }
     assert(!/Possibly stale/.test(learn('resume', 'demo')), 'clean progress.md: no warning');
   });
+  await test('a "Resume here" grown into a log: resume says so, and so does commit when it takes that progress.md (by name, its topic, or everything); not for other paths or a short one', async () => {
+    const f = path.join(HOME, 'topics/demo/progress.md'), orig = fs.readFileSync(f, 'utf8');
+    const commit = (...p) => spawnSync(process.execPath, [BIN, 'commit', 'test', ...(p.length ? ['--', ...p] : [])], { env: ENV, encoding: 'utf8' });
+    const warned = r => /^warning: \S*topics\/demo\/progress\.md "Resume here": Long: \d+ KB[^\n]*one current picture[^\n]*under ~4 KB\.$/m.test(r.stderr);
+    try {
+      fs.writeFileSync(f, orig.replace(/^## Resume here[^\n]*\n/m, m => m + Array.from({ length: 80 }, (_, i) => `- 2026-01-0${1 + (i % 9)} update ${i}: went on with the lesson, then a little more.\n`).join('')));
+      assert(/⚠ Long: \d+ KB, read at every tutor start/.test(learn('resume', 'demo')), 'resume warns');
+      for (const p of [['topics/demo/progress.md'], ['topics/demo'], []]) { const r = commit(...p); assert(r.status === 0 && warned(r), `commit ${p.join(' ') || '(everything)'}: ` + r.stdout + r.stderr); }
+      const other = commit('topics/demo/topic.json');
+      assert(other.status === 0 && !/Resume here/.test(other.stderr), 'another file: no warning: ' + other.stderr);
+    } finally { fs.writeFileSync(f, orig); }
+    const short = commit('topics/demo/progress.md');
+    assert(short.status === 0 && !/Resume here/.test(short.stderr) && !/⚠ Long/.test(learn('resume', 'demo')), 'a short one: no warning: ' + short.stderr);
+  });
   await test('share check finds personal traces in a code repo (topic titles, home path, data files in history); share export makes a fresh one-commit repo', async () => {
     const R = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-share-')), X = path.join(os.tmpdir(), 'learn-share-x-' + process.pid);
     const g = (...a) => execFileSync('git', a, { cwd: R, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] });
