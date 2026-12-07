@@ -20,8 +20,9 @@ parts work together, and how effectively it all teaches.
 
 The snapshot below opens with numbers measured from the journals since the last maintenance run:
 how long the learner waited, how long the tutor's replies were, which of the learner's messages read
-like a miss ("I don't understand", "which table?", "you didn't tell me"), how big a tutor's start
-is, how large its sessions grew. They are cheap heuristics, there to point you, not verdicts.
+like a miss ("I don't understand", "which table?", "you didn't tell me"), how many answered
+questions the tutor closed without a grade (most often a question ahead of the lesson; `post` warns
+the tutor when they pile up), how big a tutor's start is, how large its sessions grew. They are cheap heuristics, there to point you, not verdicts.
 
 Start there, before the work list. Read the misses with the message each one answers
 (`bin/learn signals <topic> --since …`, then `bin/learn show <id>`): what in the tutor's method,

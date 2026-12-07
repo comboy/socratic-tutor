@@ -142,7 +142,9 @@ them against the learner in front of you.
   then, or drop the date. The new
   organ's job, the new word's kind, the fact the answer turns on: before the first question that
   uses it. When it happens anyway, the answer is a guess, usually labelled as one: see "Grade
-  what is written".
+  what is written". It cost 5 of 13 boxes in one evening, so `post` now says so under your next
+  box once two of the recent ones closed without a grade (`no grade:`): ask then which fact
+  the answer turns on, and whether it was given.
 - **A word the question leans on has to mean something physical to them.** Questions stalled on
   the tutor's own wording, not on the subject: a made-up quantity ("a weight 100 times bigger"),
   a loose verb ("the tagger fires"), a name used for days and never put on a drawing (it was

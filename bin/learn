@@ -153,7 +153,8 @@ bin/learn post --queue --expect "…" …    a review question prepared ahead (t
 bin/learn track [t] [open "title a" "title b" | rename a|b "title" | close]   two threads (experiment against latency; docs/method.md)
 bin/learn latency [t] [--days n]         how long the learner waited for replies (and how often two threads hid it)
 bin/learn signals [t] [--since date|msg-id] [--days n] [--all]   learner messages that read like a miss ('don't understand',
-                                         'which table?'), each with the tutor message it answers and its length; reply lengths
+                                         'which table?'), each with the tutor message it answers and its length; reply lengths;
+                                         the answered questions closed without a grade
 bin/learn meta [t] <id>… [--off]         tag past entries as app talk (append-only; --off takes the tag back)
 bin/learn private [t] <id>… [--off]      mark learner messages about their own health (illnesses, medication, supplements):
                                          a shared view would leave them out; nothing changes on screen
@@ -1072,6 +1073,9 @@ function postNudges(topic, text, msg, question) {
   // a question box the learner already answered hours or days ago (app/check.js repeatedQuestion)
   const rep = question && C.repeatedQuestion(topic, msg, { J });
   if (rep) { const box = rep.text.replace(/\s+/g, ' ').trim(); out.push(`asked before: this question box is close to ${rep.id} (${rep.ts.slice(0, 10)}), which the learner answered in ${rep.answer}: "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (shared: ${rep.shared.slice(0, 8).join(', ')}). Asked again, it reads as a test of what they already showed. Unless it's a deliberate review, replace it with a new angle before they answer: \`bin/learn post --corrects ${id} --note "…"\`.`); }
+  // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
+  const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });
+  if (ng) out.push(`no grade: ${ng.ungraded.length} of the last ${ng.of} questions the learner answered here (${ng.hours} h) closed without a grade (${ng.ungraded.join(', ')}), each a round trip that taught nothing new. Before they answer this box: which fact does its answer turn on, and was it given in this lesson or before? If not, give it above the box: \`bin/learn post --corrects ${id} --note "…"\` (docs/method.md, "Ask only for what can be deduced").`);
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
   const W = require('../app/wikireview');
   // (only a message that counts, so a run of review questions doesn't say the same number again)

@@ -3436,6 +3436,49 @@ async function main() {
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nograde-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}), G = require(${JSON.stringify(path.join(CODE, 'app', 'signals.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const append = es => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', ${JSON.stringify(es)})))`));
+    const post = text => { const r = run(['post', '--topic', 'cells', '--expect', 'x'], text); assert(r.status === 0, r.stderr); return { out: r.stdout, id: (r.stdout.match(/posted message (\S+)/) || [])[1] }; };
+    const nudge = /^no grade:/m;
+    try {
+      const t0 = Date.now() - 3 * 3600e3, at = min => new Date(t0 + min * 60e3).toISOString();
+      const [q1] = append([{ role: 'tutor', kind: 'message', question: true, text: ':::question\nWhere is the DNA kept?\n:::', ts: at(0) }]);
+      const [a1] = append([{ role: 'user', kind: 'answer', replyTo: q1.id, text: 'in the nucleus', ts: at(1) }]);
+      const [, q2] = append([{ role: 'tutor', kind: 'grade', target: a1.id, questionId: q1.id, verdict: 'correct', ts: at(2) },
+        { role: 'tutor', kind: 'message', question: true, replyTo: a1.id, text: 'Right.\n\n:::question\nWhat copies it?\n:::', ts: at(2) }]);
+      const [a2] = append([{ role: 'user', kind: 'answer', replyTo: q2.id, text: 'a guess: some enzyme', ts: at(3) }]);
+      const [q3] = append([{ role: 'tutor', kind: 'message', question: true, replyTo: a2.id, text: 'You named it a guess, so no grade.\n\n:::question\nWhat does a ribosome read?\n:::', ts: at(4) }]);
+      append([{ role: 'user', kind: 'action', replyTo: q3.id, text: 'skip', ts: at(5) }]);
+      const closed = () => JSON.parse(node(`console.log(JSON.stringify(G.closedQuestions('cells')))`));
+      let c = closed();
+      assert(c.length === 2 && c[0].id === q1.id && c[0].graded && c[1].id === q2.id && !c[1].graded && c[1].reply === q3.id, 'graded, ungraded; the skip is not counted: ' + JSON.stringify(c));
+      // one closed without a grade: nothing said
+      let p = post('Then this.\n\n:::question\nWhere are proteins folded?\n:::');
+      assert(!nudge.test(p.out), 'one of two: ' + p.out);
+      const q5 = p.id;
+      const [a5] = append([{ role: 'user', kind: 'answer', replyTo: q5, text: 'no idea, we never had that' }]);
+      assert(closed().length === 2, 'an answer not replied to yet is not closed');
+      // the reply that closes the second without a grade, with the next box: said
+      p = post('That needed a piece I hadn\'t given, so no grade. Here it is.\n\n:::question\nSo where is it folded?\n:::');
+      assert(new RegExp(`^no grade: 2 of the last 3 questions the learner answered here \\(24 h\\) closed without a grade \\(${q2.id.replace('.', '\\.')}, ${q5.replace('.', '\\.')}\\).*which fact does its answer turn on.*post --corrects ${p.id.replace('.', '\\.')}.*"Ask only for what can be deduced"`, 'm').test(p.out), p.out);
+      c = closed();
+      assert(c.length === 3 && c[2].id === q5 && c[2].answer === a5.id && !c[2].graded, JSON.stringify(c));
+      // the next box, nothing closed since: said once is enough
+      p = post('And one more.\n\n:::question\nWhat folds it?\n:::');
+      assert(!nudge.test(p.out), 'said again: ' + p.out);
+      const sig = run(['signals', 'cells', '--days', '1']).stdout;
+      assert(new RegExp(`2 of 3 answered questions closed without a grade: ${q2.id.replace('.', '\\.')}, ${q5.replace('.', '\\.')}`).test(sig), sig);
+      const snap = node(`console.log(G.snapshotLines(Date.now() - 86400e3).join('\\n'))`);
+      assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-corr-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
