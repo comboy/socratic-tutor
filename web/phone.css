@@ -126,7 +126,6 @@ html.phone .box-h .sub { display: none; }
   html.phone .box-f .quick .btn, html.phone .box-f .send-btn { height: 34px; min-height: 34px; }
   html.phone .box textarea.input { min-height: 44px; }
 }
-/* a question in the conversation: the full width of its message, and whatever is tapped in it (the
-   choices of a choice question among them) a thumb's size, each on a line of its own if need be */
+/* a question in the conversation gets the full width of its message (choice questions, built
+   apart, size their own choices for a thumb under html.phone: ~44px, one per line if need be) */
 html.phone .callout-question .callout-body { padding: 4px 10px 10px; }
-html.phone .callout-question button, html.phone .callout-question .btn { min-height: 44px; max-width: 100%; white-space: normal; text-align: left; }
