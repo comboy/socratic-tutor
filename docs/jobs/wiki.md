@@ -2,7 +2,8 @@
 
 Keeps a topic's wiki good as it grows: reads the pages the tutors wrote during the lessons and
 reshapes them (split, merge, dedupe, mend links, move the fog to where the lessons now are), so
-that the learner finds one clear page where they look for a thing. First drafts are the tutor's.
+that the learner finds one clear page where they look for a thing. First drafts are the tutor's, except
+pages for themes that cut across many lessons, which this job finds and writes.
 
 ## Why the job is this
 
@@ -128,6 +129,15 @@ open notes) are yours to notice while you read.
   the topic's legend colours in any drawing, `bin/learn legend`). Say in the report which pages
   you wrote for that reason: if it keeps happening, the lesson loop is what needs changing, and
   the report is how that gets seen.
+- **Themes that cut across skills.** Some subjects come back across many lessons and chapters
+  without belonging to one skill (fasting kept returning in a dozen lessons of two chapters
+  before it got a page). The learner asked (2026-12-07, feedback #193) that this job find them
+  on its own and give each one page, linked from the main page's lead, rather than only editing
+  what tutors started: tutors see one lesson at a time, so a theme spread thin across weeks is
+  exactly what they miss. Find candidates in the journal (a word or idea recurring across
+  sessions and skills, the learner's own `?` questions, a term many lessons link), write the
+  page from the messages that taught it (it gathers and links, it adds no knowledge), and name
+  in the report which ones you wrote and which candidates you judged too thin.
 
 ## How much to do
 
