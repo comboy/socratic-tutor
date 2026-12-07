@@ -3818,6 +3818,9 @@ async function main() {
       // a place the lessons keep naming, explained only in words: named until a lesson shows it (#205)
       const places = () => (run(['resume', 'cells']).stdout.match(/^Places named in lessons but never shown on a picture[^\n]*$/m) || [''])[0];
       assert(run(['term', 'add', 'cells', 'quillon gland', '--short', 'A small gland behind the knee that makes a made-up hormone.']).status === 0);
+      // a body with a heading would start another term inside glossary.md: refused, with where a term page goes
+      const hd = run(['term', 'add', 'cells', 'quillon duct', '--short', 'A made-up duct.', '--body', '-'], '## Where it is\nBehind the knee.\n');
+      assert(hd.status !== 0 && /heading line.*terms\/quillon-duct\.md/.test(hd.stderr) && !/quillon duct/.test(fs.readFileSync(path.join(copy, 'topics/cells/glossary.md'), 'utf8')), hd.stderr);
       for (let i = 0; i < 4; i++) post(`Lesson ${i}: the **quillon gland** answers the signal.`);
       assert(/quillon gland \(4\)/.test(places()), 'named after four lessons in words: ' + places());
       post('Here it is:\n\n![the knee from behind](visual:ball-crosses)\n\nThe quillon gland sits there.');
