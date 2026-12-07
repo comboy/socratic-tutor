@@ -1176,6 +1176,9 @@ async function main() {
     // the tutor: told it is graded, does not grade again
     const rep = await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a.id), 'the tutor\'s reply');
     assert(/graded by the app from your --key: correct; picked b, key b/.test(rep.head), rep.head);
+    // the lesson's own question: told the learner waits on its next step, not that nothing is needed
+    const told = fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${a.id}`))?.out || '';
+    assert(/GRADED BY THE APP[\s\S]*The lesson's own question: they wait on your next step/.test(told) && !/no reply is needed/.test(told), told);
     await sleep(300);
     assert(journal().filter(e => e.kind === 'grade' && e.target === a.id).length === 1, 'graded twice');
     await page.shot('choice-answered');
@@ -1260,6 +1263,22 @@ async function main() {
       assert(journal().some(e => e.kind === 'grade' && e.target === a6.id && e.by === 'key' && e.verdict === 'correct'), 'graded from the key');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a6.id), 'the tutor\'s reply');
     } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
+  await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
+    const code = "const S = require('./app/store'); const T = require('./app/session'); let i = 0; const ts = () => new Date(Date.now() - 600e3 + 1000 * i++).toISOString();"
+      + " S.findEntry = id => ({ 'old.1': { id: 'old.1', queue: true }, 'old.2': { id: 'old.2' } })[id] || null;"   // (questions in earlier day files than the two read)
+      + " const q = (id, x = {}) => ({ id, ts: ts(), topic: 'demo', role: 'tutor', kind: 'message', question: true, ...x });"
+      + " const a = (id, r, x = {}) => ({ id, ts: ts(), topic: 'demo', role: 'user', kind: 'answer', replyTo: r, choice: ['b'], ...x });"
+      + " const g = (t, qid, by = 'key') => ({ id: 'g-' + t, ts: ts(), topic: 'demo', role: 'tutor', kind: 'grade', ...(by ? { by } : {}), target: t, questionId: qid, verdict: 'correct' });"
+      + " const left = J => T.unanswered(J, 0).map(e => e.id).join() || '-';"   // (each case a journal of its own: any later lesson message in a thread answers it)
+      + " const reply = { id: 'm1', role: 'tutor', kind: 'message', text: 'next' };"
+      + " console.log(JSON.stringify([left([q('q1'), a('a1', 'q1'), g('a1', 'q1')]),"                  // lesson question, graded by the key, no reply yet
+      + " left([q('q1'), a('a1', 'q1'), g('a1', 'q1'), { ...reply, ts: ts(), replyTo: 'a1' }]),"     // and the tutor's next step
+      + " left([q('q2'), a('a2', 'q2'), g('a2', 'q2', null)]),"                                          // graded by the tutor: answered, as before
+      + " left([q('q3', { queue: true, track: 'b' }), a('a3', 'q3', { track: 'b' }), g('a3', 'q3')]),"   // a queued review: the grade is all it needs
+      + " left([a('a4', 'old.1', { track: 'b' }), g('a4', 'old.1')]), left([a('a5', 'old.2'), g('a5', 'old.2')])]));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.join(' ') === 'a1 - - - - a5', 'lesson pick, replied, tutor-graded, queued review, old queued review, old lesson question: ' + JSON.stringify(r));
   });
   await test('ask mode with ⌘↵ keeps working after a redraw; a new question brings the box back to answering', async () => {
     await page.click('#composer .mode-ask');
