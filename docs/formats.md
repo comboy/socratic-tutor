@@ -117,7 +117,7 @@ info will stick". So what holds it to that:
 take, symptoms (their lab results are fine to share, their own words, 2026-12-03). It is drawn
 exactly like the text around it (no box, no label: nothing changes on screen), and it is there for
 a later read-only view of their learning that others may see, which leaves it out
-(`withoutPrivate` in `web/js/markup.js`; no such view exists yet). The learner's constraint: "I'd
+(`withoutPrivate` in `web/js/markup.js`; the read-only copy, `bin/learn readonly`, is one). The learner's constraint: "I'd
 rather never be able to share it even with friends than if it harmed learning workflow". So the
 tutor marks it, never the learner, and never at the cost of the lesson: wrap the paragraph that
 applies the lesson to their own case (or a whole term-page section about it) in `:::private`, and

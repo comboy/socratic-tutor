@@ -142,6 +142,23 @@ is started in the checkout, and its permissions follow real paths: through a sym
 and write of your data asks first. (`LEARN_HOME=/path` and `"learner": "../somewhere"` in
 `config.json` still work, for setups that need them; `bin/learn status` shows where everything is.)
 
+**A read-only copy, to show someone.** `bin/learn readonly [dir] [--topic a,b]` writes a folder of
+plain files (default `~/learn-readonly`) that any static web server serves, at any path
+(`https://host/learn-demo/` works): the app's `web/` and, under `api/`, what the server would answer
+for the chosen topics (all by default), as JSON files, with their pictures, visuals and the attached
+images and PDFs their messages show. There is no server code in it, no agent and no Node needed,
+and nothing in it can change anything: the page (`web/js/readonly.js`) answers the app's requests
+from those files, refuses every write in the browser without sending it, and leaves out every way
+to write (the input, the tutor's status, Away, the System page, buttons that ask the tutor for
+something). A "Read-only copy · <date>" mark stays in the toolbar. It leaves the machine, so it
+holds the learning and not the person: never what is marked private (`:::private`, `bin/learn
+private`), app talk, rubrics and answer keys, `feedback.md`, decisions, reports, `state/`,
+`config.json` or other attached files; `--learner` adds the learner model (profile, knowledge,
+pills), the tutor's notes about you and your asides to the tutor. The command prints what went in,
+what was left out, and the line to look at it first (`python3 -m http.server`). Making it again in
+the same folder replaces it; it refuses a folder with anything else in it, and one inside `data/` or
+the code checkout. `app/readonly.js` makes it.
+
 ## Updating
 
 The app looks for a newer version by itself: about once a day the server runs a plain `git fetch`
