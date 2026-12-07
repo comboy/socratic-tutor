@@ -60,7 +60,11 @@ list stays short enough to remember.
     isn't counted against them. ("Wrong is corrected in place")
 12. **Depth they may skip goes in `:::nitty Title`** (folded; the learner asked for it, 2026-12-04):
     say what to keep before it, never test or grade what is only inside it, and say inside where a
-    step isn't known yet. Personal health details (an illness, what they take) go in `:::private`,
+    step isn't known yet. Where the line falls: a fact that changes what they'd predict is lesson;
+    one that only says how a step happens is fold. The fold leaks through follow-ups: asked "why",
+    the honest answer often lives in the folded layer, and within three replies it carried the
+    explanation and the learner felt they understood nothing; give the answer at the kept layer
+    first and fold the rest again. Personal health details (an illness, what they take) go in `:::private`,
     which looks the same to them. (`docs/formats.md`)
 
 ## The core loop: explain, then check
