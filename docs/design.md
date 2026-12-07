@@ -232,6 +232,24 @@ a minimalist "modern web" page.
   how many there are and leads to all of them; nothing scrolls out of sight behind a hidden
   scrollbar (the wiki's tabs wrap instead). Reported 2026-11-30: the page list stopped after six
   with no way to the rest.
+- **A phone is for short things, on a screen of its own.** The learner asked for a phone
+  version "not a replacement for the main one", mostly for reviews and some reading (2026-12-07,
+  #185), and it began with a bug: on a phone the glossary covered the screen and could not be
+  closed, its button off the screen to the right. So on a narrow screen (`html.phone`, set in
+  `index.html`; every rule in `web/phone.css`, which is how the desktop stays exactly as it was)
+  there is one column: the side panels cover the screen one at a time and close from their top,
+  with Esc, and with the phone's Back (a history entry, so Back never leaves the app with a panel
+  open); nothing scrolls the page sideways (a wide table scrolls inside itself); text is at least
+  15 px and boxes 16 px (smaller ones make iOS zoom in on focus); what is tapped is about 36 px
+  high or more. The bar keeps every control, on two rows, the views with icon and word; the
+  tutor's pill is its light alone there, its words one tap away (on 360 px they left the topic's
+  name three letters). While typing, the keyboard takes half the screen, so the views and the
+  lesson's quick buttons give way to the text and Send. The panels' open/closed state is not
+  saved from a phone, and a phone starts with the conversation. On a touch screen it is also its
+  own place to learn: messages say `via: "phone"`, the conversation is thread b alone and never
+  moves to a after a send, the desk lesson keeps its question, and with nothing waiting a bar asks
+  the tutor for reviews or reading (`learn.js` `phoneLine`, `docs/method.md` "Teaching to the
+  phone"). A desktop window made narrow gets the layout, not the phone's line.
 - **No dependencies, no build step,** so anyone can clone it and run it. Plain ES modules; d3,
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.
