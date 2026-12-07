@@ -73,6 +73,10 @@ function computeStatus(force) {
   if ((handoffReq && launcher) || (booting && sess.kind === 'handoff')) phase = 'handoff';
   else if (picked && launcher && !relistened) phase = 'thinking';
   else if (listening) phase = 'listening';
+  // a phone-open notice took the tutor out of `wait` (it prepares reviews, posting none, or only
+  // queued ones): it is still there for them, so not "offline" for those minutes. Not "thinking"
+  // either: that would read as a reply being written in a thread (review of 2026-12-07)
+  else if (launcher && status.noticeAt > Math.max(status.tutorAt || 0, status.pickedAt || 0) && Date.now() - status.noticeAt < 5 * 60e3) phase = 'listening';
   else if (booting) phase = 'starting';
   else phase = 'offline';
   // (a new session at once: its light must not show the size of the one it replaced)
@@ -499,6 +503,7 @@ const routes = {
     const last = S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)).reverse().find(e => e.role === 'user' && !e.meta && !e.imported);
     if (last?.via === 'phone' && now - Date.parse(last.ts) < 3600e3) return why('their last message came from the phone: the tutor knows');
     S.enqueue(T.phoneOpenEntry(b.topic));
+    status.noticeAt = now;   // computeStatus: the tutor preparing for it is not "offline"
     log(`phone-open ${b.topic}: the tutor is told`);
     return { told: true };
   },

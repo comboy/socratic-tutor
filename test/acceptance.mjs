@@ -6616,6 +6616,8 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 300);
       const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
       assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
+      // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
+      assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
       assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
@@ -6676,7 +6678,8 @@ async function main() {
       await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
       // the input: text at 16px (a smaller one makes iOS zoom in on focus), Send on the screen and big enough for a thumb
-      const box = await page.eval(`(() => { const t = document.querySelector('#answerBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
+      // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
+      const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
       // the skills sidebar: over the screen, closed by its own button
       await page.tap('#leftToggle', 400);

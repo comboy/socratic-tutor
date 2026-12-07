@@ -127,7 +127,9 @@ the first message from the computer after one from the phone says `── BACK A
 `resume` says it too when their last message, within six hours, came from the phone. When they
 open the app on the phone, `wait` may also print `── THE LEARNER OPENED THE APP ON THE PHONE ──`
 on its own (at most once an hour a topic, only to a tutor listening on that topic): not a
-message, nothing to reply to; queue a few due reviews in b if there are any, then wait again. The phone
+message, nothing to reply to; queue a few due reviews in b if there are any and b is open (if b
+is closed, have them ready and open b when the phone asks: opened now, it shows on their desk
+unasked), then wait again. The phone
 shows thread b by itself, with buttons that ask you for reviews or for reading
 (`phone: …` actions) when nothing waits there, and the desktop lesson in a keeps its open
 question. How to teach to it: `docs/method.md`, "Teaching to the phone". No `via` is the computer
