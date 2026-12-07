@@ -98,3 +98,7 @@ html.phone .group-h { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 
 html.phone .group-h .group-note:not(.one-line) { flex: 1 1 100%; line-height: 1.35; }
 html.phone .sheet { margin: 10px 0 24px; }
 html.phone .sheet-pad { padding: 12px 14px 18px; }
+/* the box's header: its controls on two lines rather than cut at the edge */
+html.phone .box-h { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+/* the phone's own line, when nothing waits in it (learn.js phoneBar) */
+html.phone .phone-bar .btn { min-height: 38px; }

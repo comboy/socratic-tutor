@@ -1,7 +1,7 @@
 // Learn view: the conversation thread + the input box (answer / ask), which can hide in a corner.
 // With two threads open (an experiment against reply latency, journal.js), two tabs in the input's
 // header switch between them and sending in one takes the learner to the other when its reply is waiting.
-import { MOD, h, $, $$, store, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId } from './util.js';
+import { MOD, h, $, $$, store, onPhone, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId } from './util.js';
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
@@ -37,7 +37,8 @@ const trackNow = new Map();   // topic slug -> 'a' | 'b'
 // thread of the last lesson message.
 // (read once and kept: visible() asks for every entry; Settings calls prefsChanged)
 let prefs = null;
-const pref = () => (prefs ||= { merged: store.get('threadsView', 'one') !== 'tabs', one: store.get('oneBox', true) !== false });
+// (on a phone the threads are never one conversation: it shows thread b by itself, the phone's line)
+const pref = () => (prefs ||= { merged: store.get('threadsView', 'one') !== 'tabs' && !onPhone(), one: store.get('oneBox', true) !== false });
 export function prefsChanged() { prefs = null; }
 export const mergedView = () => pref().merged;
 const merged = () => !!app.d?.tracks?.open && mergedView();
@@ -49,10 +50,19 @@ function curTrack() {
     const pin = pinOf(); if (pin?.id === '' && pin.track) return pin.track;
     const l = lastLesson(null); return l ? trackOf(l) : 'a';
   }
-  if (!trackNow.has(slug)) trackNow.set(slug, store.get('track:' + slug, 'a') === 'b' ? 'b' : 'a');
+  if (!trackNow.has(slug)) trackNow.set(slug, store.get(trackKey(slug), phoneLine() ? 'b' : 'a') === 'b' ? 'b' : 'a');
   return trackNow.get(slug);
 }
-export function setTrack(t) { trackNow.set(app.topic.slug, t); store.set('track:' + app.topic.slug, t); }
+export function setTrack(t) { trackNow.set(app.topic.slug, t); store.set(trackKey(app.topic.slug), t); }
+// The phone's own line (the learner, #185: the phone "not a replacement for the main one … mostly
+// reviews", "somewhat orthogonal to the desktop session", and "I can wait if [the tutor] needs to
+// prepare something"). On a phone the conversation is thread b by itself, where the review queue
+// lives (one prepared question at a time), and sending there never takes them to thread a: the
+// desk lesson keeps its place and its open question for the desk. With nothing waiting in b, the
+// phone offers to ask for reviews or for something to read (phoneBar). A tab still opens a.
+// (Its own key: the thread the desk shows stays the desk's.)
+const phoneLine = () => onPhone();
+const trackKey = slug => (phoneLine() ? 'phoneTrack:' : 'track:') + slug;
 export const shownTrack = () => curTrack();
 const otherTrack = t => (t === 'b' ? 'a' : 'b');
 // The conversation in the order it is shown. A review question prepared ahead (`post --queue`)
@@ -204,7 +214,7 @@ const tracksTip = () => (mergedView() ? TRACKS_TIP_ONE : TRACKS_TIP_TABS);
 // want to stay on one subject, or are taking breaks anyway so the wait costs nothing). Per topic,
 // on this device; the tabs, the t key and the "Thread B is ready" button still switch.
 const stayKey = () => 'trackStay:' + app.topic.slug;
-const staying = () => !!store.get(stayKey(), false);
+const staying = () => phoneLine() || !!store.get(stayKey(), false);
 function toggleStay() { store.set(stayKey(), !staying()); barNote = ''; drawTrackBar(); }
 let barNote = '';   // why the thread just changed, shown for a few seconds
 // The two thread tabs live in the input's header (and next to the corner buttons when the input is
@@ -801,15 +811,19 @@ export function onEntries(fresh) {
   const writing = isWriting();
   if (fresh.some(e => e.kind === 'tracks' && !e.rename)) {
     // folded into one thread while the learner was in b: what they were writing there comes along
-    if (!app.d.tracks.open && (trackNow.get(app.topic.slug) || store.get('track:' + app.topic.slug, 'a')) === 'b') for (const m of ['answer', 'ask']) {
+    if (!app.d.tracks.open && (trackNow.get(app.topic.slug) || store.get(trackKey(app.topic.slug), 'a')) === 'b') for (const m of ['answer', 'ask']) {
       const b = store.get(draftKey(m, 'b'), ''), a = store.get(draftKey(m, null), '');
       if (b.trim()) { store.set(draftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(draftKey(m, 'b'), ''); }
     }
     // Opened or folded: the learner stays in the main thread, where everything so far is, and on
     // the entry they were reading (a stale "b" from an earlier pair of threads used to put them in
     // the new second thread, and the view went to the bottom). The B tab says when it has something.
-    if (fresh.some(e => e.kind === 'tracks' && !e.rename && e.open) || !app.d.tracks.open) setTrack('a');
+    // (a phone goes to b, its own line, which the tutor has likely just opened for it)
+    if (fresh.some(e => e.kind === 'tracks' && !e.rename && e.open) || !app.d.tracks.open) setTrack(app.d.tracks.open && phoneLine() ? 'b' : 'a');
     drawTrackBar(); drawThread(true); drawComposer(writing);
+    // (a phone was just taken to its new line, which it asked for: shown from its end, not mid-way)
+    // (and the reply it waits for comes there: the tutor opened b to answer the phone's ask)
+    if (phoneLine() && app.d.tracks.open) { if (expecting?.slug === app.topic.slug) expecting.track = 'b'; requestAnimationFrame(() => scrollBottom()); }
     markSeen(); return;
   }
   const sc = $('#threadScroll');
@@ -1386,6 +1400,7 @@ function cornerButtons(pend) {
 // "Welcome back": after a gap, the learner decides whether they want a recap (the tutor doesn't post
 // one unasked). Hidden after a short gap, once used or dismissed, or while a reply is pending.
 function welcomeBack() {
+  if (phoneLine()) return phoneBar();   // (a recap is the desk lesson's; the phone has its own line)
   const J = app.topic.journal;
   const last = [...J].reverse().find(e => e.kind !== 'session' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
   if (!last) return null;
@@ -1404,6 +1419,31 @@ function welcomeBack() {
     h('button', { class: 'btn btn-small btn-primary', title: 'The tutor recaps where you were, linking the earlier explanations, then asks one review question',
       onclick: () => ask(`welcome back (${ago} away): recap where we were, linking the earlier messages, then one spaced-review question${week ? '; check that the building blocks of the current focus still hold' : ''}`) }, icon('notes'), week ? 'Recap + check the basics' : 'Recap + review question'),
     h('button', { class: 'btn btn-small', title: 'No recap: carry on where you left off', onclick: dismiss }, 'Just continue'));
+}
+// The phone, with nothing waiting in its line: ask the tutor for reviews or for something to read.
+// The tutor is told they are on the phone (via, app.js send) and prepares a batch, which the
+// learner said they can wait for. Shown while thread b has no question open and nothing asked
+// there is still unanswered; with one thread open, always: its open question is the desk lesson's
+// (the box can still answer it). Sent in b when it is open, never as a reply to a's question.
+export const PHONE_ASKS = {
+  reviews: 'phone: review questions, a few prepared ahead, one at a time (I am on the phone and can wait; the lesson at the desk stays where it is)',
+  reading: 'phone: something to read, short, off the main line, nothing later lessons depend on (I am on the phone and can wait)',
+};
+function phoneBar() {
+  const J = app.topic.journal, open = !!app.d.tracks?.open;
+  if (open && (openQs('b').length || awaitingReply(J, 'b'))) return null;
+  if (!open && awaitingReply(J)?.text?.startsWith('phone:')) return null;
+  const ask = async text => {
+    expectReply(open ? 'b' : null);
+    try { await send('action', text, open ? { track: 'b' } : {}); sendError = ''; }
+    catch (e) { expecting = null; sendError = `Not sent (“${text.slice(0, 60)}”): ${e.message}`; }
+    drawComposer(true);
+  };
+  return h('div', { class: 'welcome-back phone-bar', id: 'phoneBar' },
+    icon('quiz'),
+    h('div', { class: 'wb-text' }, h('b', { text: 'On the phone. ' }), open ? 'Nothing is waiting here yet.' : 'Your lesson’s question waits for the desk.', ' The tutor can prepare a few things to do here; it takes a minute.'),
+    h('button', { class: 'btn btn-small btn-primary', id: 'phoneReviews', title: 'A few review questions, prepared ahead, shown one at a time', onclick: () => ask(PHONE_ASKS.reviews) }, icon('quiz'), 'Review questions'),
+    h('button', { class: 'btn btn-small', id: 'phoneReading', title: 'Something short to read, off the main line of the lesson', onclick: () => ask(PHONE_ASKS.reading) }, icon('page'), 'Something to read'));
 }
 // Drag the composer's top edge to make it taller; double-click returns to automatic size.
 function setComposerH(px, fit = true) {

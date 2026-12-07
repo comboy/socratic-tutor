@@ -7,6 +7,8 @@
 //     a META message (About the app) gets an "Echo (meta)" reply posted with --meta, no question
 //   - a message that was only an instruction to the tutor (`wait` prints it as INSTRUCTION) gets
 //     a "Noted (instruction)" reply without a question
+//   - the phone's "phone: …" buttons: thread b (opened if need be) gets two queued review
+//     questions, or a short reading
 //   - a message containing STALL-ONCE is left unanswered the first time (simulates a stuck tutor)
 //   - FAKE-NOREPLY: no reply, back to listening (a message handled without a lesson post, or one
 //     whose `wait` output never reached the tutor); answered when `wait` delivers it again.
@@ -94,7 +96,8 @@ function wait() {
 }
 function parse(out) {
   const msgs = [];
-  const re = /^── (\w+)  id=(\S+)  topic=(\S+)(.*?) ──\n([\s\S]*?)(?=^── |\(reply:|$(?![\s\S]))/gm;
+  // (the text ends where `wait`'s notes about it begin: a reply of ours must not quote a rubric)
+  const re = /^── (\w+)  id=(\S+)  topic=(\S+)(.*?) ──\n([\s\S]*?)(?=^── |\(reply:|^\((?:answers|about) review-queue|$(?![\s\S]))/gm;
   let m;
   while ((m = re.exec(out))) msgs.push({ kind: m[1].toLowerCase(), id: m[2], topic: m[3], extra: m[4].trim(), text: m[5].trim() });
   return msgs.filter(x => x.kind !== 'handoff');
@@ -106,7 +109,7 @@ async function main() {
     const out = await wait();
     if (/replaced by a newer one/.test(out)) { log({ event: 'stale-wait' }); await hang(); }
     const msgs = parse(out);
-    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files and of the "?" lines
+    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files and of the "?" lines
     const handoff = /── HANDOFF ──/.test(out);
     const sw = out.match(/── TOPIC SWITCH ──.*?handoff --topic (\S+)/s);
     if (sw) { log({ event: 'topic-switch', to: sw[1] }); run(['handoff', '--topic', sw[1], '--reason', 'topic switch']); await hang(); }
@@ -135,6 +138,16 @@ async function main() {
       if (/two threads: off/.test(m.text)) {
         run(['track', '--topic', m.topic, 'close']);
         post(`Echo (${m.kind}): back to one thread`, ['--topic', m.topic, '--force']);
+        log({ event: 'replied', id: m.id, head: m.extra }); continue;
+      }
+      // the phone's buttons (web/js/learn.js PHONE_ASKS): its line is thread b, opened for it if it
+      // isn't; reviews come as a queue there (shown one at a time), reading as one message
+      if (/^phone: /.test(m.text)) {
+        if (!tr) run(['track', '--topic', m.topic, 'open', 'Main thread', 'On the phone']);
+        if (/^phone: review/.test(m.text)) {
+          post('Two review questions for the phone, one at a time.', ['--topic', m.topic, '--track', 'b', '--force']);
+          for (const n of [1, 2]) post(`:::question\nFake phone review ${n}?\n:::`, ['--topic', m.topic, '--track', 'b', '--queue', '--expect', 'anything']);
+        } else post('Fake reading for the phone: a short piece off the main line.', ['--topic', m.topic, '--track', 'b', '--force']);
         log({ event: 'replied', id: m.id, head: m.extra }); continue;
       }
       // FAKE-DELAY-<ms>: wait before replying (a slow tutor, for the two-thread switch)

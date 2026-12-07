@@ -118,6 +118,15 @@ write in a busy place and have missed answers to their own questions woven into 
 (2026-12-03). Grade only the answer part. A message that is only `?` lines (and `>` lines)
 arrives as an ASK and leaves the pending question open.
 
+**From the phone.** A message the learner sent from a phone (a small touch screen) carries
+`via=phone`, under a line `── THE LEARNER IS ON THE PHONE ── …` that says what follows from it;
+the first message from the computer after one from the phone says `── BACK AT THE COMPUTER ──`.
+`resume` says it too when their last message, within six hours, came from the phone. The phone
+shows thread b by itself, with buttons that ask you for reviews or for reading
+(`phone: …` actions) when nothing waits there, and the desktop lesson in a keeps its open
+question. How to teach to it: `docs/method.md`, "Teaching to the phone". No `via` is the computer
+(older messages have none).
+
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
 `track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
 without it then). Each thread has its own pending question, and `resume` / `pending` show both.
