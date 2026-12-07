@@ -7106,6 +7106,10 @@ async function main() {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
       assert(await page.eval(`document.documentElement.classList.contains('phone')`), 'the phone layout is on');
+      // a glossary word has no href on a touch screen: a long press on a link opens the link menu, not a
+      // selection for "Ask about this"; a link to a message keeps its own (#202)
+      const words = await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .term')]; return { n: t.length, href: t.filter(a => a.hasAttribute('href')).length }; })()`);
+      assert(words.n > 0 && words.href === 0, 'glossary words on a phone: ' + JSON.stringify(words));
       let s = await state();
       assert(!s.dock && !s.left, 'a phone starts with the conversation, the panels closed: ' + JSON.stringify(s));
       for (const v of ['learn', 'map', 'tree', 'wiki', 'notebook', 'questions', 'system']) {

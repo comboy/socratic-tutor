@@ -5,6 +5,8 @@ import { tools as drawTools } from '../viz/scene.js';
 import { labelTerms, isControl } from '../viz/terms.js';
 import { termMatcher } from './terms.js';
 import { markParts } from './parts.js';
+// a touch screen (a phone, a tablet): glossary words carry no href there (see where they are made)
+const COARSE = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
 
 const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, blockHref: () => null, legend: [], legendMap: new Map() };
 export function configure(o) {
@@ -172,7 +174,11 @@ export function linkTerms(root) {
       frag.append(text.slice(last, m.index));
       const s = document.createElement('a');
       s.className = seen.has(id) ? 'term term-again' : 'term';
-      s.href = refHref('term', id) || '#'; s.draggable = false; s.tabIndex = -1;   // (out of the Tab order, as the words were: a message has dozens)
+      // (on a touch screen no href: a long press on a link opens the browser's link menu instead of
+      // selecting the word, and "Ask about this" starts from a selection; glossary words are dense,
+      // and a new tab from one is a desktop need. Message links keep theirs.)
+      if (!COARSE.matches) s.href = refHref('term', id) || '#';
+      s.draggable = false; s.tabIndex = -1;   // (out of the Tab order, as the words were: a message has dozens)
       s.dataset.term = id; s.textContent = m.text;
       frag.append(s);
       seen.add(id);
@@ -340,9 +346,10 @@ document.addEventListener('click', e => {
   const t = e.target.closest?.('.term, [data-ref]');
   if (!t) return;
   if (t.classList.contains('viz-term') && isControl(t)) return;   // a label that is a control in its drawing: the click is the drawing's
-  // a link with a modifier (Ctrl/⌘: a new tab, Shift: a new window, Alt: save) is the browser's, as
-  // on any page; only a plain click is the app's (a middle click never comes here: it is no 'click')
-  if (t.matches('a[href]') && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button)) { closeAll(); return; }
+  // a link with a modifier (Ctrl/⌘: a new tab, Alt: save) is the browser's, as on any page; only a
+  // plain click is the app's (a middle click never comes here: it is no 'click'). Shift stays the
+  // app's: a shift-click extends a selection, and over a glossary word it popped a new window.
+  if (t.matches('a[href]') && (e.ctrlKey || e.metaKey || e.altKey || e.button)) { closeAll(); return; }
   e.preventDefault();
   closeAll();
   if (t.classList.contains('term')) cfg.onRef('term', t.dataset.term, t);

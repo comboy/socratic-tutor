@@ -1536,7 +1536,7 @@ commands.term = () => {
     const body = f.body === '-' ? readStdin() : f.body || '';
     // the body goes into glossary.md under the term's own "## name" heading: a heading in it starts a new
     // term there and breaks the file (a wiki pass piped a whole term page in, 2026-12-07)
-    if (/^#{1,6}\s/m.test(body)) die(`not added: the body has a heading line, and it goes into ${topic}/glossary.md, where "## …" starts another term. A term's own page is a file: write it as ${rel(S.termPagePath(topic, name))} (docs/protocol.md, Term pages), and keep --body to a few lines without headings.`);
+    if (/^##\s/m.test(body)) die(`not added: the body has a heading line, and it goes into ${topic}/glossary.md, where "## …" starts another term. A term's own page is a file: write it as ${rel(S.termPagePath(topic, name))} (docs/protocol.md, Term pages), and keep --body to a few lines without headings.`);
     // every form is linked wherever it stands in a message, so an alias has to mean this term in any sentence
     for (const al of list(f.aliases)) if (require('../app/check').articleAlias(al)) die(`not added: the alias "${al}" begins with an article, and the UI would link every "${al}" to this term, whatever it means there (it happened: a protein's chain read as the respiratory chain). Give the fuller name as the alias, or leave it out.`);
     S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });

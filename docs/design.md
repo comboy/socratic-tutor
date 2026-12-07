@@ -13,7 +13,9 @@ a minimalist "modern web" page.
   that opens it (a term or a skill its wiki page, a message the conversation at it, a block of a
   message or a page that block), so a middle or Ctrl/⌘ click, "Open link in new tab" and copying
   the address work as on any page. A plain click stays the app's (the side panel, the hover cards,
-  a block shown in place); only a click with a modifier goes to the browser. The learner asked for
+  a block shown in place); only Ctrl/⌘, Alt or the middle button go to the browser (Shift stays the
+  app's: it extends a selection). On a touch screen glossary words carry no address: a long press
+  on a link opens the link menu instead of selecting the word for "Ask about this". The learner asked for
   it (#202: "I should be able to open it in a new tab"). The links in rendered text get their
   address in `md.js` (`refHref`) and the glossary words in `rich.js`; a chip, a row or a button
   that leads to a place (the wiki's lists, the side panel's "Open its page", a message line) is
