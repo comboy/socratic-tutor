@@ -587,7 +587,9 @@ with half an eye, on a small keyboard; what you send there should still pay off 
 
 How you know: `wait` prints `── THE LEARNER IS ON THE PHONE ──` above every message sent from one
 (`via=phone` in its header), and `── BACK AT THE COMPUTER ──` on the first one from the desk after;
-`resume` says it when their last message, within six hours, came from the phone. The app keeps
+`resume` says it when their last message, within six hours, came from the phone. Opening the
+app there can come first, as `── THE LEARNER OPENED THE APP ON THE PHONE ──` with nothing to
+answer: the moment to have a few due reviews queued in b before they ask. The app keeps
 the phone apart from the desk: it shows thread b alone (where the review queue lives) and never
 takes them to a after a send, so a's lesson and its open question wait for the desk. When nothing
 waits in b, two buttons ask you for `phone: review questions …` or `phone: something to read …`.

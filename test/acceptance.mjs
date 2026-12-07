@@ -6556,6 +6556,43 @@ async function main() {
   });
 
   console.log('\nPhone');
+  // The tutor learned they were on the phone only from their first message, and then they waited
+  // while it prepared: opening the app there tells a listening tutor, once (#185 follow-up).
+  // (first of the phone tests: the server tells a topic's tutor once an hour)
+  await test('phone: opening the app on a phone tells the listening tutor once (not a message, nothing in the conversation, nothing to reply to); not again on a reload; never from a desktop', async () => {
+    const opened = () => fakeLog().filter(l => l.event === 'waited' && /OPENED THE APP ON THE PHONE/.test(l.out));
+    // (a tutor that has had no message yet has no topic: one, so it is demo's)
+    const sessTopic = () => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).topic; } catch { return null; } };
+    if (sessTopic() !== 'demo') await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' });
+    await until(async () => (await api('/api/status')).phase === 'listening' && sessTopic() === 'demo', 'the tutor listening on demo: ' + sessTopic(), 30000);
+    const n0 = opened().length, j0 = journal().length;
+    await page.nav(`${BASE}/#/demo/learn`, 300);
+    await page.eval(`localStorage.removeItem('learn:phoneOpenTold:demo')`);
+    // the desktop, a narrow window included: nothing
+    await page.size(390, 844);
+    await page.nav(`${BASE}/#/demo/learn`, 1500);
+    assert(opened().length === n0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 300);
+      const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
+      assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
+      await sleep(800);
+      assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
+      assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
+      // a reload, the app back from the background: not again (the app's own hour, and the server's)
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      assert(opened().length === n0 + 1, 'told once: ' + opened().length);
+      const again = await api('/api/phone-open', { topic: 'demo' });
+      assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
+    } finally {
+      await page.size(1400, 900);
+    }
+    // a `wait` on older code prints any queued entry as "── <KIND>  id=… ──" and its text: the notice
+    // must read for what it is there too, never as an answer or an ask
+    const e = JSON.parse(execFileSync(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app/session.js'))}).phoneOpenEntry('demo')))`], { env: ENV, encoding: 'utf8' }));
+    assert(!['answer', 'ask', 'action', 'start', 'meta'].includes(e.kind) && e.role !== 'user' && /^\(Not a message from the learner/.test(e.text), 'what an older wait would print: ' + JSON.stringify(e));
+  });
   // The learner reads and answers on a phone too (#185): a side panel there used to cover the
   // screen with its close button off it to the right, and the page scrolled sideways.
   await test('phone (390px, touch): every view fits the width, the bar too; the side panels cover the screen and close by their button, Esc and Back; text big enough to read and to type in; the desktop is as it was', async () => {

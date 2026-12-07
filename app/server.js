@@ -39,6 +39,7 @@ function broadcast(ev) {
 
 // ---------- tutor status ----------
 // phase: listening | thinking | handoff (old tutor wrapping up / new one booting) | starting | offline
+const phoneTold = new Map();   // topic -> when the tutor was last told the app was opened on the phone
 const status = { phase: 'offline', queued: 0, inbox: [], stalled: [], pickedAt: 0, tutorAt: 0, context: null, health: null, launcher: false, kind: null };
 let ctxAt = 0, ctxFor = null, lastSent = '';
 // The status light (app/sysstats.js tutorHealth): whether a fresh tutor would be sensible, and why.
@@ -55,7 +56,8 @@ function computeStatus(force) {
   const launcher = T.launcherAlive(sess);
   const ls = T.listeners().filter(l => !l.session || !sess || l.session === sess.id);
   const listening = ls.length > 0;
-  const inbox = S.inboxEntries().map(e => `${e.topic}/${e.id}`);
+  // (a notice that the app was opened on the phone is not a message waiting: session.js isPhoneOpen)
+  const inbox = S.inboxEntries().filter(e => !T.isPhoneOpen(e)).map(e => `${e.topic}/${e.id}`);
   const queued = inbox.length;
   const handoffReq = !!T.readHandoff();
   const age = sess ? Date.now() - Date.parse(sess.startedAt) : Infinity;
@@ -479,6 +481,26 @@ const routes = {
     announce(b.topic, [e]);
     broadcast({ type: 'topic', topic: b.topic, part: 'topic.json' });
     return e;
+  },
+  // The app opened on the phone (web/js/app.js phoneOpened): the tutor is told, if one listens on
+  // this topic, so it can prepare reviews before they ask. Not more than once an hour a topic,
+  // and not when their last message, within the hour, came from the phone (it knows).
+  'POST /api/phone-open': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
+    // (retry: nobody heard it, so the app may say it again the next time it comes to the front)
+    const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, why: w, retry });
+    if (now - (phoneTold.get(b.topic) || 0) < 3600e3) return why('told less than an hour ago');
+    const sess = T.readSession();
+    // (another topic's tutor would read a notice of this one as a topic switch)
+    if (!sess || sess.topic !== b.topic) return why('the tutor is on another topic, or none', true);
+    if (!T.listeners().some(l => !l.session || l.session === sess.id)) return why('no tutor listening', true);
+    phoneTold.set(b.topic, now);
+    const last = S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)).reverse().find(e => e.role === 'user' && !e.meta && !e.imported);
+    if (last?.via === 'phone' && now - Date.parse(last.ts) < 3600e3) return why('their last message came from the phone: the tutor knows');
+    S.enqueue(T.phoneOpenEntry(b.topic));
+    log(`phone-open ${b.topic}: the tutor is told`);
+    return { told: true };
   },
   'POST /api/picked': async (req) => {
     const b = await readBody(req);

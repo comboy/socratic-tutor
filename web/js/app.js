@@ -247,7 +247,7 @@ async function route() {
   if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
   if (switched && app.cameFrom?.to !== slug) app.cameFrom = null;   // (moved on: the way back is no longer theirs to want)
-  if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); }
+  if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
   $$('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
@@ -479,6 +479,20 @@ addEventListener('popstate', () => {
   if (closingByBack) { closingByBack = false; return; }
   if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
+
+// Opened on the phone: the tutor is told once a visit, so it can have reviews ready before the
+// learner asks (it otherwise learns it from their first message, and they wait while it
+// prepares). Sent when a topic opens and when the app comes back to the front; the server tells a
+// listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
+// a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
+// at the next return to the front; anything else waits for the hour.
+function phoneOpened() {
+  if (!onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
+  const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
+  if (Date.now() - store.get(k, 0) < 3600e3) return;
+  postJSON('/api/phone-open', { topic: slug }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay

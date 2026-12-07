@@ -649,6 +649,9 @@ commands.wait = async () => {
       // queued twice (a handoff and a dying wait both put it back), or queued again and answered meanwhile
       let drop = seen.has(`${m.topic}/${m.id}`);
       if (!drop && m.redelivered) try { drop = !T.stillUnanswered(m); } catch {}
+      // the app opened on the phone (session.js isPhoneOpen): news for now and for this topic only
+      // (another topic's would read as a topic switch below)
+      if (!drop && T.isPhoneOpen(m)) { const cur = T.readSession(); drop = !(Date.now() - Date.parse(m.ts) < 15 * 60e3) || !!(cur?.topic && m.topic !== cur.topic); }
       if (drop) { try { fs.unlinkSync(dst); } catch {} continue; }
       seen.add(`${m.topic}/${m.id}`); m._held = { src, dst }; held.push(m._held); got.push(m);
     }
@@ -734,6 +737,13 @@ commands.wait = async () => {
   let handoff = false;
   const extra = fn => { try { return fn(); } catch (e) { return null; } };   // nice to have; never in the way of the text
   for (const m of own) {
+    if (T.isPhoneOpen(m)) {
+      out(`── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message: nothing to answer or grade, nothing to post in reply. They may ask the phone for reviews or reading in a minute; if review notes are due, you can have a few ready: queued in thread b (\`post --track b --queue\`; open b first if it isn't, \`track open "<a's title>" "On the phone"\`), where the phone shows them one at a time. Nothing due: just wait again. ${PHONE_HOW}\n`);
+      trace(`printed ${m.topic}/${m.id} (the app opened on the phone)`);
+      held.splice(held.indexOf(m._held), 1);
+      try { fs.unlinkSync(m._held.dst); } catch {}
+      continue;
+    }
     if (m.toTutor && typeof m.answer === 'string') m.text = m.answer;   // (the queue's copy holds the text as typed: app/server.js)
     const bits = [`id=${m.id}`, `topic=${m.topic}`];
     if (m.replyTo) bits.push(`replying-to=${m.replyTo}`);
@@ -796,7 +806,9 @@ commands.wait = async () => {
   // topic (the UI goes on saying "queued", which is what they are)
   putBack();
   // tell the server the messages were picked up (UI shows "thinking")
-  await viaServer('POST', '/api/picked', { ids: msgs.map(m => `${m.topic}/${m.id}`) }, () => null).catch(() => {});
+  // (a notice that the app was opened on the phone is nothing the learner waits on a reply to)
+  const picked = msgs.filter(m => !T.isPhoneOpen(m));
+  if (picked.length) await viaServer('POST', '/api/picked', { ids: picked.map(m => `${m.topic}/${m.id}`) }, () => null).catch(() => {});
   const instr = extra(() => T.instructionsChanged(mine));
   if (instr != null) out(`── INSTRUCTIONS CHANGED ── The learner just edited their instructions to every tutor (the "In my own words" section of the profile). They override everything derived; follow them from this reply on:\n${instr ? instr.replace(/^/gm, '  ') : '  (now empty)'}\n`);
   if (mineSess && !mineSess.topic && msgs[0]?.topic) {
@@ -832,6 +844,7 @@ commands.wait = async () => {
     out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(T.HANDOFF_TOKENS / 1000)}k). Reply to the message above first.`));
   else if (!ctx && turns >= T.HANDOFF_MESSAGES)
     out(HANDOFF_STEPS(`This session has posted ${turns} messages (handoff after ${T.HANDOFF_MESSAGES} when the context size is unknown). Reply to the message above first.`));
+  else if (!picked.length) out('(no reply: prepare what helps, if anything; then re-run `bin/learn wait` in the background)');
   else {
     const two = msgs.some(m => m.topic && extra(() => S.tracksState(S.readJournal(m.topic)).open));
     out(`(reply: bin/learn post …${two ? ' --track <the message\'s track>' : ''} ; then re-run \`bin/learn wait\` in the background${ctx ? `; context ~${Math.round(ctx.tokens / 1000)}k tokens` : ''})`);
