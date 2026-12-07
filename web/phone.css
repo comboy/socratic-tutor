@@ -102,6 +102,10 @@ html.phone .sheet-pad { padding: 12px 14px 18px; }
 html.phone .box-h { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
 /* the phone's own line, when nothing waits in it (learn.js phoneBar) */
 html.phone .phone-bar .btn { min-height: 38px; }
+/* (with b's own lesson question open: one row above it, the words short) */
+html.phone .phone-bar.compact { flex-wrap: nowrap; padding: 3px 8px; gap: 6px; margin-bottom: 6px; }
+html.phone .phone-bar.compact .wb-text { flex: 1 1 auto; font-size: 13px; color: var(--muted); }
+html.phone .phone-bar.compact .btn { min-height: 34px; flex-shrink: 0; }
 html.phone .box-h .sub { display: none; }
 /* a phone on its side: the width is there, the height is not. The views join the controls' row,
    the box's buttons and Send share one, so the conversation keeps some of the screen */
@@ -129,3 +133,5 @@ html.phone .box-h .sub { display: none; }
 /* a question in the conversation gets the full width of its message (choice questions, built
    apart, size their own choices for a thumb under html.phone: ~44px, one per line if need be) */
 html.phone .callout-question .callout-body { padding: 4px 10px 10px; }
+/* its Send (several picked) a thumb's height too: html.phone .btn above would make it 36px */
+html.phone .choice-go .btn { min-height: 44px; }

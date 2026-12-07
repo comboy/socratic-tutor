@@ -249,10 +249,24 @@ function recoverLost() {
 }
 const FRESH_TUTOR = 'fresh tutor';
 const isFreshTutorAction = e => e.kind === 'action' && String(e.text).startsWith(FRESH_TUTOR);
+// "The learner opened the app on the phone" (#185): a notice in the queue, not a message. The app
+// sends it once a visit (at most once an hour a topic) so a listening tutor can prepare reviews
+// before they ask; the server queues it only for the topic the tutor is on and only while a
+// `wait` listens (app/server.js phoneOpened). It is never in the journal, so nothing reads it as
+// the learner's words, nothing waits for a reply to it and it is never handed over again; the
+// status and the watchdog leave it out. A `wait` on older code prints it as its own kind with
+// this text, which says what it is.
+const PHONE_OPEN = 'phone-open';
+const isPhoneOpen = e => !!e && (e.kind === PHONE_OPEN || String(e.id || '').startsWith(PHONE_OPEN + '-'));
+const phoneOpenEntry = topic => ({
+  role: 'app', kind: PHONE_OPEN, id: `${PHONE_OPEN}-${Date.now().toString(36)}`, topic, ts: new Date().toISOString(),
+  text: '(Not a message from the learner: they just opened the app on the phone. Nothing to answer or grade, and nothing to post in reply. If reviews are due, you may queue a few in thread b now (post --track b --queue), so they are there when they ask; then wait again. docs/method.md "Teaching to the phone".)',
+});
 
 module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive,
   readSession, writeSession, launcherAlive, readHandoff, requestHandoff, clearHandoff,
   listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,
+  PHONE_OPEN, isPhoneOpen, phoneOpenEntry,
 };

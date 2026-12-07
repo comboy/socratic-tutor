@@ -5,7 +5,7 @@ import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
+import { openDock, renderDock, setDock, dockStepBack, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
@@ -214,7 +214,16 @@ async function onEvent(m) {
 // ---------------------------------------------------------------- routing
 export function go(view, ...args) {
   const hash = `#/${app.topic.slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`;
-  if (location.hash !== hash) location.hash = hash; else route();
+  const to = () => { if (location.hash !== hash) location.hash = hash; else route(); };
+  // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
+  // the panel's history entries go first, and the new place comes on the entry under them. Pushed
+  // over them, they stayed behind it, and Back from the page went to them: Back presses that did
+  // nothing visible, as many as the panel had steps.
+  if (phoneLayout() && overlayOpen() && history.state?.overlay) {
+    closeOverlays();
+    if (closingByBack) { afterBack = to; return; }
+  }
+  to();
 }
 async function route() {
   if (app.view === 'learn') learn.leave();   // (where they were reading, for when they come back: learn.js)
@@ -247,7 +256,7 @@ async function route() {
   if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
   if (switched && app.cameFrom?.to !== slug) app.cameFrom = null;   // (moved on: the way back is no longer theirs to want)
-  if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); }
+  if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
   $$('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
@@ -451,7 +460,18 @@ function setLeft(open) {
 // is an entry in the history, pushed when a panel opens and taken back when it is closed by a
 // button, so Back closes the panel instead of leaving the app. Their open/closed state is not saved
 // there: the desktop's choice stays the desktop's, and a phone starts with the conversation.
-matchMedia(PHONE_Q).addEventListener('change', e => document.documentElement.classList.toggle('phone', e.matches));
+// A window that crosses the phone's width gets the panels as a load at its size would: going narrow,
+// both closed (open, they were two overlays stacked with no history entry, and Back left the
+// page); going wide, the desktop's own choice back (a page loaded narrow then widened kept both
+// closed). Neither is saved: the desktop's choice stays the desktop's.
+matchMedia(PHONE_Q).addEventListener('change', e => {
+  document.documentElement.classList.toggle('phone', e.matches);
+  if (!$('#leftToggle')) return;
+  if (e.matches) {
+    document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
+    document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
+  } else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
+});
 // The app's height is the part of the screen the keyboard leaves (Android does it by itself with
 // index.html's interactive-widget; iOS shrinks only the visual viewport, so the input would sit
 // under the keyboard). Not while zoomed in: that is the learner looking closer, not less room.
@@ -464,16 +484,35 @@ if (window.visualViewport) {
 }
 const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
 export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
-export function overlayHidden() { if (!overlayOpen() && history.state?.overlay) { closingByBack = true; history.back(); } }
-let closingByBack = false;
+// (steps: the entries a panel pushed for its own steps, panels.js dockStep, gone with it)
+export function overlayHidden(steps = 0) {
+  if (!history.state?.overlay) return;
+  const n = overlayOpen() ? steps : steps + 1;
+  if (n) { closingByBack = true; history.go(-n); }
+}
+let closingByBack = false, afterBack = null;   // (afterBack: what to do once that Back is done: go)
 export function closeOverlays() {
   if (!document.body.classList.contains('left-closed')) setLeft(false);
   if (document.body.classList.contains('dock-open')) setDock(false);
 }
 addEventListener('popstate', () => {
-  if (closingByBack) { closingByBack = false; return; }
-  if (phoneLayout() && overlayOpen()) closeOverlays();
+  if (closingByBack) { closingByBack = false; const f = afterBack; afterBack = null; f?.(); return; }
+  if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
+
+// Opened on the phone: the tutor is told once a visit, so it can have reviews ready before the
+// learner asks (it otherwise learns it from their first message, and they wait while it
+// prepares). Sent when a topic opens and when the app comes back to the front; the server tells a
+// listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
+// a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
+// at the next return to the front; anything else waits for the hour.
+function phoneOpened() {
+  if (!onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
+  const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
+  if (Date.now() - store.get(k, 0) < 3600e3) return;
+  postJSON('/api/phone-open', { topic: slug }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay

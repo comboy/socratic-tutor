@@ -1,22 +1,29 @@
 // Concept map view: map.json drawn on a grid. Regions are tinted by area, nodes carry the
 // learner's level colour; uncovered territory is drawn as dashed "fog".
-import { h, store, skillById, levelOf, lvChip, meter, levelScale, fmtLevel, LEVEL_NAMES, descendants, lvClass } from './util.js';
+import { h, store, phoneLayout, skillById, levelOf, lvChip, meter, levelScale, fmtLevel, LEVEL_NAMES, descendants, lvClass } from './util.js';
 import { rich } from './rich.js';
 import { icon } from './icons.js';
 import { openDock, msgLine, termEntry, occurrences, group } from './panels.js';
 import * as learn from './learn.js';
 /* global d3 */
 
-let selected = null, appRef = null, mapSize = null;
+let selected = null, appRef = null, mapSize = null, zoomNow = 1;
+// The zoom is kept on the desktop. A phone (or a window as narrow) opens the map at Fit each
+// time: at 100% a map of eight columns is three screens wide there, and the learner saw a
+// corner of it. Zooming there is a closer look for now, not kept (the desktop's zoom stays the
+// desktop's). Fit may go below the usual 40% so the whole map does fit.
+const padX = el => { const c = getComputedStyle(el); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); };
+const fitZoom = () => { const { box } = mapSize, p = box.parentElement; return (p.clientWidth - padX(p) - padX(box) - 4) / mapSize.W; };
 function setZoom(z) {
   if (!mapSize) return;
-  z = Math.max(0.4, Math.min(2.5, z));
-  store.set('mapZoom', z);
+  z = Math.max(Math.min(0.4, fitZoom()), Math.min(2.5, z));
+  zoomNow = z;
+  if (!phoneLayout()) store.set('mapZoom', z);
   mapSize.svg.attr('width', mapSize.W * z).attr('height', mapSize.H * z);
   const l = document.getElementById('zoomLvl'); if (l) l.textContent = Math.round(z * 100) + '%';
 }
-const zoomBy = f => setZoom(store.get('mapZoom', 1) * f);
-function zoomFit() { if (mapSize) setZoom((mapSize.box.parentElement.clientWidth - 40) / mapSize.W); }
+const zoomBy = f => setZoom(zoomNow * f);
+function zoomFit() { if (mapSize) setZoom(fitZoom()); }
 export const routeAlways = true;
 
 export function render(center, app, args) {
@@ -42,7 +49,8 @@ export function render(center, app, args) {
   const canvas = h('div', { class: 'map-canvas' });
   body.append(canvas);
   draw(canvas, map, app);
-  if (selected) openDock('node', selected);
+  // (a phone: the node is shown on the map, which its card would cover; a tap on it opens the card)
+  if (selected && !phoneLayout()) openDock('node', selected);
 }
 export function onTopic(part) { if (part === 'map.json' || part === 'topic.json') render(document.getElementById('center'), appRef, selected ? [selected] : []); }
 
@@ -60,7 +68,7 @@ function draw(box, map, app) {
   const W = cols * CW, H = rows * RH + 10;
   const svg = d3.select(box).append('svg').attr('class', 'map-svg').attr('viewBox', `0 0 ${W} ${H}`);
   mapSize = { W, H, svg, box };
-  setZoom(store.get('mapZoom', 1));
+  if (phoneLayout()) zoomFit(); else setZoom(store.get('mapZoom', 1));
   const defs = svg.append('defs');
   defs.append('marker').attr('id', 'arrow').attr('viewBox', '0 0 10 10').attr('refX', 9).attr('refY', 5).attr('markerWidth', 7).attr('markerHeight', 7).attr('orient', 'auto-start-reverse')
     .append('path').attr('d', 'M0,0 L10,5 L0,10 z').attr('class', 'map-arrowhead');
@@ -127,7 +135,7 @@ function draw(box, map, app) {
     selected = id;
     hot(id);
     nodesG.selectAll('.map-node').classed('sel', function () { return this.dataset.node === id; });
-    history.replaceState(null, '', `#/${app.topic.slug}/map/${encodeURIComponent(id)}`);
+    history.replaceState(history.state, '', `#/${app.topic.slug}/map/${encodeURIComponent(id)}`);   // (its state kept: a phone's panel entry)
     openDock('node', id);
   }
 }

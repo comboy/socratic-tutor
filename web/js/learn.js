@@ -276,10 +276,19 @@ function markSeen() {
 // replies (2026-11-25). The learner's message counts as being answered only while the tutor has it
 // queued or is working; once the tutor is listening again with no reply here (it answered in the
 // other thread), nothing more is coming.
+// The phone's ask sent in a while one thread was open, and the tutor opened b to answer it there
+// (#185): the reply is being written in b, not in a, whose tab said "writing…" until it came.
+function askMovedToB() {
+  const l = lastLesson('a'), since = app.d.tracks?.open && app.d.tracks.since;
+  return !!since && l?.role === 'user' && l.kind === 'action' && /^phone: /.test(l.text || '') && l.ts <= since ? since : null;
+}
 function trackState(t) {
   const l = lastLesson(t), s = app.status || {};
   // a reply written and held until the learner's next send (journal.js queueState): said where the thread would say "nothing"
   const held = app.d.holding?.some(e => trackOf(e) === t) ? { key: 'held', text: 'reply after your send' } : null;
+  const moved = askMovedToB(), busy = s.phase === 'thinking' || s.phase === 'handoff';
+  if (moved && t === 'a') return held || { key: 'idle', text: 'nothing waiting' };
+  if (moved && busy && (!l || l.ts < moved)) return { key: 'writing', text: 'writing…' };
   if (!l) return held || { key: 'empty', text: 'nothing yet' };
   if (l.role === 'user') {
     const queued = (s.inbox || []).includes(`${app.topic.slug}/${l.id}`);
@@ -1545,20 +1554,40 @@ export const PHONE_ASKS = {
 };
 function phoneBar() {
   const J = app.topic.journal, open = !!app.d.tracks?.open;
-  if (open && (openQs('b').length || awaitingReply(J, 'b'))) return null;
-  if (!open && awaitingReply(J)?.text?.startsWith('phone:')) return null;
-  const ask = async text => {
+  if (open) {
+    // waiting on the tutor in b, unless what waits is a pick the app graded from the question's
+    // key: the tutor is told no reply is needed then, and the bar would never come back
+    const w = awaitingReply(J, 'b');
+    if (w && !(app.d.grades.get(w.id)?.by === 'key' && app.d.byId.get(w.replyTo)?.queue)) return null;
+    // reviews on the screen (or held, shown one at a time): nothing to ask for
+    const p = app.d.pendingBy.b;
+    if (p?.queue || (!p && app.d.queueBy.b?.length)) return null;
+  } else if (awaitingReply(J)?.text?.startsWith('phone:')) return null;
+  // b's own lesson question open (b is a second lesson line by default): it stays, and the two
+  // asks are a compact row above it, so the learner can still choose reviews or reading
+  const lesson = open && !!app.d.pendingBy.b;
+  const ask = async (text, ev) => {
+    // (once: a double tap sent two asks; the bar goes when the ask is in)
+    if (phoneAsking) return;
+    phoneAsking = true;
+    for (const b of ev?.currentTarget?.closest('.phone-bar')?.querySelectorAll('button') || []) b.disabled = true;
     expectReply(open ? 'b' : null);
     try { await send('action', text, open ? { track: 'b' } : {}); sendError = ''; }
     catch (e) { expecting = null; sendError = `Not sent (“${text.slice(0, 60)}”): ${e.message}`; }
+    finally { phoneAsking = false; }
     drawComposer(true);
   };
+  const buttons = [
+    h('button', { class: 'btn btn-small' + (lesson ? '' : ' btn-primary'), id: 'phoneReviews', title: 'A few review questions, prepared ahead, shown one at a time', onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), lesson ? 'Reviews' : 'Review questions'),
+    h('button', { class: 'btn btn-small', id: 'phoneReading', title: 'Something short to read, off the main line of the lesson', onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), lesson ? 'Reading' : 'Something to read')];
+  if (lesson) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
+    h('div', { class: 'wb-text', text: 'Or instead, on the phone:' }), ...buttons);
   return h('div', { class: 'welcome-back phone-bar', id: 'phoneBar' },
     icon('quiz'),
     h('div', { class: 'wb-text' }, h('b', { text: 'On the phone. ' }), open ? 'Nothing is waiting here yet.' : 'Your lesson’s question waits for the desk.', ' The tutor can prepare a few things to do here; it takes a minute.'),
-    h('button', { class: 'btn btn-small btn-primary', id: 'phoneReviews', title: 'A few review questions, prepared ahead, shown one at a time', onclick: () => ask(PHONE_ASKS.reviews) }, icon('quiz'), 'Review questions'),
-    h('button', { class: 'btn btn-small', id: 'phoneReading', title: 'Something short to read, off the main line of the lesson', onclick: () => ask(PHONE_ASKS.reading) }, icon('page'), 'Something to read'));
+    ...buttons);
 }
+let phoneAsking = false;
 // Drag the composer's top edge to make it taller; double-click returns to automatic size.
 function setComposerH(px, fit = true) {
   const max = Math.max(200, ($('.learn')?.clientHeight || innerHeight) - 140);

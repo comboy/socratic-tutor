@@ -13,9 +13,14 @@ import { logPanel } from './joblog.js';
 
 // ---------------------------------------------------------------- inspector (right panel)
 export function openDock(type, id, { replace = false } = {}) {
+  const was = { stack: [...app.dockStack], tab: store.get('dockTab', 'glossary') };
   if (replace) app.dockStack.pop();
   const top = app.dockStack[app.dockStack.length - 1];
-  if (!top || top.type !== type || top.id !== id) app.dockStack.push({ type, id });
+  if (!top || top.type !== type || top.id !== id) {
+    // a phone, the panel already on the screen: a step inside it, which Back takes back
+    if (phoneLayout() && !replace && document.body.classList.contains('dock-open')) dockStep(was);
+    app.dockStack.push({ type, id });
+  }
   setDock(true);
   renderDock();
   renderLeft();
@@ -24,14 +29,28 @@ export function openDock(type, id, { replace = false } = {}) {
 // wiki is read; in the side panel, its card there. The learner, 2026-12-04: "the content of wiki
 // should be displayed in the middle column" (a page's links opened in the narrow side panel).
 const see = (full, type, id) => full ? go('wiki', type, id) : openDock(type, id);
+// On a phone the panel is a screen of its own, and Back steps back through it as through a phone's
+// screens: a term opened from the glossary goes back to the glossary, a term reached from another
+// to that one, and only the panel's first page closes it (Back closing the whole panel from a
+// term the learner had just picked in the glossary lost their place in it). Each step is a history
+// entry over the panel's own (app.js overlayShown), with what the panel showed before it.
+const dockSteps = [];
+function dockStep(was) { dockSteps.push(was); history.pushState({ ...(history.state || {}), overlay: true, dockStep: dockSteps.length }, ''); }
+// Back on a phone (app.js popstate): one step back inside the panel, if it has one to take
+export function dockStepBack() {
+  if (!dockSteps.length || !document.body.classList.contains('dock-open')) return false;
+  const { stack, tab } = dockSteps.pop();
+  app.dockStack = stack; store.set('dockTab', tab); renderDock(); renderLeft();
+  return true;
+}
 export function setDock(open) {
   document.body.classList.toggle('dock-open', open); $('#dockBtn').classList.toggle('on', open);
   // a phone: a screen of its own over the conversation (app.js, "the side panels are overlays")
   if (phoneLayout()) {
-    if (!open) return overlayHidden();
+    if (!open) { const n = dockSteps.length; dockSteps.length = 0; return overlayHidden(n); }
     if (!document.body.classList.contains('left-closed')) { document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on'); }
     overlayShown();
-  } else store.set('dockOpen', open);
+  } else { dockSteps.length = 0; store.set('dockOpen', open); }
 }
 function backToTab(tab) { store.set('dockTab', tab); app.dockStack = []; renderDock(); renderLeft(); }
 export function renderDock() {
@@ -50,7 +69,7 @@ export function renderDock() {
   if (top) {
     const label = { term: 'Glossary term', fterm: 'Another course’s term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
-      h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
+      h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { if (dockSteps.length && phoneLayout()) return history.back(); app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
       h('b', { text: label })));
     try { (DOCK[top.type] || (() => body.append('?')))(body, top.id); }
     catch (e) { body.append(h('div', { class: 'error', text: e.message })); }

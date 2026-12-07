@@ -96,6 +96,13 @@ const journal = () => fs.readdirSync(path.join(HOME, 'topics/demo/journal')).sor
   .flatMap(f => fs.readFileSync(path.join(HOME, 'topics/demo/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
 const fakeLog = () => { try { return fs.readFileSync(path.join(HOME, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const sessions = () => fakeLog().filter(l => l.args);
+// the (fake) tutor listening on demo, as the phone tests need (a test before may have left it on
+// another topic, or a fresh one with none: a message brings it here)
+const sessTopic = () => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).topic; } catch { return null; } };
+async function tutorOnDemo() {
+  if (sessTopic() !== 'demo') await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' });
+  await until(async () => (await api('/api/status')).phase === 'listening' && sessTopic() === 'demo', 'the tutor listening on demo: ' + sessTopic(), 60000);
+}
 async function until(fn, what, timeout = 15000) {
   const t0 = Date.now();
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('timed out: ' + what); await sleep(150); }
@@ -1144,16 +1151,16 @@ async function main() {
     let c = await cardState(T);
     assert(c.cards === 'a+live b+live c+live' && !c.multi && c.send === 'Send', JSON.stringify(c));
     assert(await page.eval(`document.querySelector('${T} .choice[data-c="b"] .choice-t .katex') && document.querySelector('${T} .choice[data-c="a"] .choice-l').textContent === 'a'`), 'option text rendered (maths) with its letter');
-    // a phone's width: every card whole and a finger's height (the layout around the conversation
-    // at that width is the phone view's; these are the cards)
-    await page.size(380, 800);
-    await page.eval(`document.head.append(Object.assign(document.createElement('style'), { id: 'narrowTest', textContent: '#left, #dock { display: none !important }' }))`); await sleep(400);
+    // a phone's width (the phone layout, the side panels closed as it narrowed): every card whole,
+    // the width of its question and a finger's height, Send too
+    await page.size(380, 800); await sleep(400);
     try {
       await page.eval(`document.querySelector('${T}').scrollIntoView({ block: 'center' })`); await sleep(200);
-      const fit = await page.eval(`[...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right) }; })`);
-      assert(fit.every(x => x.h >= 40 && x.l >= 0 && x.r <= 380), 'cards at 380 px: ' + JSON.stringify(fit));
+      const fit = await page.eval(`(() => { const w = document.querySelector('${T}').getBoundingClientRect(); return [...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), full: b.classList.contains('choice-send') || Math.abs(r.width - w.width) < 1 }; }); })()`);
+      assert(await page.eval(`document.documentElement.classList.contains('phone') && document.body.classList.contains('left-closed') && !document.body.classList.contains('dock-open')`), 'the phone layout, the panels closed');
+      assert(fit.every(x => x.h >= 44 && x.l >= 0 && x.r <= 380 && x.full), 'cards at 380 px: ' + JSON.stringify(fit));
       await page.shot('choice-narrow');
-    } finally { await page.eval(`document.querySelector('#narrowTest')?.remove()`); await page.size(1400, 900); await sleep(300); }
+    } finally { await page.size(1400, 900); await sleep(300); }
     // one tap picks (both copies say so, and the box's Send), another card moves the pick
     await tap(`${T} .choice[data-c="a"]`);
     await tap(`${T} .choice[data-c="b"]`);
@@ -6591,12 +6598,57 @@ async function main() {
   });
 
   console.log('\nPhone');
+  // The tutor learned they were on the phone only from their first message, and then they waited
+  // while it prepared: opening the app there tells a listening tutor, once (#185 follow-up).
+  // (first of the phone tests: the server tells a topic's tutor once an hour)
+  await test('phone: opening the app on a phone tells the listening tutor once (not a message, nothing in the conversation, nothing to reply to); not again on a reload; never from a desktop', async () => {
+    const opened = () => fakeLog().filter(l => l.event === 'waited' && /OPENED THE APP ON THE PHONE/.test(l.out));
+    await tutorOnDemo();
+    const n0 = opened().length, j0 = journal().length;
+    await page.nav(`${BASE}/#/demo/learn`, 300);
+    await page.eval(`localStorage.removeItem('learn:phoneOpenTold:demo')`);
+    // the desktop, a narrow window included: nothing
+    await page.size(390, 844);
+    await page.nav(`${BASE}/#/demo/learn`, 1500);
+    assert(opened().length === n0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 300);
+      const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
+      assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
+      await sleep(800);
+      assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
+      assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
+      // a reload, the app back from the background: not again (the app's own hour, and the server's)
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      assert(opened().length === n0 + 1, 'told once: ' + opened().length);
+      const again = await api('/api/phone-open', { topic: 'demo' });
+      assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
+    } finally {
+      await page.size(1400, 900);
+    }
+    // a `wait` on older code prints any queued entry as "── <KIND>  id=… ──" and its text: the notice
+    // must read for what it is there too, never as an answer or an ask
+    const e = JSON.parse(execFileSync(process.execPath, ['-e', `process.stdout.write(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app/session.js'))}).phoneOpenEntry('demo')))`], { env: ENV, encoding: 'utf8' }));
+    assert(!['answer', 'ask', 'action', 'start', 'meta'].includes(e.kind) && e.role !== 'user' && /^\(Not a message from the learner/.test(e.text), 'what an older wait would print: ' + JSON.stringify(e));
+  });
   // The learner reads and answers on a phone too (#185): a side panel there used to cover the
   // screen with its close button off it to the right, and the page scrolled sideways.
   await test('phone (390px, touch): every view fits the width, the bar too; the side panels cover the screen and close by their button, Esc and Back; text big enough to read and to type in; the desktop is as it was', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
     const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
+    // (one thread: with two open the phone shows b alone, which may hold no message to measure)
+    try { learn('track', '--topic', 'demo', 'close'); await sleep(300); } catch {}
+    const deskZoom = await page.eval(`localStorage['learn:mapZoom'] ?? null`);
+    // a desktop window narrowed past a phone's width: the panels close (open, they were two
+    // overlays stacked, and Back left the page), and widened, they are back as they were
+    await page.size(390, 844); await sleep(300);
+    let n = await state();
+    assert(!n.dock && !n.left && !n.overlay, 'narrowed: the panels closed: ' + JSON.stringify(n));
+    await page.size(1400, 900); await sleep(300);
+    n = await state();
+    assert(n.dock === desk.dock && n.left === desk.left && await page.eval(`localStorage['learn:dockOpen']`) === desk.stored, 'widened: as they were: ' + JSON.stringify({ n, desk }));
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
@@ -6614,6 +6666,12 @@ async function main() {
         assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
         assert(!r.out.length && (r.label || v === 'system'), `${v}: the bar's controls are not all on the screen, whole: ${r.out.join(', ')} (${r.label})`);
         await page.shot('phone-' + v);
+        // the map opens at Fit: the whole of it on the screen (at 100% it was three screens wide),
+        // and the desktop's zoom is left as it was
+        if (v === 'map') {
+          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(); return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null }; })()`);
+          assert(m.left >= 0 && m.right <= m.w && parseInt(m.lvl) < 100 && m.stored === deskZoom, 'the map on a phone starts at Fit: ' + JSON.stringify({ m, deskZoom }));
+        }
       }
       await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
@@ -6648,6 +6706,53 @@ async function main() {
       await page.eval(`history.back()`); await sleep(400);
       s = await state();
       assert(!s.dock && !s.overlay && await page.eval(`location.hash === '#/demo/learn'`), 'closed by Back, and still in the app: ' + JSON.stringify(s));
+      // Back inside the panel steps back through it: a term picked in the glossary goes back to
+      // the glossary, and only the glossary (its first page) closes it
+      const dockPage = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), crumb: !!document.querySelector('.dock-body .crumb'), list: !!document.querySelector('.dock-body .gl-list'), overlay: !!history.state?.overlay, hash: location.hash })`);
+      await page.tap('#dockBtn', 400);
+      await page.tap('.dock-head .seg button', 300);   // (the panel opens on the term it last showed)
+      await page.tap('.dock-body .gl-item', 400);
+      s = await dockPage();
+      assert(s.dock && s.crumb && s.overlay, 'a term from the glossary: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(s.dock && !s.crumb && s.list && s.overlay, 'Back from the term: the glossary again, the panel still open: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'Back from the glossary closes the panel, in the app: ' + JSON.stringify(s));
+      // the panel's own Back button takes the same step; its close button takes every step with it
+      await page.tap('#dockBtn', 400);
+      await page.tap('.dock-head .seg button', 300);
+      await page.tap('.dock-body .gl-item', 400);
+      await page.tap('.dock-body .crumb .btn', 400);
+      s = await dockPage();
+      assert(s.dock && s.list && s.overlay, 'the panel\'s Back button: the glossary: ' + JSON.stringify(s));
+      await page.tap('.dock-body .gl-item', 400);
+      await page.tap('.dock-head .icon-btn', 500);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'closed from a term by its button, no step of it left in the history: ' + JSON.stringify(s));
+      // a term opened straight from the conversation is the panel's first page: Back closes it
+      await page.tap('#zz-phone-term', 600);
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay, 'Back from a term opened from the conversation closes the panel: ' + JSON.stringify(s));
+      // from inside the panel to a page in the middle: the panel's entries go, and one Back
+      // returns to the conversation (they stayed behind the page, and Back did nothing visible)
+      await page.tap('#zz-phone-term', 600);
+      await page.tap('.dock-head .seg button', 300);
+      await page.tap('.dock-body .gl-item', 400);
+      await page.eval(`[...document.querySelectorAll('.dock-body button')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && /^#\/demo\/wiki\/term\//.test(s.hash), 'the term\'s page, the panel closed: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(500);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'one Back from the page: the conversation, on the entry from before the panel: ' + JSON.stringify(s));
+      // a map address naming a node: the node on the map, not its card over it
+      const node = await page.eval(`import('/js/app.js').then(m => m.app.topic.map?.nodes?.[0]?.id)`);
+      await page.nav(`${BASE}/#/demo/map/${encodeURIComponent(node)}`, 1200);
+      s = await dockPage();
+      assert(node && !s.dock && !s.overlay && await page.eval(`!!document.querySelector('.map-node.sel')`), 'a node named in the address: shown on the map: ' + JSON.stringify({ node, s }));
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
       // a popover fits the screen
       await page.tap('#status', 300);
       const pop = await page.eval(`(() => { const b = document.querySelector('.popover').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()`);
@@ -6670,6 +6775,7 @@ async function main() {
   // desktop session", and the tutor "should be aware that I connected through mobile" (#185).
   await test('phone: what is sent from it says so (via "phone") and `wait` and `resume` tell the tutor; the phone shows thread b by itself and, with nothing waiting, asks for reviews; they come one at a time in b; the desk keeps thread a and its question; the next message from the computer says it is back', async () => {
     try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    await tutorOnDemo();
     const dq = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force', '--expect', 'anything'], { env: ENV, input: 'At the desk.\n\n:::question\nThe desk lesson question?\n:::', encoding: 'utf8' });
     assert(dq.status === 0, dq.stderr);
     const deskQ = journal().filter(e => e.role === 'tutor').at(-1);
@@ -6681,7 +6787,12 @@ async function main() {
       // one thread: its open question is the desk's; the phone offers its own line
       await page.waitFor(`/waits for the desk/.test(document.querySelector('#phoneBar')?.innerText || '') && !!document.querySelector('#phoneReviews') && !!document.querySelector('#phoneReading')`, { timeout: 5000 });
       await page.shot('phone-line-empty');
-      await page.tap('#phoneReviews', 300);
+      await page.tap('#phoneReviews', 100);
+      // the (fake) tutor opens b for the ask, sent in a, and prepares there a moment: b's tab says
+      // it is writing, a's no longer does (it said "writing…" until the reviews came)
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !/Fake phone review/.test(document.querySelector('#composer')?.innerText || '')`, { timeout: 15000 });
+      const tabs = await page.eval(`Object.fromEntries([...document.querySelectorAll('.track-tab')].map(x => [x.querySelector('.track-letter').textContent, x.querySelector('.track-st-t')?.textContent || '']))`);
+      assert(tabs.B === 'writing…' && tabs.A !== 'writing…', 'the tabs while the tutor prepares in b: ' + JSON.stringify(tabs));
       // the (fake) tutor opens thread b for the phone and queues two reviews there: the phone is in b, the first on screen
       await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && /Fake phone review 1/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`, { timeout: 15000 });
       const asked = journal().find(e => e.role === 'user' && /^phone: review/.test(e.text || '') && e.ts > deskQ.ts);
@@ -6694,7 +6805,9 @@ async function main() {
       await page.waitFor(`/Fake phone review 2/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 8000 });
       const ans = user();
       assert(ans.via === 'phone' && ans.track === 'b' && ans.kind === 'answer' && ans.text === 'a phone answer', 'answered in b, from the phone: ' + JSON.stringify(ans));
-      assert(/via=phone/.test(await waited(ans.id)), 'every message from the phone says so');
+      const w2 = await waited(ans.id);
+      // (what follows from it is said at the first of a run of phone messages, not above every one)
+      assert(/via=phone/.test(w2) && /── THE LEARNER IS ON THE PHONE ── \(as with their last message/.test(w2) && !/Small screen/.test(w2), 'every message from the phone says so, the how once: ' + w2);
       assert(/→ ON THE PHONE: their last message/.test(learn('resume', 'demo')), 'resume says it too');
       await page.shot('phone-line-next');
     } finally {
@@ -6709,6 +6822,44 @@ async function main() {
     assert(!back.via, 'a message from the computer has no via: ' + JSON.stringify(back));
     assert(/── BACK AT THE COMPUTER ──/.test(await waited(back.id)), 'wait says they are back');
     assert(!/ON THE PHONE/.test(learn('resume', 'demo')), 'resume no longer says phone');
+  });
+  // The phone bar where it used to be missing: after a review the app graded from its key (no reply
+  // comes to it, so the phone waited on one forever), and above b's own lesson question (b is a
+  // second lesson line by default, and the phone offered nothing but that question)
+  await test('phone: the bar comes back after the last review was a pick the app graded; with b\'s own lesson question open its two asks are a compact row above it; a double tap sends one ask', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    learn('track', '--topic', 'demo', 'open', 'Main thread', 'On the phone');
+    const postB = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'b', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return journal().filter(e => e.role === 'tutor').at(-1); };
+    const bar = () => page.eval(`(() => { const b = document.querySelector('#phoneBar'); return b ? { compact: b.classList.contains('compact'), n: b.querySelectorAll('button:not([disabled])').length, h: Math.min(...[...b.querySelectorAll('button')].map(x => x.getBoundingClientRect().height)), q: document.querySelector('#composer .box-q')?.innerText || '' } : null; })()`);
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      // (b empty: what earlier tests left open there is withdrawn)
+      for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
+      // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
+      const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
+      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
+      await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
+      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
+      // b's own lesson question: it stays in the box, the asks a compact row above it
+      postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      const b = await bar();
+      assert(b.compact && b.n === 2 && b.h >= 34, 'the compact row: ' + JSON.stringify(b));
+      await page.shot('phone-line-lesson-q');
+      // a double tap: one ask
+      const n0 = journal().filter(e => e.role === 'user' && /^phone: something to read/.test(e.text || '')).length;
+      await page.eval(`(() => { const x = document.querySelector('#phoneReading'); x.click(); x.click(); })()`);
+      await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /^phone: something to read/.test(e.text || '') && e.track === 'b')), 'the reading');
+      await sleep(600);
+      const asks = journal().filter(e => e.role === 'user' && /^phone: something to read/.test(e.text || ''));
+      assert(asks.length === n0 + 1 && asks.at(-1).track === 'b' && !asks.at(-1).replyTo, 'one ask, in b, no answer to b\'s question: ' + JSON.stringify(asks.slice(n0)));
+      // the reading came; b's question is still open, and the row with it
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+    } finally {
+      await page.size(1400, 900);
+    }
   });
 
   if (opt.real) {
