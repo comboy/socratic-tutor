@@ -39,6 +39,7 @@ export function mountAll(root) {
     box.__mounted = true;
     const spec = vizSpecs.get(box.dataset.viz);
     if (!spec) continue;
+    box.__vizSrc = spec.type + '\n' + spec.src;   // (what it draws: a drawing full screen finds its new copy by it when its message is drawn again, viz/big.js)
     const comp = registry[spec.type];
     const ctx = makeCtx(box);
     try {

@@ -7060,6 +7060,17 @@ async function main() {
       // panel back under it; Esc closed the panel and left an entry with nothing open)
       const hist = () => page.eval(`({ len: history.length, overlay: !!history.state?.overlay, vizBig: history.state?.vizBig || 0, dock: document.body.classList.contains('dock-open'), big: document.querySelectorAll('.viz-visual.viz-big').length, on: document.documentElement.classList.contains('viz-big-on') })`);
       const dsel = `#dock .viz-visual[data-visual="ball-noted"]`;
+      // the conversation drawn again while it is full screen (the tutor's tags or pictures changed): the same live
+      // picture stays full screen, at its step, and one Back closes it (#196: it closed and left its entry, a dead Back)
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      await page.eval(`window.__bigBox = document.querySelector('${sel}')`);
+      const t0 = { ...(await hist()), count: (await view()).count };
+      await page.eval(`import('/js/learn.js').then(m => m.onTopic('tags.json'))`); await sleep(400);
+      const t1 = { ...(await hist()), same: await page.eval(`document.querySelector('${sel}') === window.__bigBox && window.__bigBox.classList.contains('viz-big')`), count: (await view()).count };
+      assert(t1.same && t1.big === 1 && t1.on && t1.vizBig === t0.vizBig && t1.len === t0.len && t1.count === t0.count, 'the conversation drawn again: the picture stays full screen, as it was: ' + JSON.stringify({ t0, t1 }));
+      await page.eval(`history.back()`); await sleep(400);
+      v = await hist();
+      assert(!v.big && !v.vizBig && !v.on, 'then one Back closes it: ' + JSON.stringify(v));
       const base = await hist();
       await page.eval(`import('/js/panels.js').then(m => m.openDock('msg', '${id}'))`);
       await page.waitFor(`!!document.querySelector('${dsel} .sc-svg circle')`);
@@ -7073,6 +7084,17 @@ async function main() {
         assert(open.big === 1 && open.dock && after.dock && after.overlay && !after.big && !after.vizBig && !after.on && after.len === open.len,
           `full screen inside the side panel, closed by ${how}: the panel stays: ` + JSON.stringify({ base, inDock, open, after }));
       }
+      // the panel drawn again (a topic file changed) with its picture full screen: the same live picture stays full screen;
+      // a picture whose place is gone closes and takes its entry back, so the next Back is a real one (#196)
+      await page.tap(`${dsel} .visual-big-btn`, 400);
+      await page.eval(`window.__bigBox = document.querySelector('${dsel}')`);
+      const d0 = await hist();
+      await page.eval(`import('/js/panels.js').then(m => m.renderDock())`); await sleep(400);
+      let kept = { ...(await hist()), same: await page.eval(`document.querySelector('${dsel}') === window.__bigBox && window.__bigBox.classList.contains('viz-big')`) };
+      assert(kept.same && kept.dock && kept.big === 1 && kept.vizBig === d0.vizBig && kept.len === d0.len, 'the side panel drawn again: the picture stays full screen: ' + JSON.stringify({ d0, kept }));
+      await page.eval(`document.querySelector('#dock .dock-body').replaceChildren()`); await sleep(400);
+      v = await hist();
+      assert(!v.big && !v.vizBig && !v.on && v.dock && v.overlay, 'its place gone: it closes, its entry taken back, the panel stays: ' + JSON.stringify({ d0, v }));
       await page.eval(`history.back()`); await sleep(400);
       v = await hist();
       assert(!v.dock && !v.overlay && !v.big, 'then Back closes the panel: ' + JSON.stringify(v));

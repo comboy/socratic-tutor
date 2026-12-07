@@ -16,6 +16,7 @@ import { makeScene } from './scene.js';
 import { topicSlug } from '../js/md.js';
 import { visualHeader as header } from '../js/markup.js';
 import { printFigure } from '../js/print.js';
+import { bigButton, bigHead } from './big.js';
 
 // Sources are fetched afresh for every render, and shared only between the embeds mounted in the
 // same task (a page of them renders in one go): the learner keeps a tab open all day while
@@ -37,49 +38,6 @@ function fail(box, msg) {
   box.classList.add('viz-error');
   box.append(h('div', { class: 'viz-err-msg', text: 'visual: ' + msg }));
 }
-
-// On a phone a scene's viewBox is drawn at the column's width: a 760-wide picture at about 0.4,
-// its 12 px labels at 5 to 8 px (#194). There is no size that suits every picture in 340 px (each
-// was composed for about 760), so the phone shows the whole of it in the column, and "Full screen"
-// puts the same live picture (its steps, controls and state; nothing is drawn again) over the
-// screen at its own size: whole with the phone turned sideways, scrolled sideways inside itself
-// held upright. It closes as the side panels do: its button, Esc, and the phone's Back (a history
-// entry of its own, `vizBig`, so a glossary card opened from a label inside it closes first).
-// vizBig counts the pictures open full screen under that entry and the box keeps its own number
-// (data-big-at): a picture full screen in the side panel over one in the conversation is a second,
-// and Back takes down the top one only. app.js reads the same two (its popstate: a Back that closes
-// a picture leaves the panel under it; a window widened past a phone's width takes the entries back).
-const bigDepth = () => history.state?.vizBig || 0;
-function bigView(box, on) {
-  if (on === box.classList.contains('viz-big')) return;
-  if (!on && +box.dataset.bigAt === bigDepth()) return history.back();   // (popstate below takes it down)
-  if (!on) return takeDown(box);
-  const d = bigDepth() + 1;
-  box.dataset.bigAt = d; box.classList.add('viz-big'); document.documentElement.classList.add('viz-big-on');
-  history.pushState({ ...(history.state || {}), vizBig: d }, ''); box.scrollTop = 0; wideHint();
-}
-function takeDown(box) {
-  box.classList.remove('viz-big', 'viz-wide'); delete box.dataset.bigAt;
-  if (!document.querySelector('.viz-visual.viz-big')) document.documentElement.classList.remove('viz-big-on');
-  box.scrollIntoView({ block: 'nearest' });
-}
-const bigOnes = () => [...document.querySelectorAll('.viz-visual.viz-big')];
-// (held upright, a picture wider than the screen says how to see all of it)
-function wideHint() {
-  for (const b of bigOnes()) { const st = b.querySelector('.sc-stage'); b.classList.toggle('viz-wide', !!st && st.scrollWidth > st.clientWidth + 1); }
-}
-addEventListener('resize', wideHint);
-addEventListener('popstate', e => {
-  for (const b of bigOnes()) if (+b.dataset.bigAt > bigDepth()) { takeDown(b); e.vizBigDown = true; }   // (app.js's listener may come after this one)
-  if (!bigOnes().length) document.documentElement.classList.remove('viz-big-on');   // (one drawn again while it was open)
-});
-// Esc: the top picture, when nothing covers it (a side panel opened over one in the conversation
-// closes first, app.js; one inside the panel is over it)
-addEventListener('keydown', e => {
-  if (e.key !== 'Escape' || document.querySelector('.popover, .search-overlay, .lightbox')) return;
-  const b = bigOnes().sort((x, y) => y.dataset.bigAt - x.dataset.bigAt)[0];
-  if (b && (b.closest('#dock') || (!document.body.classList.contains('dock-open') && document.body.classList.contains('left-closed')))) { e.preventDefault(); e.stopPropagation(); bigView(b, false); }
-}, true);
 
 register('visual', (box, spec, ctx) => {
   spec = spec || {};
@@ -116,12 +74,11 @@ register('visual', (box, spec, ctx) => {
         box.append(h('div', { class: 'visual-note' }, h('span', { class: 'visual-note-tag', text: head.kind || 'Schematic' }), body));
       }
       // one picture on paper: this one alone, as it stands (web/js/print.js); on a phone, the
-      // picture on the whole screen instead (bigView, below)
+      // picture on the whole screen instead (big.js)
       (box.querySelector(':scope > .visual-note') || box).append(
         h('button', { type: 'button', class: 'visual-print', title: 'Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption', 'aria-label': 'Print this picture', onclick: e => { e.stopPropagation(); printFigure(box); } }, 'Print'),
-        h('button', { type: 'button', class: 'btn btn-small visual-big-btn', title: 'The picture on the whole screen, at its own size', onclick: e => { e.stopPropagation(); bigView(box, true); } }, '⤢ Full screen'));
-      box.prepend(h('div', { class: 'visual-big-head' }, h('b', { html: caption ? ctx.inline(caption) : '' }), h('span', { class: 'visual-big-hint', text: 'turn the phone to see it all' }),
-        h('button', { type: 'button', class: 'icon-btn', title: 'Close', 'aria-label': 'Close the full screen picture', onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕')));
+        bigButton(box));
+      box.prepend(bigHead(box, caption ? ctx.inline(caption) : ''));
       box.dataset.visual = name;
       ctx.mountAll(box);
     } catch (e) { fail(box, `${name}: ${e.message}`); if (window.__vizStill) console.error(`visual ${name}: ${e.stack || e}`); }

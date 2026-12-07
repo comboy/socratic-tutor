@@ -19,6 +19,7 @@ import * as system from './system.js';
 import * as questions from './questions.js';
 import * as waiting from './waiting.js';
 import { shortcutFor } from './keys.js';
+import { bigBack } from '../viz/big.js';
 
 export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
@@ -218,7 +219,7 @@ export function go(view, ...args) {
   // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
   // the panel's history entries go first, and the new place comes on the entry under them. Pushed
   // over them, they stayed behind it, and Back from the page went to them: Back presses that did
-  // nothing visible, as many as the panel had steps. A picture full screen (viz/visual.js bigView:
+  // nothing visible, as many as the panel had steps. A picture full screen (viz/big.js:
   // a link in its note, a term tapped in it on a wiki page) the same: an entry each, which its
   // popstate takes down.
   const st = history.state || {};
@@ -483,7 +484,7 @@ function layoutChanged() {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
   } else {
-    // (and a picture full screen, viz/visual.js bigView: an entry each, its popstate takes it down)
+    // (and a picture full screen, viz/big.js: an entry each, its popstate takes it down)
     const n = dropDockSteps() + (history.state?.overlay ? 1 : 0) + (history.state?.vizBig || 0);
     if (n) { closingByBack = true; history.go(-n); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
@@ -514,10 +515,10 @@ export function closeOverlays() {
 }
 addEventListener('popstate', e => {
   if (closingByBack) { closingByBack = false; const f = afterBack; afterBack = null; f?.(); return; }
-  // a Back that takes down a picture shown full screen (viz/visual.js bigView) is the picture's: a
-  // panel it was opened in stays as it was (one Back closed both, or stepped the panel back under it).
-  // (visual.js's listener may run first and take it down: it marks the event)
-  if (e.vizBigDown || $$('.viz-visual.viz-big').some(b => +b.dataset.bigAt > (history.state?.vizBig || 0))) return;
+  // a Back that takes down a picture shown full screen (viz/big.js) is the picture's: a panel it was
+  // opened in stays as it was (one Back closed both, or stepped the panel back under it). So is the
+  // Back that takes back the entry of a picture drawn away while full screen (#196).
+  if (bigBack(e)) return;
   if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
 
