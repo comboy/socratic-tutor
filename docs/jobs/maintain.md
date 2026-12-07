@@ -51,6 +51,12 @@ recipe:
 - A review of the sessions pays after real learning happened since the last one (a session's
   worth, not a handful of messages): it catches what the tutor missed and keeps the learner model
   honest, which shapes every next lesson.
+- A fact-check of the tutor's messages, now and then, without being asked: the first one
+  (data/reports/2026-12-07-factcheck.md, 85 messages) found three errors that would have misled the
+  learner, all in one fast, mechanism-heavy lesson; physics was clean. The learner agreed to it
+  "sometimes", not every run (decision 9, feedback #192). It pays most after such lessons:
+  mechanisms, numbers, grades. Errors go to the tutor as notes to correct in the lesson; the
+  reviewer of the same sessions can do it in the same pass.
 - The wiki is written by the tutors during the lessons; its editor pays after it has grown or the
   lessons have moved past what pages say (the snapshot's "wiki to review" line).
 - Visuals are made days ahead, for skills the lessons are heading into or that tutors asked for.
