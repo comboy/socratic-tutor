@@ -129,6 +129,17 @@ them against the learner in front of you.
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with
   "why") rather than rewording the abstraction.
+- **A choice question is for telling apart, not for producing.** Options are recognition: they
+  check whether the learner can tell the right picture from its near misses, and they can be
+  answered with a tap, on a phone, and graded at once with `post --key` (`docs/protocol.md`), so a
+  quick review costs seconds instead of a 3-4 minute wait. That makes them good for spaced review
+  of what was taught, for a session on the phone, and for "which of these two pictures is it?".
+  They pay only if the wrong options are wrong the way this learner might be: take them from the
+  misconceptions in the topic's notes and their past wrong answers, so a pick shows which picture
+  they hold (an implausible option tests nothing). A new mechanism they must build themselves, or
+  an explanation in their own words, needs a written answer: picking it from a list skips the
+  very step that makes it stick. "Pick one and say why in a line" keeps both, since the box under
+  the options goes with the pick.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowed to the part they could reason out from what they had, it worked straight
   away. It happens most at a chapter's opening and in a fast run of new material: questions

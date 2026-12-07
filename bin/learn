@@ -150,6 +150,8 @@ bin/learn post --track a|b …             with two threads open: the thread thi
 bin/learn post --now --track a|b …       not held: shown at once (a correction of what they are working on right now)
 bin/learn post --queue --expect "…" …    a review question prepared ahead (thread b): the app holds them and shows the
                                          learner one at a time, at their next send; each answer is graded on its own (--grade-of)
+bin/learn post --key b|a,c …             a choice question ("- [ ] …" options in its :::question): the right option(s), for
+                                         you and the app only; the app grades the learner's pick the moment they send it
 bin/learn track [t] [open "title a" "title b" | rename a|b "title" | close]   two threads (experiment against latency; docs/method.md)
 bin/learn latency [t] [--days n]         how long the learner waited for replies (and how often two threads hid it)
 bin/learn signals [t] [--since date|msg-id] [--days n] [--all]   learner messages that read like a miss ('don't understand',
@@ -391,7 +393,8 @@ commands.resume = () => {
     const q = S.questionText(pend.text) || pend.text.slice(-500);
     const answered = J.filter(e => e.role === 'user' && e.ts > pend.ts && !e.imported && !appTalk.has(e.id) && (!t || S.trackOf(e) === t));
     sec(`Pending question${label} ${pend.id}${pend.skills?.length ? ` (skill ${pend.skills.join(',')})` : ''}`, q.trim() +
-      (pend.expect ? `\nGood answer needs: ${pend.expect}` : '\n(no rubric stored: post questions with --expect "…")') +
+      (pend.expect ? `\nGood answer needs: ${pend.expect}` : pend.answerKey ? '' : '\n(no rubric stored: post questions with --expect "…")') +
+      (pend.answerKey ? `\nKey (the app grades a pick from it): ${keyText(pend)}` : '') +
       (answered.length ? `\nLearner messages since: ${answered.slice(-12).map(e => `${e.id} [${e.kind}]`).join(', ')}${answered.length > 12 ? ` (and ${answered.length - 12} earlier)` : ''}` : '') +
       `\n(${standing(J, pend)})`);
   }
@@ -737,6 +740,9 @@ commands.wait = async () => {
     // begun before the tutor withdrew its question: the UI kept the draft on it (learn.js curPending)
     if (m.replyTo && m.kind === 'answer' && extra(() => S.withdrawn(J).has(m.replyTo))) bits.push(`(answers ${m.replyTo}, a question you withdrew: the learner had begun this answer before. It is their answer to that question, not to the one open now; a short reply is enough, grade it if it helps)`);
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
+    // a pick of a choice question posted with --key: the server graded it as it arrived (store.js choiceGrade)
+    const auto = m.kind === 'answer' ? extra(() => J.find(e => e.kind === 'grade' && e.target === m.id && e.by === 'key')) : null;
+    if (auto) bits.push(`(graded by the app from your --key: ${auto.verdict}; picked ${auto.note.replace(/^picked /, '').replace(/; the key is /, ', key ')})`);
     if (m.redelivered) bits.push('(DELIVERED AGAIN: you were given this message a while ago and it had no reply when this was printed. If you never saw it, answer it now and tell the learner it got lost on the way. If you saw it and left it, answer it now: a line is enough. If your reply went out in the meantime, or it is a button press that needs none, carry on)');
     // lines the learner began with ">" (journal.js splitToTutor): said to the tutor, under their
     // own heading, apart from the answer and from a quoted selection (which stays a ">" block)
@@ -748,6 +754,7 @@ commands.wait = async () => {
     const asks = only ? [] : S.splitToTutor(m.text, { quoted: !!m.quote }).asks;
     if (asks.length && (m.kind !== 'ask' || asks.length > 1)) text += `── QUESTIONS OF THEIR OWN in the same message (lines they began with "?") ──\n${asks.map((a, i) => `${i + 1}. ${a}`).join('\n')}\n${ASKS_HOW(m.kind === 'answer')}\n`;
     if (m.toTutor) text += `${only ? '' : '── INSTRUCTION TO YOU in the same message (not part of the answer) ──\n'}${m.toTutor}\n${TO_TUTOR_HOW}\n`;
+    if (auto) text += `── GRADED BY THE APP (your --key) ──\nThe learner saw "${auto.verdict}" the moment they sent it, with the right option${auto.right?.length > 1 ? 's' : ''} marked. Don't grade it again. ${auto.verdict === 'correct' ? 'Right: a reply is needed only if their why (any text after the pick) shows a gap, or to go on with the lesson; nothing else to add.' : 'Not right: a short reply on why the option they picked is tempting and where it goes wrong is what helps (a distractor is a misconception: note it if it is one they hold).'} If their why changes the verdict (right pick, wrong reason): bin/learn grade ${m.id} partial --note "why".\n`;
     if (m.files?.length) text += extra(() => `── ${m.files.length > 1 ? `${m.files.length} FILES` : 'A FILE'} THE LEARNER ATTACHED (part of this message: read ${m.files.length > 1 ? 'each' : 'it'} with your file tool before you reply; kept on this computer only, out of the data repo) ──\n${require('../app/uploads').describe(m.topic, m.files).map(l => '  ' + l).join('\n')}\n`) || '';
     // an answer to (or a skip of) a queued review question: which one, its rubric, how to grade it
     // (sent with no question linked while one was on the learner's screen: that one, said so; #166)
@@ -759,8 +766,8 @@ commands.wait = async () => {
       const qs = S.queueState(J), mine = e => S.trackOf(e) === S.trackOf(q) && e.id !== q.id, shown = qs.open.filter(mine).length, held = qs.held.filter(mine).length;
       const left = q === unlinked ? (held ? `${held} held; the next is shown to the learner once your grade closes this one` : 'Nothing else is held ready in this thread') : shown ? `The learner already has the next one on screen (${held} more held)` : held ? `${held} held; none is on the learner's screen (the thread's own question is open: they come after it)` : 'The queue is empty now: nothing is held ready for the learner in this thread';
       return `(${m.kind === 'answer' ? 'answers' : 'about'} review-queue question ${q.id}${q.skills?.length ? ` [skill ${q.skills.join(',')}]` : ''}: ${firstLine(S.questionText(q.text) || q.text, 160)}
- rubric: ${q.expect || '(none stored)'}
- ${m.kind === 'answer' ? `Grade this answer on its own: post --track ${S.trackOf(q)} --grade <verdict> --grade-of ${m.id} --grade-skill <id>, with short feedback. ` : ''}${left}${shown + held < 2 ? '. Top it up (post --queue --expect "…", one question per message)' : ''}.)\n`;
+ rubric: ${q.expect || '(none stored)'}${q.answerKey ? `\n key: ${keyText(q)}` : ''}
+ ${m.kind === 'answer' && !auto ? `Grade this answer on its own: post --track ${S.trackOf(q)} --grade <verdict> --grade-of ${m.id} --grade-skill <id>, with short feedback. ` : ''}${auto ? `Graded by the app from your key (${auto.verdict}); feedback, if any, as its own message: post --track ${S.trackOf(q)} (no --grade). ` : ''}${left}${shown + held < 2 ? '. Top it up (post --queue --expect "…", one question per message)' : ''}.)\n`;
     }) || '';
     // replies of yours the app held while the learner worked, shown by this send (journal.js queueState)
     text += extra(() => {
@@ -877,6 +884,12 @@ Before anything else: re-read docs/protocol.md (the loop), run \`bin/learn resum
 Then consider \`bin/learn handoff\` after your next reply: a fresh session is cleaner than a compacted one.`);
 };
 
+// A choice question's key as the tutor reads it ("b) haemoglobin"), or null: for `resume`, `pending`, `wait`, `show`
+function keyText(q) {
+  if (!q?.answerKey?.length) return null;
+  const c = S.CHOICE.choiceOf(q.text);
+  return q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '(no such option now)'}`).join('; ');
+}
 // every refusal of a post begins "not posted:", so it stands out among the output of other commands
 const notPosted = msg => die(/^not posted/.test(msg) ? msg : 'not posted: ' + msg);
 // `show`'s own lines in a text to post: its header ("<id> tutor message <time>"), the
@@ -896,10 +909,13 @@ function postedText(f) {
 }
 commands.post = async () => {
   const die = notPosted;
-  const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool', now: 'bool' });
-  if (f.corrects) return postCorrection(f);
+  const f = flags(argv, { topic: 'string', skill: 'string', grade: 'string', 'grade-skill': 'string', note: 'string', file: 'string', expect: 'string', force: 'bool', meta: 'bool', track: 'string', 'grade-of': 'string', corrects: 'string', queue: 'bool', now: 'bool', key: 'string' });
+  // a choice question's right options (web/js/choice.js): letters, kept on the message as answerKey
+  const key = f.key != null ? S.CHOICE.parseKey(f.key) : null;
+  if (f.key != null && !key) die(`--key: the letters of the right options, as the app letters them (a, b, c… in order): --key b, or --key a,c for a pick-several question; got "${f.key}"`);
+  if (f.corrects) return postCorrection(f, key);
   if (f['grade-of'] && !f.grade) die('--grade-of names the message that --grade grades; pass --grade too');
-  if (f.meta && (f.grade || f.skill || f['grade-skill'] || f.expect)) die('--meta is a reply about the app, not the lesson: no --grade, --skill or --expect');
+  if (f.meta && (f.grade || f.skill || f['grade-skill'] || f.expect || key)) die('--meta is a reply about the app, not the lesson: no --grade, --skill, --expect or --key');
   const text = postedText(f);
   if (f.meta && !text) die('nothing to post (markdown on stdin)');
   if (f.grade && !VERDICTS.includes(f.grade)) die(`--grade must be one of ${VERDICTS.join('|')}`);
@@ -927,7 +943,7 @@ commands.post = async () => {
     if (f.meta) die('--queue is a lesson question, not app talk');
     if (!tracks.open) die('not posted: the review queue lives in the second thread, and only one thread is open (`bin/learn track open "title a" "title b"` first)');
     if (!question) die('not posted: a --queue message is one review question: it needs a :::question block');
-    if (!f.expect) die('not posted: a --queue question is graded later, maybe by another session: give its rubric with --expect "what a good answer needs"');
+    if (!f.expect && !key) die('not posted: a --queue question is graded later, maybe by another session: give its rubric with --expect "what a good answer needs" (or, for a choice question, its key with --key)');
     // (feedback put on top of the next queued question showed each grade one question late, under
     // an unrelated one: "some answers appear from many questions ago", #171. A reply is held by the
     // app now, so the feedback goes as its own message and appears right after the learner's next send)
@@ -955,6 +971,14 @@ commands.post = async () => {
     const lastPara = text.replace(/```[\s\S]*?```/g, '').trim().split(/\n\s*\n/).pop() || '';
     if (!question && !f.meta && /\?\s*$/.test(lastPara) && !f.force) die('not posted: the message ends with a question outside a :::question block, so the learner won\'t see it above the answer box. Put it in :::question … ::: (with --expect), or pass --force if it is rhetorical.');
     if (f.expect && !question) console.error('warning: --expect given but the message has no :::question block');
+    // a choice question: options a learner can pick, and a key that names them (web/js/choice.js)
+    if (key && !question) die('not posted: --key is the key of a choice question, and the message has no :::question block');
+    if (question) {
+      const probs = S.CHOICE.choiceProblems(text, key), warn = probs.filter(p => /more than one option list/.test(p));
+      for (const p of warn) console.error('warning: ' + p);
+      const errs = probs.filter(p => !warn.includes(p));
+      if (errs.length) die(`not posted: the choice question: ${errs.join('; ')}.`);
+    }
   }
 
   const entries = [];
@@ -996,11 +1020,12 @@ commands.post = async () => {
     }
     // graded already: this one changes that grade (journal.js finalGrades), it is no second check
     const before = J.filter(e => e.kind === 'grade' && e.target === target.id).pop();
+    if (before?.by === 'key') console.error(`note: ${target.id} was a pick the app graded from your --key (${before.verdict}); this grade replaces that one. To leave it, post without --grade.`);
     entries.push({ role: 'tutor', kind: 'grade', target: target.id, questionId,
       verdict: f.grade, skill: f['grade-skill'] || skills[0] || null, note: f.note || '', ...(track ? { track } : {}), ...(before ? { regrades: before.id } : {}) });
   }
   if (text) entries.push({ role: 'tutor', kind: 'message', text, skills, question,
-    replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
+    replyTo: lastUser ? lastUser.id : null, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(f.meta ? { meta: true } : {}), ...(track ? { track } : {}), ...(f.queue ? { queue: true } : {}) });
   // Two threads: the app holds a reply while the learner has a question open on screen and shows
   // it at their next send (web/js/journal.js queueState, "Held replies": the learner, #170). Marked
   // here, decided by the replay. A grade and its message share their moment (appendJournal): they go together.
@@ -1013,7 +1038,10 @@ commands.post = async () => {
   // (read before the message is in it: which visuals the learner has been shown is asked below)
   const shownBefore = text && /visual/.test(text) ? S.readJournal(topic) : null;
   const saved = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
-  for (const e of saved) console.log(`posted ${e.meta ? 'meta ' : ''}${e.kind} ${e.id}${e.track ? ` [thread ${e.track}]` : ''}${e.kind === 'grade' ? ` (${e.verdict} → ${e.target})` : ''}${e.question ? ` [question${e.expect ? ' + rubric' : ', no --expect rubric'}]` : ''}`);
+  for (const e of saved) console.log(`posted ${e.meta ? 'meta ' : ''}${e.kind} ${e.id}${e.track ? ` [thread ${e.track}]` : ''}${e.kind === 'grade' ? ` (${e.verdict} → ${e.target})` : ''}${e.question ? ` [question${e.expect ? ' + rubric' : e.answerKey ? '' : ', no --expect rubric'}${e.answerKey ? ` + key ${e.answerKey.join(',')}` : ''}]` : ''}`);
+  // a choice question without a key: the learner picks, then waits minutes for a grade only you can give
+  { const m = saved.find(e => e.kind === 'message' && e.question); const c = m && !m.answerKey && S.CHOICE.choiceOf(m.text);
+    if (c) console.log(`choice: ${c.options.length} options (${c.options.map(o => o.letter).join(', ')}${c.multi ? ', pick all that apply' : ', pick one'}), no --key: the learner's pick waits for your grade. When the right option is plain, post the next one with --key <letters>: the app then marks the pick right or wrong the moment it is sent.`); }
   if (f.queue) {
     const qs = S.queueState(S.readJournal(topic)), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
     console.log(`review queue, thread ${track}: ${n} waiting; this one is ${qs.open.some(e => e.id === mine?.id) ? 'on the learner\'s screen now (nothing else was open)' : 'held: the learner sees it at their next send once the questions before it in this thread are answered'} (one at a time, in the order posted; each answer arrives with replying-to=<its question>)`);
@@ -1092,7 +1120,7 @@ function vizReminder(text, id) {
 // sees the corrected text, with the earlier version kept (web/js/journal.js applyCorrections).
 // The learner sees the message change in place, marked "corrected" with the note, and can open
 // what it said before.
-async function postCorrection(f) {
+async function postCorrection(f, key = null) {
   const die = notPosted;
   for (const k of ['grade', 'grade-of', 'grade-skill', 'skill', 'meta', 'track']) if (f[k]) die(`--corrects replaces the text of a message you posted: no --${k} with it (the message keeps its thread, skills and grade)`);
   const text = postedText(f);
@@ -1121,7 +1149,13 @@ async function postCorrection(f) {
   if (!!target.question !== question) console.error(`note: ${id} ${question ? 'now has a :::question (it becomes a tracked question, where it stands)' : 'no longer has a :::question (it stops being a tracked question)'}`);
   // a rubric in it: how six corrections put their question's rubric on the learner's screen (store.js rubricIn)
   { const why = S.rubricIn(S.readJournal(topic), `${text}\n\n${f.note}`, { extra: [f.expect, question ? target.expect : null] }); if (why) die(why); }
-  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}) };
+  // a choice question: its options and its key (the new one, or the one it was posted with) still agree
+  if (key && !question) die('not posted: --key is the key of a choice question, and the corrected text has no :::question block');
+  if (question) {
+    const probs = S.CHOICE.choiceProblems(text, key || target.answerKey || null).filter(p => !/more than one option list/.test(p));
+    if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && target.answerKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
+  }
+  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
   console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   vizReminder(text, id);
@@ -1884,7 +1918,7 @@ commands.pending = () => {
   const f = flags(argv, { topic: 'string' });
   const topic = topicOf(f, true);
   const J = S.readJournal(topic), tr = S.tracksState(J);
-  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}  (${standing(J, p)})\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}`;
+  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}  (${standing(J, p)})\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}${p.answerKey ? `\nKey: ${keyText(p)}` : ''}`;
   if (tr.open) {
     for (const t of ['a', 'b']) { const p = S.pendingQuestion(J, t); console.log(`── thread ${t}${tr.titles[t] ? ': ' + tr.titles[t] : ''} ──\n${p ? one(p) : '(no pending question)'}\n`); }
     const qs = S.queueState(J);
@@ -2055,6 +2089,7 @@ commands.show = () => {
   // the rubric apart, on stderr: a correction starts from this output (`show --raw > file`), and
   // the "(rubric: …)" printed under the text went to the learner with six of them (store.js rubricIn)
   if (e.expect) console.error(`\n── rubric of ${e.id}, for you only: not part of the message, never in one ──\n${e.expect}`);
+  if (e.answerKey) console.error(`\n── key of ${e.id} (post --key), for you only: never in the text ──\n${keyText(e)}`);
 };
 
 commands.grep = () => {

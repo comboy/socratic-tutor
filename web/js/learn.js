@@ -11,6 +11,7 @@ import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToT
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
+import { choiceOf, choiceText } from './choice.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
 
 const PAGE = 60;
@@ -140,6 +141,101 @@ function markPending() {
   $$('.pending-q', thread).forEach(n => { if (n.dataset.id !== pend?.id) n.classList.remove('pending-q'); });
   if (pend) thread.querySelector(`[id="m-${CSS.escape(pend.id)}"]`)?.classList.add('pending-q');
   for (const b of $$('.answer-this', thread)) b.hidden = !offersAnswerThis(b.dataset.q);
+  wireChoices(thread);
+}
+
+// ---------------------------------------------------------------- choice questions
+// A question whose options are a list (choice.js; md.js draws them as cards) is answered by a pick.
+// One tap picks (single choice: a second tap on the same card sends; pick-several: Send), never
+// a send on the first touch: a tap that lands while scrolling on a phone would otherwise be a
+// graded answer, and with the tutor's key the grade is written the moment it arrives. Between the
+// taps there is room for a line of why in the answer box, sent with the pick. The pick goes as an
+// ordinary answer, "b) the option's words", with `choice` beside it, so the tutor, threads, held
+// replies and the review queue read it as any answer; with the tutor's key (`post --key`) the
+// server grades it at once (app/store.js choiceGrade) and the cards say right and wrong.
+// A free answer typed in the box with nothing picked is sent as before: a choice never traps.
+const picks = new Map();   // question id -> the letters picked, not sent yet
+// the learner's last answer by picking, per question (null: none)
+function choiceAnswer(qid) {
+  const d = app.d;
+  if (!d._choiceAns) { d._choiceAns = new Map(); for (const e of app.topic.journal) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && Array.isArray(e.choice)) d._choiceAns.set(e.replyTo, e); }
+  return d._choiceAns.get(qid) || null;
+}
+// the open question a pick goes to: one the box can answer now, not withdrawn, not answered by a pick
+const pickable = qid => boxQs().some(q => q.id === qid) && !app.d.withdrawn?.has(qid) && !choiceAnswer(qid);
+// Draw the state of every option list under root: live (the open question, in the conversation or
+// above the box), answered (the picks, and right/wrong when the app graded them), or inert.
+// (boxQ: root is the question above the answer box, for that question)
+function wireChoices(root, boxQ = null) {
+  for (const el of root ? root.querySelectorAll('.choices') : []) {
+    const art = el.closest('article.msg'), boxq = boxQ || el.closest('.box-q')?.dataset.q || null;
+    const qid = boxq || art?.dataset.id;
+    const q = qid && app.d.byId.get(qid);
+    if (!q) continue;
+    const a = choiceAnswer(qid), g = a && app.d.grades.get(a.id), key = Array.isArray(g?.right) ? g.right : null;
+    // (the side panel's copy is never live: only the conversation's, with its id, and the box's)
+    const live = !a && (!!boxq || !!art?.id) && pickable(qid);
+    const mine = picks.get(qid) || [];
+    el.classList.toggle('live', live);
+    el.classList.toggle('answered', !!a);
+    el.dataset.q = qid;
+    for (const b of el.querySelectorAll('.choice')) {
+      const c = b.dataset.c, picked = !!a && a.choice.includes(c);
+      b.disabled = !live;
+      b.classList.toggle('on', live && mine.includes(c));
+      b.setAttribute('aria-pressed', String(live ? mine.includes(c) : picked));
+      b.classList.toggle('picked', picked);
+      b.classList.toggle('right', !!key && key.includes(c));
+      b.classList.toggle('wrong', !!key && picked && !key.includes(c));
+      b.querySelector('.choice-mark')?.remove();
+      const mark = picked ? (key ? (key.includes(c) ? '✓ your pick' : '✗ your pick') : 'your pick') : key?.includes(c) ? '✓ right' : '';
+      if (mark) b.append(h('span', { class: 'choice-mark', text: mark }));
+    }
+    el.querySelector(':scope > .choice-go')?.remove();
+    // Send under the list in the conversation (above the box, the box's own Send does it)
+    if (live && !boxq) {
+      const multi = el.classList.contains('multi');
+      el.append(h('div', { class: 'choice-go' },
+        h('button', { class: 'btn btn-primary choice-send', disabled: !mine.length, title: 'Send your pick as your answer, with what is in the answer box as your why' },
+          mine.length ? `Send ${mine.join(', ')}` : 'Send'),
+        h('span', { class: 'choice-hint', text: multi ? 'Pick all that apply, then send. A line of why can go in the answer box.' : 'Tap one, then tap it again or Send. A line of why can go in the answer box.' })));
+    }
+  }
+}
+function choicesChanged() {
+  wireChoices(thread);
+  drawComposer(true);   // (the box's copy of the list, its Send label, its hint and the pick line say the pick)
+}
+// a tap on an option or on Send, wherever the list is drawn
+document.addEventListener('click', ev => {
+  const b = ev.target.closest?.('.choices.live .choice, .choices.live .choice-send');
+  if (!b || b.disabled) return;
+  const el = b.closest('.choices'), qid = el.dataset.q;
+  if (!qid || !pickable(qid)) return;
+  ev.preventDefault();
+  if (b.classList.contains('choice-send')) { sendChoice(qid); return; }
+  const c = b.dataset.c, mine = picks.get(qid) || [];
+  if (!el.classList.contains('multi') && mine.length === 1 && mine[0] === c) { sendChoice(qid); return; }
+  picks.set(qid, el.classList.contains('multi') ? (mine.includes(c) ? mine.filter(x => x !== c) : [...mine, c].sort()) : [c]);
+  if (!picks.get(qid).length) picks.delete(qid);
+  // the box answers the question picked in (the learner's own act, as "Answer this")
+  if (curPending()?.id !== qid && boxQs().some(q => q.id === qid)) pickQuestion(qid, false);
+  choicesChanged();
+});
+// the pick as an answer: { text, choice } for the question, or null when nothing is picked
+function pickedAnswer(qid) {
+  const q = app.d.byId.get(qid), mine = picks.get(qid);
+  const c = q && mine?.length ? choiceOf(q.text) : null;
+  return c ? { text: choiceText(c, mine), choice: mine.slice() } : null;
+}
+// Send a pick: through the answer box when it shows this question (what is written there goes
+// with it, as the why, and the files attached); else on its own (a hidden box's draft stays put)
+async function sendChoice(qid) {
+  const ta = composer?.querySelector('textarea#answerBox');
+  if (ta?._c && curPending()?.id === qid) { await ta._c.send(); return; }
+  const p = pickedAnswer(qid);
+  if (!p) return;
+  if (await doSend('answer', p.text, { replyTo: qid, choice: p.choice }, null, 'choice')) { picks.delete(qid); choicesChanged(); }
 }
 // "Answer this" on a message: its question is open and it isn't the one in the box
 function offersAnswerThis(id) { return id !== curPending()?.id && boxQs().some(q => q.id === id); }
@@ -636,6 +732,7 @@ export function messageNode(e, opts = {}) {
   if (e.files?.length) art.append(filesNode(e, app.topic.slug));
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
   if (tutor && e.question && !compact && curPending()?.id === e.id) art.classList.add('pending-q');
+  if (tutor && e.question) wireChoices(art);
   return art;
 }
 // A :::nitty or :::details fold the learner opened stays open when its message is drawn again (a
@@ -1089,6 +1186,11 @@ function setMode(m) { mode = m; if (!oneBox()) store.set('composerMode', m); }
 function boxHint(pend, one) {
   if (mode === 'ask') return [one ? 'Your question about these words (sent empty, it asks: can you explain this part?)' : 'Ask anything: why…, what was…, show me… (or select text in a message to ask about it)',
     '> a line that starts with > is a note to the tutor, not part of your question'];
+  // a pick waits to be sent: the box is for its why
+  const p = pend && pickedAnswer(pend.id);
+  if (p) return [`A line of why here goes with your pick (${p.choice.join(', ')}), or just send.`, 'To write your own answer instead, take the pick back (× above)'];
+  if (pend && choiceOf(pend.text)) return [pickable(pend.id) ? 'Pick an option above, or write your own answer here.' : 'Your answer to the question above.',
+    '> a line that starts with > is a note to the tutor, not part of your answer'];
   if (!one) return [pend ? 'Type your answer. Thinking out loud is fine.' : 'No open question right now. You can still reply to the tutor here.', '> a line that starts with > is a note to the tutor, not part of your answer'];
   return [pend ? 'Your answer to the question above. Thinking out loud is fine.' : 'No open question right now: write to the tutor here.',
     '? a line that starts with ? is a question of yours: the tutor quotes it and answers it',
@@ -1183,7 +1285,7 @@ function drawComposer(keepFocus) {
   else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
   ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
   const att = attachBox(key, app.topic.slug);   // files that go with this message (attach.js)
-  const hint = boxHint(pend, one);
+  const hint = boxHint(pend, one), picked = mode === 'answer' && pend ? pickedAnswer(pend.id) : null;
   ta.removeAttribute('placeholder'); ta.setAttribute('aria-placeholder', hint.join('\n'));
   const busy = sending === key;
   ta.readOnly = busy; ta.classList.toggle('sending', busy);
@@ -1194,7 +1296,8 @@ function drawComposer(keepFocus) {
   const sendLabel = h('span', { class: 'send-l' });
   const what = () => {
     const sp = splitToTutor(ta.value), nq = sp.asks.length;
-    const k = mode === 'ask' ? 'quote' : !one || sp.answer || att.list().length || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
+    const pk = mode === 'answer' && pend ? pickedAnswer(pend.id) : null;   // (a pick waiting: the send is an answer, whatever is typed)
+    const k = mode === 'ask' ? 'quote' : !one || pk || sp.answer || att.list().length || (!nq && !sp.toTutor) ? 'answer' : nq ? 'ask' : 'note';
     if (one) {
       const box = ta.closest('.box');
       if (box) { box.classList.toggle('box-ask', k === 'ask' || k === 'quote'); box.classList.toggle('box-answer', k !== 'ask' && k !== 'quote'); }
@@ -1205,7 +1308,7 @@ function drawComposer(keepFocus) {
     subEl.textContent = mode === 'ask' ? (pend && !wd ? 'the question stays open' : '') : wd ? 'goes to the withdrawn question'
       : k === 'ask' ? (pend ? 'the tutor answers it; the question stays open' : 'the tutor answers it') : k === 'note' ? (pend ? 'the question stays open' : '')
         : pend ? 'closes the question; the tutor grades it' : '';
-    sendLabel.textContent = mode === 'ask' || k === 'ask' ? 'Ask ' : pend && k === 'answer' ? 'Send answer ' : 'Send ';
+    sendLabel.textContent = mode === 'ask' || k === 'ask' ? 'Ask ' : pk ? `Send ${pk.choice.join(', ')} ` : pend && k === 'answer' ? 'Send answer ' : 'Send ';
     sendLabel.parentNode?.classList.toggle('btn-ask', mode === 'ask' || k === 'ask');
     sendLabel.parentNode?.classList.toggle('btn-primary', mode !== 'ask' && k !== 'ask');
   };
@@ -1249,9 +1352,9 @@ function drawComposer(keepFocus) {
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
-  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) ? rich(qtext || plain(pend.text, 400), 'hl-scope') : null;
+  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
-  if (qBody) markParts(qBody);
+  if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
   const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
   const hadParts = !!thread?.querySelector('.qp-answering, .qp-mark.done');
   const parts = () => {
@@ -1272,7 +1375,13 @@ function drawComposer(keepFocus) {
     if (sending) return;
     let text = ta.value.trim();
     const files = att.list(), withFiles = files.length ? { files } : {};
-    if (mode === 'answer') { if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key); return; }
+    if (mode === 'answer') {
+      // a pick waiting (wireChoices): it is the answer, and what is written goes with it as the why
+      const p = pend && pickedAnswer(pend.id);
+      if (p) { if (await doSend('answer', text ? `${p.text}\n\n${text}` : p.text, { replyTo: pend.id, choice: p.choice, ...withFiles }, ta, key)) { picks.delete(pend.id); choicesChanged(); } return; }
+      if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key);
+      return;
+    }
     if (!text && !quote && !files.length) return;
     const extra = { ...withFiles };
     if (quote) { text = quote.text.split('\n').map(l => '> ' + l).join('\n') + '\n\n' + (text || 'Can you explain this part?'); extra.quote = quote.id; }
@@ -1304,10 +1413,13 @@ function drawComposer(keepFocus) {
       h('span', { class: 'badge badge-withdrawn', text: 'withdrawn' }),
       h('span', { class: 'qw-text', text: `The tutor withdrew this question after you began your answer${wd.note ? ` (${wd.note})` : ''}. Sent, it still goes to this question.` }),
       qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: 'Your text stays; it then answers the question that is open now', onclick: () => pickQuestion(curOpen(qs).id, false) }, 'Answer the open question instead') : null) : null,
-    pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q' },
+    pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q', 'data-q': pend.id },
       h('button', { class: 'q-jump', id: 'qJump', title: 'Scroll the conversation back to the message that asked this', onclick: () => revealQuestion(pend.id) }, icon('up'),
         mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: `Thread ${trackOf(pend).toUpperCase()}`, text: trackOf(pend).toUpperCase() }) : null, h('span', { text: 'in the conversation' })),
       qBody) : null,
+    // the pick that goes with this answer, and the way to take it back (to write one's own instead)
+    picked ? h('div', { class: 'quote-chip pick-chip' }, h('span', { class: 'muted small', text: 'Your pick:' }), h('span', { class: 'quote-text', text: plain(picked.text.replace(/\n\n/g, ' · '), 160) }),
+      h('button', { class: 'icon-btn', id: 'pickClear', title: 'Take the pick back (to write your own answer instead)', onclick: () => { picks.delete(pend.id); choicesChanged(); } }, icon('close'))) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: `About ${shortId(quote.id)}:` }), h('span', { class: 'quote-text', text: '“' + plain(quote.text, 140) + '”' }),
       h('button', { class: 'icon-btn', title: 'Remove quote', onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
