@@ -6678,7 +6678,8 @@ async function main() {
       await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
       // the input: text at 16px (a smaller one makes iOS zoom in on focus), Send on the screen and big enough for a thumb
-      const box = await page.eval(`(() => { const t = document.querySelector('#answerBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
+      // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
+      const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
       // the skills sidebar: over the screen, closed by its own button
       await page.tap('#leftToggle', 400);
