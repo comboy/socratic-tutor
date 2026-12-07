@@ -6749,6 +6749,42 @@ async function main() {
     assert(/── BACK AT THE COMPUTER ──/.test(await waited(back.id)), 'wait says they are back');
     assert(!/ON THE PHONE/.test(learn('resume', 'demo')), 'resume no longer says phone');
   });
+  // The phone bar where it used to be missing: after a review the app graded from its key (no reply
+  // comes to it, so the phone waited on one forever), and above b's own lesson question (b is a
+  // second lesson line by default, and the phone offered nothing but that question)
+  await test('phone: the bar comes back after the last review was a pick the app graded; with b\'s own lesson question open its two asks are a compact row above it; a double tap sends one ask', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    learn('track', '--topic', 'demo', 'open', 'Main thread', 'On the phone');
+    const postB = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'b', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return journal().filter(e => e.role === 'tutor').at(-1); };
+    const bar = () => page.eval(`(() => { const b = document.querySelector('#phoneBar'); return b ? { compact: b.classList.contains('compact'), n: b.querySelectorAll('button:not([disabled])').length, h: Math.min(...[...b.querySelectorAll('button')].map(x => x.getBoundingClientRect().height)), q: document.querySelector('#composer .box-q')?.innerText || '' } : null; })()`);
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
+      const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
+      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
+      await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
+      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
+      // b's own lesson question: it stays in the box, the asks a compact row above it
+      postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      const b = await bar();
+      assert(b.compact && b.n === 2 && b.h >= 34, 'the compact row: ' + JSON.stringify(b));
+      await page.shot('phone-line-lesson-q');
+      // a double tap: one ask
+      const n0 = journal().filter(e => e.role === 'user' && /^phone: something to read/.test(e.text || '')).length;
+      await page.eval(`(() => { const x = document.querySelector('#phoneReading'); x.click(); x.click(); })()`);
+      await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /^phone: something to read/.test(e.text || '') && e.track === 'b')), 'the reading');
+      await sleep(600);
+      const asks = journal().filter(e => e.role === 'user' && /^phone: something to read/.test(e.text || ''));
+      assert(asks.length === n0 + 1 && asks.at(-1).track === 'b' && !asks.at(-1).replyTo, 'one ask, in b, no answer to b\'s question: ' + JSON.stringify(asks.slice(n0)));
+      // the reading came; b's question is still open, and the row with it
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+    } finally {
+      await page.size(1400, 900);
+    }
+  });
 
   if (opt.real) {
     console.log('\nReal topics (read-only copy)');
