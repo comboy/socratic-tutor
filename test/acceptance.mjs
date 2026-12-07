@@ -6691,6 +6691,12 @@ async function main() {
       s = await state();
       assert(!s.left && !s.overlay, 'closed by its button, and the history entry it pushed is gone: ' + JSON.stringify(s));
       // the glossary: a term tapped in the conversation opens it over the screen, its close button on the screen
+      // (in the full suite, earlier tests can leave the conversation's end with no glossary term in
+      // it: a tutor remark that names one gives the step its term)
+      if (!await page.eval(`!!document.querySelector('.thread .ref-term')`)) {
+        spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark on the softmax, for the glossary on a phone.', encoding: 'utf8' });
+        await until(() => page.eval(`!!document.querySelector('.thread .ref-term')`), 'a term in the conversation');
+      }
       await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .ref-term')].pop(); t.id = 'zz-phone-term'; })()`);
       await page.tap('#zz-phone-term', 600);
       s = await state();
