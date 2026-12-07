@@ -397,7 +397,7 @@ commands.resume = () => {
     const answered = J.filter(e => e.role === 'user' && e.ts > pend.ts && !e.imported && !appTalk.has(e.id) && (!t || S.trackOf(e) === t));
     sec(`Pending question${label} ${pend.id}${pend.skills?.length ? ` (skill ${pend.skills.join(',')})` : ''}`, q.trim() +
       (pend.expect ? `\nGood answer needs: ${pend.expect}` : pend.answerKey ? '' : '\n(no rubric stored: post questions with --expect "…")') +
-      (pend.answerKey ? `\nKey (the app grades a pick from it): ${keyText(pend)}` : '') +
+      (pend.answerKey ? `\n${keyLine(pend)}` : '') +
       (answered.length ? `\nLearner messages since: ${answered.slice(-12).map(e => `${e.id} [${e.kind}]`).join(', ')}${answered.length > 12 ? ` (and ${answered.length - 12} earlier)` : ''}` : '') +
       `\n(${standing(J, pend)})`);
   }
@@ -782,7 +782,7 @@ commands.wait = async () => {
       const qs = S.queueState(J), mine = e => S.trackOf(e) === S.trackOf(q) && e.id !== q.id, shown = qs.open.filter(mine).length, held = qs.held.filter(mine).length;
       const left = q === unlinked ? (held ? `${held} held; the next is shown to the learner once your grade closes this one` : 'Nothing else is held ready in this thread') : shown ? `The learner already has the next one on screen (${held} more held)` : held ? `${held} held; none is on the learner's screen (the thread's own question is open: they come after it)` : 'The queue is empty now: nothing is held ready for the learner in this thread';
       return `(${m.kind === 'answer' ? 'answers' : 'about'} review-queue question ${q.id}${q.skills?.length ? ` [skill ${q.skills.join(',')}]` : ''}: ${firstLine(S.questionText(q.text) || q.text, 160)}
- rubric: ${q.expect || '(none stored)'}${q.answerKey ? `\n key: ${keyText(q)}` : ''}
+ rubric: ${q.expect || (q.answerKey ? '' : '(none stored)')}${q.answerKey ? `${q.expect ? '; ' : ''}the key is ${keyText(q)}` : ''}
  ${m.kind === 'answer' && !auto ? `Grade this answer on its own: post --track ${S.trackOf(q)} --grade <verdict> --grade-of ${m.id} --grade-skill <id>, with short feedback. ` : ''}${auto ? `Graded by the app from your key (${auto.verdict}); feedback, if any, as its own message: post --track ${S.trackOf(q)} (no --grade). ` : ''}${left}${shown + held < 2 ? '. Top it up (post --queue --expect "…", one question per message)' : ''}.)\n`;
     }) || '';
     // replies of yours the app held while the learner worked, shown by this send (journal.js queueState)
@@ -911,6 +911,10 @@ function keyText(q) {
   const c = S.CHOICE.choiceOf(q.text);
   return q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '(no such option now)'}`).join('; ');
 }
+// The key as its own line in what `resume` and `pending` print, labelled "rubric:" on purpose: a
+// tutor pastes from that output, and the label is what `post` refuses and the server hides
+// (store.js rubricIn, hideRubrics), so a pasted key never reaches the learner's screen.
+const keyLine = q => `rubric: the key is ${keyText(q)} (post --key: the app grades a pick from it)`;
 // every refusal of a post begins "not posted:", so it stands out among the output of other commands
 const notPosted = msg => die(/^not posted/.test(msg) ? msg : 'not posted: ' + msg);
 // `show`'s own lines in a text to post: its header ("<id> tutor message <time>"), the
@@ -1178,6 +1182,17 @@ async function postCorrection(f, key = null) {
   if (question) {
     const probs = S.CHOICE.choiceProblems(text, key || target.answerKey || null).filter(p => !/more than one option list/.test(p));
     if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && target.answerKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
+    // options reworded or reordered, the key kept: its letters may now name other words, and the
+    // app would grade picks by them without a word (review of 2026-12-07). Say what they point at.
+    if (!key && target.answerKey?.length) {
+      const words = t => (S.CHOICE.choiceOf(t)?.options || []).map(o => o.text);
+      const was = words(target.text), now = words(text);
+      if (was.join('\n') !== now.join('\n')) {
+        const at = (list, l) => list['abcdefgh'.indexOf(l)];
+        const same = target.answerKey.every(l => at(was, l) === at(now, l));
+        console.error(`note: the options changed and ${id} keeps its key ${target.answerKey.join(',')}, which now points at ${target.answerKey.map(l => `${l}) ${at(now, l) ?? '(no such option)'}`).join('; ')}${same ? ' (the same words as before)' : ` (before: ${target.answerKey.map(l => `${l}) ${at(was, l)}`).join('; ')})`}. If the right option is another one now, correct again with --key <letters>.`);
+      }
+    }
   }
   const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
@@ -1942,7 +1957,7 @@ commands.pending = () => {
   const f = flags(argv, { topic: 'string' });
   const topic = topicOf(f, true);
   const J = S.readJournal(topic), tr = S.tracksState(J);
-  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}  (${standing(J, p)})\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}${p.answerKey ? `\nKey: ${keyText(p)}` : ''}`;
+  const one = p => `${p.id}${p.skills?.length ? ' skill ' + p.skills.join(',') : ''}  (${standing(J, p)})\n${p.text}${p.expect ? `\n\nGood answer needs: ${p.expect}` : ''}${p.answerKey ? `\n${keyLine(p)}` : ''}`;
   if (tr.open) {
     for (const t of ['a', 'b']) { const p = S.pendingQuestion(J, t); console.log(`── thread ${t}${tr.titles[t] ? ': ' + tr.titles[t] : ''} ──\n${p ? one(p) : '(no pending question)'}\n`); }
     const qs = S.queueState(J);

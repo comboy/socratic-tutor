@@ -1132,7 +1132,7 @@ async function main() {
     assert(r.status === 0 && /\[question \+ key b\]/.test(r.stdout), r.stderr + r.stdout);
     const q = journal().at(-1);
     assert(q.question && JSON.stringify(q.answerKey) === '["b"]' && !q.expect, JSON.stringify(q));
-    assert(learn('pending', 'demo').includes('Key: b) softmax, with $e^x$'), 'pending prints the key for the tutor');
+    assert(learn('pending', 'demo').includes('rubric: the key is b) softmax, with $e^x$'), 'pending prints the key for the tutor');
     const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'demo', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
     assert(!sh.stdout.includes('key of') && /key of .*\nb\) softmax/.test(sh.stderr), 'show prints the key apart: ' + sh.stderr);
     // drawn live in the conversation and above the box (it came by the live stream: the page was open)
@@ -1240,7 +1240,23 @@ async function main() {
     assert(c1.status !== 0 && /the key .* posted with is c: give the new one with --key/.test(c1.stderr), c1.stderr);
     const c2 = choicePost(':::question\nPick one.\n- [ ] x\n- [ ] y\n:::', '--corrects', q5.id, '--note', 'one option fewer', '--key', 'b');
     assert(c2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["b"]', c2.stderr + c2.stdout);
-    assert(learn('pending', 'demo').includes('Key: b) y'), 'pending reads the corrected key');
+    const pend = learn('pending', 'demo'), keyLine = pend.split('\n').find(l => l.includes('the key is'));
+    assert(keyLine?.startsWith('rubric: the key is b) y'), 'pending reads the corrected key, labelled as a rubric: ' + pend);
+    // the key line pasted into a message is refused like a rubric (and hidden if it got through)
+    const leak = choicePost(`Noted.\n\n${keyLine}`);
+    assert(leak.status !== 0 && /"rubric:" line/.test(leak.stderr), leak.stderr + leak.stdout);
+    // options reordered without a new --key: post says what the kept key points at now
+    const c3 = choicePost(':::question\nPick one.\n- [ ] y\n- [ ] x\n:::', '--corrects', q5.id, '--note', 'order');
+    assert(c3.status === 0 && /keeps its key b, which now points at b\) x \(before: b\) y\)/.test(c3.stderr), c3.stderr);
+    const c4 = choicePost(':::question\nPick one.\n- [ ] w\n- [ ] x\n:::', '--corrects', q5.id, '--note', 'reworded the other');
+    assert(c4.status === 0 && /keeps its key b, which now points at b\) x \(the same words as before\)/.test(c4.stderr), c4.stderr);
+    const c5 = choicePost(':::question\nPick one.\n- [ ] w\n- [ ] x\n:::\n\nSame options.', '--corrects', q5.id, '--note', 'a line after');
+    assert(c5.status === 0 && !/keeps its key/.test(c5.stderr), c5.stderr);
+    // the key as the options read: "a)", "a), b)"
+    const k1 = choicePost(':::question\nWhich, written as it reads?\n- [ ] one\n- [ ] two\n:::', '--key', 'b)');
+    assert(k1.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["b"]', k1.stderr);
+    const k2 = choicePost(':::question\nWhich? (pick all that apply)\n- [ ] one\n- [ ] two\n- [ ] three\n:::', '--key', 'a), c)');
+    assert(k2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["a","c"]', k2.stderr);
     assert(!JSON.stringify(await api('/api/topic/demo')).includes('answerKey'), 'the corrected key reached the browser');
     await page.eval(`(() => { const t = document.querySelector('#answerBox'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } })()`);
     // the defaults (one box, one conversation): picked above the box, sent with its Send; the pick
