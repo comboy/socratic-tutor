@@ -452,8 +452,9 @@ export function render(center) {
   drawComposer();
   markSeen();
   const target = app.args[0] === 'm' && app.args[1];
-  // (from a msg:<topic>/<id>#table link in another topic: the block too)
-  const blk = target && app.revealBlock?.id === target ? app.revealBlock.block : null; app.revealBlock = null;
+  // (from a msg:<topic>/<id>#table link in another topic: the block too; an address with one,
+  // #/<topic>/learn/m/<id>/<block>, a msg:ID#table link opened in a new tab: md.js refHref)
+  const blk = target && app.revealBlock?.id === target ? app.revealBlock.block : target && app.args[2] || null; app.revealBlock = null;
   requestAnimationFrame(() => {
     if (back === left && left) return comeBack(left);
     if (back) return putBack(back);
@@ -471,7 +472,11 @@ export function render(center) {
   sizes = new ResizeObserver(keepAnchor);
   sizes.observe(thread);
 }
-export function update(args) { if (args[0] === 'm' && args[1]) reveal(args[1]); }
+export function update(args) {
+  if (args[0] !== 'm' || !args[1]) return;
+  reveal(args[1]);
+  if (args[2]) requestAnimationFrame(() => showBlock(thread.querySelector(`[id="m-${CSS.escape(args[1])}"]`), args[2]));
+}
 // Where the learner was reading in each topic's conversation, when they last left it for another
 // view or topic (app.js route calls leave() first): { ...place(), last: the last entry of the
 // conversation then }. In memory: a reload has its own way back (app.restore).
@@ -1714,7 +1719,7 @@ export function prefillAsk(text) {
 // over as text, with the words on the buttons under it; those are taken out here, so the question
 // quotes the prose and not "◀ Back Next ▶". Only when there is such a thing in the selection:
 // everything else is quoted as the browser gives it.
-// (a link to a term, a message, a skill is drawn as button.ref: those are words of the text and stay)
+// (a link to a term, a message, a skill is drawn as a.ref: those are words of the text and stay)
 const NOT_WORDS = 'svg, button:not(.ref), input, select, textarea';
 function selectedWords(sel) {
   const txt = String(sel);

@@ -3066,7 +3066,7 @@ async function main() {
       await page.size(1280, 720);
       await page.nav(`${BASE}/#/demo/wiki`, 900);
       const r = await page.waitFor(`(() => { const v = document.querySelector('.view'); if (!v || !document.querySelector('.mp-contents')) return null; const box = v.getBoundingClientRect();
-        return { pages: [...v.querySelectorAll('.view-body button')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
+        return { pages: [...v.querySelectorAll('.view-body button, .view-body a')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
           tabs: [...v.querySelectorAll('.tab')].map(t => { const b = t.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1 && b.height > 10; }),
           all: [...v.querySelectorAll('.ov-all')].map(b => b.textContent) }; })()`, { timeout: 4000 });
       assert(r.pages === 14, 'every page is listed: ' + r.pages);
@@ -3595,6 +3595,144 @@ async function main() {
     await page.eval('history.back()'); await sleep(1200);
     const b2 = await page.waitFor(`document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }`, { timeout: 4000 });
     assert(b2.hash === `#/cells/learn/m/${src}` && !b2.bar, 'browser Back: ' + JSON.stringify(b2));
+  });
+  await test('links are real links (#202): every link in a message, a wiki page and a card is an <a href> to the address that opens it; a fresh page on each address shows it; Ctrl and middle clicks open a new tab, a plain click does what it did', async () => {
+    const pageFile = path.join(HOME, 'topics/demo/pages/zz-links.md');
+    const fresh = async (href, ready, what) => { await page.nav('about:blank', 150); await page.nav(BASE + '/' + href, 900); return page.waitFor(ready, { timeout: 8000 }).catch(() => { throw new Error(`a fresh page on ${href}: ${what}`); }); };
+    const newTabs = async before => (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+    let opened = [];
+    try {
+      post('cells', 'A message of the cells course, for a link from another topic.');
+      const C = lastTutor('cells').id;
+      post('demo', ['Two rows:', '', '| part | n |', '|---|---|', '| x | 1 |', '| y | 2 |'].join('\n'));
+      const A = lastTutor('demo').id;
+      post('demo', ['Its own table:', '', '| k | v |', '|---|---|', '| p | 3 |', '',
+        `Links: [the token](term:token), [the skill](skill:4.2), [the foundation](skill:linalg), [the page](wiki:page/residual-stream), [the map](map:tok),`,
+        `[that message](msg:${A}), [its row](msg:${A}#table-row2), [the cells one](msg:cells/${C}), [my table](msg:#table). And the temperature, a glossary word.`].join('\n'));
+      const B = lastTutor('demo').id, sel = `[id="m-${B}"] .msg-body`;
+      fs.writeFileSync(pageFile, ['# Links page', '', '| p | q |', '|---|---|', '| one | 1 |', '| two | 2 |', '', 'See [the second row](msg:#table-row2).'].join('\n'));
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn/m/${B}`, 1200);
+      await page.waitFor(`document.querySelectorAll('${sel} .ref').length === 9 && document.querySelector('${sel} .term[data-term="temperature"]')`, { timeout: 5000 });
+      const links = await page.eval(`[...document.querySelectorAll('${sel} .ref, ${sel} .term[data-term="temperature"]')].map((a, i) => (a.id = 'zz-l' + i, { tag: a.tagName, href: a.getAttribute('href'), drag: a.getAttribute('draggable'), tab: a.tabIndex }))`);
+      const want = ['#/demo/wiki/term/token', '#/demo/wiki/skill/4.2', '#/demo/tree/linalg', '#/demo/wiki/page/residual-stream', '#/demo/map/tok',
+        `#/demo/learn/m/${A}`, `#/demo/learn/m/${A}/table-row2`, `#/cells/learn/m/${C}`, '#', '#/demo/wiki/term/temperature'];
+      assert(links.length === want.length && links.every((l, i) => l.tag === 'A' && l.drag === 'false' && l.href === want[i]), 'each link, its address: ' + JSON.stringify(links));
+      assert(links.at(-1).tab === -1 && links[0].tab === 0, 'a glossary word stays out of the Tab order (a message has dozens), a link the tutor wrote is in it: ' + JSON.stringify(links));
+      // msg:#table: its address is the message it stands in, given when the pointer comes to it
+      await page.hover('#zz-l8', 400);
+      assert(await page.eval(`document.querySelector('#zz-l8').getAttribute('href')`) === `#/demo/learn/m/${B}/table`, 'msg:#table: ' + await page.eval(`document.querySelector('#zz-l8').getAttribute('href')`));
+      // a card's links are links too (a term's parts)
+      await page.mouse('mouseMoved', 5, 5); await sleep(400);
+      const bpe = await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .term[data-term="BPE"]')].pop(); if (!t) return false; t.id = 'zz-bpe'; t.scrollIntoView({ block: 'center' }); return true; })()`);
+      if (bpe) {
+        await page.hover('#zz-bpe', 700);
+        const parts = await page.waitFor(`(() => { const p = [...document.querySelectorAll('.hovercard .hc-parts .ref-term')]; return p.length && p.map(a => a.tagName + ' ' + a.getAttribute('href')); })()`, { timeout: 2500 });
+        assert(parts.includes('A #/demo/wiki/term/token'), 'a card\'s links: ' + parts);
+        await page.mouse('mouseMoved', 5, 5); await sleep(500);
+      }
+      // a plain click does what it did: the term's card in the side panel, the address unchanged
+      const hash0 = await page.eval('location.hash');
+      await page.eval(`document.querySelector('#zz-l9').scrollIntoView({ block: 'center' })`); await sleep(200);
+      await page.click('#zz-l9', 600);
+      const dockTerm = () => page.eval(`(document.querySelector('#dock .title-block h2')?.firstChild?.textContent || '') + ' ' + location.hash`);
+      assert(await dockTerm() === 'temperature ' + hash0, 'a plain click on a glossary word: its card in the side panel, as before: ' + await dockTerm());
+      await page.click('#zz-l0', 600);
+      assert(await dockTerm() === 'token ' + hash0, 'a plain click on a term: link: ' + await dockTerm());
+      // Ctrl+click and a middle click: a new tab on the address; nothing changes here
+      let before = await page.tabs();
+      const at = await page.center('#zz-l1');
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await newTabs(before)).length, 'a tab opened by Ctrl+click', 5000);
+      opened.push(...await newTabs(before));
+      assert(opened.length === 1 && opened[0].url.endsWith('#/demo/wiki/skill/4.2'), 'Ctrl+click: ' + JSON.stringify(opened));
+      await page.front();
+      assert(await dockTerm() === 'token ' + hash0, 'Ctrl+click leaves this tab as it was: ' + await dockTerm());
+      before = await page.tabs();
+      const at2 = await page.center('#zz-l9');
+      await page.mouse('mouseMoved', at2[0], at2[1]);
+      await page.mouse('mousePressed', at2[0], at2[1], { clickCount: 1, button: 'middle' }); await page.mouse('mouseReleased', at2[0], at2[1], { clickCount: 1, button: 'middle' });
+      await until(async () => (await newTabs(before)).length, 'a tab opened by a middle click', 5000);
+      const mid = await newTabs(before); opened.push(...mid);
+      assert(mid.length === 1 && mid[0].url.endsWith('#/demo/wiki/term/temperature'), 'middle click: ' + JSON.stringify(mid));
+      await page.front();
+      assert(await dockTerm() === 'token ' + hash0, 'a middle click leaves this tab as it was: ' + await dockTerm());
+      await page.closeTabs(opened.map(t => t.id)); opened = [];
+      // each address, opened fresh (a new tab), shows what the link names
+      await fresh(want[0], `document.body.dataset.view === 'wiki' && document.querySelector('#center .title-block h2')?.firstChild?.textContent === 'token'`, 'the term\'s page');
+      await fresh(want[1], `document.body.dataset.view === 'wiki' && document.querySelector('#center .title-block h2 .sid')?.textContent === '4.2'`, 'the skill\'s page');
+      await fresh(want[2], `document.body.dataset.view === 'tree' && /Linear algebra/.test(document.querySelector('.tree-pop .tree-pop-name')?.textContent || '')`, 'the foundation in the tree');
+      await fresh(want[3], `document.body.dataset.view === 'wiki' && document.querySelector('#center .page-md .viz')`, 'the wiki page');
+      await fresh(want[4], `document.body.dataset.view === 'map' && document.querySelector('#dock .crumb b')?.textContent === 'Concept map node'`, 'the map at its node');
+      await fresh(want[5], `document.querySelector('[id="m-${A}"].flash')`, 'the conversation at the message');
+      const row = await fresh(want[6], `document.querySelector('[id="m-${A}"] tr.block-flash')?.textContent`, 'the message at its table\'s row');
+      assert(/y\s*2/.test(row), 'the row: ' + row);
+      await fresh(want[7], `document.querySelector('#topicSel').value === 'cells' && document.querySelector('[id="m-${C}"].flash')`, 'the other topic at its message');
+      await fresh(`#/demo/learn/m/${B}/table`, `document.querySelector('[id="m-${B}"] table.block-flash')`, 'msg:#table of a message');
+      // msg:#table on a wiki page: the page at that table and row
+      await fresh('#/demo/wiki/page/zz-links', `document.querySelector('#center .page-md a.ref-block')`, 'the page with a msg:#table');
+      await page.eval(`document.querySelector('#center .page-md a.ref-block').id = 'zz-pb'`);
+      await page.hover('#zz-pb', 400);
+      assert(await page.eval(`document.querySelector('#zz-pb').getAttribute('href')`) === '#/demo/wiki/page/zz-links/table-row2', 'msg:#table on a page: ' + await page.eval(`document.querySelector('#zz-pb').getAttribute('href')`));
+      await page.click('#zz-pb', 500);
+      assert(await page.eval(`location.hash === '#/demo/wiki/page/zz-links' && !!document.querySelector('#center .page-md tr.block-flash')`), 'a plain click shows it in place, as before');
+      const prow = await fresh('#/demo/wiki/page/zz-links/table-row2', `document.querySelector('#center .page-md tr.block-flash')?.textContent`, 'the page at its table\'s row');
+      assert(/two/.test(prow), 'the page\'s row: ' + prow);
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      fs.rmSync(pageFile, { force: true });
+      await page.front().catch(() => {});
+    }
+  });
+  await test('what leads to a place in the wiki and the side panel is a real link too (#202): chips, rows, "Open its page", a message line carry its address; a plain click goes as before, Ctrl+click opens a new tab', async () => {
+    let opened = [];
+    try {
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/wiki`, 1200);
+      await page.waitFor(`document.querySelector('.mp-contents .mp-terms .chip')`, { timeout: 5000 });
+      const home = await page.eval(`(() => { const a = e => e && e.tagName + ' ' + e.getAttribute('href'); return { chip: a([...document.querySelectorAll('.mp-terms .chip')].find(c => c.textContent === 'token')),
+        ch: a(document.querySelector('.mp-ch[data-skill="1"] .mp-ch-h')), sk: a(document.querySelector('.mp-sk-h')), pages: a([...document.querySelectorAll('.mp-links .btn')].find(b => /^Pages/.test(b.textContent))) }; })()`);
+      assert(home.chip === 'A #/demo/wiki/term/token' && home.ch === 'A #/demo/wiki/skill/1' && /^A #\/demo\/wiki\/skill\/1\.1$/.test(home.sk) && home.pages === 'A #/demo/wiki/pages', 'the main page: ' + JSON.stringify(home));
+      // a plain click: the term's page, in this tab, as before
+      await page.eval(`[...document.querySelectorAll('.mp-terms .chip')].find(c => c.textContent === 'token').id = 'zz-chip'`);
+      await page.click('#zz-chip', 800);
+      assert(await page.eval(`location.hash === '#/demo/wiki/term/token' && document.querySelector('#center .title-block h2')?.firstChild?.textContent === 'token'`), 'a plain click on a term chip opens its page here');
+      // its page: the skill chip, the message lines
+      const pg = await page.eval(`(() => { const a = e => e && e.tagName + ' ' + e.getAttribute('href'); return { skill: a(document.querySelector('#center .title-meta .chip-btn')), msg: a(document.querySelector('#center .msgline')), id: document.querySelector('#center .msgline')?.querySelector('.msgline-id') && document.querySelector('#center .msgline').getAttribute('href').split('/').pop() }; })()`);
+      assert(pg.skill === 'A #/demo/wiki/skill/1.1' && /^A #\/demo\/learn\/m\/2026-/.test(pg.msg), 'the term page: ' + JSON.stringify(pg));
+      // the glossary: a name, and Enter in its filter still opens the first
+      await page.eval(`location.hash = '#/demo/wiki/glossary'`); await sleep(700);
+      assert(await page.eval(`document.querySelector('.sheet .gl-name').tagName === 'A' && /^#\\/demo\\/wiki\\/term\\//.test(document.querySelector('.sheet .gl-name').getAttribute('href'))`), 'a glossary name is a link');
+      await page.eval(`(() => { const q = document.querySelector('.sheet input[type=search]'); q.value = 'tokenizer'; q.dispatchEvent(new Event('input')); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await sleep(700);
+      assert(await page.eval(`location.hash === '#/demo/wiki/term/tokenizer'`), 'Enter in the filter: ' + await page.eval('location.hash'));
+      // the side panel: "Open its page", a message line, the glossary's rows; a plain click stays in the panel
+      await page.eval('location.hash = "#/demo/learn"'); await sleep(900);
+      await page.eval(`(() => { document.querySelector('.dock-head .seg button').click(); })()`); await sleep(300);
+      const gl = await page.eval(`(() => { const i = [...document.querySelectorAll('#dock .gl-item')].find(x => /^temperature/.test(x.querySelector('.gl-term')?.textContent || '')); i.id = 'zz-gli'; return i.tagName + ' ' + i.getAttribute('href'); })()`);
+      assert(gl === 'A #/demo/wiki/term/temperature', 'a row of the side panel\'s glossary: ' + gl);
+      await page.click('#zz-gli', 600);
+      const dock = await page.eval(`(() => { const a = [...document.querySelectorAll('#dock .actions .btn')].find(b => /Open its page|Open in wiki/.test(b.textContent)), m = document.querySelector('#dock .msgline'); if (m) m.id = 'zz-ml';
+        return { title: document.querySelector('#dock .title-block h2')?.firstChild?.textContent, open: a && a.tagName + ' ' + a.getAttribute('href'), msg: m && m.tagName + ' ' + m.getAttribute('href'), hash: location.hash }; })()`);
+      assert(dock.title === 'temperature' && dock.open === 'A #/demo/wiki/term/temperature' && /^A #\/demo\/learn\/m\/2026-/.test(dock.msg) && dock.hash === '#/demo/learn', 'the term in the side panel: ' + JSON.stringify(dock));
+      await page.click('#zz-ml', 600);
+      assert(await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'a plain click on a message line: the message in the side panel, as before');
+      // Ctrl+click on "Show in conversation": a new tab at the message; this one as it was
+      const show = await page.eval(`(() => { const b = [...document.querySelectorAll('#dock .actions .btn')].find(b => /Show in conversation/.test(b.textContent)); b.id = 'zz-show'; return b.tagName + ' ' + b.getAttribute('href'); })()`);
+      assert(/^A #\/demo\/learn\/m\/2026-/.test(show), '"Show in conversation": ' + show);
+      const before = await page.tabs(), at = await page.center('#zz-show');
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await page.tabs()).length > before.length, 'a tab opened by Ctrl+click', 5000);
+      opened = (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+      await page.front();
+      assert(opened.length === 1 && opened[0].url.endsWith(show.slice(2)) && await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'Ctrl+click: ' + JSON.stringify(opened));
+      // a fresh page on a message line's address: the conversation at it
+      const id = show.split('/').pop();
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn/m/${id}`, 900);
+      await page.waitFor(`document.querySelector('[id="m-${id}"].flash')`, { timeout: 6000 });
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      await page.front().catch(() => {});
+    }
   });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
@@ -7084,7 +7222,7 @@ async function main() {
       await page.tap('#zz-phone-term', 600);
       await page.tap('.dock-head .seg button', 300);
       await page.tap('.dock-body .gl-item', 400);
-      await page.eval(`[...document.querySelectorAll('.dock-body button')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
+      await page.eval(`[...document.querySelectorAll('.dock-body button, .dock-body a')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
       s = await dockPage();
       assert(!s.dock && !s.overlay && /^#\/demo\/wiki\/term\//.test(s.hash), 'the term\'s page, the panel closed: ' + JSON.stringify(s));
       await page.eval(`history.back()`); await sleep(500);

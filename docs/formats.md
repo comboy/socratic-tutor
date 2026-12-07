@@ -161,6 +161,12 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   learner model, sessions…), which holds what used to be the wiki's other tabs.
   `wiki:pages` lists the topic's standalone pages and `wiki:page/<name>` opens one (see `pages/` below).
   `wiki:term/<term>` opens a term's full page in the wiki (`term:` opens it in the side panel).
+- Every such link (and every glossary word) is a real link: a middle or Ctrl/⌘ click opens what
+  it names in a new tab (a term or skill: its wiki page; a message: the conversation at it, at its
+  table or figure with `#table`; a foundation: the tree; `map:` the map at the node). A plain click
+  does what is said above. The addresses: `#/<topic>/wiki/term/<term>`, `#/<topic>/wiki/skill/<id>`,
+  `#/<topic>/learn/m/<id>[/<block>]`, `#/<topic>/wiki/page/<name>[/<block>]`, `#/<topic>/map/<node>`,
+  `#/<topic>/tree/<id>`.
 
 **Tips: hover notes for one message**: `[template strand](tip:the strand being read, the one being copied)`.
 The phrase reads as ordinary text; hovering it shows the note in the same card as a glossary
