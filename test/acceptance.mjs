@@ -1144,16 +1144,16 @@ async function main() {
     let c = await cardState(T);
     assert(c.cards === 'a+live b+live c+live' && !c.multi && c.send === 'Send', JSON.stringify(c));
     assert(await page.eval(`document.querySelector('${T} .choice[data-c="b"] .choice-t .katex') && document.querySelector('${T} .choice[data-c="a"] .choice-l').textContent === 'a'`), 'option text rendered (maths) with its letter');
-    // a phone's width: every card whole and a finger's height (the layout around the conversation
-    // at that width is the phone view's; these are the cards)
-    await page.size(380, 800);
-    await page.eval(`document.head.append(Object.assign(document.createElement('style'), { id: 'narrowTest', textContent: '#left, #dock { display: none !important }' }))`); await sleep(400);
+    // a phone's width (the phone layout, the side panels closed as it narrowed): every card whole,
+    // the width of its question and a finger's height, Send too
+    await page.size(380, 800); await sleep(400);
     try {
       await page.eval(`document.querySelector('${T}').scrollIntoView({ block: 'center' })`); await sleep(200);
-      const fit = await page.eval(`[...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right) }; })`);
-      assert(fit.every(x => x.h >= 40 && x.l >= 0 && x.r <= 380), 'cards at 380 px: ' + JSON.stringify(fit));
+      const fit = await page.eval(`(() => { const w = document.querySelector('${T}').getBoundingClientRect(); return [...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), full: b.classList.contains('choice-send') || Math.abs(r.width - w.width) < 1 }; }); })()`);
+      assert(await page.eval(`document.documentElement.classList.contains('phone') && document.body.classList.contains('left-closed') && !document.body.classList.contains('dock-open')`), 'the phone layout, the panels closed');
+      assert(fit.every(x => x.h >= 44 && x.l >= 0 && x.r <= 380 && x.full), 'cards at 380 px: ' + JSON.stringify(fit));
       await page.shot('choice-narrow');
-    } finally { await page.eval(`document.querySelector('#narrowTest')?.remove()`); await page.size(1400, 900); await sleep(300); }
+    } finally { await page.size(1400, 900); await sleep(300); }
     // one tap picks (both copies say so, and the box's Send), another card moves the pick
     await tap(`${T} .choice[data-c="a"]`);
     await tap(`${T} .choice[data-c="b"]`);
@@ -6600,6 +6600,14 @@ async function main() {
     const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
     const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
     const deskZoom = await page.eval(`localStorage['learn:mapZoom'] ?? null`);
+    // a desktop window narrowed past a phone's width: the panels close (open, they were two
+    // overlays stacked, and Back left the page), and widened, they are back as they were
+    await page.size(390, 844); await sleep(300);
+    let n = await state();
+    assert(!n.dock && !n.left && !n.overlay, 'narrowed: the panels closed: ' + JSON.stringify(n));
+    await page.size(1400, 900); await sleep(300);
+    n = await state();
+    assert(n.dock === desk.dock && n.left === desk.left && await page.eval(`localStorage['learn:dockOpen']`) === desk.stored, 'widened: as they were: ' + JSON.stringify({ n, desk }));
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);

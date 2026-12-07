@@ -50,7 +50,7 @@ export function setDock(open) {
     if (!open) { const n = dockSteps.length; dockSteps.length = 0; return overlayHidden(n); }
     if (!document.body.classList.contains('left-closed')) { document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on'); }
     overlayShown();
-  } else store.set('dockOpen', open);
+  } else { dockSteps.length = 0; store.set('dockOpen', open); }
 }
 function backToTab(tab) { store.set('dockTab', tab); app.dockStack = []; renderDock(); renderLeft(); }
 export function renderDock() {

@@ -133,3 +133,5 @@ html.phone .box-h .sub { display: none; }
 /* a question in the conversation gets the full width of its message (choice questions, built
    apart, size their own choices for a thumb under html.phone: ~44px, one per line if need be) */
 html.phone .callout-question .callout-body { padding: 4px 10px 10px; }
+/* its Send (several picked) a thumb's height too: html.phone .btn above would make it 36px */
+html.phone .choice-go .btn { min-height: 44px; }

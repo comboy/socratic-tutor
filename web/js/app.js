@@ -451,7 +451,18 @@ function setLeft(open) {
 // is an entry in the history, pushed when a panel opens and taken back when it is closed by a
 // button, so Back closes the panel instead of leaving the app. Their open/closed state is not saved
 // there: the desktop's choice stays the desktop's, and a phone starts with the conversation.
-matchMedia(PHONE_Q).addEventListener('change', e => document.documentElement.classList.toggle('phone', e.matches));
+// A window that crosses the phone's width gets the panels as a load at its size would: going narrow,
+// both closed (open, they were two overlays stacked with no history entry, and Back left the
+// page); going wide, the desktop's own choice back (a page loaded narrow then widened kept both
+// closed). Neither is saved: the desktop's choice stays the desktop's.
+matchMedia(PHONE_Q).addEventListener('change', e => {
+  document.documentElement.classList.toggle('phone', e.matches);
+  if (!$('#leftToggle')) return;
+  if (e.matches) {
+    document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
+    document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
+  } else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
+});
 // The app's height is the part of the screen the keyboard leaves (Android does it by itself with
 // index.html's interactive-widget; iOS shrinks only the visual viewport, so the input would sit
 // under the keyboard). Not while zoomed in: that is the learner looking closer, not less room.
