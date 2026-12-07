@@ -1,17 +1,18 @@
 // Rich content: markdown + viz mounting + glossary auto-links + linked highlighting + hover cards.
-import { md, vizSpecs, esc, setMedia } from './md.js';
+import { md, vizSpecs, esc, setMedia, setFoundations, refHref } from './md.js';
 import { registry, h } from '../viz/index.js';
 import { tools as drawTools } from '../viz/scene.js';
 import { labelTerms, isControl } from '../viz/terms.js';
 import { termMatcher } from './terms.js';
 import { markParts } from './parts.js';
 
-const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, legend: [], legendMap: new Map() };
+const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, blockHref: () => null, legend: [], legendMap: new Map() };
 export function configure(o) {
   Object.assign(cfg, o);
   if (o.terms) buildTermIndex(o.terms);
   if (o.tips) { cfg.tipMatcher = o.tips.length ? termMatcher(o.tips) : null; cfg.tipLoose = o.tips.length ? termMatcher(o.tips, { loose: true }) : null; }
   if (o.media) setMedia(o.media.slug, o.media.index);
+  if (o.foundations) setFoundations(o.foundations);
   if (o.legend) cfg.legendMap = new Map((o.legend || []).filter(x => x?.key && x.color).map(x => [String(x.key), x.color]));
 }
 
@@ -128,7 +129,8 @@ function makeCtx(box) {
 // ---------------------------------------------------------------- glossary auto-linking
 // Every occurrence of a glossary term (or alias, plural, other capitalisation: terms.js) gets a
 // hover card. The first one in a rendered block is underlined clearly, repeats more faintly
-// (.term-again), so a term-heavy message doesn't turn into a wall of underlines.
+// (.term-again), so a term-heavy message doesn't turn into a wall of underlines. Each is a real
+// link to the term's wiki page (md.js refHref: a new tab, a middle click), drawn as before.
 function buildTermIndex(entries) { cfg.matcher = termMatcher(entries); cfg.looseMatcher = termMatcher(entries, { loose: true }); labelEnv.version++; found.clear(); }
 // What web/viz/terms.js needs to put the cards on a drawing's labels. Labels are the author's
 // text, so the tutor-text matcher (capitals as written). The answers are kept per string: an
@@ -168,8 +170,9 @@ export function linkTerms(root) {
     for (const m of hits) {
       const id = m.entry.term;
       frag.append(text.slice(last, m.index));
-      const s = document.createElement('span');
+      const s = document.createElement('a');
       s.className = seen.has(id) ? 'term term-again' : 'term';
+      s.href = refHref('term', id) || '#'; s.draggable = false;
       s.dataset.term = id; s.textContent = m.text;
       frag.append(s);
       seen.add(id);
@@ -337,12 +340,25 @@ document.addEventListener('click', e => {
   const t = e.target.closest?.('.term, [data-ref]');
   if (!t) return;
   if (t.classList.contains('viz-term') && isControl(t)) return;   // a label that is a control in its drawing: the click is the drawing's
+  // a link with a modifier (Ctrl/⌘: a new tab, Shift: a new window, Alt: save) is the browser's, as
+  // on any page; only a plain click is the app's (a middle click never comes here: it is no 'click')
+  if (t.matches('a[href]') && (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || e.button)) { closeAll(); return; }
   e.preventDefault();
   closeAll();
   if (t.classList.contains('term')) cfg.onRef('term', t.dataset.term, t);
   else cfg.onRef(t.dataset.ref, t.dataset.id, t);
 });
 document.addEventListener('keydown', e => { if (e.key === 'Escape') { closeAll(); closeLightbox(); } });
+// msg:#table, a block of the text the link stands in: its address is that text's own (the message,
+// the wiki page, the term's page) and the block, known only where it is drawn: given when the
+// pointer, a finger or the focus first comes to it, before anything can open it.
+function placeHref(a) {
+  if (a.__placed || a.dataset.id) return;
+  const href = cfg.blockHref(a, a.dataset.block);
+  if (href) { a.setAttribute('href', href); a.__placed = true; }
+}
+for (const ev of ['mouseover', 'focusin', 'pointerdown', 'touchstart', 'contextmenu'])
+  document.addEventListener(ev, e => { const a = e.target.closest?.('a.ref-block'); if (a) placeHref(a); }, { capture: true, passive: true });
 
 // ---------------------------------------------------------------- image lightbox
 // Click an image in rendered content to see it as large as the window allows, with its caption

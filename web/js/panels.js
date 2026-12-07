@@ -3,7 +3,7 @@
 import { h, $, store, phoneLayout, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus } from './terms.js';
-import { plain, md, previewSource, withMedia } from './md.js';
+import { plain, md, previewSource, withMedia, refHref } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
 import { app, go, renderLeft, getJSON, overlayShown, overlayHidden } from './app.js';
@@ -576,7 +576,7 @@ export function hoverCard(t) {
         h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null),
       rich(e.short, 'hc-body hl-scope', { terms: false }),
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: 'Built from' }),
-        ...e.parts.map(p => termEntry(p) ? h('button', { type: 'button', class: 'ref ref-term', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
+        ...e.parts.map(p => termEntry(p) ? h('a', { class: 'ref ref-term', href: refHref('term', p) || '#', draggable: 'false', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
       h('div', { class: 'hc-foot', text: `${untaught(e) ? 'Mentioned in' : 'Explained in'} ${occ.length} message${occ.length === 1 ? '' : 's'}${untaught(e) ? ', not explained yet' : ''}${termPage(e) ? ' · has its own page' : ''} · click for details` }));
   }
   if (t.dataset.ref === 'msg') {

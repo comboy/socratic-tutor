@@ -7,7 +7,8 @@
 //   :::nitty Title  how it actually works, in full detail: folded, optional, nothing in it to remember
 //   :::private  personal health content: drawn exactly like the text around it; a shared view leaves it out
 //   ```viz <type>``` visualization blocks (mounted after insertion via mountViz)
-//   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed)
+//   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed),
+//     drawn as real links to the address that opens them (refHref), a plain click kept by the app
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
 //   [plain words](more:real name | optional detail) the actual name and more behind a simplified phrase
 //   [x](msg:ID#table2) one block of a message (table, fig; -row3 marks a row); msg:#table is this message's own
@@ -137,6 +138,37 @@ function localImage(href) {
 
 export const topicSlug = () => media.slug;
 
+// ---------------------------------------------------------------- link addresses
+// Every link in the app's text is a real link: an <a href> to the address that opens what it names
+// (app.js route()), so the browser's own ways with a link work: a middle or Ctrl/⌘ click, "Open
+// link in new tab", copying its address. The learner asked for exactly that (#202). A plain click
+// stays the app's (rich.js): a card in the side panel, the wiki's page in the middle, a block shown
+// where it is. What a new tab opens: a term or a skill its wiki page, a message the conversation
+// at it (and at its table or figure), a foundation the tree, a map node the map, a wiki page itself.
+let foundations = new Set();   // (the topic's foundations: a skill: link to one leads to the tree)
+export function setFoundations(ids) { foundations = new Set((ids || []).map(String)); }
+const seg = s => encodeURIComponent(String(s));
+// -> '#/<topic>/…', or null (nothing to address: no topic yet; msg:#table, whose address is the
+// text it stands in: rich.js gives it one where it is drawn)
+export function refHref(type, id, block = '', slug = media.slug) {
+  id = String(id ?? '').trim();
+  if (type === 'msg') {
+    const m = id.match(/^([a-z0-9][a-z0-9-]*)\/(.*)$/);   // msg:<topic>/<id>, another topic's
+    if (m) { slug = m[1]; id = m[2]; }
+    return slug && id ? `#/${slug}/learn/m/${seg(id)}${block ? '/' + seg(block) : ''}` : null;
+  }
+  if (!slug || !id) return null;
+  if (type === 'term') return `#/${slug}/wiki/term/${seg(id)}`;
+  if (type === 'skill') return foundations.has(id) ? `#/${slug}/tree/${seg(id)}` : `#/${slug}/wiki/skill/${seg(id)}`;
+  if (type === 'map') return `#/${slug}/map/${seg(id)}`;
+  if (type === 'wiki') return `#/${slug}/wiki/${id.split('/').map(seg).join('/')}`;
+  return null;
+}
+// The attributes every such link has: its address, and not draggable, so a selection can start on
+// it as on the words around it (a link drags itself instead, and "Ask about this" never came).
+// (href "#" until rich.js knows the address of a msg:#table's own text)
+export const linkAttrs = href => `href="${esc(href || '#')}" draggable="false"`;
+
 let vizSeq = 0;
 export const vizSpecs = new Map(); // id -> {type, src}
 // ![caption](visual:name?step=3&hl=lumen): a prepared visual with this embed's parameters, mounted
@@ -195,12 +227,12 @@ function makeRenderer() {
       if (foreign && id && !id.includes('/')) id = foreign.slug + '/' + id;
       const away = (id.match(/^([a-z0-9][a-z0-9-]*)\//) || [])[1], home = foreign ? foreign.home : media.slug;
       const other = away && away !== home;
-      return `<button type="button" class="ref ref-msg${block ? ' ref-block' : ''}${other ? ' ref-other' : ''}" data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</button>`;
+      return `<a class="ref ref-msg${block ? ' ref-block' : ''}${other ? ' ref-other' : ''}" ${linkAttrs(refHref('msg', id, block.trim()))} data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</a>`;
     }
     if (m && m[1] === 'tip') return `<span class="tipref" data-tip="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
     // another topic's term/skill/wiki/map ids mean nothing here: its words, without a link to the wrong place
     if (m && foreign && foreign.slug !== foreign.home) return `<span class="ref-foreign">${text}</span>`;
-    if (m) return `<button type="button" class="ref ref-${m[1]}" data-ref="${m[1]}" data-id="${esc(decodeURIComponentSafe(m[2]))}">${text}</button>`;
+    if (m) { const id = decodeURIComponentSafe(m[2]); return `<a class="ref ref-${m[1]}" ${linkAttrs(refHref(m[1], id))} data-ref="${m[1]}" data-id="${esc(id)}">${text}</a>`; }
     return `<a href="${esc(href)}" target="_blank" rel="noopener"${title ? ` title="${esc(title)}"` : ''}>${text}</a>`;
   };
   return r;

@@ -650,6 +650,11 @@ details.callout[open] summary { border-bottom: 1px solid var(--line-soft); }
 /* glossary terms: every occurrence has a hover card; the first one in a message is underlined
    clearly, repeats faintly so a term-heavy message stays calm. Tips ([x](tip:…)) look the same. */
 .term, .tipref { border-bottom: 1px dotted var(--accent); cursor: help; }
+/* a term is a real link to its wiki page (a new tab, a middle click: md.js refHref), drawn as the words it is;
+   a selection can start on it as on the words around it (a link drags itself: draggable="false" and
+   user-select: text together let a selection start there, in Chrome) */
+a.term, a.term:hover { color: inherit; text-decoration: none; }
+a.term, a.ref { -webkit-user-select: text; user-select: text; }
 .tipref { border-bottom-color: var(--muted); }   /* a note for this message, not a term to know: no accent */
 /* The real name and more behind a simplified phrase ([x](more:…)): optional depth, not vocabulary
    to know, so no accent colour: a grey dashed line and a small raised dot. The learner asked for
@@ -679,6 +684,9 @@ tr.block-flash > td { animation: rowflash 3s ease-out; }
 .hc-kind { font-size: 11px; color: var(--faint); white-space: nowrap; }
 .ref { white-space: nowrap; border: 0; background: var(--accent-soft); padding: 0 5px; border-radius: 4px; font: inherit; font-size: .93em; color: var(--accent); cursor: pointer; }
 .ref:hover { text-decoration: underline; }
+/* (a real link since #202, drawn as the button it was) */
+a.ref { display: inline-block; text-decoration: none; }
+a.ref:hover { text-decoration: underline; }
 .ref-msg::before { content: "↩ "; }
 
 .lk { border-bottom: 2px solid color-mix(in srgb, var(--kc, var(--accent)) 82%, var(--fg)); cursor: default; border-radius: 2px; }

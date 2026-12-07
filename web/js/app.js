@@ -102,7 +102,7 @@ function showTopic(t, keepJournal = false) {
   if (keepJournal && app.topic?.slug === t.slug) t.journal = app.topic.journal;
   app.topic = t;
   app.d = derive(t);
-  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t) });
+  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, foundations: (t.meta.foundations || []).map(f => f.id), legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t) });
   document.title = `${t.meta.title} · learn`;
   renderViewCounts();
 }
@@ -619,6 +619,16 @@ async function boot() {
         return;
       }
       openDock(type, id);
+    },
+    // the address of a msg:#table link (rich.js placeHref): the text it stands in, at that block: a
+    // message (the conversation at it), a wiki page or a term's page (in the middle or the side panel)
+    blockHref: (el, block) => {
+      const slug = app.topic?.slug, enc = encodeURIComponent;
+      if (!slug || el.closest('.hovercard')) return null;
+      const m = el.closest('.msg[data-id]');
+      if (m) return `#/${slug}/learn/m/${enc(m.dataset.id)}/${enc(block)}`;
+      const at = el.closest('#dock') ? app.dockStack[app.dockStack.length - 1] : app.view === 'wiki' ? { type: app.args[0], id: app.args[1] } : null;
+      return (at?.type === 'page' || at?.type === 'term') && at.id ? `#/${slug}/wiki/${at.type}/${enc(at.id)}/${enc(block)}` : null;
     },
   });
   // (a phone starts with the conversation: the panels are overlays there, opened by hand)

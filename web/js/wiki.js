@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -17,7 +17,7 @@ const TABS = [['home', 'Main page', 'wiki'], ['pages', 'Pages', 'page'], ['gloss
 const PARENT = { term: 'glossary', skill: 'home', page: 'pages' };
 
 export function render(center, _app, args) {
-  const [page = 'home', arg] = args;
+  const [page = 'home', arg, block] = args;
   const cur = PARENT[page] || page;
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view' },
@@ -25,8 +25,11 @@ export function render(center, _app, args) {
       h('button', { class: 'tab' + (cur === id ? ' on' : ''), onclick: () => go('wiki', id) }, icon(ic), label)))),
     body));
   (P[page] || P.home)(body, arg);
+  // #/<topic>/wiki/page/<name>/<block>: one table or figure of the page (a msg:#table link of the page
+  // opened in a new tab: md.js refHref, app.js blockHref), led to as a click on that link does
+  if (block && (page === 'page' || page === 'term')) requestAnimationFrame(() => showBlock(body.querySelector(page === 'page' ? '.page-md' : '.term-md'), block));
 }
-export function onTopic() { render(document.getElementById('center'), app, app.args); }
+export function onTopic() { render(document.getElementById('center'), app, app.args.slice(0, 2)); }   // (the block of an address is led to once: a live update doesn't move the page to it again)
 export function onLearner() {}
 const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
 const RESTART = 'Restart the server (bin/learn) to load this topic’s pages.';

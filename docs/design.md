@@ -9,6 +9,15 @@ a minimalist "modern web" page.
   floating on the background, and large empty margins are space taken from the content.
 - **Things that act look clickable.** Tabs, segmented controls and buttons have borders and
   states. Prefer buttons over links. The active state is clear but not a glaring white block.
+- **What leads somewhere is a real link,** whatever it looks like: an `<a href>` to the address
+  that opens it (a term or a skill its wiki page, a message the conversation at it, a block of a
+  message or a page that block), so a middle or Ctrl/⌘ click, "Open link in new tab" and copying
+  the address work as on any page. A plain click stays the app's (the side panel, the hover cards,
+  a block shown in place); only a click with a modifier goes to the browser. The learner asked for
+  it (#202: "I should be able to open it in a new tab"). The links in rendered text get their
+  address in `md.js` (`refHref`) and the glossary words in `rich.js`; a new place to link to
+  needs an address `app.js` route() opens on a fresh page. Links are not draggable, so a
+  selection (for "Ask about this") can start on one as on the words around it.
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
   (`--lv0..5`), answer is blue, ask is violet, verdicts are green/amber/red, map regions are tinted
   (`--r0..5`), highlight keys cycle `--k0..5`. Decorative colour would dilute that meaning, and
