@@ -6616,6 +6616,8 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 300);
       const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
       assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
+      // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
+      assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
       assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
