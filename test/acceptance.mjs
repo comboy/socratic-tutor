@@ -6562,6 +6562,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
     const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
+    const deskZoom = await page.eval(`localStorage['learn:mapZoom'] ?? null`);
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
@@ -6579,6 +6580,12 @@ async function main() {
         assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
         assert(!r.out.length && (r.label || v === 'system'), `${v}: the bar's controls are not all on the screen, whole: ${r.out.join(', ')} (${r.label})`);
         await page.shot('phone-' + v);
+        // the map opens at Fit: the whole of it on the screen (at 100% it was three screens wide),
+        // and the desktop's zoom is left as it was
+        if (v === 'map') {
+          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(); return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null }; })()`);
+          assert(m.left >= 0 && m.right <= m.w && parseInt(m.lvl) < 100 && m.stored === deskZoom, 'the map on a phone starts at Fit: ' + JSON.stringify({ m, deskZoom }));
+        }
       }
       await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
