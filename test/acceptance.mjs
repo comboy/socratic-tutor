@@ -6945,6 +6945,69 @@ async function main() {
     }
   });
 
+  // A prepared visual on a phone (#194): its note was squeezed beside a long tag to a word or two a line, and
+  // its labels came out at 5 to 8 px (a 600 to 760 wide viewBox in a 340 px column); "Full screen" shows the
+  // same picture over the screen at its own size, closed by its button, Back and Esc
+  await test('phone: a prepared visual\'s note reads in lines under its tag; "Full screen" shows the live picture at its own size over the screen, and its button, Back and Esc close it', async () => {
+    const src = fs.readFileSync(path.join(HOME, 'topics/cells/visuals/ball-crosses.js'), 'utf8')
+      .replace(/^simplified: .*$/m, 'simplified: a made-up scene for the tests, with a first sentence long enough to need several lines on a phone. Nothing here is real.\nkind: Study means + model');
+    fs.writeFileSync(path.join(HOME, 'topics/cells/visuals/ball-noted.js'), src);
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--force'], { env: ENV, input: 'On the phone.\n\n![The ball on a phone](visual:ball-noted?step=2)\n', encoding: 'utf8' });
+    const id = (r.stdout.match(/posted message (\S+)/) || [])[1];
+    assert(r.status === 0 && id, r.stdout + r.stderr);
+    const sel = `.msg[data-id="${id}"] .viz-visual`;
+    const view = () => page.eval(`(() => { const v = document.querySelector('${sel}'), b = v.getBoundingClientRect(), svg = v.querySelector('.sc-svg'), t = [...svg.querySelectorAll('text')].find(x => x.textContent === 'left room'), m = t.getScreenCTM();
+      return { big: v.classList.contains('viz-big'), cover: b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight, svgW: Math.round(svg.getBoundingClientRect().width), px: +(parseFloat(getComputedStyle(t).fontSize) * Math.sqrt(m.a * m.d - m.b * m.c)).toFixed(1),
+        count: v.querySelector('.sc-count')?.textContent, hint: getComputedStyle(v.querySelector('.visual-big-hint')).display !== 'none', close: (() => { const c = v.querySelector('.visual-big-head .icon-btn').getBoundingClientRect(); return c.width > 0 && c.right <= innerWidth && c.top >= 0 && c.height >= 36; })(), vizBig: !!history.state?.vizBig, hash: location.hash, sw: document.documentElement.scrollWidth }; })()`);
+    try {
+      // the desktop: no full screen button and no head, Print as it was
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!document.querySelector('${sel} .sc-svg circle')`);
+      const desk = await page.eval(`(() => { const v = document.querySelector('${sel}'); return { big: getComputedStyle(v.querySelector('.visual-big-btn')).display, head: getComputedStyle(v.querySelector('.visual-big-head')).display, print: getComputedStyle(v.querySelector('.visual-print')).display }; })()`);
+      assert(desk.big === 'none' && desk.head === 'none' && desk.print !== 'none', 'the desktop as it was: ' + JSON.stringify(desk));
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!document.querySelector('${sel} .sc-svg circle')`);
+      await page.eval(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`); await sleep(200);
+      const note = await page.eval(`(() => { const n = document.querySelector('${sel} .visual-note'), b = n.querySelector('.visual-note-body'), tag = n.querySelector('.visual-note-tag'), print = n.querySelector('.visual-print'), big = n.querySelector('.visual-big-btn');
+        return { note: n.getBoundingClientRect().width, body: b.getBoundingClientRect().width, under: b.getBoundingClientRect().top >= tag.getBoundingClientRect().bottom - 1, print: getComputedStyle(print).display, big: big.getBoundingClientRect().height }; })()`);
+      assert(note.body >= note.note * 0.6 && note.under && note.print === 'none' && note.big >= 32, 'the note under its tag, the width of the box; Full screen instead of Print: ' + JSON.stringify(note));
+      let v = await view();
+      assert(!v.big && v.svgW < 390 && v.px < 9, 'in the column: the whole picture, small: ' + JSON.stringify(v));
+      await page.shot('phone-visual');
+      await page.tap(`${sel} .visual-big-btn`, 500);
+      v = await view();
+      assert(v.big && v.cover && v.svgW === 600 && v.px >= 11.5 && v.close && v.vizBig && v.count === '2 / 3' && v.sw <= 390 && v.hint, 'full screen: over the screen, at its own size, the same step: ' + JSON.stringify(v));
+      await page.shot('phone-visual-full');
+      // still live: Next steps it there
+      await page.tap(`${sel} .sc-main`, 400);
+      assert((await view()).count === '3 / 3', 'the steps work in the full screen view');
+      await page.tap(`${sel} .visual-big-head .icon-btn`, 500);
+      v = await view();
+      assert(!v.big && !v.vizBig && v.hash === '#/cells/learn', 'closed by its button, its history entry gone: ' + JSON.stringify(v));
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      await page.eval(`history.back()`); await sleep(400);
+      v = await view();
+      assert(!v.big && v.hash === '#/cells/learn', 'closed by Back, in the app: ' + JSON.stringify(v));
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      await page.key('Escape'); await sleep(400);
+      v = await view();
+      assert(!v.big && !v.vizBig, 'closed by Esc: ' + JSON.stringify(v));
+      // on its side: the whole picture at its own size, nothing to scroll
+      await page.phone(844, 390);
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!document.querySelector('${sel} .sc-svg circle')`);
+      await page.eval(`document.querySelector('${sel} .visual-big-btn').click()`); await sleep(400);
+      const side = await page.eval(`(() => { const st = document.querySelector('${sel} .sc-stage'); return { scroll: st.scrollWidth - st.clientWidth, w: Math.round(st.querySelector('.sc-svg').getBoundingClientRect().width), hint: getComputedStyle(document.querySelector('${sel} .visual-big-hint')).display !== 'none' }; })()`);
+      await page.shot('phone-visual-full-landscape');
+      await page.eval(`history.back()`); await sleep(300);
+      assert(side.scroll <= 1 && side.w === 600 && !side.hint, 'a phone on its side: the whole picture at its own size: ' + JSON.stringify(side));
+    } finally {
+      await page.size(1400, 900);
+      fs.rmSync(path.join(HOME, 'topics/cells/visuals/ball-noted.js'), { force: true });
+    }
+  });
+
   if (opt.real) {
     console.log('\nReal topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));

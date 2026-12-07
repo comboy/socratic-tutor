@@ -38,6 +38,33 @@ function fail(box, msg) {
   box.append(h('div', { class: 'viz-err-msg', text: 'visual: ' + msg }));
 }
 
+// On a phone a scene's viewBox is drawn at the column's width: a 760-wide picture at about 0.4,
+// its 12 px labels at 5 to 8 px (#194). There is no size that suits every picture in 340 px (each
+// was composed for about 760), so the phone shows the whole of it in the column, and "Full screen"
+// puts the same live picture (its steps, controls and state; nothing is drawn again) over the
+// screen at its own size: whole with the phone turned sideways, scrolled sideways inside itself
+// held upright. It closes as the side panels do: its button, Esc, and the phone's Back (a history
+// entry of its own, `vizBig`, so a glossary card opened from a label inside it closes first).
+function bigView(box, on) {
+  if (on === box.classList.contains('viz-big')) return;
+  if (!on && history.state?.vizBig) return history.back();   // (popstate below takes it down)
+  box.classList.toggle('viz-big', on);
+  document.documentElement.classList.toggle('viz-big-on', on);
+  if (on) { history.pushState({ ...(history.state || {}), vizBig: true }, ''); box.scrollTop = 0; wideHint(); }
+  else box.scrollIntoView({ block: 'nearest' });
+}
+// (held upright, a picture wider than the screen says how to see all of it)
+function wideHint() {
+  const b = document.querySelector('.viz-visual.viz-big'), st = b?.querySelector('.sc-stage');
+  if (b) b.classList.toggle('viz-wide', !!st && st.scrollWidth > st.clientWidth + 1);
+}
+addEventListener('resize', wideHint);
+addEventListener('popstate', () => { const b = document.querySelector('.viz-visual.viz-big'); if (b && !history.state?.vizBig) { b.classList.remove('viz-big'); document.documentElement.classList.remove('viz-big-on'); b.scrollIntoView({ block: 'nearest' }); } });
+addEventListener('keydown', e => {
+  const b = document.querySelector('.viz-visual.viz-big');
+  if (e.key === 'Escape' && b && !document.body.classList.contains('dock-open') && document.body.classList.contains('left-closed') && !document.querySelector('.popover, .search-overlay, .lightbox')) { e.preventDefault(); e.stopPropagation(); bigView(b, false); }
+}, true);
+
 register('visual', (box, spec, ctx) => {
   spec = spec || {};
   const name = String(spec.name || ''), slug = topicSlug();
@@ -72,8 +99,13 @@ register('visual', (box, spec, ctx) => {
         if (rest) body.append(h('details', {}, h('summary', { text: 'What else is simplified' }), ctx.md(rest)));
         box.append(h('div', { class: 'visual-note' }, h('span', { class: 'visual-note-tag', text: head.kind || 'Schematic' }), body));
       }
-      // one picture on paper: this one alone, as it stands (web/js/print.js)
-      (box.querySelector(':scope > .visual-note') || box).append(h('button', { type: 'button', class: 'visual-print', title: 'Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption', 'aria-label': 'Print this picture', onclick: e => { e.stopPropagation(); printFigure(box); } }, 'Print'));
+      // one picture on paper: this one alone, as it stands (web/js/print.js); on a phone, the
+      // picture on the whole screen instead (bigView, below)
+      (box.querySelector(':scope > .visual-note') || box).append(
+        h('button', { type: 'button', class: 'visual-print', title: 'Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption', 'aria-label': 'Print this picture', onclick: e => { e.stopPropagation(); printFigure(box); } }, 'Print'),
+        h('button', { type: 'button', class: 'btn btn-small visual-big-btn', title: 'The picture on the whole screen, at its own size', onclick: e => { e.stopPropagation(); bigView(box, true); } }, '⤢ Full screen'));
+      box.prepend(h('div', { class: 'visual-big-head' }, h('b', { html: caption ? ctx.inline(caption) : '' }), h('span', { class: 'visual-big-hint', text: 'turn the phone to see it all' }),
+        h('button', { type: 'button', class: 'icon-btn', title: 'Close', 'aria-label': 'Close the full screen picture', onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕')));
       box.dataset.visual = name;
       ctx.mountAll(box);
     } catch (e) { fail(box, `${name}: ${e.message}`); if (window.__vizStill) console.error(`visual ${name}: ${e.stack || e}`); }

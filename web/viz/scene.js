@@ -186,7 +186,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
 
   const stage = h('div', { class: 'sc-stage' });
   const svgEl = document.createElementNS(NS, 'svg');
-  svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`); svgEl.setAttribute('class', 'sc-svg'); svgEl.style.maxWidth = (spec.maxWidth || W) + 'px';
+  svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`); svgEl.setAttribute('class', 'sc-svg'); svgEl.style.maxWidth = (spec.maxWidth || W) + 'px'; svgEl.style.setProperty('--sc-w', (spec.maxWidth || W) + 'px');   // (its own size: a phone's full screen view, phone.css)
   stage.append(svgEl);
   const bar = h('div', { class: 'sc-bar' }), text = h('div', { class: 'sc-text' }), controls = h('div', { class: 'sliders sc-controls', hidden: '' });
   box.append(stage, bar, text, controls);

@@ -205,6 +205,12 @@ What makes one good (from the first batch):
   (`bin/learn legend set`), an unused one.
 - **Width.** The message column is about 780 px in a roomy window; a 760-wide viewBox is drawn
   1:1 there, and smaller in a narrower one (the check looks at 640 too). Text 12 px or more.
+  On a phone the column is about 340 px, and the whole picture is drawn there at about 0.45 (its
+  labels at 5 to 8 px): a glance. Its "Full screen" button (`visual.js` bigView) puts the same
+  live picture over the screen at its own size (`maxWidth` if the scene sets one, else `w`):
+  whole with the phone on its side, scrolled sideways inside itself held upright. A visual meant
+  for the phone reads best when its middle (what the caption is about) sits in its left 380 units,
+  the part seen first upright. `viz-check --narrow 390` looks at a phone's column.
 
 ## Checking and marking ready
 

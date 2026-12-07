@@ -35,7 +35,10 @@ worth keeping, roughly in order of how soon they'd pay off.
   (`app/vizcheck.js`, NARROW) leaves tiny text out for that reason: no single visual can cure it.
   Open, and the app's to solve: a least scale below which the stage scrolls sideways instead of
   shrinking, or a button that gives the drawing the full window. Worth knowing the learner's
-  real column width first (nothing records it).
+  real column width first (nothing records it). On a phone (#194, 2026-12-07) the button is
+  there: "Full screen" under a prepared visual draws it at its own size over the screen; the
+  laptop's narrow column has nothing yet, and `viz js` drawings and `viz figure` (it has its
+  own lightbox) are not covered by it.
 - **`sc.phrase` is one line in one weight** (`web/viz/scene.js`): a visual that wants a wrapped
   paragraph with coloured names stacks phrases by hand, and none can have a bold word. Left as
   it is: a paragraph inside a picture is usually the busy picture the check now warns about, and
