@@ -49,7 +49,7 @@ function termPages() {
 const termHref = t => t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term);
 function skillChip(id) {
   const sk = skillById(app.topic.meta, id);
-  return h('button', { class: 'chip chip-skill chip-btn l' + Math.round(sk ? levelOf(sk.node) : 0), text: id, title: sk?.name || 'unknown skill', onclick: e => { e.stopPropagation(); go('wiki', 'skill', id); } });
+  return h('button', { class: 'chip chip-skill chip-btn l' + Math.round(sk ? levelOf(sk.node) : 0), text: id, title: sk?.name || 'unknown skill', onclick: e => { e.stopPropagation(); e.preventDefault(); go('wiki', 'skill', id); } });   // (preventDefault: in a page row, a link since #202, the row's link was followed after this chip's own way, and the page opened instead of the skill)
 }
 
 const printBtn = what => printButton('Print', `Print this ${what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now`, printPage, 'print-btn');

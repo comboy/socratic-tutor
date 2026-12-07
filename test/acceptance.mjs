@@ -3704,6 +3704,12 @@ async function main() {
       assert(await page.eval(`document.querySelector('.sheet .gl-name').tagName === 'A' && /^#\\/demo\\/wiki\\/term\\//.test(document.querySelector('.sheet .gl-name').getAttribute('href'))`), 'a glossary name is a link');
       await page.eval(`(() => { const q = document.querySelector('.sheet input[type=search]'); q.value = 'tokenizer'; q.dispatchEvent(new Event('input')); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await sleep(700);
       assert(await page.eval(`location.hash === '#/demo/wiki/term/tokenizer'`), 'Enter in the filter: ' + await page.eval('location.hash'));
+      // a skill chip inside a page row (the row a link, the chip a button in it): the skill's page, not the row's
+      await page.eval(`location.hash = '#/demo/wiki/pages'`); await sleep(700);
+      const psk = await page.eval(`(() => { const c = document.querySelector('.page-list:not(.term-pages) .page-row .chip-skill'); if (!c) return null; c.id = 'zz-psk'; c.scrollIntoView({ block: 'center' }); return c.textContent; })()`);
+      assert(psk, 'a skill chip in a page row');
+      await page.click('#zz-psk', 800);
+      assert(await page.eval(`location.hash`) === `#/demo/wiki/skill/${psk}`, 'a skill chip in a page row opens the skill: ' + await page.eval('location.hash'));
       // the side panel: "Open its page", a message line, the glossary's rows; a plain click stays in the panel
       await page.eval('location.hash = "#/demo/learn"'); await sleep(900);
       await page.eval(`(() => { document.querySelector('.dock-head .seg button').click(); })()`); await sleep(300);
