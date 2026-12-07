@@ -1,7 +1,7 @@
 // Learn view: the conversation thread + the input box (answer / ask), which can hide in a corner.
 // With two threads open (an experiment against reply latency, journal.js), two tabs in the input's
 // header switch between them and sending in one takes the learner to the other when its reply is waiting.
-import { MOD, h, $, $$, store, onPhone, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId } from './util.js';
+import { MOD, h, $, $$, store, onPhone, phoneLayout, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId } from './util.js';
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
@@ -1339,7 +1339,9 @@ function drawComposer(keepFocus) {
           title: 'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)' }, icon('book'), h('span', { class: 'lbl', text: 'Find term' })) : null),
       att.button,
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), 'Sending…')
-      : h('button', { class: 'btn send-btn', onclick: sendIt, title: (mode === 'ask' ? 'Send the side question  ' : one ? 'Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ' : pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' },
+      // (a phone: the text keeps the focus, so the keyboard stays up and the buttons it hides, phone.css,
+      // don't come back under the finger between its press and the click, moving Send away from it)
+      : h('button', { class: 'btn send-btn', onclick: sendIt, onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); }, onpointerdown: ev => { if (phoneLayout()) ev.preventDefault(); }, title: (mode === 'ask' ? 'Send the side question  ' : one ? 'Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ' : pend ? 'Closes the question; the tutor grades it  ' : 'Send  ') + MOD + '↵' },
         sendLabel, h('kbd', { text: MOD + '↵' })));
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
