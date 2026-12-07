@@ -499,7 +499,7 @@ function openFoundation(id) {
   const fNotes = (appRef?.topic?.notes?.items || []).filter(x => x.skill === f.id && x.status === 'open');
   const go = f.topic
     ? h('button', { class: 'btn btn-primary', text: 'Open topic', title: `Go to the “${f.topic}” topic`, onclick: () => { location.hash = '#/' + f.topic; } })
-    : h('button', { class: 'btn btn-primary', text: 'Learn this as a topic', title: 'Start a new topic for this foundation', onclick: () => { location.hash = '#/new?goal=' + encodeURIComponent(f.name || f.id); } });
+    : h('button', { class: 'btn btn-primary writes', text: 'Learn this as a topic', title: 'Start a new topic for this foundation', onclick: () => { location.hash = '#/new?goal=' + encodeURIComponent(f.name || f.id); } });
   const pop = h('div', { class: 'tree-pop', style: { left: (n.x + NW + 12) * z + 'px', top: Math.max(0, n.y * z - 6) + 'px' }, onclick: ev => ev.stopPropagation() },
     h('div', { class: 'tree-pop-h' },
       h('span', { class: 'tree-pop-k', text: 'Foundation · outside this topic' }),
