@@ -39,6 +39,10 @@ worth keeping, roughly in order of how soon they'd pay off.
   there: "Full screen" under a prepared visual draws it at its own size over the screen; the
   laptop's narrow column has nothing yet, and `viz js` drawings and `viz figure` (it has its
   own lightbox) are not covered by it.
+- **A magnifier inset in a scene** (`web/viz/scene.js`): a zoomed panel of one region, drawn by
+  the same draw function. Asked for by the visuals agent on 2026-12-07: in the human-body synapse
+  four of the five steps happen in a 30 px gap. Worth building when a second visual has the same
+  small-region problem; until then a close-up drawn as its own panel does the job.
 - **`sc.phrase` is one line in one weight** (`web/viz/scene.js`): a visual that wants a wrapped
   paragraph with coloured names stacks phrases by hand, and none can have a bold word. Left as
   it is: a paragraph inside a picture is usually the busy picture the check now warns about, and
