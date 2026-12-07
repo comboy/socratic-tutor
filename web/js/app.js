@@ -223,7 +223,7 @@ export function go(view, ...args) {
   // a link in its note, a term tapped in it on a wiki page) the same: an entry each, which its
   // popstate takes down.
   const st = history.state || {};
-  const n = phoneLayout() ? (overlayOpen() && st.overlay ? dropDockSteps() + 1 : 0) + (st.vizBig || 0) : 0;
+  const n = phoneLayout() ? (overlayOpen() && st.overlay ? Math.max(dropDockSteps(), st.dockStep || 0) + 1 : 0) + (st.vizBig || 0) : 0;
   if (n) {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn').classList.remove('on');
@@ -485,7 +485,10 @@ function layoutChanged() {
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
   } else {
     // (and a picture full screen, viz/big.js: an entry each, its popstate takes it down)
-    const n = dropDockSteps() + (history.state?.overlay ? 1 : 0) + (history.state?.vizBig || 0);
+    // Counted from the entry itself, which says how deep it is (overlay, dockStep, vizBig): the
+    // panel's own count is lost with a reload, and then the Back left the panel's entries behind.
+    const st = history.state || {}, steps = dropDockSteps();
+    const n = (st.overlay ? 1 + Math.max(steps, st.dockStep || 0) : 0) + (st.vizBig || 0);
     if (n) { closingByBack = true; history.go(-n); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
   }

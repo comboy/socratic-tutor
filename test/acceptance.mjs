@@ -6762,15 +6762,40 @@ async function main() {
     assert(n.dock === desk.dock && n.left === desk.left && await page.eval(`localStorage['learn:dockOpen']`) === desk.stored, 'widened: as they were: ' + JSON.stringify({ n, desk }));
     // widened with a panel open in the narrow window, a step taken inside it: its history entries
     // go with it, so the desktop's next Back is a real one (they stayed, and two Backs did nothing, #189)
-    await page.size(390, 844); await sleep(300);
+    // (each step waits for what it does, not a fixed time; and every history call and popstate of the page from here
+    // is logged, so a failure says what moved: this once landed on an entry without zzBefore in the full suite, and
+    // passed alone and under load)
+    const trace = () => page.eval(`(() => { const L = window.__hlog = [], t0 = performance.now(), at = () => Math.round(performance.now() - t0);
+      for (const k of ['pushState', 'replaceState', 'go', 'back']) { const f = history[k].bind(history); history[k] = (...a) => { L.push(at() + ' ' + k + ' ' + JSON.stringify(a[0] ?? null) + ' @' + (new Error().stack.split('\\n')[2] || '').trim().replace(/^at /, '').replace(location.origin, '')); return f(...a); }; }
+      addEventListener('popstate', () => L.push(at() + ' popstate ' + JSON.stringify(history.state)));
+      addEventListener('hashchange', () => L.push(at() + ' hashchange ' + location.hash)); })()`);
+    const hlog = () => page.eval(`(window.__hlog || []).join(' | ')`);
+    const isPhone = on => page.waitFor(`document.documentElement.classList.contains('phone') === ${on}`);
+    const deeper = async () => {
+      await page.eval(`document.querySelector('#dockBtn').click()`); await page.waitFor(`!!history.state?.overlay && document.body.classList.contains('dock-open')`);
+      await page.eval(`document.querySelector('.dock-head .seg button').click()`); await page.waitFor(`!!document.querySelector('.dock-body .gl-item')`);
+      await page.eval(`document.querySelector('.dock-body .gl-item').click()`); await page.waitFor(`history.state?.dockStep === 1`);
+      return page.eval(`({ dock: document.body.classList.contains('dock-open'), step: history.state?.dockStep || 0, overlay: !!history.state?.overlay, len: history.length })`);
+    };
+    await page.size(390, 844); await isPhone(true); await sleep(200);
+    await trace();
     await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 1 }, '')`);
-    await page.eval(`document.querySelector('#dockBtn').click()`); await sleep(300);
-    await page.eval(`document.querySelector('.dock-head .seg button').click()`); await sleep(300);
-    await page.eval(`document.querySelector('.dock-body .gl-item').click()`); await sleep(400);
-    const deep = await page.eval(`({ dock: document.body.classList.contains('dock-open'), step: history.state?.dockStep || 0, overlay: !!history.state?.overlay })`);
-    await page.size(1400, 900); await sleep(500);
-    n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`) };
-    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk }));
+    const deep = await deeper();
+    await page.size(1400, 900); await isPhone(false);
+    await page.waitFor(`!history.state?.overlay`).catch(() => {}); await sleep(300);
+    n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`), len: await page.eval('history.length') };
+    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk, log: await hlog() }));
+    // the same two entries deep, and the page reloaded (a new version of the app, a pull to refresh): the app starts with
+    // the panels closed and takes both entries back (from the entries themselves: it took one, the panel's own count was
+    // gone with the reload, and the step's entry stayed, a Back that did nothing)
+    await page.size(390, 844); await isPhone(true); await sleep(200);
+    await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 2 }, '')`);
+    const deep2 = await deeper();
+    await page.nav(`${BASE}/#/demo/learn`, 300);
+    await page.waitFor(`!!document.querySelector('.thread') && !history.state?.overlay`).catch(() => {}); await sleep(300);
+    const re = await page.eval(`({ before: history.state?.zzBefore === 2, overlay: !!history.state?.overlay, step: history.state?.dockStep || 0, dock: document.body.classList.contains('dock-open') })`);
+    assert(deep2.step === 1 && re.before && !re.overlay && !re.dock, 'reloaded two entries deep: the panel closed and both its entries taken back: ' + JSON.stringify({ deep2, re }));
+    await page.size(1400, 900); await isPhone(false);
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);

@@ -50,7 +50,9 @@ export function setDock(open) {
   document.body.classList.toggle('dock-open', open); $('#dockBtn').classList.toggle('on', open);
   // a phone: a screen of its own over the conversation (app.js, "the side panels are overlays")
   if (phoneLayout()) {
-    if (!open) return overlayHidden(dropDockSteps());
+    // (the steps' entries say how many there are: after a reload the panel's own count is gone, and
+    // the app's start, closing the panel, left them behind: Backs that did nothing)
+    if (!open) return overlayHidden(Math.max(dropDockSteps(), history.state?.dockStep || 0));
     if (!document.body.classList.contains('left-closed')) { document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on'); }
     overlayShown();
   } else { dockSteps.length = 0; store.set('dockOpen', open); }
