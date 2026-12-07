@@ -15,7 +15,7 @@
 // `bin/learn private`), app talk (`meta`), the feedback queue, reports, decisions, state/,
 // config.json, the access token, other attached files. Only with --learner: the learner model
 // (profile.md, knowledge.md, the pills), the tutor's notes about them (notes.json beyond their own
-// questions, progress.md, log.md) and their asides to the tutor ("> …" lines).
+// questions, the skills' misconceptions and notes in topic.json, progress.md, log.md) and their asides to the tutor ("> …" lines).
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -144,6 +144,10 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
       t.notes = { ...(t.notes && !t.notes.error ? t.notes : {}), items: (t.notes?.items || []).filter(n => n.kind === 'question') };
       t.progress = '';
       t.log = '';
+      // the skills' `misconceptions` (the confusions seen in this learner, docs/formats.md) and the
+      // tutor's `notes` on a skill are the learner model too: the same as notes.json's misconception items
+      const bare = s => { const o = { ...s }; delete o.misconceptions; delete o.notes; if (Array.isArray(o.children)) o.children = o.children.map(bare); return o; };
+      t.meta = { ...t.meta, skills: (t.meta.skills || []).map(bare) };
     }
     writeJSON(path.join(d, 'api', 'topic', `${slug}.json`), scrub(t));
     const media = copyFiles(S.mediaDir(slug), path.join(d, 'media', slug), f => {
@@ -186,7 +190,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   if (sum.meta) report.left.push(`${sum.meta} app-talk entr${sum.meta > 1 ? 'ies' : 'y'} (about the app, not the lesson)`);
   if (sum.svgOut.length) report.left.push(`${sum.svgOut.length} SVG picture${sum.svgOut.length > 1 ? 's' : ''} with script in ${sum.svgOut.length > 1 ? 'them' : 'it'}, which a web server would run on its site: ${sum.svgOut.join(', ')}`);
   if (sum.filesOut) report.left.push(`${sum.filesOut} attached file${sum.filesOut > 1 ? 's' : ''} that aren't images or PDFs`);
-  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, progress.md, log.md), their asides to the tutor ("> …" lines): --learner puts them in');
+  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, the skills\' misconceptions and notes, progress.md, log.md), their asides to the tutor ("> …" lines): --learner puts them in');
   report.left.push('feedback.md, decisions, needs-you, reports, state/, config.json, the access token, attached files no message shows, rubrics and answer keys');
   return report;
 }

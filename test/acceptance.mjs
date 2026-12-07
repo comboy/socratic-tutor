@@ -6915,7 +6915,8 @@ async function main() {
       // what is in its files
       const files = []; const walk = d => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) walk(p); else files.push(p); } }; walk(out);
       const data = files.filter(f => /\.(json|html|txt)$/.test(f)).map(f => fs.readFileSync(f, 'utf8')).join('\n');
-      for (const w of ['SECRET-HEALTH', 'PRIVATE-WORDS', 'APPTALK-WORDS', 'ASIDE-WORDS', 'RUBRIC-WORDS', 'FEEDBACK-WORDS', 'Synthetic fixture profile', home]) assert(!data.includes(w), `${w} is in the copy`);
+      // (the misconceptions on a skill, topic.json, are the learner model as much as notes.json's)
+      for (const w of ['SECRET-HEALTH', 'PRIVATE-WORDS', 'APPTALK-WORDS', 'ASIDE-WORDS', 'RUBRIC-WORDS', 'FEEDBACK-WORDS', 'Synthetic fixture profile', 'Thought logits were already probabilities', 'Mixed up loss and accuracy', home]) assert(!data.includes(w), `${w} is in the copy`);
       assert(data.includes('ASIDE-FREE') && data.includes('media:dot.png'), 'the lesson itself is in it');
       for (const f of ['media/demo/dot.png', 'uploads/demo/2026-01-09-photo.png', 'visuals/cells/ball-crosses.js', 'visuals/cells/_kit.js', 'api/topic/demo.json', 'api/topic/cells.json', 'api/glossaries.json', 'js/app.js'])
         assert(fs.existsSync(path.join(out, f)), 'missing ' + f);

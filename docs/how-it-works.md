@@ -154,7 +154,8 @@ something). A "Read-only copy · <date>" mark stays in the toolbar. It leaves th
 holds the learning and not the person: never what is marked private (`:::private`, `bin/learn
 private`), app talk, rubrics and answer keys, `feedback.md`, decisions, reports, `state/`,
 `config.json` or other attached files; `--learner` adds the learner model (profile, knowledge,
-pills), the tutor's notes about you and your asides to the tutor. The command prints what went in,
+pills), the tutor's notes about you (notes.json, and the misconceptions and notes on the skills
+in topic.json) and your asides to the tutor. The command prints what went in,
 what was left out, and the line to look at it first (`python3 -m http.server`). Making it again in
 the same folder replaces it; it refuses a folder with anything else in it, and one inside `data/` or
 the code checkout. `app/readonly.js` makes it.
