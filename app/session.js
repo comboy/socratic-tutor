@@ -135,8 +135,15 @@ function lastActivity(id) { const a = require('./agent').agent(); return a.lastA
 // later tutor message names it (replyTo; a grade names it as target) or, for a lesson message, a
 // later lesson message in its thread. An action (a button) counts as handled by any later tutor
 // message or thread change: its reply may go anywhere.
+// A grade the app wrote from a choice question's key (store.js choiceGrade, by "key") answers only
+// a pick of a queued review question, where the app releases the next one and nothing more is
+// owed. A pick of the lesson's own question still needs the tutor's next step: counted as answered,
+// a pick the tutor never replied to (handoff, crash) was never sent again, and the lesson stood
+// still on a ✓ (review of 2026-12-07).
 function unanswered(J, since) {
   const out = [];
+  const byId = new Map(J.map(e => [e.id, e]));
+  const queued = g => !!(byId.get(g.questionId) || (g.questionId ? S.findEntry(g.questionId, g.topic) : null))?.queue;
   for (let i = 0; i < J.length; i++) {
     const u = J[i];
     if (u.role !== 'user' || u.imported || Date.parse(u.ts) <= since || isFreshTutorAction(u)) continue;
@@ -145,7 +152,7 @@ function unanswered(J, since) {
     for (let k = i + 1; k < J.length && !done; k++) {
       const e = J[k];
       if (e.role !== 'tutor') continue;
-      if (e.kind === 'grade' && e.target === u.id) done = true;
+      if (e.kind === 'grade' && e.target === u.id) done = e.by !== 'key' || queued(e);
       else if (e.kind === 'tracks' && !e.rename && u.kind === 'action') done = true;
       else if (e.kind === 'message') done = e.replyTo === u.id || (!e.meta && (u.kind === 'action' || S.trackOf(e) === S.trackOf(u)));
     }
@@ -247,5 +254,5 @@ module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive,
   readSession, writeSession, launcherAlive, readHandoff, requestHandoff, clearHandoff,
   listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, requeueUnanswered, recoverLost,
-  noteDelivered, pendingDeliveries, stillUnanswered, redeliverMs: graceMs, isFreshTutorAction,
+  noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,
 };
