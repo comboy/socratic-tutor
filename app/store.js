@@ -385,10 +385,11 @@ function readTermPages(slug) {
 }
 // The words other courses have a page for (their names and aliases, lower case) -> that course's
 // title: what the learner was taught there, for the "explained or only mentioned" status
-// (web/js/terms.js termStatus). Only file names and glossaries are read.
-function explainedElsewhere(slug) {
+// (web/js/terms.js termStatus). Only file names and glossaries are read. among: the other courses
+// to look in (all; a read-only copy, app/readonly.js: only those it holds)
+function explainedElsewhere(slug, among = listTopics()) {
   const out = new Map();
-  for (const o of listTopics()) {
+  for (const o of among) {
     if (o === slug) continue;
     let names; try { names = new Set(fs.readdirSync(termPagesDir(o)).filter(f => f.endsWith('.md')).map(f => f.slice(0, -3).normalize('NFC'))); } catch { continue; }
     if (!names.size) continue;
