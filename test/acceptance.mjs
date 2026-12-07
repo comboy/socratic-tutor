@@ -6106,6 +6106,17 @@ async function main() {
     assert(fs.statSync(path.join(HOME, 'state', 'viz-check', 'stdin', 'message-narrow-dark.png')).size > 500, 'the narrow sheet is saved');
     const wideOnly = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-', '--narrow', '0'], { env: ENV, input: squeeze, encoding: 'utf8' });
     assert(wideOnly.status === 0 && !/640px/.test(wideOnly.stdout), '--narrow 0 switches the second look off: ' + wideOnly.stdout + wideOnly.stderr);
+    // labels drawn over a filled backdrop are on it, not under it: in a phone's column (a 760 viewBox drawn at
+    // about 0.4) the hit area of a short number is narrower than its box, and points at its edge reach the
+    // backdrop behind; every axis number was "partly hidden under <rect>" there (#194). A shape drawn after
+    // a label still hides it.
+    const backdrop = ['```viz js', `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 760 300').attr('width', '100%').style('max-width', '760px');`,
+      `svg.append('rect').attr('width', 760).attr('height', 300).attr('rx', 6).attr('fill', 'var(--well)');`,
+      `for (let i = 0; i <= 8; i++) svg.append('text').attr('x', 60).attr('y', 260 - i * 28).attr('text-anchor', 'end').attr('font-size', 12).attr('fill', 'var(--muted)').text(String(i * 2));`,
+      `for (let i = 0; i <= 8; i++) svg.append('text').attr('x', 80 + i * 80).attr('y', 285).attr('text-anchor', 'middle').attr('font-size', 12).attr('fill', 'var(--muted)').text(String(i * 5));`,
+      `svg.append('text').attr('x', 300).attr('y', 120).attr('font-size', 14).attr('fill', 'var(--fg)').text('under a lid');`, `svg.append('rect').attr('x', 290).attr('y', 100).attr('width', 120).attr('height', 30).attr('fill', 'steelblue');`, '```', ''].join('\n');
+    const phoneCol = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', '-', '--narrow', '390'], { env: ENV, input: backdrop, encoding: 'utf8' });
+    assert(/hidden text: "under a lid"/.test(phoneCol.stdout) && /#1 viz js \(line 1\): 1 problem/.test(phoneCol.stdout) && /\(and once at 390px\)/.test(phoneCol.stdout), 'numbers on a backdrop at a phone\'s width are not hidden; a lid drawn over a label is: ' + phoneCol.stdout + phoneCol.stderr);
     assert(vc('cells', '2020-01-01.1').status === 1, 'an unknown message is an error');
     // text on a shape filled with a color-mix (Chrome computes it as color(srgb …), or oklab(…) for a mix in oklab) is
     // compared with that fill, not with what lies behind the shape: dark on a light mix reads, pale on it does not

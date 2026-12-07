@@ -219,6 +219,11 @@ function analyse() {
           if (!top || top === t.el || t.el.contains(top) || top.contains(t.el) || !viz.contains(top)) continue;
           if (top.closest('text') === t.el || (t.html && !top.closest('svg') && getComputedStyle(top).backgroundColor === 'rgba(0, 0, 0, 0)')) continue;
           if (top.tagName.toLowerCase() === 'text' || top.tagName.toLowerCase() === 'tspan' || (!top.closest('svg') && top.textContent.trim())) continue;   // text over text: reported as overlap
+          // (a shape the label is drawn over is under it, not over it: in one svg, later is on top. At a
+          // small scale the hit area of a few glyphs is narrower than their box, so points at its edge
+          // fall through to the background behind: every axis number on a filled backdrop was "partly
+          // hidden under <rect>" in a phone's column, #194)
+          if (top.ownerSVGElement && top.ownerSVGElement === t.el.ownerSVGElement && (top.compareDocumentPosition(t.el) & Node.DOCUMENT_POSITION_FOLLOWING)) continue;
           const cs = getComputedStyle(top);
           const inSvg = top.closest('svg') && top.tagName.toLowerCase() !== 'svg';
           // a hit on a stroke-only shape is its line; on a filled one, its fill
@@ -322,7 +327,7 @@ const busy = d => (d && (d.labels >= BUSY.labels || d.words >= BUSY.words)
   : null);
 const densityLine = d => (d.density && d.density.labels ? `in the picture: ${d.density.labels} label${d.density.labels === 1 ? '' : 's'}, ${d.density.words} word${d.density.words === 1 ? '' : 's'}` : null);
 // what to add to a problem's line: seen in one theme only, or only in the narrow column
-const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: the column with the side panels open)` : p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : '');
+const only = p => (p.narrow ? ` (only at ${p.narrow}px wide: ${p.narrow <= 600 ? 'a phone\'s column' : 'the column with the side panels open'})` : p.themes.length < 2 ? ` (${p.themes[0]} theme only)` : '');
 // Headless Chrome itself fails now and then on a busy machine (killed, crashed, too slow to start or
 // to answer: a full test run lost one in five on 12-01, the 12-03 runs each needed a re-run, a
 // three-drawing check gave up after 168 s and passed in 10 s when run again). That is not the
