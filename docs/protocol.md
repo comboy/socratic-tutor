@@ -121,7 +121,8 @@ write in a busy place and have missed answers to their own questions woven into 
 arrives as an ASK and leaves the pending question open.
 
 **From the phone.** A message the learner sent from a phone (a small touch screen) carries
-`via=phone`, under a line `── THE LEARNER IS ON THE PHONE ── …` that says what follows from it;
+`via=phone`, under a line `── THE LEARNER IS ON THE PHONE ── …` that says what follows from it
+(in full at the first of a run of phone messages, or the first your session sees; shorter after);
 the first message from the computer after one from the phone says `── BACK AT THE COMPUTER ──`.
 `resume` says it too when their last message, within six hours, came from the phone. When they
 open the app on the phone, `wait` may also print `── THE LEARNER OPENED THE APP ON THE PHONE ──`

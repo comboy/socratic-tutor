@@ -763,10 +763,14 @@ commands.wait = async () => {
     const only = S.noteOnly(m);
     if (only) bits.push('(only an instruction to you: it answers nothing and asks nothing, the pending question stays open)');
     let text = `── ${only ? 'INSTRUCTION' : String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${only ? '' : m.text + '\n'}`;
-    // where they are: on the phone (said with every message from it), or back at the computer after it
-    if (m.via === 'phone') text = `── THE LEARNER IS ON THE PHONE ── ${PHONE_HOW}\n` + text;
-    else if (m.kind !== 'meta') {
-      const prev = extra(() => { const i = J.findIndex(e => e.id === m.id); return [...(i >= 0 ? J.slice(0, i) : J)].reverse().find(e => e.role === 'user' && !e.meta && !e.imported); });
+    // where they are: on the phone (said with every message from it; what follows from it at the
+    // first of a run of them, or the first this session sees: ~700 characters above every message
+    // was a lot to read again), or back at the computer after it
+    const prev = m.kind === 'meta' ? null : extra(() => { const i = J.findIndex(e => e.id === m.id); return [...(i >= 0 ? J.slice(0, i) : J)].reverse().find(e => e.role === 'user' && !e.meta && !e.imported); });
+    if (m.via === 'phone') {
+      const known = prev?.via === 'phone' && !(mineSess?.startedAt && prev.ts < mineSess.startedAt);
+      text = `── THE LEARNER IS ON THE PHONE ── ${known ? '(as with their last message: docs/method.md "Teaching to the phone")' : PHONE_HOW}\n` + text;
+    } else if (m.kind !== 'meta') {
       if (prev?.via === 'phone') text = `── BACK AT THE COMPUTER ── (their message before this one came from the phone): the full lesson again, at the desk's pace.\n` + text;
     }
     // lines the learner began with "?" (journal.js splitToTutor): questions of their own, listed so

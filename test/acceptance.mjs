@@ -6800,7 +6800,9 @@ async function main() {
       await page.waitFor(`/Fake phone review 2/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 8000 });
       const ans = user();
       assert(ans.via === 'phone' && ans.track === 'b' && ans.kind === 'answer' && ans.text === 'a phone answer', 'answered in b, from the phone: ' + JSON.stringify(ans));
-      assert(/via=phone/.test(await waited(ans.id)), 'every message from the phone says so');
+      const w2 = await waited(ans.id);
+      // (what follows from it is said at the first of a run of phone messages, not above every one)
+      assert(/via=phone/.test(w2) && /── THE LEARNER IS ON THE PHONE ── \(as with their last message/.test(w2) && !/Small screen/.test(w2), 'every message from the phone says so, the how once: ' + w2);
       assert(/→ ON THE PHONE: their last message/.test(learn('resume', 'demo')), 'resume says it too');
       await page.shot('phone-line-next');
     } finally {
