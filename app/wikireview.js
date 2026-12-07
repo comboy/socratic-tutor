@@ -12,7 +12,8 @@
 //    chapter pages over the same skills; and one long paragraph or table standing on three pages or more
 //  - size: long pages (split?), stubs
 //  - term pages whose term was taught again since, chapter pages whose skills had lessons since
-// and what isn't there: taught skills no chapter page covers, a main page without a lead.
+// and what isn't there: taught skills no chapter page covers, a chapter taught at length with no
+// chapter page of its own, a main page without a lead.
 // Every line is a pointer for a reader, not a verdict: the levels and dates say where to read,
 // the lessons (`bin/learn show <id>`) say what is true. "Since the page was written" is the
 // file's modification time (or its last commit, see writtenAt), or the last time an editor said
@@ -143,6 +144,7 @@ const keyWords = t => new Set((noCode(t).replace(/\]\([^)\s]*\)/g, ']').toLowerC
 // `dup` checks compare titles and skills, and miss a table pasted onto five term pages.
 const DUP_WORDS = 40, DUP_PAGES = 3;
 const blocksOf = text => String(text).split(/\n\s*\n/).map(b => b.trim()).filter(b => !/^(```|~~~)/.test(b) && words(b) >= DUP_WORDS);
+const CHAPTER_LESSONS = 10;   // lessons on a top-level chapter's skills from which it is owed a chapter page of its own
 const BEHIND = 3;   // lessons on a chapter page's skills since it was written, from which it is said (one or two: the term pages carry it)
 const skillRefs = ln => [...ln.matchAll(/\bskills?[: ]\s*(\d+(?:\.\d+)*)/gi)].map(m => m[1]);
 
@@ -304,6 +306,19 @@ function reviewTopic(slug) {
   const linked = new Set(pages.flatMap(d => d.skills));
   const uncovered = [...skills.values()].filter(s => leaf(s) && (s.level || 0) >= 2 && !linked.has(String(s.id)))
     .map(s => ({ id: String(s.id), name: s.name, level: s.level, lessons: (bySkill.get(String(s.id)) || []).length }));
+  // A whole chapter of the tree taught at length with no chapter page of its own: other chapters'
+  // pages linking a few of its skills hide it from `uncovered` (#195: a top-level chapter taught over
+  // some 40 lessons had none, and nothing said so). "Its own" is where the main page places a page:
+  // under the chapter most of its skill links point into, the first mentioned winning a tie (the same
+  // rule as web/js/wiki.js pageChapter, kept in step by hand: that one runs in the browser).
+  const chapterOf = new Map();   // skill id -> its top-level skill's id
+  for (const top of meta.skills || []) S.walkSkills([top], x => chapterOf.set(String(x.id), String(top.id)));
+  const placed = new Set(pages.map(d => { const n = new Map(); for (const id of d.skills) { const c = chapterOf.get(String(id)); if (c) n.set(c, (n.get(c) || 0) + 1); } return [...n].sort((a, b) => b[1] - a[1])[0]?.[0]; }).filter(Boolean));
+  const lonely = (meta.skills || []).filter(top => !placed.has(String(top.id))).map(top => {
+    const ids = new Set(); S.walkSkills([top], x => ids.add(String(x.id)));
+    const n = new Set(); for (const id of ids) for (const e of bySkill.get(id) || []) if (teaches(e)) n.add(e.id);
+    return { id: String(top.id), name: top.name, lessons: n.size };
+  }).filter(c => c.lessons >= CHAPTER_LESSONS).sort((a, b) => b.lessons - a.lessons);
   const noPage = G.filter(g => !S.pageForTerm(g, termPages) && (byTerm.get(g.term) || []).length).map(g => ({ term: g.term, lessons: byTerm.get(g.term).length }))
     .sort((a, b) => b.lessons - a.lessons);
   // questions still open (the lesson's pending ones, the review queue): a page that tells what one
@@ -323,7 +338,7 @@ function reviewTopic(slug) {
     const key = !q.expect && q.answerKey?.length ? (c => q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '?'}`).join('; '))(S.CHOICE.choiceOf(q.text)) : '';
     return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || (key ? `the right option: ${key}` : ''), pages: on.map(d => d.file) };
   });
-  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, noPage, openQuestions, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
+  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, lonely, noPage, openQuestions, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
 }
 
 // ---------- what the wiki owes the lessons, while they go on
@@ -442,6 +457,7 @@ function report(r, { all = false, limit = 40 } = {}) {
     for (const d of r.pages) L.push(`  ${d.name.padEnd(w)}  ${String(d.words).padStart(5)} w  ${d.mtime.slice(0, 10)}  ${d.skills.map(id => `${id}:${r.level(id)}`).join(' ') || '(links no skill: it is listed under no chapter of the main page)'}`);
   }
   if (r.uncovered.length) L.push('', `Skills at level 2+ that no chapter page links (${r.uncovered.length}): ${r.uncovered.map(s => `${s.id} ${s.name} (level ${s.level}, ${s.lessons} lessons)`).join('; ')}`);
+  for (const c of r.lonely || []) L.push('', `Chapter ${c.id} ${c.name} taught over ${c.lessons} lessons has no chapter page of its own (no page sits under it on the main page: a page goes under the chapter most of its skill links point into)`);
   if (r.noPage.length) L.push('', `Terms from the lessons without a page (${r.noPage.length}): ${r.noPage.slice(0, all ? Infinity : 30).map(t => `${t.term} (${t.lessons})`).join(', ')}${!all && r.noPage.length > 30 ? `, … ${r.noPage.length - 30} more with --all` : ''}`);
   if (r.openQuestions?.length) {
     L.push('', `Open questions (${r.openQuestions.length}): what they ask is not to be written on a page yet, not even as a hint, or the page answers them for the learner. Each with its rubric and the pages near it:`);
@@ -480,7 +496,7 @@ function cli(argv, { flags, topicOf }) {
   for (const slug of topics) {
     const r = reviewTopic(slug);
     if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, noPage: r.noPage, openQuestions: r.openQuestions, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));

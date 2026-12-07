@@ -190,7 +190,7 @@ function snapshot({ needs = true } = {}) {
       // (counted as a reader counts them: a fog line once, a block pasted on five pages once)
       const WR = require('./wikireview'), wr = WR.reviewTopic(slug), n = WR.counts(wr.docs);
       const parts = [[n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicates (a block on several pages once)'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'], [n.behind, 'chapter pages behind the lessons'],
-        [wr.uncovered.length, 'taught skills no chapter page links'], [wr.lead ? 0 : wr.pages.length >= 2 ? 1 : 0, 'main page without a lead']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
+        [wr.uncovered.length, 'taught skills no chapter page links'], [wr.lonely.length, 'chapters taught at length with no chapter page of their own'], [wr.lead ? 0 : wr.pages.length >= 2 ? 1 : 0, 'main page without a lead']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
       if (parts.length) out.push(`- wiki to review: ${parts.join(', ')}`);
     } catch {}
     try { const n = S.readNotes(slug).items.filter(x => x.status === 'open'); out.push(`- open notes: ${n.length} (${S.NOTE_KINDS.map(k => `${n.filter(x => x.kind === k).length} ${k}`).join(', ')})`); } catch {}

@@ -84,8 +84,11 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   second nature (`docs/protocol.md`, "The cheat sheet"). Tutors keep it during the lessons too;
   this is the net under them.
 - The header lists the chapter pages with the skills they link and each skill's level now,
-  taught skills that no chapter page links, terms from the lessons without a page, and whether
-  the main page has a lead.
+  taught skills that no chapter page links, a top-level chapter taught over 10 lessons or more
+  that has no chapter page of its own (pages linking a few of its skills from other chapters hide
+  it from the line before; a page is its own when most of its skill links point into it, as the
+  main page places pages), terms from the lessons without a page, and whether the main page has
+  a lead.
 
 `bin/learn names <topic> [--skill id]` lists the real names and details tutors hung on simplified
 wording in the lessons (`[the sensors](more:baroreceptors | …)`, docs/formats.md, "More"). They

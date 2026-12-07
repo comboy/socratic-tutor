@@ -3260,6 +3260,33 @@ async function main() {
       await until(async () => { const t = await api('/api/topic/demo'); return t.termPages.length === 1 && t.pages.length === 3; }, 'the test pages are gone');
     }
   });
+  // A whole chapter taught at length with no page of its own was invisible: other chapters' pages linked a
+  // few of its skills, so no skill was "uncovered" (#195). Placed as the main page places a page: under the
+  // chapter most of its skill links point into.
+  await test('bin/learn wiki: a top-level chapter taught over 10 lessons or more with no chapter page placed under it is said, there and in the planner\'s snapshot', async () => {
+    const T = path.join(HOME, 'topics/zz-chapters');
+    const lesson = (i, skill) => JSON.stringify({ id: `2026-02-01.${i}`, ts: `2026-02-01T10:${String(i).padStart(2, '0')}:00.000Z`, role: 'tutor', kind: 'message', skills: [skill],
+      text: `Lesson ${i}. ` + 'The cell turns the energy of its food into a form it can spend, step by careful step, and each step is told here in plain words. '.repeat(2) });
+    try {
+      fs.mkdirSync(path.join(T, 'journal'), { recursive: true }); fs.mkdirSync(path.join(T, 'pages'));
+      fs.writeFileSync(path.join(T, 'topic.json'), JSON.stringify({ title: 'Chapters (synthetic)', target: 4, created: '2026-02-01', skills: [
+        { id: '1', name: 'Structure', children: [{ id: '1.1', name: 'Walls', level: 2 }, { id: '1.2', name: 'Rooms', level: 2 }] },
+        { id: '2', name: 'Energy', children: [{ id: '2.1', name: 'Fuel', level: 3 }, { id: '2.2', name: 'Burning', level: 3 }] },
+        { id: '3', name: 'Growth', children: [{ id: '3.1', name: 'Dividing', level: 1 }] }] }, null, 2));
+      const L = [lesson(1, '1.1'), lesson(2, '1.2'), ...Array.from({ length: 12 }, (_, k) => lesson(3 + k, k % 2 ? '2.2' : '2.1')), lesson(15, '3.1')];
+      fs.writeFileSync(path.join(T, 'journal', '2026-02-01.jsonl'), L.join('\n') + '\n');
+      // a chapter-1 page that links both of chapter 2's skills too: no skill uncovered, and still none of chapter 2's own
+      fs.writeFileSync(path.join(T, 'pages', 'structure.md'), '# Structure\n\n[Walls](skill:1.1), [rooms](skill:1.2) and [a wall](skill:1.1) again; they hold [fuel](skill:2.1) and [burning](skill:2.2).\n');
+      let out = learn('wiki', 'zz-chapters');
+      assert(/^Chapter 2 Energy taught over 12 lessons has no chapter page of its own/m.test(out) && !/Chapter 1 /.test(out) && !/Chapter 3 /.test(out) && !/that no chapter page links/.test(out), 'chapter 2 has no page of its own:\n' + out);
+      assert(/- wiki to review: [^\n]*1 chapters taught at length with no chapter page of their own/.test(learn('away', '--snapshot')), 'the planner counts it: ' + (learn('away', '--snapshot').match(/## Topic zz-chapters[^]*?- wiki to review[^\n]*/) || [''])[0]);
+      assert(JSON.parse(learn('wiki', 'zz-chapters', '--json'))[0].lonely[0].lessons === 12, 'in --json');
+      // a page of its own (most of its links into chapter 2): said no more
+      fs.writeFileSync(path.join(T, 'pages', 'energy.md'), '# Energy\n\n[Fuel](skill:2.1) is [burnt](skill:2.2) in the [rooms](skill:1.2).\n');
+      out = learn('wiki', 'zz-chapters');
+      assert(!/^Chapter \d/m.test(out), 'a page of its own: ' + out);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   await test('the cheat sheet\'s state: resume and bin/learn wiki say when it last changed; a skill that rises after that makes it BEHIND, said by level too', async () => {
     const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8'), old = new Date('2020-01-02T00:00:00Z');
     assert(/^Cheat sheet: empty/m.test(learn('wiki', 'cells')), 'an empty sheet (a title only) is said to be empty');
