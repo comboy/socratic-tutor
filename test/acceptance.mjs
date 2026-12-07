@@ -5064,9 +5064,14 @@ async function main() {
     fs.appendFileSync(css, '\n');
     await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
     fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace(/\n$/, ''));
+    // the restore is a change too: let its signal reach this page before it reloads, or it reaches
+    // the new one and leaves a reload pending that fires after 90 s of no input, in a later test
+    await sleep(900);
     assert(await page.eval(`document.querySelector('#askBox').value === 'half-typed'`), 'page reloaded under the learner');
     await page.click('#reloadBtn');
     await page.waitFor(`document.querySelector('#askBox')?.value === 'half-typed' && document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
+    await sleep(900);
+    assert(await page.eval(`document.querySelector('#reloadBtn').hidden`), 'a reload left pending on the new page (it fires after 90 s idle, in a later test)');
     await page.eval(`document.querySelector('#askBox').value = ''; localStorage['learn:draft:ask:demo'] = '""'`);
   });
   await test('waiting on you: the away button counts the agents\' decisions and what only the learner can fix, and opens their page; Yes with a line answers one (questions.md and the feedback item); Not now takes one out of the count; Done closes a fix; the gear keeps only its update dot', async () => {
@@ -5995,6 +6000,7 @@ async function main() {
       fs.appendFileSync(css, '\n');
       await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
       fs.writeFileSync(css, fs.readFileSync(css, 'utf8').replace(/\n$/, ''));
+      await sleep(900);   // (the restore's own signal, before the reload: see 'UI code change')
       await page.eval(`window.__notReloaded = 1`);
       await page.click('#reloadBtn');
       await page.waitFor(`!window.__notReloaded && document.querySelector('.track-tab.on') && document.querySelector('#thread .msg')`, { timeout: 5000 });
