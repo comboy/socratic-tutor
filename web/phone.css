@@ -102,3 +102,27 @@ html.phone .sheet-pad { padding: 12px 14px 18px; }
 html.phone .box-h { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
 /* the phone's own line, when nothing waits in it (learn.js phoneBar) */
 html.phone .phone-bar .btn { min-height: 38px; }
+html.phone .box-h .sub { display: none; }
+/* a phone on its side: the width is there, the height is not. The views join the controls' row,
+   the box's buttons and Send share one, so the conversation keeps some of the screen */
+@media (min-width: 601px) {
+  html.phone .topic-pick { flex: 0 1 160px; }
+  html.phone .views { order: 1; flex: 1 1 auto; min-width: 0; display: flex; padding: 2px; }
+  html.phone .views button { flex: 1 1 0; flex-direction: row; height: 30px; font-size: 12.5px; padding: 0 4px; }
+  html.phone .views button .ico { display: none; }   /* (the words say more, as on a narrow desktop) */
+  html.phone .views .count { position: static; transform: none; margin-left: -2px; font-size: 11px; }
+  html.phone .box-q { max-height: 22vh; }
+  html.phone .box-f { flex-wrap: nowrap; }
+  html.phone .box-f .quick { flex: 1 1 auto; }
+}
+/* and short: what the box repeats from the conversation gives way, so the conversation is still
+   there to read (the question stands right above, in its message) */
+@media (max-height: 500px) {
+  html.phone .box-q, html.phone .box-h .hideq { display: none; }
+  html.phone .phone-bar { flex-wrap: nowrap; padding: 4px 8px; }
+  html.phone .phone-bar .wb-text { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
+  html.phone .box-h { min-height: 32px; }
+  html.phone .box-f { padding: 3px 6px; }
+  html.phone .box-f .quick .btn, html.phone .box-f .send-btn { height: 34px; min-height: 34px; }
+  html.phone .box textarea.input { min-height: 44px; }
+}

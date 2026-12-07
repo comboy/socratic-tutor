@@ -6419,6 +6419,12 @@ async function main() {
       const pop = await page.eval(`(() => { const b = document.querySelector('.popover').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()`);
       await page.key('Escape');
       assert(pop, 'the tutor popover fits the phone');
+      // on its side: the views join the controls' row, and the conversation keeps part of the height
+      await page.phone(844, 390);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      const side = await page.eval(`({ phone: document.documentElement.classList.contains('phone'), sw: document.documentElement.scrollWidth, bar: document.querySelector('.toolbar').offsetHeight, read: document.querySelector('#threadScroll').clientHeight })`);
+      await page.shot('phone-landscape');
+      assert(side.phone && side.sw <= 844 && side.bar < 60 && side.read >= 60, 'a phone on its side: ' + JSON.stringify(side));
     } finally {
       await page.size(1400, 900);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
