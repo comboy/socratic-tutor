@@ -236,7 +236,11 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   and the learner's card says "mentioned, not explained yet"); `wiki:` eight lessons on this skill
   since its pages were last written (then every four), with the terms they used that have no
   page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
-  by what is written on it (the visual's `parts:` line), its colour or panel.
+  by what is written on it (the visual's `parts:` line), its colour or panel; `asked before:` the
+  box is close to one the learner answered hours or days ago; `no grade:` 2 or more of the last 8
+  questions they answered in 24 h closed without a grade (ahead of the lesson, a named guess, a
+  slip asked about), said under the first box after each new one: check that the fact this box's
+  answer turns on was given, and if not, give it above the box with `post --corrects`.
 - A refused post says `not posted: …` and exits 1. When you send several posts in one command,
   join them with `&&`, not `;` or new lines: after a refusal the later ones would still go out,
   and the refusal is easy to miss above their output (a review question went under the wrong

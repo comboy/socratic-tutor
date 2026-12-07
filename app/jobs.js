@@ -111,7 +111,8 @@ function counts() {
 }
 
 // What it cost since the last look at the whole: per topic, how long the learner waited, how long the
-// replies were, which of their messages read like a miss (app/signals.js); how big a tutor's start
+// replies were, which of their messages read like a miss, how many answered questions closed without
+// a grade (app/signals.js); how big a tutor's start
 // is (resume's size) and how big its sessions grew. Measured, so the report's first section can say
 // whether a change helped. -> lines
 function processSignals(st, since) {
