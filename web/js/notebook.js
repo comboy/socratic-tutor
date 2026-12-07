@@ -7,12 +7,12 @@
 // is not wiki outside that Wiki top bar menu item", 2026-12-04). These tabs were wiki tabs, so the
 // wiki read as a dashboard with articles in it. The top bar holds six views (docs/design.md), so
 // this one took Stats' place (key 5) and Stats became a part of its Progress tab.
-import { h, store, flatSkills, levelOf, lvChip, meter, fmtLevel, fmtDate, skillById, overall, LEVEL_NAMES, lvClass, relDays } from './util.js';
+import { h, store, flatSkills, levelOf, lvChip, meter, fmtLevel, fmtDate, skillById, overall, LEVEL_NAMES, lvClass, relDays, navLink } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { plain } from './md.js';
 import { roundState } from './rounds.js';
 import { icon } from './icons.js';
-import { app, go, learner, getJSON } from './app.js';
+import { app, go, hrefTo, learner, getJSON } from './app.js';
 import { group, noteRow, NOTE_KIND, openDock, termEntry } from './panels.js';
 import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
@@ -57,7 +57,7 @@ const P = {
     if (L.length) el.append(sheet(group([icon('palette'), 'Colours in diagrams', h('span', { class: 'count', text: String(L.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'one colour per thing, the same in every diagram and highlight' })]),
       h('div', { class: 'vlg-list hl-scope' }, ...L.map(x => { const t = x.term ? termEntry(x.term) : null; return h('div', { class: 'vlg-row', 'data-k': x.key },
         h('span', { class: 'vl-sw', style: { background: x.color } }), h('span', { text: x.label || x.key }),
-        t ? h('button', { class: 'chip chip-btn', onclick: () => go('wiki', 'term', t.term) }, icon('book'), t.term) : h('span'),
+        t ? navLink(hrefTo('wiki', 'term', t.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', t.term) }, icon('book'), t.term) : h('span'),
         h('span', { class: 'vlg-key', title: 'key: {{text|key}} in messages, ctx.color(key) in drawings', text: x.key })); }))));
   },
   progress(el) { progress(el); },

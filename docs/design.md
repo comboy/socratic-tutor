@@ -15,9 +15,11 @@ a minimalist "modern web" page.
   the address work as on any page. A plain click stays the app's (the side panel, the hover cards,
   a block shown in place); only a click with a modifier goes to the browser. The learner asked for
   it (#202: "I should be able to open it in a new tab"). The links in rendered text get their
-  address in `md.js` (`refHref`) and the glossary words in `rich.js`; a new place to link to
-  needs an address `app.js` route() opens on a fresh page. Links are not draggable, so a
-  selection (for "Ask about this") can start on one as on the words around it.
+  address in `md.js` (`refHref`) and the glossary words in `rich.js`; a chip, a row or a button
+  that leads to a place (the wiki's lists, the side panel's "Open its page", a message line) is
+  made with `util.js` `navLink` and `app.js` `hrefTo`, and keeps its button's look. A new place
+  to link to needs an address `app.js` route() opens on a fresh page. Links in text are not
+  draggable, so a selection (for "Ask about this") can start on one as on the words around it.
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
   (`--lv0..5`), answer is blue, ask is violet, verdicts are green/amber/red, map regions are tinted
   (`--r0..5`), highlight keys cycle `--k0..5`. Decorative colour would dilute that meaning, and

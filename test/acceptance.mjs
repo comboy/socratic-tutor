@@ -3066,7 +3066,7 @@ async function main() {
       await page.size(1280, 720);
       await page.nav(`${BASE}/#/demo/wiki`, 900);
       const r = await page.waitFor(`(() => { const v = document.querySelector('.view'); if (!v || !document.querySelector('.mp-contents')) return null; const box = v.getBoundingClientRect();
-        return { pages: [...v.querySelectorAll('.view-body button')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
+        return { pages: [...v.querySelectorAll('.view-body button, .view-body a')].filter(b => /^Extra page \\d+$/.test(b.textContent.trim())).length,
           tabs: [...v.querySelectorAll('.tab')].map(t => { const b = t.getBoundingClientRect(); return b.left >= box.left - 1 && b.right <= box.right + 1 && b.height > 10; }),
           all: [...v.querySelectorAll('.ov-all')].map(b => b.textContent) }; })()`, { timeout: 4000 });
       assert(r.pages === 14, 'every page is listed: ' + r.pages);
@@ -3680,6 +3680,56 @@ async function main() {
     } finally {
       if (opened.length) await page.closeTabs(opened.map(t => t.id));
       fs.rmSync(pageFile, { force: true });
+      await page.front().catch(() => {});
+    }
+  });
+  await test('what leads to a place in the wiki and the side panel is a real link too (#202): chips, rows, "Open its page", a message line carry its address; a plain click goes as before, Ctrl+click opens a new tab', async () => {
+    let opened = [];
+    try {
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/wiki`, 1200);
+      await page.waitFor(`document.querySelector('.mp-contents .mp-terms .chip')`, { timeout: 5000 });
+      const home = await page.eval(`(() => { const a = e => e && e.tagName + ' ' + e.getAttribute('href'); return { chip: a([...document.querySelectorAll('.mp-terms .chip')].find(c => c.textContent === 'token')),
+        ch: a(document.querySelector('.mp-ch[data-skill="1"] .mp-ch-h')), sk: a(document.querySelector('.mp-sk-h')), pages: a([...document.querySelectorAll('.mp-links .btn')].find(b => /^Pages/.test(b.textContent))) }; })()`);
+      assert(home.chip === 'A #/demo/wiki/term/token' && home.ch === 'A #/demo/wiki/skill/1' && /^A #\/demo\/wiki\/skill\/1\.1$/.test(home.sk) && home.pages === 'A #/demo/wiki/pages', 'the main page: ' + JSON.stringify(home));
+      // a plain click: the term's page, in this tab, as before
+      await page.eval(`[...document.querySelectorAll('.mp-terms .chip')].find(c => c.textContent === 'token').id = 'zz-chip'`);
+      await page.click('#zz-chip', 800);
+      assert(await page.eval(`location.hash === '#/demo/wiki/term/token' && document.querySelector('#center .title-block h2')?.firstChild?.textContent === 'token'`), 'a plain click on a term chip opens its page here');
+      // its page: the skill chip, the message lines
+      const pg = await page.eval(`(() => { const a = e => e && e.tagName + ' ' + e.getAttribute('href'); return { skill: a(document.querySelector('#center .title-meta .chip-btn')), msg: a(document.querySelector('#center .msgline')), id: document.querySelector('#center .msgline')?.querySelector('.msgline-id') && document.querySelector('#center .msgline').getAttribute('href').split('/').pop() }; })()`);
+      assert(pg.skill === 'A #/demo/wiki/skill/1.1' && /^A #\/demo\/learn\/m\/2026-/.test(pg.msg), 'the term page: ' + JSON.stringify(pg));
+      // the glossary: a name, and Enter in its filter still opens the first
+      await page.eval(`location.hash = '#/demo/wiki/glossary'`); await sleep(700);
+      assert(await page.eval(`document.querySelector('.sheet .gl-name').tagName === 'A' && /^#\\/demo\\/wiki\\/term\\//.test(document.querySelector('.sheet .gl-name').getAttribute('href'))`), 'a glossary name is a link');
+      await page.eval(`(() => { const q = document.querySelector('.sheet input[type=search]'); q.value = 'tokenizer'; q.dispatchEvent(new Event('input')); q.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); })()`); await sleep(700);
+      assert(await page.eval(`location.hash === '#/demo/wiki/term/tokenizer'`), 'Enter in the filter: ' + await page.eval('location.hash'));
+      // the side panel: "Open its page", a message line, the glossary's rows; a plain click stays in the panel
+      await page.eval('location.hash = "#/demo/learn"'); await sleep(900);
+      await page.eval(`(() => { document.querySelector('.dock-head .seg button').click(); })()`); await sleep(300);
+      const gl = await page.eval(`(() => { const i = [...document.querySelectorAll('#dock .gl-item')].find(x => /^temperature/.test(x.querySelector('.gl-term')?.textContent || '')); i.id = 'zz-gli'; return i.tagName + ' ' + i.getAttribute('href'); })()`);
+      assert(gl === 'A #/demo/wiki/term/temperature', 'a row of the side panel\'s glossary: ' + gl);
+      await page.click('#zz-gli', 600);
+      const dock = await page.eval(`(() => { const a = [...document.querySelectorAll('#dock .actions .btn')].find(b => /Open its page|Open in wiki/.test(b.textContent)), m = document.querySelector('#dock .msgline'); if (m) m.id = 'zz-ml';
+        return { title: document.querySelector('#dock .title-block h2')?.firstChild?.textContent, open: a && a.tagName + ' ' + a.getAttribute('href'), msg: m && m.tagName + ' ' + m.getAttribute('href'), hash: location.hash }; })()`);
+      assert(dock.title === 'temperature' && dock.open === 'A #/demo/wiki/term/temperature' && /^A #\/demo\/learn\/m\/2026-/.test(dock.msg) && dock.hash === '#/demo/learn', 'the term in the side panel: ' + JSON.stringify(dock));
+      await page.click('#zz-ml', 600);
+      assert(await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'a plain click on a message line: the message in the side panel, as before');
+      // Ctrl+click on "Show in conversation": a new tab at the message; this one as it was
+      const show = await page.eval(`(() => { const b = [...document.querySelectorAll('#dock .actions .btn')].find(b => /Show in conversation/.test(b.textContent)); b.id = 'zz-show'; return b.tagName + ' ' + b.getAttribute('href'); })()`);
+      assert(/^A #\/demo\/learn\/m\/2026-/.test(show), '"Show in conversation": ' + show);
+      const before = await page.tabs(), at = await page.center('#zz-show');
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await page.tabs()).length > before.length, 'a tab opened by Ctrl+click', 5000);
+      opened = (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+      await page.front();
+      assert(opened.length === 1 && opened[0].url.endsWith(show.slice(2)) && await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'Ctrl+click: ' + JSON.stringify(opened));
+      // a fresh page on a message line's address: the conversation at it
+      const id = show.split('/').pop();
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn/m/${id}`, 900);
+      await page.waitFor(`document.querySelector('[id="m-${id}"].flash')`, { timeout: 6000 });
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
       await page.front().catch(() => {});
     }
   });
@@ -7021,7 +7071,7 @@ async function main() {
       await page.tap('#zz-phone-term', 600);
       await page.tap('.dock-head .seg button', 300);
       await page.tap('.dock-body .gl-item', 400);
-      await page.eval(`[...document.querySelectorAll('.dock-body button')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
+      await page.eval(`[...document.querySelectorAll('.dock-body button, .dock-body a')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
       s = await dockPage();
       assert(!s.dock && !s.overlay && /^#\/demo\/wiki\/term\//.test(s.hash), 'the term\'s page, the panel closed: ' + JSON.stringify(s));
       await page.eval(`history.back()`); await sleep(500);

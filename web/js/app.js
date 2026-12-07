@@ -213,8 +213,10 @@ async function onEvent(m) {
 }
 
 // ---------------------------------------------------------------- routing
+// the address of a view of this topic: what go() goes to, and a link's href (util.js navLink)
+export const hrefTo = (view, ...args) => `#/${app.topic.slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`;
 export function go(view, ...args) {
-  const hash = `#/${app.topic.slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`;
+  const hash = hrefTo(view, ...args);
   const to = () => { if (location.hash !== hash) location.hash = hash; else route(); };
   // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
   // the panel's history entries go first, and the new place comes on the entry under them. Pushed

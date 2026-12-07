@@ -7,6 +7,18 @@ export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// Something that leads to a place (a term's page, a message, a skill), drawn with the classes of the
+// button it was, as a real link: its address in href (app.js hrefTo), so a middle or Ctrl/⌘ click
+// and "Open link in new tab" open it in a new tab (#202, docs/design.md). A plain click does what
+// the button did (onclick: the app's own way there, which keeps the side panel and the history
+// right); a click with a modifier is the browser's.
+export function navLink(href, { onclick, class: cls = '', ...attrs } = {}, ...kids) {
+  return h('a', { ...attrs, href, class: (cls + ' navlink').trim(), onclick: e => {
+    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    e.preventDefault();
+    onclick?.(e);
+  } }, ...kids);
+}
 // A phone (docs/design.md, "A phone is for short things"). Two questions, kept apart:
 // - the layout (html.phone, set in index.html before the first paint and kept current by app.js):
 //   a narrow window, or a phone turned sideways: a touch screen whose short side is a phone's.

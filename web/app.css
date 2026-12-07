@@ -80,6 +80,9 @@
 html, body { height: 100%; margin: 0; }
 body { background: var(--main); color: var(--fg); font: 13.5px/1.45 var(--sans); overflow: hidden; -webkit-font-smoothing: antialiased; }
 button { font: inherit; color: inherit; }
+/* a button that leads somewhere, made a real link (util.js navLink): as the button was, under its own
+   classes (no weight: any class's rule wins) */
+:where(a.navlink) { display: inline-block; color: inherit; text-decoration: none; text-align: center; cursor: pointer; }
 kbd { font: 10.5px/1 var(--mono); padding: 2px 4px; border: 1px solid var(--line); border-radius: 4px; color: var(--muted); background: var(--well); }
 code { font-family: var(--mono); font-size: .9em; }
 .ico { width: 16px; height: 16px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
@@ -1307,7 +1310,7 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 .mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }
 .mp-ch { border-bottom: 1px solid var(--line); padding-bottom: 4px; } .mp-ch:last-child { border-bottom: 0; }
 .mp-ch-h { display: flex; align-items: center; gap: 9px; width: 100%; min-height: 32px; padding: 4px 12px; margin-bottom: 4px; border: 0; border-bottom: 1px solid var(--line-soft); background: var(--band); color: var(--fg-strong); font: inherit; text-align: left; }
-button.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover { background: var(--hover); }
+button.mp-ch-h, a.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover, a.mp-ch-h:hover { background: var(--hover); }
 .mp-ch-h b { flex: 1; min-width: 0; font-size: 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mp-ch-h .sid, .mp-sk-h .sid, .chip.fogged .sid { font: 11px var(--mono); color: var(--faint); } .chip.fogged .sid { margin-right: 5px; }
 /* hundreds of term pages: one line each (the page itself is a click away), so the list stays a list */
