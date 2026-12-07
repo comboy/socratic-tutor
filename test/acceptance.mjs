@@ -7005,7 +7005,7 @@ async function main() {
       await page.tap(`${sel} .visual-big-btn`, 500);
       v = await view();
       assert(v.big && v.cover && v.svgW === 600 && v.px >= 11.5 && v.close && v.vizBig && v.count === '2 / 3' && v.sw <= 390 && v.hint, 'full screen: over the screen, at its own size, the same step: ' + JSON.stringify(v));
-      await page.shot('phone-visual-full');
+      await page.shot('phone-visual-full'); await page.dark(false); await sleep(200); await page.shot('phone-visual-full-light'); await page.dark(true);
       // still live: Next steps it there
       await page.tap(`${sel} .sc-main`, 400);
       assert((await view()).count === '3 / 3', 'the steps work in the full screen view');
@@ -7020,6 +7020,47 @@ async function main() {
       await page.key('Escape'); await sleep(400);
       v = await view();
       assert(!v.big && !v.vizBig, 'closed by Esc: ' + JSON.stringify(v));
+      // the same picture in the side panel (a message opened there): full screen over the panel; Back
+      // and Esc close the picture and leave the panel as it was (one Back closed both, or stepped the
+      // panel back under it; Esc closed the panel and left an entry with nothing open)
+      const hist = () => page.eval(`({ len: history.length, overlay: !!history.state?.overlay, vizBig: history.state?.vizBig || 0, dock: document.body.classList.contains('dock-open'), big: document.querySelectorAll('.viz-visual.viz-big').length, on: document.documentElement.classList.contains('viz-big-on') })`);
+      const dsel = `#dock .viz-visual[data-visual="ball-noted"]`;
+      const base = await hist();
+      await page.eval(`import('/js/panels.js').then(m => m.openDock('msg', '${id}'))`);
+      await page.waitFor(`!!document.querySelector('${dsel} .sc-svg circle')`);
+      const inDock = await hist();
+      for (const how of ['back', 'esc']) {
+        await page.tap(`${dsel} .visual-big-btn`, 400);
+        const open = await hist();
+        if (how === 'back') await page.eval(`history.back()`); else await page.key('Escape');
+        await sleep(400);
+        const after = await hist();
+        assert(open.big === 1 && open.dock && after.dock && after.overlay && !after.big && !after.vizBig && !after.on && after.len === open.len,
+          `full screen inside the side panel, closed by ${how}: the panel stays: ` + JSON.stringify({ base, inDock, open, after }));
+      }
+      await page.eval(`history.back()`); await sleep(400);
+      v = await hist();
+      assert(!v.dock && !v.overlay && !v.big, 'then Back closes the panel: ' + JSON.stringify(v));
+      // somewhere else from inside the picture full screen (a link in its note, a term in it on a wiki
+      // page): its entry goes first, and Back from there comes back to the conversation, not to a dead entry
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBase: 1 }, '')`);
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      await page.eval(`import('/js/app.js').then(m => m.go('wiki'))`);
+      await page.waitFor(`location.hash === '#/cells/wiki'`); await sleep(300);
+      const away = await hist();
+      await page.eval(`history.back()`);
+      await page.waitFor(`location.hash === '#/cells/learn' && !!document.querySelector('${sel} .sc-svg circle')`); await sleep(300);
+      v = { ...(await hist()), zzBase: await page.eval(`history.state?.zzBase === 1`) };
+      assert(!away.vizBig && !away.big && !away.on && v.zzBase && !v.vizBig && !v.big && away.len === v.len, 'away from a full screen picture and back: ' + JSON.stringify({ away, v }));
+      // a window widened past a phone's width with the picture full screen (and a panel opened from a
+      // label inside it): their entries go with them, the desktop's next Back is a real one (#189)
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBase: 1 }, '')`);
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      await page.eval(`import('/js/panels.js').then(m => m.openDock('term', 'organelle'))`); await sleep(400);
+      const deep = await hist();
+      await page.size(1400, 900); await sleep(600);
+      v = { ...(await hist()), zzBase: await page.eval(`history.state?.zzBase === 1`), cls: await page.eval(`!!document.querySelector('.viz-big')`) };
+      assert(deep.vizBig && deep.overlay && v.zzBase && !v.vizBig && !v.overlay && !v.cls && !v.on, 'widened from a full screen picture with a panel over it: back on the entry from before: ' + JSON.stringify({ deep, v }));
       // on its side: the whole picture at its own size, nothing to scroll
       await page.phone(844, 390);
       await page.nav(`${BASE}/#/cells/learn`, 1500);

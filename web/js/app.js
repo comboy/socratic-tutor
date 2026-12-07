@@ -218,10 +218,15 @@ export function go(view, ...args) {
   // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
   // the panel's history entries go first, and the new place comes on the entry under them. Pushed
   // over them, they stayed behind it, and Back from the page went to them: Back presses that did
-  // nothing visible, as many as the panel had steps.
-  if (phoneLayout() && overlayOpen() && history.state?.overlay) {
-    closeOverlays();
-    if (closingByBack) { afterBack = to; return; }
+  // nothing visible, as many as the panel had steps. A picture full screen (viz/visual.js bigView:
+  // a link in its note, a term tapped in it on a wiki page) the same: an entry each, which its
+  // popstate takes down.
+  const st = history.state || {};
+  const n = phoneLayout() ? (overlayOpen() && st.overlay ? dropDockSteps() + 1 : 0) + (st.vizBig || 0) : 0;
+  if (n) {
+    document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
+    document.body.classList.remove('dock-open'); $('#dockBtn').classList.remove('on');
+    closingByBack = true; afterBack = to; history.go(-n); return;
   }
   to();
 }
@@ -478,8 +483,9 @@ function layoutChanged() {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
   } else {
-    const steps = dropDockSteps();
-    if (history.state?.overlay) { closingByBack = true; history.go(-(steps + 1)); }
+    // (and a picture full screen, viz/visual.js bigView: an entry each, its popstate takes it down)
+    const n = dropDockSteps() + (history.state?.overlay ? 1 : 0) + (history.state?.vizBig || 0);
+    if (n) { closingByBack = true; history.go(-n); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
   }
 }
@@ -506,8 +512,12 @@ export function closeOverlays() {
   if (!document.body.classList.contains('left-closed')) setLeft(false);
   if (document.body.classList.contains('dock-open')) setDock(false);
 }
-addEventListener('popstate', () => {
+addEventListener('popstate', e => {
   if (closingByBack) { closingByBack = false; const f = afterBack; afterBack = null; f?.(); return; }
+  // a Back that takes down a picture shown full screen (viz/visual.js bigView) is the picture's: a
+  // panel it was opened in stays as it was (one Back closed both, or stepped the panel back under it).
+  // (visual.js's listener may run first and take it down: it marks the event)
+  if (e.vizBigDown || $$('.viz-visual.viz-big').some(b => +b.dataset.bigAt > (history.state?.vizBig || 0))) return;
   if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
 

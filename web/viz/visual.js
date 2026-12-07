@@ -45,24 +45,40 @@ function fail(box, msg) {
 // screen at its own size: whole with the phone turned sideways, scrolled sideways inside itself
 // held upright. It closes as the side panels do: its button, Esc, and the phone's Back (a history
 // entry of its own, `vizBig`, so a glossary card opened from a label inside it closes first).
+// vizBig counts the pictures open full screen under that entry and the box keeps its own number
+// (data-big-at): a picture full screen in the side panel over one in the conversation is a second,
+// and Back takes down the top one only. app.js reads the same two (its popstate: a Back that closes
+// a picture leaves the panel under it; a window widened past a phone's width takes the entries back).
+const bigDepth = () => history.state?.vizBig || 0;
 function bigView(box, on) {
   if (on === box.classList.contains('viz-big')) return;
-  if (!on && history.state?.vizBig) return history.back();   // (popstate below takes it down)
-  box.classList.toggle('viz-big', on);
-  document.documentElement.classList.toggle('viz-big-on', on);
-  if (on) { history.pushState({ ...(history.state || {}), vizBig: true }, ''); box.scrollTop = 0; wideHint(); }
-  else box.scrollIntoView({ block: 'nearest' });
+  if (!on && +box.dataset.bigAt === bigDepth()) return history.back();   // (popstate below takes it down)
+  if (!on) return takeDown(box);
+  const d = bigDepth() + 1;
+  box.dataset.bigAt = d; box.classList.add('viz-big'); document.documentElement.classList.add('viz-big-on');
+  history.pushState({ ...(history.state || {}), vizBig: d }, ''); box.scrollTop = 0; wideHint();
 }
+function takeDown(box) {
+  box.classList.remove('viz-big', 'viz-wide'); delete box.dataset.bigAt;
+  if (!document.querySelector('.viz-visual.viz-big')) document.documentElement.classList.remove('viz-big-on');
+  box.scrollIntoView({ block: 'nearest' });
+}
+const bigOnes = () => [...document.querySelectorAll('.viz-visual.viz-big')];
 // (held upright, a picture wider than the screen says how to see all of it)
 function wideHint() {
-  const b = document.querySelector('.viz-visual.viz-big'), st = b?.querySelector('.sc-stage');
-  if (b) b.classList.toggle('viz-wide', !!st && st.scrollWidth > st.clientWidth + 1);
+  for (const b of bigOnes()) { const st = b.querySelector('.sc-stage'); b.classList.toggle('viz-wide', !!st && st.scrollWidth > st.clientWidth + 1); }
 }
 addEventListener('resize', wideHint);
-addEventListener('popstate', () => { const b = document.querySelector('.viz-visual.viz-big'); if (b && !history.state?.vizBig) { b.classList.remove('viz-big'); document.documentElement.classList.remove('viz-big-on'); b.scrollIntoView({ block: 'nearest' }); } });
+addEventListener('popstate', e => {
+  for (const b of bigOnes()) if (+b.dataset.bigAt > bigDepth()) { takeDown(b); e.vizBigDown = true; }   // (app.js's listener may come after this one)
+  if (!bigOnes().length) document.documentElement.classList.remove('viz-big-on');   // (one drawn again while it was open)
+});
+// Esc: the top picture, when nothing covers it (a side panel opened over one in the conversation
+// closes first, app.js; one inside the panel is over it)
 addEventListener('keydown', e => {
-  const b = document.querySelector('.viz-visual.viz-big');
-  if (e.key === 'Escape' && b && !document.body.classList.contains('dock-open') && document.body.classList.contains('left-closed') && !document.querySelector('.popover, .search-overlay, .lightbox')) { e.preventDefault(); e.stopPropagation(); bigView(b, false); }
+  if (e.key !== 'Escape' || document.querySelector('.popover, .search-overlay, .lightbox')) return;
+  const b = bigOnes().sort((x, y) => y.dataset.bigAt - x.dataset.bigAt)[0];
+  if (b && (b.closest('#dock') || (!document.body.classList.contains('dock-open') && document.body.classList.contains('left-closed')))) { e.preventDefault(); e.stopPropagation(); bigView(b, false); }
 }, true);
 
 register('visual', (box, spec, ctx) => {
