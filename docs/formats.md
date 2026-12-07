@@ -22,7 +22,7 @@ never contains any. Layout:
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/wiki-read.json` | `{ "terms/dna.md": "<ISO time>", … }`: when an editor last read a page against the lessons and left it as it was; `bin/learn wiki` counts "since the page was written" from that time when it is later than the page's own (docs/jobs/wiki.md) | `bin/learn wiki <t> --read <file>…` |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
-| `topics/<slug>/uploads/` | files the learner attached to a message (images, PDFs), named `<date>-<words>.<ext>`; on this computer only: the data repo ignores the folder (`topics/*/uploads/` in its `.gitignore`), so they are in no commit and no pushed backup; one no message names goes when taken out of the box, or a week after it was attached (the server's sweep at start) | the server (`app/uploads.js`), never by hand |
+| `topics/<slug>/uploads/` | files the learner attached to a message (any type: images, PDFs, a CSV, …), named `<date>-<words>.<ext>`; on this computer only: the data repo ignores the folder (`topics/*/uploads/` in its `.gitignore`), so they are in no commit and no pushed backup; one no message names goes when taken out of the box, or a week after it was attached (the server's sweep at start) | the server (`app/uploads.js`), never by hand |
 | `topics/<slug>/visuals/` | drawings and animations prepared ahead: `<name>.js`, the topic's drawing kit `_kit.js`, `STYLE.md`, `requests.md` (the queue), generated `index.json` (`docs/visuals.md`) | the visuals job, you; `bin/learn visuals` |
 | `topics/<slug>/journal/YYYY-MM-DD.jsonl` | every message both ways, grades, level changes, tags (format below) | `bin/learn` only, never by hand |
 | `learner/profile.md` | who the learner is, how they like to be taught (all topics) | tutors, reviewer job, the learner |
@@ -640,11 +640,16 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   `files` (an answer or ask): what the learner attached in the box, `[{ "name":
   "2026-12-04-lab-sheet.png", "type": "image/png", "size": 183214, "orig": "IMG_0042.png" }]`.
   `name` is the file in the topic's `uploads/` (made by the server: date, words of the original
-  name, a number when taken; only PNG, JPEG, GIF, WebP and PDF, told by their bytes, 20 MB at
-  most), `orig` what the file was called on the learner's side. A message with files may have an
+  name, a number when taken; any file, 20 MB at most), `orig` what the file was called on the
+  learner's side. `type` is `image/png|jpeg|gif|webp` or `application/pdf` when the bytes are one
+  (whatever the name said), otherwise `application/octet-stream`, and the name keeps the file's own
+  extension (`.csv`, `.txt`; `.bin` with none, or when it claimed `.png`/`.pdf` but isn't). A message with files may have an
   empty `text` (a photo of their working is an answer), and with files it is never `noteOnly`.
-  The UI shows images small under the message (a click enlarges) and a PDF as a chip that opens
-  it; `/uploads/<slug>/<name>` serves them under the same access rules as the API.
+  The UI shows images small under the message (a click enlarges), a PDF as a chip that opens
+  it, any other file as a chip with its extension, name and size that downloads it;
+  `/uploads/<slug>/<name>` serves them under the same access rules as the API, and serves any file
+  that isn't an image or PDF as `application/octet-stream`, `attachment` (never as a page of the
+  app's origin: what loads there reaches agents that run commands).
   A line the learner began with `?` (not `??` or `?!`, not in a code fence) is a question of their
   own and stays in `text` where it was asked (`asks` of `splitToTutor` lists them; `wait` prints
   them apart, the UI marks them, the Questions page counts each as asked). An `answer` that is

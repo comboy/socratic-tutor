@@ -1,4 +1,5 @@
-// Files attached to a message: a photo of a lab sheet, a page of working, a PDF (feedback #105, the
+// Files attached to a message: a photo of a lab sheet, a page of working, a PDF, a CSV export, any
+// file (any type since 2026-12-07: the learner's own system, they said) (feedback #105, the
 // learner said yes 2026-12-03, and "it shouldn't impact learning negatively"). So it stays out of
 // the way: one small clip button in the box's footer, and a drop or a paste on the box does the
 // same; nothing else on screen until a file is there. A file is uploaded the moment it is added
@@ -12,6 +13,8 @@
 import { h, store } from './util.js';
 import { icon } from './icons.js';
 
+// what the app shows by itself, sent as their own type; any other file goes as application/octet-stream
+// (app/uploads.js BODY_TYPES) and comes back as a chip that downloads it
 const TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp', 'application/pdf'];
 const MAX = 20 * 1024 * 1024;   // (app/uploads.js MAX_BYTES)
 const saved = key => store.get('att:' + key, []);
@@ -22,6 +25,9 @@ const trays = new Map();   // key -> the tray on screen now (the box is redrawn 
 const url = (slug, name) => `/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
 const kb = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/.test(f.name || '');
+const isImage = f => /^image\//.test(f.type || '') && !/\.bin$/.test(f.name || '');
+// the label on a chip: PDF, or the file's extension (CSV, TXT, …)
+const label = f => isPdf(f) ? 'PDF' : String(f.name || '').split('.').pop().toUpperCase().slice(0, 5);
 
 function redraw(key, slug) {
   const t = trays.get(key);
@@ -34,10 +40,9 @@ function add(key, slug, file) {
   const item = { id: Math.random().toString(36).slice(2), orig: file.name || 'file' };
   list.push(item);
   const drop = () => { list.splice(list.indexOf(item), 1); redraw(key, slug); };
-  if (!TYPES.includes(file.type)) item.error = 'only images (PNG, JPEG, GIF, WebP) and PDFs';
-  else if (file.size > MAX) item.error = `${kb(file.size)}: the limit is ${MAX >> 20} MB`;
+  if (file.size > MAX) item.error = `${kb(file.size)}: the limit is ${MAX >> 20} MB`;
   if (item.error) { item.drop = drop; redraw(key, slug); return; }
-  item.promise = fetch(`/api/upload?topic=${encodeURIComponent(slug)}&name=${encodeURIComponent(item.orig)}`, { method: 'POST', headers: { 'content-type': file.type }, body: file })
+  item.promise = fetch(`/api/upload?topic=${encodeURIComponent(slug)}&name=${encodeURIComponent(item.orig)}`, { method: 'POST', headers: { 'content-type': TYPES.includes(file.type) ? file.type : 'application/octet-stream' }, body: file })
     .then(async r => {
       const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
       if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
@@ -59,7 +64,7 @@ function fillTray(tray, key, slug) {
   };
   tray.replaceChildren(
     ...done.map(f => h('span', { class: 'att-chip', title: `${f.orig || f.name} · ${kb(f.size)} · goes with your next message` },
-      isPdf(f) ? h('span', { class: 'att-pdf', text: 'PDF' }) : h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }),
+      isImage(f) ? h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }) : h('span', { class: 'att-pdf' + (isPdf(f) ? '' : ' att-other'), text: label(f) }),
       h('span', { class: 'att-name', text: f.orig || f.name }),
       h('button', { class: 'icon-btn att-x', title: 'Remove it from this message', onclick: () => remove(f.name) }, icon('close')))),
     ...list.map(it => h('span', { class: 'att-chip' + (it.error ? ' att-err' : ' att-up'), role: it.error ? 'alert' : 'status', title: it.error || 'Uploading…' },
@@ -91,11 +96,11 @@ export function attachBox(key, slug) {
   trays.set(key, tray); current = { key, slug, tray };
   fillTray(tray, key, slug);
   verify(key, slug);
-  const input = h('input', { type: 'file', accept: TYPES.join(','), multiple: '', hidden: '' });
+  const input = h('input', { type: 'file', multiple: '', hidden: '' });
   input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
   // (the input beside the button, not in it: its click would reach the button again)
   const button = h('span', { class: 'attach' }, input,
-    h('button', { class: 'icon-btn attach-btn', title: 'Attach a photo or a PDF (or drop / paste it on the box): it goes with this message, and stays on this computer', onclick: () => input.click() }, icon('clip')));
+    h('button', { class: 'icon-btn attach-btn', title: 'Attach a file: a photo, a PDF, a CSV, anything (or drop / paste it on the box): it goes with this message, and stays on this computer', onclick: () => input.click() }, icon('clip')));
   return {
     tray, button,
     // drop and paste on the box: a file is attached, text is left to the box
@@ -150,10 +155,14 @@ export function moveAttached(from, to) {
   save(to, [...into, ...have.filter(f => !names.has(f.name))]);
   save(from, []);
 }
-// under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens it
+// under a message: the pictures small (a click shows them large, rich.js), a PDF as a chip that opens
+// it, any other file as a chip with its name and size that downloads it (the server serves it as a download)
 export function filesNode(e, slug) {
   if (!e.files?.length) return null;
-  return h('div', { class: 'md msg-files' }, ...e.files.map(f => isPdf(f)
-    ? h('a', { class: 'att-file', href: url(slug, f.name), target: '_blank', rel: 'noopener', title: `${f.orig || f.name} · ${kb(f.size)} · opens in a new tab` }, h('span', { class: 'att-pdf', text: 'PDF' }), h('span', { class: 'att-name', text: f.orig || f.name }))
-    : h('img', { class: 'msg-file-img', src: url(slug, f.name), alt: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)}`, loading: 'lazy' })));
+  return h('div', { class: 'md msg-files' }, ...e.files.map(f => isImage(f)
+    ? h('img', { class: 'msg-file-img', src: url(slug, f.name), alt: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)}`, loading: 'lazy' })
+    : isPdf(f)
+      ? h('a', { class: 'att-file', href: url(slug, f.name), target: '_blank', rel: 'noopener', title: `${f.orig || f.name} · ${kb(f.size)} · opens in a new tab` }, h('span', { class: 'att-pdf', text: 'PDF' }), h('span', { class: 'att-name', text: f.orig || f.name }))
+      : h('a', { class: 'att-file', href: url(slug, f.name), download: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)} · downloads it` },
+        h('span', { class: 'att-pdf att-other', text: label(f) }), h('span', { class: 'att-name', text: f.orig || f.name }), h('span', { class: 'att-size', text: kb(f.size) }))));
 }

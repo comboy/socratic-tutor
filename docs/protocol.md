@@ -99,14 +99,19 @@ and a line that you've taken it in is reply enough (a normal `post`, no `--grade
 may not have recorded one. This is not the `>` block of an ask with `quote=<id>`: that one is the
 tutor's text the learner selected, it stays in the message, and what follows it is the question.
 
-**Files the learner attached.** The learner can attach a photo or a PDF to an answer or a
-question (a lab sheet, a page of working, a diagram they drew). `wait` prints them after the
+**Files the learner attached.** The learner can attach any file to an answer or a question: a
+photo or a PDF (a lab sheet, a page of working, a diagram they drew), or anything else (a CSV
+export of their reading list, a text, a spreadsheet, a code file). `wait` prints them after the
 text, under `── A FILE THE LEARNER ATTACHED (part of this message: read it with your file tool …) ──`,
-one absolute path per file with its type and size. They are part of what the learner said: read
-each with your own file tool (images and PDFs both) before you reply, and answer what is in them;
-an answer may be the picture alone (empty text). `show`, `recent` and `resume` list a message's
+one absolute path per file with its type (`image`, `PDF`, or the extension: `CSV file`) and size.
+They are part of what the learner said: read each with your own file tool before you reply, and
+answer what is in them; an answer may be the file alone (empty text). A data file such as a CSV:
+read it where it is (its head first if it is large, then what you need: shell tools are fine), and
+work from it; it is their data, so don't copy it, or a cleaned-up version of it, into the data repo
+unless they ask; what you learn from it about them (their reading, their background) goes in words
+in the learner files or a note, as anything else you learn. `show`, `recent` and `resume` list a message's
 files as `[attached file, read it with your file tool] <path>`. They stay on this computer, out of
-the data repo (the learner's choice: a lab sheet is health data), so don't copy them into
+the data repo (the learner's choice: a lab sheet is health data, an export is personal), so don't copy them into
 `media/`, a wiki page or a commit; if something in one is worth keeping in the lesson, say it in
 words in your message or a note. Format: `docs/formats.md` (`files`).
 

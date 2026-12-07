@@ -547,8 +547,9 @@ function refused(req) {
   if (local ? origin && !LOCAL_HOSTS.has(origin) : origin ? origin !== host : via === 'cookie') return [403, 'cross-origin request'];
   const type = req.headers['content-type'];
   // (the one exception: a file attached to a message, its bytes as the body, of a type a cross-site
-  // form can't send either: a page elsewhere needs a CORS preflight for it, which nothing here answers)
-  if (isUpload(req) && F.TYPES[String(type || '').split(';')[0].trim().toLowerCase()]) return null;
+  // form can't send either: a page elsewhere needs a CORS preflight for it, which nothing here answers;
+  // any file that isn't an image or a PDF comes as application/octet-stream, attach.js)
+  if (isUpload(req) && F.BODY_TYPES.has(String(type || '').split(';')[0].trim().toLowerCase())) return null;
   if ((type || Number(req.headers['content-length']) > 0 || req.headers['transfer-encoding']) && !/^application\/json\b/i.test(type || '')) return [403, 'expected application/json'];
   return null;
 }
@@ -612,14 +613,16 @@ async function handle(req, res) {
     // (`post` reads back what it appended, rubric and all: the command line's own entries, not a browser's view)
     if (r) { const v = await r(req, url); return send(res, 200, p === '/api/append' && cliRequest(req) ? JSON.stringify(v) : v); }
     // a file attached to a message (app/uploads.js): only names of the stored shape, in that topic's
-    // uploads/; told not to be read as anything but what it is
+    // uploads/; told not to be read as anything but what it is: an image or PDF shown, anything else
+    // (a CSV, an .html the learner attached) only ever downloaded, never a page of this origin
     // (HEAD: the box asks whether a file it holds is still there, attach.js)
     if (p.startsWith('/uploads/') && (req.method === 'GET' || req.method === 'HEAD')) {
       const um = p.match(/^\/uploads\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
       const file = um && F.file(um[1], um[2]);
       if (!file) return send(res, 404, 'no such file', 'text/plain');
-      res.writeHead(200, { 'content-type': F.MIME[path.extname(file).slice(1)], 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
-        'content-disposition': `inline; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'" }) });
+      const type = F.typeOf(path.basename(file));
+      res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
+        'content-disposition': `${type === F.OTHER ? 'attachment' : 'inline'}; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'; sandbox" }) });
       return req.method === 'HEAD' ? res.end() : fs.createReadStream(file).pipe(res);
     }
     // a topic's downloaded images (bin/learn image)

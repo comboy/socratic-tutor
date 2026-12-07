@@ -1602,7 +1602,7 @@ async function main() {
     assert(/the selected words/.test(q.quote || '') && q.slip === 'answer in one line', JSON.stringify(q));
     await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
   });
-  await test('attached files: a photo or PDF dropped, pasted or picked in the box is stored in the topic\'s uploads/ (out of the data repo), named by the server, its bytes checked; the message carries files, wait gives the tutor the paths, the thread shows them; what is not an image or PDF, too large, cross-origin or outside the folder is refused', async () => {
+  await test('attached files: a photo, a PDF or any other file (a CSV) dropped, pasted or picked in the box is stored in the topic\'s uploads/ (out of the data repo), named by the server, its bytes checked; the message carries files, wait gives the tutor the paths, the thread shows them; what is not an image or PDF is served only as a download; too large, cross-origin or outside the folder is refused', async () => {
     const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
     const PDF = Buffer.from('%PDF-1.4\n1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj\n2 0 obj << /Type /Pages /Kids [] /Count 0 >> endobj\ntrailer << /Root 1 0 R >>\n%%EOF\n');
     const host = `localhost:${PORT}`, origin = `http://${host}`;
@@ -1621,9 +1621,19 @@ async function main() {
     assert(/^topics\/\*\/uploads\/$/m.test(fs.readFileSync(gi, 'utf8')) && fs.readFileSync(gi, 'utf8').startsWith('state/\n.access-token\n'), 'not ignored: ' + fs.readFileSync(gi, 'utf8'));
     const again = JSON.parse((await up('Lab results (März) ../../etc.PNG', 'image/png', PNG)).body);
     assert(again.name === got.name.replace('.png', '-2.png'), 'the same name again overwrote it: ' + again.name);
-    // what the bytes are decides, not the declared type or the name; refused before anything is stored
+    // any file is taken; what the bytes are decides how it is served, not the declared type or the name
+    const csvBytes = Buffer.from('Book Id,Title,Author,My Rating\n1,"Gödel, Escher, Bach",Hofstadter,5\n');
+    const csv = JSON.parse((await up('goodreads_library_export.csv', 'application/octet-stream', csvBytes)).body);
+    assert(/^\d{4}-\d{2}-\d{2}-goodreads-library-export\.csv$/.test(csv.name) && csv.type === 'application/octet-stream' && csv.size === csvBytes.length && fs.readFileSync(path.join(dir, csv.name)).equals(csvBytes), 'a CSV: ' + JSON.stringify(csv));
+    const evil = JSON.parse((await up('evil.png', 'image/png', Buffer.from('<html><script>alert(1)</script></html>'))).body);
+    const page1 = JSON.parse((await up('page.html', 'application/octet-stream', Buffer.from('<html><script>alert(1)</script></html>'))).body);
+    assert(/-evil\.bin$/.test(evil.name) && evil.type === 'application/octet-stream' && /-page\.html$/.test(page1.name), 'HTML declared as an image, an HTML file: ' + JSON.stringify([evil, page1]));
+    for (const n of [csv.name, evil.name, page1.name]) {
+      const r = await raw('GET', `/uploads/demo/${n}`, {});
+      assert(r.status === 200 && r.headers['content-type'] === 'application/octet-stream' && /^attachment; filename="/.test(r.headers['content-disposition']) && r.headers['x-content-type-options'] === 'nosniff' && /sandbox/.test(r.headers['content-security-policy'] || ''), 'served as a page: ' + n + ' ' + JSON.stringify(r.headers));
+    }
+    // refused before anything is stored
     const n0 = fs.readdirSync(dir).length;
-    assert((await up('evil.png', 'image/png', Buffer.from('<html><script>alert(1)</script></html>'))).status === 415, 'HTML declared as an image');
     assert((await up('x.svg', 'image/svg+xml', Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"/>'))).status === 403, 'SVG');
     assert((await up('x.txt', 'text/plain', Buffer.from('hello'))).status === 403, 'text/plain');
     assert((await up('x.png', 'image/png', PNG, { origin: 'https://evil.example' })).status === 403, 'cross-origin upload');
@@ -1653,27 +1663,29 @@ async function main() {
       document.querySelector('#composer .box').dispatchEvent(new DragEvent('drop', { dataTransfer: dt, bubbles: true, cancelable: true }));
       const pd = new DataTransfer(); pd.items.add(new File([b64('${PDF.toString('base64')}')], 'blood panel.pdf', { type: 'application/pdf' }));
       document.querySelector('#answerBox').dispatchEvent(new ClipboardEvent('paste', { clipboardData: pd, bubbles: true, cancelable: true }));
-      const no = new DataTransfer(); no.items.add(new File(['x'], 'notes.txt', { type: 'text/plain' }));
+      const tx = new DataTransfer(); tx.items.add(new File(['Book Id,Title\\n1,Dune\\n'], 'reading list.csv', { type: 'text/csv' }));
+      document.querySelector('#composer .box').dispatchEvent(new DragEvent('drop', { dataTransfer: tx, bubbles: true, cancelable: true }));
+      const no = new DataTransfer(); no.items.add(new File([new Uint8Array(21 * 1024 * 1024)], 'huge.zip', { type: 'application/zip' }));
       document.querySelector('#composer .box').dispatchEvent(new DragEvent('drop', { dataTransfer: no, bubbles: true, cancelable: true }));
     })()`);
-    const chips = await page.waitFor(`(() => { const c = [...document.querySelectorAll('#composer .att-chip')]; return c.length === 3 && !document.querySelector('#composer .att-up') && c.map(x => x.className + ':' + x.textContent); })()`, { timeout: 5000 });
-    assert(chips.some(c => /IMG_0042\.png/.test(c)) && chips.some(c => /PDF.*blood panel\.pdf/.test(c)) && chips.some(c => /att-err.*notes\.txt: not attached/.test(c)), 'chips: ' + JSON.stringify(chips));
+    const chips = await page.waitFor(`(() => { const c = [...document.querySelectorAll('#composer .att-chip')]; return c.length === 4 && !document.querySelector('#composer .att-up') && c.map(x => x.className + ':' + x.textContent); })()`, { timeout: 5000 });
+    assert(chips.some(c => /IMG_0042\.png/.test(c)) && chips.some(c => /PDF.*blood panel\.pdf/.test(c)) && chips.some(c => /^att-chip:CSVreading list\.csv/.test(c)) && chips.some(c => /att-err.*huge\.zip: not attached.*limit is 20 MB/.test(c)), 'chips: ' + JSON.stringify(chips));
     await page.click('#composer .att-err .att-x');
     // they survive a reload of the page
     await page.nav(`${BASE}/#/demo/learn`, 900);
-    await page.waitFor(`document.querySelectorAll('#composer .att-chip').length === 2 && document.querySelector('#composer .att-thumb')?.naturalWidth === 1`, { timeout: 4000 });
+    await page.waitFor(`document.querySelectorAll('#composer .att-chip').length === 3 && document.querySelector('#composer .att-thumb')?.naturalWidth === 1`, { timeout: 4000 });
     await page.shot('attach-box');
     await page.click('#answerBox');
     await page.type('my working is on the photo\n> the PDF is from last week');
     await page.key('Enter', { meta: true });
     const sent = await until(() => journal().find(e => e.role === 'user' && e.files && /working is on the photo/.test(e.text)), 'the entry');
-    const img = sent.files.find(f => f.type === 'image/png'), pdf = sent.files.find(f => f.type === 'application/pdf');
-    assert(sent.kind === 'answer' && sent.files.length === 2 && img?.orig === 'IMG_0042.png' && pdf?.size === PDF.length && pdf.orig === 'blood panel.pdf' && sent.toTutor === 'the PDF is from last week', JSON.stringify(sent));
+    const img = sent.files.find(f => f.type === 'image/png'), pdf = sent.files.find(f => f.type === 'application/pdf'), data = sent.files.find(f => f.type === 'application/octet-stream');
+    assert(sent.kind === 'answer' && sent.files.length === 3 && /-reading-list\.csv$/.test(data?.name) && data.orig === 'reading list.csv' && img?.orig === 'IMG_0042.png' && pdf?.size === PDF.length && pdf.orig === 'blood panel.pdf' && sent.toTutor === 'the PDF is from last week', JSON.stringify(sent));
     const waited = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${sent.id}`)), 'what wait printed');
     for (const f of sent.files) assert(waited.out.includes(`  ${path.join(HOME, 'topics/demo/uploads', f.name)}  (`), 'wait does not give the path of ' + f.name + ':\n' + waited.out);
-    assert(/── 2 FILES THE LEARNER ATTACHED \(part of this message: read each with your file tool/.test(waited.out), waited.out);
-    const shown = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); const img = m?.querySelector('.msg-files img'); return img && img.naturalWidth === 1 && { img: img.getAttribute('src'), pdf: m.querySelector('.msg-files a.att-file')?.getAttribute('href'), tray: document.querySelectorAll('#composer .att-chip').length }; })()`, { timeout: 5000 });
-    assert(shown.img === `/uploads/demo/${img.name}` && shown.pdf === `/uploads/demo/${pdf.name}` && shown.tray === 0, JSON.stringify(shown));
+    assert(/── 3 FILES THE LEARNER ATTACHED \(part of this message: read each with your file tool/.test(waited.out) && waited.out.includes(`${data.name}  (CSV file, 1 KB, sent as "reading list.csv")`), waited.out);
+    const shown = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${sent.id}"]'); const img = m?.querySelector('.msg-files img'); return img && img.naturalWidth === 1 && { img: img.getAttribute('src'), chips: [...m.querySelectorAll('.msg-files a.att-file')].map(a => [a.getAttribute('href'), a.getAttribute('download'), a.textContent]), tray: document.querySelectorAll('#composer .att-chip').length }; })()`, { timeout: 5000 });
+    assert(shown.img === `/uploads/demo/${img.name}` && shown.chips.some(c => c[0] === `/uploads/demo/${pdf.name}` && c[1] == null) && shown.chips.some(c => c[0] === `/uploads/demo/${data.name}` && c[1] === 'reading list.csv' && /^CSVreading list\.csv1 KB$/.test(c[2])) && shown.tray === 0, JSON.stringify(shown));
     await page.eval(`document.querySelector('[id="m-${sent.id}"]').scrollIntoView({ block: 'center' })`); await sleep(200);
     await page.shot('attach-message');
     // dropped on the conversation rather than the box: it goes to the box (the browser would otherwise open it in place of the app)

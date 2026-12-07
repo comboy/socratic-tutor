@@ -1,4 +1,4 @@
-// Files the learner attaches to a message (a photo of a lab sheet, a PDF): kept in
+// Files the learner attaches to a message (a photo of a lab sheet, a PDF, a CSV export, any file): kept in
 // topics/<slug>/uploads/ of the data home, on this computer only (the data repo ignores the folder,
 // S.ignoreUploads: the learner's choice, 2026-12-03), named by the server, never by the browser.
 // The journal entry names them (`files: [{ name, type, size, orig }]`, docs/formats.md) and
@@ -6,8 +6,10 @@
 //
 // What arrives here comes from a browser, and the browser reaches agents that run commands, so:
 // the server's usual access rules apply first (app/server.js refused(): this machine or the access
-// token, the app's own origin; only this route takes a body that isn't JSON, and only these types);
-// what the bytes are is read from the bytes (the declared type and name decide nothing); the
+// token, the app's own origin; only this route takes a body that isn't JSON, and only BODY_TYPES,
+// none of which a cross-site form can send); an image or a PDF is told by its bytes (the declared
+// type and name decide nothing): only those are served as what they are, anything else is served
+// as a download (application/octet-stream, attachment), never as a page of the app's origin; the
 // size is capped while it arrives; the stored name is made here from a fixed pattern, so no part of
 // a request can name a path, and the file is created, never overwritten.
 'use strict';
@@ -16,12 +18,23 @@ const path = require('path');
 const S = require('./store');
 
 const MAX_BYTES = 20 * 1024 * 1024;
-// what is taken: what a browser shows by itself and an agent can read (images, PDF). Not SVG: it
-// can carry script, and the app serves these from its own origin.
+// what the app shows by itself (a picture, a PDF chip), told by the bytes. Not SVG: it can carry
+// script. Any other file is taken too (a CSV export, a text, a spreadsheet: the learner's own
+// system, 2026-12-07) and kept with the extension it had, as OTHER.
 const TYPES = { 'image/png': 'png', 'image/jpeg': 'jpg', 'image/gif': 'gif', 'image/webp': 'webp', 'application/pdf': 'pdf' };
 const MIME = Object.fromEntries(Object.entries(TYPES).map(([t, x]) => [x, t]));
+const OTHER = 'application/octet-stream';
+const typeOf = name => MIME[String(name).split('.').pop()] || OTHER;
+// the body types the upload route takes (the browser sends OTHER for any file not in TYPES)
+const BODY_TYPES = new Set([...Object.keys(TYPES), OTHER]);
 // <date>-<words from the original name>[-n].<ext>: the only names stored, served or accepted in a message
-const NAME = /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.(png|jpg|gif|webp|pdf)$/;
+const NAME = /^\d{4}-\d{2}-\d{2}-[a-z0-9]+(-[a-z0-9]+)*\.[a-z0-9]{1,8}$/;
+// the extension a file other than an image or PDF keeps: its own, letters and digits; never one of
+// TYPES' (bytes that aren't a PNG are not stored as .png) -> 'csv', 'txt', …, or 'bin'
+function extOf(orig) {
+  const x = (String(orig || '').match(/\.([a-z0-9]{1,8})$/i)?.[1] || '').toLowerCase();
+  return !x || MIME[x] || x === 'jpeg' ? 'bin' : x;
+}
 
 const dir = slug => path.join(S.topicDir(slug), 'uploads');
 // -> the type the bytes are, or null
@@ -35,7 +48,7 @@ function sniff(b) {
 }
 // a name the learner would recognise, from the one their file had: letters and digits only
 function stem(orig) {
-  return String(orig || '').replace(/\.[a-z0-9]{1,5}$/i, '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
+  return String(orig || '').replace(/\.[a-z0-9]{1,8}$/i, '').toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '')
     .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40).replace(/-+$/, '') || 'file';
 }
 // Store one upload. -> { name, type, size, orig }   (throws with .status for the answer)
@@ -43,12 +56,11 @@ function save(slug, bytes, orig) {
   if (!S.listTopics().includes(slug)) throw Object.assign(new Error('unknown topic'), { status: 404 });
   if (!bytes.length) throw Object.assign(new Error('empty file'), { status: 400 });
   if (bytes.length > MAX_BYTES) throw Object.assign(new Error(`too large (the limit is ${MAX_BYTES >> 20} MB)`), { status: 413 });
-  const type = sniff(bytes);
-  if (!type) throw Object.assign(new Error('only images (PNG, JPEG, GIF, WebP) and PDFs can be attached'), { status: 415 });
+  const type = sniff(bytes) || OTHER;
   S.ignoreUploads();   // (before the first file is there for a commit to take)
   const d = dir(slug);
   S.ensureDir(d);
-  const base = `${S.localDate()}-${stem(orig)}`, ext = TYPES[type];
+  const base = `${S.localDate()}-${stem(orig)}`, ext = TYPES[type] || extOf(orig);
   for (let i = 1; i < 1000; i++) {
     const name = `${base}${i > 1 ? '-' + i : ''}.${ext}`;
     if (!NAME.test(name)) break;
@@ -80,12 +92,12 @@ function forMessage(slug, list) {
     if (seen.has(name)) return null;
     seen.add(name);
     const orig = typeof x?.orig === 'string' ? x.orig.replace(/[\u0000-\u001f\u007f]/g, '').slice(0, 120) : '';
-    return { name, type: MIME[name.split('.').pop()], size: fs.statSync(f).size, ...(orig && orig !== name ? { orig } : {}) };
+    return { name, type: typeOf(name), size: fs.statSync(f).size, ...(orig && orig !== name ? { orig } : {}) };
   }).filter(Boolean);
 }
 // The upload names any journal entry of the topic has (in its files, or anywhere: read from the raw
 // lines, so a torn line or a correction that quotes a name still keeps the file).
-const NAMES = /\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.(?:png|jpg|gif|webp|pdf)/g;
+const NAMES = /\d{4}-\d{2}-\d{2}-[a-z0-9]+(?:-[a-z0-9]+)*\.[a-z0-9]{1,8}/g;
 function named(slug) {
   const out = new Set();
   for (const f of S.journalFiles(slug)) for (const m of S.readText(path.join(S.journalDir(slug), f), '').matchAll(NAMES)) out.add(m[0]);
@@ -119,6 +131,7 @@ function sweep(days = SWEEP_DAYS, now = Date.now()) {
   return out;
 }
 // What the tutor is told about a message's files (bin/learn wait, show, recent): the absolute path, to read.
-const describe = (slug, files) => (files || []).map(f => `${path.join(dir(slug), f.name)}  (${f.type === 'application/pdf' ? 'PDF' : 'image'}, ${Math.max(1, Math.round(f.size / 1024))} KB${f.orig ? `, sent as "${f.orig}"` : ''})`);
+const kind = f => f.type === 'application/pdf' ? 'PDF' : /^image\//.test(f.type) ? 'image' : `${f.name.split('.').pop().toUpperCase()} file`;
+const describe = (slug, files) => (files || []).map(f => `${path.join(dir(slug), f.name)}  (${kind(f)}, ${Math.max(1, Math.round(f.size / 1024))} KB${f.orig ? `, sent as "${f.orig}"` : ''})`);
 
-module.exports = { MAX_BYTES, TYPES, MIME, NAME, dir, sniff, stem, save, file, forMessage, describe, named, remove, sweep, SWEEP_DAYS };
+module.exports = { MAX_BYTES, TYPES, MIME, OTHER, BODY_TYPES, typeOf, NAME, dir, sniff, stem, save, file, forMessage, describe, named, remove, sweep, SWEEP_DAYS };
