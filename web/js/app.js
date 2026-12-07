@@ -22,6 +22,7 @@ import * as questions from './questions.js';
 import * as waiting from './waiting.js';
 import { shortcutFor } from './keys.js';
 import { bigBack } from '../viz/big.js';
+import { backOver, without } from './back.js';
 
 export const app = {
   topics: [], topic: null, d: null, status: { phase: 'offline', queued: 0 },
@@ -231,7 +232,7 @@ export function go(view, ...args) {
   if (n) {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn').classList.remove('on');
-    closingByBack = true; afterBack = to; history.go(-n); return;
+    closingByBack = true; afterBack = to; backOver(n, bare); return;
   }
   to();
 }
@@ -490,7 +491,7 @@ function layoutChanged() {
   } else {
     // (and a picture full screen, viz/big.js: an entry each, its popstate takes it down)
     const n = entriesOver(dropDockSteps());
-    if (n) { closingByBack = true; history.go(-n); }
+    if (n) { closingByBack = true; backOver(n, bare); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
   }
 }
@@ -513,13 +514,15 @@ function entriesOver(steps = 0) {
   const st = history.state || {};
   return (st.overlay ? 1 + Math.max(steps, st.dockStep || 0) : 0) + (st.vizBig || 0);
 }
+// (the entry under them all: back.js, for when Chrome dropped it at its 50-entry cap)
+const bare = without('overlay', 'dockStep', 'vizBig');
 const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
 export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
 // (steps: the entries a panel pushed for its own steps, panels.js dockStep, gone with it)
 export function overlayHidden(steps = 0) {
   if (!history.state?.overlay) return;
   const n = overlayOpen() ? steps : steps + 1;
-  if (n) { closingByBack = true; history.go(-n); }
+  if (n) { closingByBack = true; backOver(n, overlayOpen() ? without('dockStep') : without('overlay', 'dockStep')); }
 }
 let closingByBack = false, afterBack = null;   // (afterBack: what to do once that Back is done: go)
 export function closeOverlays() {
@@ -631,7 +634,7 @@ async function boot() {
   if (phoneLayout()) {
     document.body.classList.add('left-closed'); document.body.classList.remove('dock-open'); $('#dockBtn').classList.remove('on');
     const n = entriesOver();
-    if (n) { closingByBack = true; history.go(-n); }
+    if (n) { closingByBack = true; backOver(n, bare); }
   }
   else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
   initResizers();

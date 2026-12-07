@@ -10,6 +10,7 @@ import { app, go, renderLeft, getJSON, overlayShown, overlayHidden } from './app
 import * as learn from './learn.js';
 import * as mapView from './map.js';
 import { logPanel } from './joblog.js';
+import { backOver, lessDeep } from './back.js';
 
 // ---------------------------------------------------------------- inspector (right panel)
 export function openDock(type, id, { replace = false } = {}) {
@@ -74,7 +75,7 @@ export function renderDock() {
   if (top) {
     const label = { term: 'Glossary term', fterm: 'Another course’s term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
-      h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { if (dockSteps.length && phoneLayout()) return history.back(); app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
+      h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { if (dockSteps.length && phoneLayout()) return void backOver(1, lessDeep('dockStep')); app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
       h('b', { text: label })));
     try { (DOCK[top.type] || (() => body.append('?')))(body, top.id); }
     catch (e) { body.append(h('div', { class: 'error', text: e.message })); }

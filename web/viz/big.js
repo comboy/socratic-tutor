@@ -19,6 +19,9 @@
 // the live box is put back where its new copy stood (the same drawing at the same place in the same
 // message). When there is no such copy (the message or page is gone), it closes and its history
 // entry is taken back, so the next Back is a real one, not a press that does nothing.
+// (Back over a picture's entry stays in the app when Chrome dropped the one under it: js/back.js)
+import { backOver, lessDeep } from '../js/back.js';
+
 const el = (tag, cls, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
   if (cls) e.className = cls;
@@ -38,7 +41,7 @@ export const bigHead = (box, captionHtml = '') => (box.__bigCaption = captionHtm
 
 export function bigView(box, on) {
   if (on === box.classList.contains('viz-big')) return;
-  if (!on && +box.dataset.bigAt === bigDepth()) return history.back();   // (popstate below takes it down)
+  if (!on && +box.dataset.bigAt === bigDepth()) return void backOver(1, lessDeep('vizBig'));   // (popstate below takes it down)
   if (!on) return takeDown(box);
   const d = bigDepth() + 1;
   box.dataset.bigAt = d; box.classList.add('viz-big'); root.classList.add('viz-big-on');
@@ -110,7 +113,7 @@ function redrawn() {
 // the entry of a picture drawn away goes as soon as it is the top one
 function settle() {
   const d = bigDepth();
-  if (d && dead.has(d)) { dead.delete(d); dropping++; history.back(); }
+  if (d && dead.has(d)) { dead.delete(d); dropping++; backOver(1, lessDeep('vizBig')); }
 }
 addEventListener('popstate', e => {
   if (dropping) { dropping--; e.vizBigDown = true; }
