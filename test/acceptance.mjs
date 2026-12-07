@@ -6752,9 +6752,9 @@ async function main() {
   // The learner reads and answers on a phone too (#185): a side panel there used to cover the
   // screen with its close button off it to the right, and the page scrolled sideways.
   await test('phone (390px, touch): every view fits the width, the bar too; the side panels cover the screen and close by their button, Esc and Back; text big enough to read and to type in; the desktop is as it was', async () => {
-    // a fresh page: in the full suite the page this test inherited reloaded itself in the middle of
-    // the #189 steps below (their history log came back empty, twice), a reload left pending by an
-    // earlier test that fires after 90 s without input; a new document starts with none pending
+    // a fresh page: no reload left pending by an earlier test (one fires after 90 s without input).
+    // (In the full suite the #189 steps below came back with an empty history log, a new page: that was
+    // not such a reload but the tab's history being full, #203, now a step of its own below.)
     await page.eval(`location.reload()`).catch(() => {}); await sleep(1500);
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     const origin0 = await page.eval(`performance.timeOrigin`), pending0 = await page.eval(`!document.querySelector('#reloadBtn')?.hidden`);
@@ -6788,25 +6788,49 @@ async function main() {
       await page.eval(`document.querySelector('.dock-body .gl-item').click()`); await page.waitFor(`history.state?.dockStep === 1`);
       return page.eval(`({ dock: document.body.classList.contains('dock-open'), step: history.state?.dockStep || 0, overlay: !!history.state?.overlay, len: history.length })`);
     };
-    await page.size(390, 844); await isPhone(true); await sleep(200);
-    await trace();
-    await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 1 }, '')`);
-    const deep = await deeper();
-    await page.size(1400, 900); await isPhone(false);
-    await page.waitFor(`!history.state?.overlay`).catch(() => {}); await sleep(300);
-    n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`), len: await page.eval('history.length') };
-    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk, log: await hlog(), reloadedSinceStart: (await page.eval(`performance.timeOrigin`)) !== origin0, reloadPendingAtStart: pending0 }));
-    // the same two entries deep, and the page reloaded (a new version of the app, a pull to refresh): the app starts with
-    // the panels closed and takes both entries back (from the entries themselves: it took one, the panel's own count was
-    // gone with the reload, and the step's entry stayed, a Back that did nothing)
-    await page.size(390, 844); await isPhone(true); await sleep(200);
-    await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 2 }, '')`);
-    const deep2 = await deeper();
-    await page.nav(`${BASE}/#/demo/learn`, 300);
-    await page.waitFor(`!!document.querySelector('.thread') && !history.state?.overlay`).catch(() => {}); await sleep(300);
-    const re = await page.eval(`({ before: history.state?.zzBefore === 2, overlay: !!history.state?.overlay, step: history.state?.dockStep || 0, dock: document.body.classList.contains('dock-open') })`);
-    assert(deep2.step === 1 && re.before && !re.overlay && !re.dock, 'reloaded two entries deep: the panel closed and both its entries taken back: ' + JSON.stringify({ deep2, re }));
-    await page.size(1400, 900); await isPhone(false);
+    // Both again with the tab's history full (#203): Chrome keeps 50 entries a tab and, full, drops the oldest one a page
+    // pushed over without a tap (these scripted clicks are not taps), not the oldest of all. With 50 other pages before
+    // the app's, that is the entry under the panel: go(-2) counted from the entries pushed went past the app's own, to the
+    // page before it, which loaded (every full suite failed here on 12-07: a long suite's tab is full). The app's Back
+    // goes no further than its own entries (web/js/back.js).
+    for (const full of [false, true]) {
+      const at = full ? ' (the tab\'s history full)' : '';
+      if (full) {
+        for (let i = 0; i < 50; i++) await page.nav(`data:text/html,${i}`, 20);
+        await page.nav(`${BASE}/#/demo/learn`, 300); await page.waitFor(`!!document.querySelector('.thread')`);
+      }
+      const origin = await page.eval(`performance.timeOrigin`);
+      await page.size(390, 844); await isPhone(true); await sleep(200);
+      await trace();
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 1 }, '')`);
+      const deep = await deeper();
+      await page.size(1400, 900); await isPhone(false);
+      await page.waitFor(`!history.state?.overlay`).catch(() => {}); await sleep(300);
+      n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`), len: await page.eval('history.length') };
+      assert(deep.dock && deep.step === 1 && deep.overlay && (!full || deep.len === 50) && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep' + at + ': back on the entry from before it: ' + JSON.stringify({ deep, n, desk, log: await hlog(), reloadedSinceStart: (await page.eval(`performance.timeOrigin`)) !== origin, reloadPendingAtStart: pending0 }));
+      // the same two entries deep, and the page reloaded (a new version of the app, a pull to refresh): the app starts with
+      // the panels closed and takes both entries back (from the entries themselves: it took one, the panel's own count was
+      // gone with the reload, and the step's entry stayed, a Back that did nothing)
+      await page.size(390, 844); await isPhone(true); await sleep(200);
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 2 }, '')`);
+      const deep2 = await deeper();
+      await page.nav(`${BASE}/#/demo/learn`, 300);
+      await page.waitFor(`!!document.querySelector('.thread') && !history.state?.overlay`).catch(() => {}); await sleep(300);
+      const re = await page.eval(`({ before: history.state?.zzBefore === 2, overlay: !!history.state?.overlay, step: history.state?.dockStep || 0, dock: document.body.classList.contains('dock-open'), href: location.href })`);
+      assert(deep2.step === 1 && (!full || deep2.len === 50) && re.before && !re.overlay && !re.dock, 'reloaded two entries deep' + at + ': the panel closed and both its entries taken back: ' + JSON.stringify({ deep2, re }));
+      // a step back by the panel's own Back, then the panel closed by its button: on the page under it, in the app (full:
+      // Chrome dropped the entry under the panel again, and none of the app's own is left below the panel's: that entry is
+      // made the page's, and the closing goes on as after a Back)
+      const origin3 = await page.eval(`performance.timeOrigin`);
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 3 }, '')`);
+      const deep3 = await deeper();
+      await page.eval(`document.querySelector('.dock-body .crumb button').click()`); await page.waitFor(`history.state?.overlay && !history.state?.dockStep`).catch(() => {});
+      await page.eval(`document.querySelector('.dock-head .icon-btn').click()`);
+      await page.waitFor(`!history.state?.overlay && !document.body.classList.contains('dock-open')`).catch(() => {}); await sleep(300);
+      const cl = await page.eval(`({ before: history.state?.zzBefore === 3, overlay: !!history.state?.overlay, step: history.state?.dockStep || 0, dock: document.body.classList.contains('dock-open'), same: performance.timeOrigin === ${origin3}, back: window.navigation?.currentEntry.index > 0 && navigation.entries()[navigation.currentEntry.index - 1].sameDocument })`);
+      assert(deep3.step === 1 && (!full || deep3.len === 50) && cl.before && !cl.overlay && !cl.step && !cl.dock && cl.same && (!full || cl.back === false), 'a step back in the panel, then closed by its button' + at + ': on the page under it, in the app: ' + JSON.stringify({ deep3, cl }));
+      await page.size(1400, 900); await isPhone(false);
+    }
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
