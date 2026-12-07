@@ -6694,8 +6694,11 @@ async function main() {
       // (in the full suite, earlier tests can leave the conversation's end with no glossary term in
       // it: a tutor remark that names one gives the step its term)
       if (!await page.eval(`!!document.querySelector('.thread .ref-term')`)) {
-        spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force'], { env: ENV, input: 'A remark on the softmax, for the glossary on a phone.', encoding: 'utf8' });
-        await until(() => page.eval(`!!document.querySelector('.thread .ref-term')`), 'a term in the conversation');
+        // (two threads still open: post wants a thread, and the phone shows b)
+        const say = (...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force', ...a], { env: ENV, input: 'A remark on the softmax, for the glossary on a phone.', encoding: 'utf8' });
+        let r = say();
+        if (r.status) r = say('--track', 'b', '--now');
+        await until(() => page.eval(`!!document.querySelector('.thread .ref-term')`), 'a term in the conversation (post: ' + r.status + ' ' + String(r.stderr).slice(0, 300) + ')');
       }
       await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .ref-term')].pop(); t.id = 'zz-phone-term'; })()`);
       await page.tap('#zz-phone-term', 600);
