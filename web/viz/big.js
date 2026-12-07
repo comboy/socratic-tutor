@@ -1,7 +1,8 @@
-// A drawing on the whole screen of a phone: a prepared visual (visual.js).
+// A drawing on the whole screen of a phone: a prepared visual (visual.js) or a `viz js` drawing in a
+// message (core.js).
 //
 // On a phone a drawing is drawn at the column's width: a 760-wide picture at about 0.4, its 12 px
-// labels at 5 to 8 px (#194). There is no size that suits every picture in 340 px (each was
+// labels at 5 to 8 px (#194, #197). There is no size that suits every picture in 340 px (each was
 // composed for about 760), so the phone shows the whole of it in the column, and "Full screen" puts
 // the same live picture (its steps, controls and state; nothing is drawn again) over the screen at
 // its own size: whole with the phone turned sideways, scrolled sideways inside itself held upright.
@@ -32,8 +33,8 @@ const bigOnes = () => [...document.querySelectorAll('.viz.viz-big')];
 // the full screen button and the head of the full screen view (its caption, a hint, ✕); the CSS
 // shows them on a phone only (phone.css)
 export const bigButton = box => el('button', 'btn btn-small visual-big-btn', { type: 'button', title: 'The picture on the whole screen, at its own size', onclick: e => { e.stopPropagation(); bigView(box, true); } }, '⤢ Full screen');
-export const bigHead = (box, captionHtml = '') => el('div', 'visual-big-head', {}, el('b', '', { html: captionHtml }), el('span', 'visual-big-hint', { text: 'turn the phone to see it all' }),
-  el('button', 'icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close the full screen picture', onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕'));
+export const bigHead = (box, captionHtml = '') => (box.__bigCaption = captionHtml, el('div', 'visual-big-head', {}, el('b', '', { html: captionHtml }), el('span', 'visual-big-hint', { text: 'turn the phone to see it all' }),
+  el('button', 'icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close the full screen picture', onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕')));
 
 export function bigView(box, on) {
   if (on === box.classList.contains('viz-big')) return;
@@ -42,7 +43,7 @@ export function bigView(box, on) {
   const d = bigDepth() + 1;
   box.dataset.bigAt = d; box.classList.add('viz-big'); root.classList.add('viz-big-on');
   history.pushState({ ...(history.state || {}), vizBig: d }, ''); box.scrollTop = 0; box.scrollLeft = 0;
-  wideHint(); open.set(box, placeOf(box)); watch();
+  ownSize(box); wideHint(); open.set(box, placeOf(box)); watch();
 }
 function takeDown(box) {
   box.classList.remove('viz-big', 'viz-wide'); delete box.dataset.bigAt;
@@ -50,6 +51,22 @@ function takeDown(box) {
   if (!bigOnes().length) root.classList.remove('viz-big-on');
   if (box.isConnected) box.scrollIntoView({ block: 'nearest' });
 }
+
+// A `viz js` drawing's own size: an <svg> with a viewBox drawn narrower than its own width (its
+// max-width, its width attribute, else the viewBox's) gets that width in the full screen view
+// (phone.css: svg.viz-own). A scene's stage has its own (--sc-w, scene.js).
+export function ownWidth(svg) {
+  const vb = svg.viewBox?.baseVal;
+  if (!vb || !vb.width || svg.closest('.sc-stage')) return 0;
+  const mw = /^\s*[\d.]+px\s*$/.test(svg.style.maxWidth) ? parseFloat(svg.style.maxWidth) : 0, wa = /^\s*[\d.]+\s*(px)?\s*$/.test(svg.getAttribute('width') || '') ? parseFloat(svg.getAttribute('width')) : 0;
+  return mw || wa || vb.width;
+}
+const ownSvgs = box => [...box.querySelectorAll('svg')].filter(s => !s.parentElement.closest('svg') && !s.closest('.visual-big-head, button'));
+function ownSize(box) {
+  for (const s of ownSvgs(box)) { const w = ownWidth(s); if (w) { s.style.setProperty('--own-w', w + 'px'); s.classList.add('viz-own'); } }
+}
+// shrunk: drawn at under nine tenths of its own size (the button is offered only then, phone.css)
+export const shrunk = box => ownSvgs(box).some(s => { const w = ownWidth(s); return w && s.getBoundingClientRect().width < w * 0.9; });
 
 // (held upright, a picture wider than the screen says how to see all of it)
 function wideHint() {
@@ -73,7 +90,12 @@ function watch() {
 }
 function redrawn() {
   for (const [b, p] of open) {
-    if (b.isConnected) continue;
+    if (b.isConnected) {
+      // a `viz js` drawing that draws itself again (on a resize: it is wider now) may take the head
+      // with it, and draws its svg anew: the head comes back, the new svg gets its own size
+      if (!b.querySelector(':scope > .visual-big-head')) b.prepend(bigHead(b, b.__bigCaption));
+      ownSize(b); continue;
+    }
     open.delete(b);
     const area = document.querySelector(p.area), scope = p.id ? area?.querySelector(`.msg[data-id="${CSS.escape(p.id)}"]`) : area;
     const copy = scope && p.k >= 0 ? [...scope.querySelectorAll('.viz[data-viz]')][p.k] : null;

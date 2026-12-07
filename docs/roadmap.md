@@ -37,8 +37,8 @@ worth keeping, roughly in order of how soon they'd pay off.
   shrinking, or a button that gives the drawing the full window. Worth knowing the learner's
   real column width first (nothing records it). On a phone (#194, 2026-12-07) the button is
   there: "Full screen" under a prepared visual draws it at its own size over the screen; the
-  laptop's narrow column has nothing yet, and `viz js` drawings and `viz figure` (it has its
-  own lightbox) are not covered by it.
+  laptop's narrow column has nothing yet. A `viz js` drawing the column shrinks has it too
+  (#197; web/viz/big.js); the other viz types (plot, figure with its own lightbox) don't.
 - **A magnifier inset in a scene** (`web/viz/scene.js`): a zoomed panel of one region, drawn by
   the same draw function. Asked for by the visuals agent on 2026-12-07: in the human-body synapse
   four of the five steps happen in a 30 px gap. Worth building when a second visual has the same

@@ -102,6 +102,10 @@ the side panel listen for. What is worth knowing when you draw:
   which is what most animation frames are, don't reach it). A label rewritten every frame with
   the same words costs a string comparison, and keeps the same `<tspan>` node, so a card open
   over it stays.
+On a phone, a `viz js` drawing whose svg (with a viewBox) the column draws at under nine tenths of its
+own width gets a "Full screen" button, as prepared visuals do (`big.js`): the same live drawing over the
+screen, the svg at its own width (its `max-width`, its `width` attribute, else the viewBox's), so a
+drawing that sets `max-width` gets exactly that. Nothing to write for it.
 Hover previews of a message (msg: links) show a drawing as a placeholder. `bin/learn post` parses every viz block (nothing runs) and refuses
 a message whose drawing would show an error box; `bin/learn check` lists old ones.
 `bin/learn viz-check <message id | file.md>` draws the blocks in headless Chrome in both themes,

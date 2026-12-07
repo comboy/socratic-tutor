@@ -2,6 +2,7 @@
 // Add new ones with register('name', fn) in a new file under web/viz/ and import it
 // from web/viz/index.js. See web/viz/README.md.
 /* global d3 */
+import { bigButton, bigHead, shrunk } from './big.js';
 export const registry = {};
 export function register(name, fn) { registry[name] = fn; }
 
@@ -234,4 +235,11 @@ register('steps', (el, spec, ctx) => {
 });
 
 // ---------------------------------------------------------------- js (escape hatch)
-register('js', (el, _spec, ctx, src) => { new Function('el', 'ctx', 'd3', src)(el, ctx, d3); });
+// On a phone a drawing the column shrinks (its labels at 5 to 8 px, #197) gets the prepared
+// visuals' "Full screen": the same live drawing over the screen at its own size (big.js).
+register('js', (el, _spec, ctx, src) => {
+  new Function('el', 'ctx', 'd3', src)(el, ctx, d3);
+  el.prepend(bigHead(el, el.querySelector(':scope > .viz-title')?.innerHTML || ''));
+  el.append(h('div', { class: 'viz-big-row' }, bigButton(el)));
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(() => el.classList.toggle('viz-shrunk', shrunk(el))).observe(el);
+});

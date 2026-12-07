@@ -7133,6 +7133,47 @@ async function main() {
     }
   });
 
+  await test('phone: a viz js drawing the column shrinks has "Full screen" too: its svg at its own width over the screen, the box scrolled sideways with its head in view; one that fits has no button; the desktop none (#197)', async () => {
+    const svgOf = (w, h, label) => `const svg = d3.select(el).append('svg').attr('viewBox', '0 0 ${w} ${h}').attr('width', '100%').style('max-width', '${w}px');\nsvg.append('rect').attr('x', 4).attr('y', 4).attr('width', ${w - 8}).attr('height', ${h - 8}).attr('fill', 'none').attr('stroke', 'var(--muted)');\nsvg.append('text').attr('x', 20).attr('y', ${h / 2}).attr('font-size', 12).attr('fill', 'var(--fg)').text('${label}');`;
+    const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--force'], { env: ENV, input: 'Two drawings.\n\n```viz js\n' + svgOf(640, 220, 'a label far too small') + '\n```\n\nAnd a small one.\n\n```viz js\n' + svgOf(200, 60, 'fits') + '\n```\n', encoding: 'utf8' });
+    const id = (r.stdout.match(/posted message (\S+)/) || [])[1];
+    assert(r.status === 0 && id, r.stdout + r.stderr);
+    const [wide, small] = [0, 1].map(i => `document.querySelectorAll('.msg[data-id="${id}"] .viz-js')[${i}]`);
+    const look = () => page.eval(`(() => { const v = ${wide}, s = ${small}, b = v.getBoundingClientRect(), svg = v.querySelector('svg'), t = svg.querySelector('text'), m = t.getScreenCTM(), c = v.querySelector('.visual-big-head .icon-btn').getBoundingClientRect(), shown = e => !!e && getComputedStyle(e).display !== 'none' && e.getClientRects().length > 0;
+      return { btn: shown(v.querySelector('.viz-big-row')), smallBtn: shown(s.querySelector('.viz-big-row')), big: v.classList.contains('viz-big'), cover: b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight,
+        svgW: Math.round(svg.getBoundingClientRect().width), px: +(parseFloat(getComputedStyle(t).fontSize) * Math.sqrt(m.a * m.d - m.b * m.c)).toFixed(1), close: c.width > 0 && c.left >= 0 && c.right <= innerWidth && c.top >= 0, vizBig: history.state?.vizBig || 0,
+        hint: shown(v.querySelector(".visual-big-hint")), sw: document.documentElement.scrollWidth }; })()`);
+    try {
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!${wide}?.querySelector('svg text')`);
+      let v = await look();
+      assert(!v.btn && !v.smallBtn && !v.big, 'the desktop: no full screen button: ' + JSON.stringify(v));
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!${wide}?.querySelector('svg text')`);
+      await page.eval(`${wide}.scrollIntoView({ block: 'center' })`); await sleep(300);
+      v = await look();
+      assert(v.btn && !v.smallBtn && !v.big && v.px < 9, 'in the column: the shrunk drawing has the button, the one that fits none: ' + JSON.stringify(v));
+      await page.shot('phone-vizjs');
+      await page.tap(`.msg[data-id="${id}"] .viz-js .visual-big-btn`, 500);
+      v = await look();
+      assert(v.big && v.cover && v.svgW === 640 && v.px >= 11.5 && v.close && v.vizBig === 1 && v.hint && v.sw <= 390 && !v.btn, 'full screen at its own size: ' + JSON.stringify(v));
+      await page.eval(`${wide}.scrollLeft = 1000`); await sleep(200);
+      v = await look();
+      assert(v.close, 'scrolled sideways, the close button stays in view: ' + JSON.stringify(v));
+      await page.eval(`${wide}.scrollLeft = 0`);
+      await page.shot('phone-vizjs-full');
+      await page.eval(`history.back()`); await sleep(400);
+      v = await look();
+      assert(!v.big && !v.vizBig && v.btn && v.px < 9, 'Back closes it, the drawing back in the column: ' + JSON.stringify(v));
+      await page.tap(`.msg[data-id="${id}"] .viz-js .visual-big-btn`, 400);
+      await page.key('Escape'); await sleep(400);
+      v = await look();
+      assert(!v.big && !v.vizBig, 'Esc closes it: ' + JSON.stringify(v));
+      assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
+    } finally { await page.size(1400, 900); }
+  });
+
   if (opt.real) {
     console.log('\nReal topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));
