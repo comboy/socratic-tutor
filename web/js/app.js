@@ -214,7 +214,16 @@ async function onEvent(m) {
 // ---------------------------------------------------------------- routing
 export function go(view, ...args) {
   const hash = `#/${app.topic.slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`;
-  if (location.hash !== hash) location.hash = hash; else route();
+  const to = () => { if (location.hash !== hash) location.hash = hash; else route(); };
+  // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
+  // the panel's history entries go first, and the new place comes on the entry under them. Pushed
+  // over them, they stayed behind it, and Back from the page went to them: Back presses that did
+  // nothing visible, as many as the panel had steps.
+  if (phoneLayout() && overlayOpen() && history.state?.overlay) {
+    closeOverlays();
+    if (closingByBack) { afterBack = to; return; }
+  }
+  to();
 }
 async function route() {
   if (app.view === 'learn') learn.leave();   // (where they were reading, for when they come back: learn.js)
@@ -481,13 +490,13 @@ export function overlayHidden(steps = 0) {
   const n = overlayOpen() ? steps : steps + 1;
   if (n) { closingByBack = true; history.go(-n); }
 }
-let closingByBack = false;
+let closingByBack = false, afterBack = null;   // (afterBack: what to do once that Back is done: go)
 export function closeOverlays() {
   if (!document.body.classList.contains('left-closed')) setLeft(false);
   if (document.body.classList.contains('dock-open')) setDock(false);
 }
 addEventListener('popstate', () => {
-  if (closingByBack) { closingByBack = false; return; }
+  if (closingByBack) { closingByBack = false; const f = afterBack; afterBack = null; f?.(); return; }
   if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
 

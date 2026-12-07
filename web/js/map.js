@@ -49,7 +49,8 @@ export function render(center, app, args) {
   const canvas = h('div', { class: 'map-canvas' });
   body.append(canvas);
   draw(canvas, map, app);
-  if (selected) openDock('node', selected);
+  // (a phone: the node is shown on the map, which its card would cover; a tap on it opens the card)
+  if (selected && !phoneLayout()) openDock('node', selected);
 }
 export function onTopic(part) { if (part === 'map.json' || part === 'topic.json') render(document.getElementById('center'), appRef, selected ? [selected] : []); }
 
@@ -134,7 +135,7 @@ function draw(box, map, app) {
     selected = id;
     hot(id);
     nodesG.selectAll('.map-node').classed('sel', function () { return this.dataset.node === id; });
-    history.replaceState(null, '', `#/${app.topic.slug}/map/${encodeURIComponent(id)}`);
+    history.replaceState(history.state, '', `#/${app.topic.slug}/map/${encodeURIComponent(id)}`);   // (its state kept: a phone's panel entry)
     openDock('node', id);
   }
 }

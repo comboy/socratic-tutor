@@ -6695,6 +6695,23 @@ async function main() {
       await page.eval(`history.back()`); await sleep(400);
       s = await dockPage();
       assert(!s.dock && !s.overlay, 'Back from a term opened from the conversation closes the panel: ' + JSON.stringify(s));
+      // from inside the panel to a page in the middle: the panel's entries go, and one Back
+      // returns to the conversation (they stayed behind the page, and Back did nothing visible)
+      await page.tap('#zz-phone-term', 600);
+      await page.tap('.dock-head .seg button', 300);
+      await page.tap('.dock-body .gl-item', 400);
+      await page.eval(`[...document.querySelectorAll('.dock-body button')].find(b => /Open its page|Open in wiki/.test(b.textContent)).click()`); await sleep(700);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && /^#\/demo\/wiki\/term\//.test(s.hash), 'the term\'s page, the panel closed: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(500);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'one Back from the page: the conversation, on the entry from before the panel: ' + JSON.stringify(s));
+      // a map address naming a node: the node on the map, not its card over it
+      const node = await page.eval(`import('/js/app.js').then(m => m.app.topic.map?.nodes?.[0]?.id)`);
+      await page.nav(`${BASE}/#/demo/map/${encodeURIComponent(node)}`, 1200);
+      s = await dockPage();
+      assert(node && !s.dock && !s.overlay && await page.eval(`!!document.querySelector('.map-node.sel')`), 'a node named in the address: shown on the map: ' + JSON.stringify({ node, s }));
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
       // a popover fits the screen
       await page.tap('#status', 300);
       const pop = await page.eval(`(() => { const b = document.querySelector('.popover').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()`);

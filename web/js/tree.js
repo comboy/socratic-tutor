@@ -4,7 +4,7 @@
 // branch packed to fit the window, links across branches as chips and on hover. Until the learner
 // picks one, the layout that shows the whole tree bigger wins. Prerequisites are soft: the tree
 // shows readiness, it never locks. Without any `needs` in topic.json it is always "Branches".
-import { h, store, flatSkills, levelOf, lvChip, lvClass, levelScale, fmtLevel, LEVEL_NAMES } from './util.js';
+import { h, store, phoneLayout, flatSkills, levelOf, lvChip, lvClass, levelScale, fmtLevel, LEVEL_NAMES } from './util.js';
 import { openDock, noteRow } from './panels.js';
 /* global d3 */
 
@@ -422,7 +422,7 @@ function draw(center, app, keep = false) {
     const target = selected && G.nodes.has(selected) ? selected : G.focus;
     if (target && G.nodes.has(target)) scrollToNode(target);
     if (selected && G.nodes.get(selected)?.kind === 'f') openFoundation(selected);
-    else if (selected && G.nodes.has(selected)) openDock('skill', selected);
+    else if (selected && G.nodes.has(selected) && !phoneLayout()) openDock('skill', selected);   // (a phone: shown in the tree, which its card would cover)
   });
 }
 
@@ -482,7 +482,7 @@ function selectSkill(id) {
   markSel(id);
   hot(id);
   const slug = appRef?.topic?.slug;
-  if (slug && location.hash.startsWith(`#/${slug}/tree`)) history.replaceState(null, '', `#/${slug}/tree/${encodeURIComponent(id)}`);
+  if (slug && location.hash.startsWith(`#/${slug}/tree`)) history.replaceState(history.state, '', `#/${slug}/tree/${encodeURIComponent(id)}`);
   openDock('skill', id);
 }
 
