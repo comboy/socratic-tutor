@@ -1,6 +1,6 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
-import { h, $, $$, store, PHONE_Q, phoneLayout, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
+import { h, $, $$, store, PHONE_Q, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
@@ -54,7 +54,8 @@ export async function getJSON(u, ms) {
 // it already saved, so nothing is posted twice. A refusal from the server (4xx) is final.
 export async function send(kind, text, extra = {}) {
   const cid = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
-  const j = await postJSON('/api/send', { topic: app.topic.slug, kind, text, ...extra, cid });
+  // (from a phone: the tutor is told, and teaches to it; docs/method.md "Teaching to the phone")
+  const j = await postJSON('/api/send', { topic: app.topic.slug, kind, text, ...extra, ...(onPhone() ? { via: 'phone' } : {}), cid });
   ingest([j]);
   return j;
 }

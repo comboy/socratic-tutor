@@ -371,6 +371,7 @@ const routes = {
     }
     if (b.quote) e.quote = b.quote;
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
+    if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // the queued copy keeps the text as typed, with the answer beside it: a tutor whose `wait` was
