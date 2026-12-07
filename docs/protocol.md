@@ -61,7 +61,7 @@ you need when you need it.
 followed by the text. Kinds:
 - **answer**: answers your pending question. Assess it and grade it (`--grade`). A pick of a choice
   question posted with `--key` comes graded already: its header says `(graded by the app from your
-  --key: …)`; reply without `--grade` (`--key`, below).
+  --key: …)`; reply without `--grade` (`--key`, below), with the lesson's next step as usual.
 - **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
   or the Ask box, for a learner who switched back to two boxes). Answer it. It doesn't cancel the
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
@@ -174,8 +174,12 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   (`b) <the option's words>`, and any why they wrote under it) and grades it from the key on the
   spot, so they see right or wrong without the 3-4 minutes a reply takes: what makes a quick
   review on a phone worth doing. `wait` then says `(graded by the app from your --key: wrong;
-  picked b, key a)`: don't grade it again; reply with what helps (why the option they picked is
-  tempting and where it goes wrong; for a right pick, nothing unless their why shows a gap). Their
+  picked b, key a)`: don't grade it again. A pick of the lesson's own question still waits for
+  your next step, right or wrong, as any answer does (it counts as unanswered until you post, and
+  is sent again after a handoff): start from why the option they picked is tempting and where it
+  goes wrong, or for a right pick, a line on their why if it shows a gap, then on. A pick of a
+  queued review question (`--queue`) needs nothing when right (the app shows the next one held),
+  a short why when wrong. Their
   why can change the verdict (right pick, wrong reason): `bin/learn grade <id> partial --note …`.
   Without `--key` a pick is an answer like any, graded by you. `post` refuses a choice it can't
   use (one option, an `[x]` in the text, a key naming no option, two keys for a pick-one

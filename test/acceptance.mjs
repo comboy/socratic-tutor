@@ -1132,7 +1132,7 @@ async function main() {
     assert(r.status === 0 && /\[question \+ key b\]/.test(r.stdout), r.stderr + r.stdout);
     const q = journal().at(-1);
     assert(q.question && JSON.stringify(q.answerKey) === '["b"]' && !q.expect, JSON.stringify(q));
-    assert(learn('pending', 'demo').includes('Key: b) softmax, with $e^x$'), 'pending prints the key for the tutor');
+    assert(learn('pending', 'demo').includes('rubric: the key is b) softmax, with $e^x$'), 'pending prints the key for the tutor');
     const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'demo', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
     assert(!sh.stdout.includes('key of') && /key of .*\nb\) softmax/.test(sh.stderr), 'show prints the key apart: ' + sh.stderr);
     // drawn live in the conversation and above the box (it came by the live stream: the page was open)
@@ -1176,6 +1176,9 @@ async function main() {
     // the tutor: told it is graded, does not grade again
     const rep = await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a.id), 'the tutor\'s reply');
     assert(/graded by the app from your --key: correct; picked b, key b/.test(rep.head), rep.head);
+    // the lesson's own question: told the learner waits on its next step, not that nothing is needed
+    const told = fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${a.id}`))?.out || '';
+    assert(/GRADED BY THE APP[\s\S]*The lesson's own question: they wait on your next step/.test(told) && !/no reply is needed/.test(told), told);
     await sleep(300);
     assert(journal().filter(e => e.kind === 'grade' && e.target === a.id).length === 1, 'graded twice');
     await page.shot('choice-answered');
@@ -1237,7 +1240,23 @@ async function main() {
     assert(c1.status !== 0 && /the key .* posted with is c: give the new one with --key/.test(c1.stderr), c1.stderr);
     const c2 = choicePost(':::question\nPick one.\n- [ ] x\n- [ ] y\n:::', '--corrects', q5.id, '--note', 'one option fewer', '--key', 'b');
     assert(c2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["b"]', c2.stderr + c2.stdout);
-    assert(learn('pending', 'demo').includes('Key: b) y'), 'pending reads the corrected key');
+    const pend = learn('pending', 'demo'), keyLine = pend.split('\n').find(l => l.includes('the key is'));
+    assert(keyLine?.startsWith('rubric: the key is b) y'), 'pending reads the corrected key, labelled as a rubric: ' + pend);
+    // the key line pasted into a message is refused like a rubric (and hidden if it got through)
+    const leak = choicePost(`Noted.\n\n${keyLine}`);
+    assert(leak.status !== 0 && /"rubric:" line/.test(leak.stderr), leak.stderr + leak.stdout);
+    // options reordered without a new --key: post says what the kept key points at now
+    const c3 = choicePost(':::question\nPick one.\n- [ ] y\n- [ ] x\n:::', '--corrects', q5.id, '--note', 'order');
+    assert(c3.status === 0 && /keeps its key b, which now points at b\) x \(before: b\) y\)/.test(c3.stderr), c3.stderr);
+    const c4 = choicePost(':::question\nPick one.\n- [ ] w\n- [ ] x\n:::', '--corrects', q5.id, '--note', 'reworded the other');
+    assert(c4.status === 0 && /keeps its key b, which now points at b\) x \(the same words as before\)/.test(c4.stderr), c4.stderr);
+    const c5 = choicePost(':::question\nPick one.\n- [ ] w\n- [ ] x\n:::\n\nSame options.', '--corrects', q5.id, '--note', 'a line after');
+    assert(c5.status === 0 && !/keeps its key/.test(c5.stderr), c5.stderr);
+    // the key as the options read: "a)", "a), b)"
+    const k1 = choicePost(':::question\nWhich, written as it reads?\n- [ ] one\n- [ ] two\n:::', '--key', 'b)');
+    assert(k1.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["b"]', k1.stderr);
+    const k2 = choicePost(':::question\nWhich? (pick all that apply)\n- [ ] one\n- [ ] two\n- [ ] three\n:::', '--key', 'a), c)');
+    assert(k2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["a","c"]', k2.stderr);
     assert(!JSON.stringify(await api('/api/topic/demo')).includes('answerKey'), 'the corrected key reached the browser');
     await page.eval(`(() => { const t = document.querySelector('#answerBox'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } })()`);
     // the defaults (one box, one conversation): picked above the box, sent with its Send; the pick
@@ -1260,6 +1279,22 @@ async function main() {
       assert(journal().some(e => e.kind === 'grade' && e.target === a6.id && e.by === 'key' && e.verdict === 'correct'), 'graded from the key');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a6.id), 'the tutor\'s reply');
     } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
+  await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
+    const code = "const S = require('./app/store'); const T = require('./app/session'); let i = 0; const ts = () => new Date(Date.now() - 600e3 + 1000 * i++).toISOString();"
+      + " S.findEntry = id => ({ 'old.1': { id: 'old.1', queue: true }, 'old.2': { id: 'old.2' } })[id] || null;"   // (questions in earlier day files than the two read)
+      + " const q = (id, x = {}) => ({ id, ts: ts(), topic: 'demo', role: 'tutor', kind: 'message', question: true, ...x });"
+      + " const a = (id, r, x = {}) => ({ id, ts: ts(), topic: 'demo', role: 'user', kind: 'answer', replyTo: r, choice: ['b'], ...x });"
+      + " const g = (t, qid, by = 'key') => ({ id: 'g-' + t, ts: ts(), topic: 'demo', role: 'tutor', kind: 'grade', ...(by ? { by } : {}), target: t, questionId: qid, verdict: 'correct' });"
+      + " const left = J => T.unanswered(J, 0).map(e => e.id).join() || '-';"   // (each case a journal of its own: any later lesson message in a thread answers it)
+      + " const reply = { id: 'm1', role: 'tutor', kind: 'message', text: 'next' };"
+      + " console.log(JSON.stringify([left([q('q1'), a('a1', 'q1'), g('a1', 'q1')]),"                  // lesson question, graded by the key, no reply yet
+      + " left([q('q1'), a('a1', 'q1'), g('a1', 'q1'), { ...reply, ts: ts(), replyTo: 'a1' }]),"     // and the tutor's next step
+      + " left([q('q2'), a('a2', 'q2'), g('a2', 'q2', null)]),"                                          // graded by the tutor: answered, as before
+      + " left([q('q3', { queue: true, track: 'b' }), a('a3', 'q3', { track: 'b' }), g('a3', 'q3')]),"   // a queued review: the grade is all it needs
+      + " left([a('a4', 'old.1', { track: 'b' }), g('a4', 'old.1')]), left([a('a5', 'old.2'), g('a5', 'old.2')])]));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.join(' ') === 'a1 - - - - a5', 'lesson pick, replied, tutor-graded, queued review, old queued review, old lesson question: ' + JSON.stringify(r));
   });
   await test('ask mode with ⌘↵ keeps working after a redraw; a new question brings the box back to answering', async () => {
     await page.click('#composer .mode-ask');

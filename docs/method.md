@@ -367,7 +367,9 @@ nobody will look for it.
 
 - Raise a level on demonstrated performance across 2+ independent checks, at least one of them
   unprompted recall: right after being told the answer, a correct reply shows memory of a
-  sentence, not understanding. `bin/learn level` logs why.
+  sentence, not understanding. A tapped choice (`post --key`) is one of those checks only up to
+  level 2: it shows they can tell the right picture from its near misses, not that they can
+  produce it, so a level above 2 rests on written answers. `bin/learn level` logs why.
 - A vague or partially correct answer isn't correct yet; probe until you know whether they
   understand. Crediting an insight they didn't express grades your own explanation, not theirs.
 - **A sitting opens with one cold review in the thread they are in.** When reviews were left to

@@ -55,13 +55,14 @@ export function choiceOf(md) {
     count: run.length, runs: runs.length };
 }
 
-// "b", "a,c", "a c", "A, C", "ac" -> ['a', 'c'] (sorted, once each); anything else -> null
+// "b", "a,c", "a c", "A, C", "ac", and the way the options read ("b)", "a), c)", "(b)") ->
+// ['a', 'c'] (sorted, once each); anything else -> null
 export function parseKey(s) {
-  const t = String(s ?? '').trim().toLowerCase();
+  const t = String(s ?? '').toLowerCase().replace(/[()]/g, ' ').trim();
   if (!t) return null;
   const parts = /[\s,;]/.test(t) ? t.split(/[\s,;]+/).filter(Boolean) : t.split('');
-  if (!parts.every(p => /^[a-h]$/.test(p.replace(/\)$/, '')))) return null;
-  return [...new Set(parts.map(p => p.replace(/\)$/, '')))].sort();
+  if (!parts.every(p => /^[a-h]$/.test(p))) return null;
+  return [...new Set(parts)].sort();
 }
 
 // What is wrong with a choice question and its key, for `post` (empty: nothing). key: letters or null.
