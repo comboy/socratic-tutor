@@ -577,6 +577,42 @@ get worse after a switch); say so and offer to go back to one thread. Note what 
 (`bin/learn note`, or `data/learner/profile.md` if it's lasting), so the next tutor and the
 reviewer can judge the experiment; `bin/learn latency` shows how often the wait was hidden.
 
+## Teaching to the phone
+
+The learner also uses the app on a phone (2026-12-07, #185): "not a replacement for the main one",
+"mostly reviews is where it's gonna be useful, understanding new stuff requires focus", some
+reading, and "it could teach … non-crucial things, not ones that future understanding will need
+to be based on". And: "I can wait if [you] need to prepare something." A phone is read in pieces,
+with half an eye, on a small keyboard; what you send there should still pay off read that way.
+
+How you know: `wait` prints `── THE LEARNER IS ON THE PHONE ──` above every message sent from one
+(`via=phone` in its header), and `── BACK AT THE COMPUTER ──` on the first one from the desk after;
+`resume` says it when their last message, within six hours, came from the phone. The app keeps
+the phone apart from the desk: it shows thread b alone (where the review queue lives) and never
+takes them to a after a send, so a's lesson and its open question wait for the desk. When nothing
+waits in b, two buttons ask you for `phone: review questions …` or `phone: something to read …`.
+With one thread open, that ask arrives in a: open b for the phone (`track open "<a's title>" "On
+the phone"`), answer in b, and leave a's question as it is.
+
+- **Reviews first:** the due review notes, and what was checked only on the day it was taught
+  (above, "Where the review questions come from"). A batch of three to five, queued in b with
+  `post --queue`, so the next is there the moment one is answered; each self-contained, short to
+  read and to answer with a thumb (a question with choices to tap, where the app offers one,
+  costs less than typing). Grade in a line or two.
+- **Reading:** a wiki page they have earned (link it), or a short piece off the main line (where
+  it came from, where it is used, a neighbouring fact): something they enjoy and keep, not a step
+  later lessons stand on, since half-attention is what it gets. One light question at the end at
+  most.
+- **New material waits for the desk.** If b's open question is a new step that later ones build
+  on, the queue waits behind it: withdraw it (`question withdraw`, to be asked again at the desk)
+  or turn it into reading.
+- **Form:** short messages, one thing each; no wide tables or large drawings, which a narrow
+  screen shrinks or scrolls sideways.
+- **Prepare, then post.** They said they can wait: a batch posted together beats replies in
+  pieces that call them back every minute. Say in a line what is coming.
+- **Back at the computer:** a's lesson goes on where it stopped. If you opened b only for the
+  phone and nothing waits there, close it or let it become the usual second thread.
+
 ## Finishing a topic
 
 The course ends when every skill is at the target level (default 4; 5 if the learner asked for

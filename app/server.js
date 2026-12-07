@@ -375,6 +375,7 @@ const routes = {
     // kept when it names options of the question it answers (store.js choicePicks)
     const J = e.kind === 'answer' && e.replyTo && Array.isArray(b.choice) ? S.readJournal(b.topic) : null;
     if (J) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
+    if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the

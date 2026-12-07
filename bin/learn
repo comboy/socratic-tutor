@@ -344,6 +344,8 @@ commands.resume = () => {
   out.push(`# Resume: ${meta.title} (${slug})`);
   out.push(`Last activity: ${last ? `${last.ts.slice(0, 16).replace('T', ' ')} (${ago(gapMs)})` : 'none'}${lastUser ? ` · last learner message ${lastUser.id}` : ''}`);
   out.push(`→ ${advice}`);
+  // (a phone message of yesterday says nothing about where they are now)
+  if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
 
   const prof = S.readText(path.join(S.LEARNER, 'profile.md'), '');
@@ -738,6 +740,7 @@ commands.wait = async () => {
     if (m.quote) bits.push(`quote=${m.quote}`);
     const J = extra(() => m.topic ? S.readJournal(m.topic) : null) || [];
     if (m.kind !== 'meta' && extra(() => S.tracksState(J).open)) bits.push(`track=${S.trackOf(m)}`);
+    if (m.via === 'phone') bits.push('via=phone');
     // begun before the tutor withdrew its question: the UI kept the draft on it (learn.js curPending)
     if (m.replyTo && m.kind === 'answer' && extra(() => S.withdrawn(J).has(m.replyTo))) bits.push(`(answers ${m.replyTo}, a question you withdrew: the learner had begun this answer before. It is their answer to that question, not to the one open now; a short reply is enough, grade it if it helps)`);
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
@@ -750,6 +753,12 @@ commands.wait = async () => {
     const only = S.noteOnly(m);
     if (only) bits.push('(only an instruction to you: it answers nothing and asks nothing, the pending question stays open)');
     let text = `── ${only ? 'INSTRUCTION' : String(m.kind).toUpperCase()}  ${bits.join('  ')} ──\n${only ? '' : m.text + '\n'}`;
+    // where they are: on the phone (said with every message from it), or back at the computer after it
+    if (m.via === 'phone') text = `── THE LEARNER IS ON THE PHONE ── ${PHONE_HOW}\n` + text;
+    else if (m.kind !== 'meta') {
+      const prev = extra(() => { const i = J.findIndex(e => e.id === m.id); return [...(i >= 0 ? J.slice(0, i) : J)].reverse().find(e => e.role === 'user' && !e.meta && !e.imported); });
+      if (prev?.via === 'phone') text = `── BACK AT THE COMPUTER ── (their message before this one came from the phone): the full lesson again, at the desk's pace.\n` + text;
+    }
     // lines the learner began with "?" (journal.js splitToTutor): questions of their own, listed so
     // each gets quoted and answered (an ASK that is one question needs no list)
     const asks = only ? [] : S.splitToTutor(m.text, { quoted: !!m.quote }).asks;
@@ -860,6 +869,11 @@ const toTutorLine = e => (e.toTutor ? `\n  [instruction to the tutor, not part o
 // files the learner attached (app/uploads.js), as their paths on this computer, for the agent's own file tool
 const filesLine = (e, topic) => (e.files?.length ? require('../app/uploads').describe(topic, e.files).map(l => `\n  [attached file, read it with your file tool] ${l}`).join('') : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
+// The learner on a phone (the UI sends via: "phone" from a small touch screen; web/js/util.js
+// onPhone). Said where it can't be missed, with what follows from it: they asked for the phone to
+// be for reviews and reading, "somewhat orthogonal to the desktop session", and said they can wait
+// while something is prepared (#185).
+const PHONE_HOW = 'Small screen, maybe on the move: reviews (the due ones; one short question at a time, queued in thread b with `post --queue` so the next is there at once) and reading (a wiki page, or a short piece off the main line, nothing later lessons must build on). Short replies, no wide tables or big drawings. Leave the desktop lesson where it is: its open question stays open for the desk. They said they can wait: prepare a batch rather than answer in pieces. docs/method.md "Teaching to the phone".';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
 const HANDOFF_STEPS = why =>`── HANDOFF ── ${why} Then, instead of re-arming wait:
   1. Rewrite progress.md "Resume here" as it stands now: where we are, what you planned next, the learner's current state of mind. Replace what earlier sessions wrote there rather than adding an update on top (history goes in \`bin/learn log\`); keep it under ~4 KB, every tutor start reads it. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.

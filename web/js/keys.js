@@ -61,6 +61,7 @@ export const SHORTCUTS = [
   { group: 'Closing things', items: [
     { keys: ['Esc'], what: 'Close a hover card, an enlarged picture or a popup (tutor status, “I’m away”, threads, a skill in the tree)',
       at: [['js/rich.js', 'Escape'], ['js/tutor.js', 'Escape'], ['js/away.js', 'Escape'], ['js/tree.js', 'Escape']] },
+    { keys: ['Esc'], what: 'In a narrow window (a phone): close the skills panel or the glossary that covers the screen', at: [['js/app.js', 'Escape']] },
   ] },
 ];
 

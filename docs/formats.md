@@ -616,8 +616,11 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`, `choice`). `choice` (an answer): the letters the learner picked in a choice question
-  (above), kept by the server only when they name options of the question in `replyTo`. `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
+  `toTutor`, `choice`, `via`). `choice` (an answer): the letters the learner picked in a choice question
+  (above), kept by the server only when they name options of the question in `replyTo`. `via: "phone"`:
+  sent from a phone (a small touch screen, `web/js/util.js` `onPhone`); `wait` and `resume` tell the
+  tutor, who teaches to it (`docs/method.md`, "Teaching to the phone"). No `via` is the computer, as
+  for every message before 2026-12. `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
   instructions to the tutor ("> shorter please") and not part of the answer. The server takes
   them out of `text` when it saves the message (`splitToTutor` in `web/js/journal.js`: not inside
   a code fence or a `$$` block, not the answer's own "greater than": `>` tight against a number, a
