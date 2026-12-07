@@ -6448,6 +6448,31 @@ async function main() {
     assert(slow.status === 1 && /hit its load limit/.test(slow.stderr) && /while drawing #1 of 1: visual slow-start, as embedded with no parameters/.test(slow.stderr), 'a slow set-up is named: ' + slow.stdout + slow.stderr);
     assert(/cells: ok/.test(learn('check', 'cells')), 'check: ' + learn('check', 'cells'));
   });
+  await test('visuals check --with a variant that names no step draws it at each of its own steps and says only what is wrong there; a variant of hl alone, or one that names its step, is one frame (#198)', async () => {
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8', timeout: 240000 });
+    const file = path.join(HOME, 'topics/cells/visuals/more-steps.js');
+    // no steps as embedded; ?more=1 has three, and in its second two labels overlap
+    fs.writeFileSync(file, '/* visual\ntitle: More steps\nskills: 1.2\nstatus: draft\n*/\n'
+      + 'const sc = ctx.scene({ w: 300, h: 80, steps: opts.more ? [{ id: "a", title: "One" }, { id: "b", title: "Two" }, { id: "c", title: "Three" }] : [] });\n'
+      + 'sc.label(sc.svg, 150, 40, "alone here");\nconst b = sc.label(sc.svg, 152, 42, "on top of it");\n'
+      + 'sc.draw(f => sc.show(b, !!opts.more && f.t > 1.5 && f.t < 2.5));\n');
+    try {
+      const r = run('visuals', 'cells', 'check', 'more-steps', '--with', 'more=1', '--with', 'hl=ball', '--with', 'more=1&step=3');
+      const out = r.stdout + r.stderr;
+      assert(/0 step\(s\), 7 frame\(s\)/.test(out), 'the plain embed, the variant and its 3 steps, hl alone, the variant at a step it names: ' + out);
+      assert(/#2 with more=1: ok/.test(out) && /#4 with more=1, step 2: Two: \d problem/.test(out) && /"alone here" and "on top of it" overlap/.test(out), 'the step with the overlap is measured and named: ' + out);
+      assert(!/#3 with more=1, step 1/.test(out) && !/#5 with more=1, step 3/.test(out) && /at each of its 3 step\(s\) too: step\(s\) 1, 3 ok; step\(s\) 2 below/.test(out), 'the steps with nothing wrong are one line: ' + out);
+      assert(/#6 with hl=ball: ok/.test(out) && /#7 with more=1&step=3: ok/.test(out) && !/with hl=ball, step/.test(out), 'hl alone and a named step are one frame each: ' + out);
+      const dir = path.join(HOME, 'state', 'viz-check', 'visual-cells-more-steps');
+      assert(fs.statSync(path.join(dir, 'with-more-1-step-2-dark.png')).size > 500, 'a PNG of the variant\'s step');
+      const ix = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/cells/visuals/index.json'), 'utf8'))['more-steps'];
+      assert(ix.density.some(d => d.q === 'more=1&step=2') && ix.density.some(d => d.q === 'more=1'), 'counted per step of the variant, for post and resume: ' + JSON.stringify(ix.density));
+      // the file changes: the earlier variants are drawn again, more=1 with its steps (which are not drawn again as variants of their own)
+      fs.appendFileSync(file, '// changed\n');
+      const again = run('visuals', 'cells', 'check', 'more-steps');
+      assert(/0 step\(s\), 6 frame\(s\)/.test(again.stdout) && /\(2 variant\(s\) the last check measured drawn again/.test(again.stdout) && /#4 with more=1, step 2: Two/.test(again.stdout), 'drawn again with its steps: ' + again.stdout + again.stderr);
+    } finally { fs.rmSync(file, { force: true }); }
+  });
   await test('how much there is to read in a prepared visual, before it is embedded: visuals and resume print what the last check counted per frame ("not measured" where none did); post says when a question rests on a visual the learner has not been shown, and when a frame is busy', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-density-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });

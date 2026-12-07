@@ -269,6 +269,13 @@ space is written `%20` in a message (`?label=two%20words`; the visual gets the s
 a variant with a bracket, tab or line break can't be an embed at all and is reported as an error
 for that variant (`%28` and `%29` for brackets) while the other frames are drawn. A frame that
 draws nothing is a problem of that frame, never a silent shift of the PNG names after it.
+A variant that names no moment (no `step`, `t` or `upto`: `--with "mode=fast"`, `--with
+"steps=1"`) is drawn at each of its own steps as well (`with-mode-fast-step-2-dark.png`), measured
+and counted like any frame: drawn only as embedded, its first moment alone was measured, and the
+later steps of a variant with steps of its own were looked at with `drive`, unmeasured. The report
+gives those steps one line under the variant and writes out only the ones with something wrong.
+A variant of `hl`, `note`, `text`, `controls` or `play` alone on the plain embed's steps is one
+frame: the step frames are those pictures.
 
 The PNGs are in `data/state/viz-check/visual-<topic>-<name>/`. A check rewrites the numbered
 frames; the `with-…` PNGs of earlier checks stay as long as the file (and the kit) is what it was

@@ -288,12 +288,6 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   const W = { width: width || 900, narrow: narrow ?? VC.NARROW }, drawn = drawnWith(slug, v.file, W);
   const keep = v.fresh && v.check.drawn === drawn ? f => /^with-.+\.png$/.test(f) : null;
   if (!v.fresh && !live) fs.rmSync(outDir + '-live', { recursive: true, force: true });
-  // pass 1: draw it as embedded with no parameters, to learn its steps
-  const first = await VC.check({ text: `![](visual:${name})\n`, parts: [`![](visual:${name})\n`], labels: ['as embedded with no parameters'], topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep });
-  const scene = (first.scenes || []).find(s => s.name === name);
-  const steps = (scene?.steps || []).map(s => ({ id: s.id, title: plain(s.title) }));
-  const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
-  steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
   // each --with variant is one more frame, and its PNGs carry its parameters in their name
   // (with-upto-2-dark.png), so several variants of one run are told apart at a glance
   // An embed is one markdown image line, and its address ends at the first space: a variant with a
@@ -307,9 +301,12 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
   // and post until someone re-ran each --with by hand from the old index.json (visuals job,
   // 2026-12-03). `earlier: false` (--no-earlier) draws only what was asked.
   const given = new Set(extra.map(q => paramsOf(String(q).replace(/ /g, '%20'))));
-  const redo = earlier && !keep ? (Array.isArray(v.check?.density) ? v.check.density : []).map(d => d.q)
+  const measured = earlier && !keep ? (Array.isArray(v.check?.density) ? v.check.density : []).map(d => d.q)
     .filter(q => q && !/^step=\d+$/.test(q) && !/^t=/.test(q) && !given.has(q)) : [];
-  const refused = [];
+  // (a step of a variant comes back with its variant, below, not as a variant of its own)
+  const unpinned = q => q.split('&').filter(p => !/^step=/.test(p)).join('&');
+  const redo = measured.filter(q => !(/(^|&)step=/.test(q) && (given.has(unpinned(q)) || measured.includes(unpinned(q)))));
+  const refused = [], variants = [];
   for (const q of [...extra, ...redo.map(q => ({ again: q.replace(/%20/g, ' ') }))]) {
     const again = typeof q === 'object' && q ? q.again : null;
     const raw = String(again ?? q).replace(/^\?/, ''), qs = raw.replace(/ /g, '%20');
@@ -319,11 +316,34 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
       continue;
     }
     let file = 'with-' + (raw.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'nothing');
-    for (let k = 2, base = file; frames.some(f => f.file === file); k++) file = `${base}-${k}`;
-    frames.push({ q: '?' + qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : '') + (again != null ? '   (drawn again: the last check measured it)' : ''), file, again: again != null });
+    for (let k = 2, base = file; variants.some(f => f.file === file); k++) file = `${base}-${k}`;
+    variants.push({ q: '?' + qs, qs, label: 'with ' + qs + (qs !== raw ? '   (spaces written %20, as the embed line needs them: ![…](visual:' + name + '?' + qs + '))' : '') + (again != null ? '   (drawn again: the last check measured it)' : ''), file, again: again != null });
   }
+  // pass 1: draw it as embedded with no parameters, and each variant as embedded, to learn their steps
+  const learnParts = [`![](visual:${name})\n`, ...variants.map(f => `![](visual:${name}${f.q})\n`)];
+  const first = await VC.check({ text: learnParts.join('\n'), parts: learnParts, labels: ['as embedded with no parameters', ...variants.map(f => f.label)], names: [null, ...variants.map(f => f.file)], topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep });
+  const stepsOf = i => ((first.scenes || []).find(s => s.name === name && String(s.part) === String(i)) || (i === 0 && (first.scenes || []).find(s => s.name === name)) || {}).steps || [];
+  const scene = { steps: stepsOf(0) };
+  const steps = scene.steps.map(s => ({ id: s.id, title: plain(s.title) }));
+  const frames = [{ q: '', label: 'as embedded with no parameters (the first thing the learner sees)' }];
+  steps.forEach((s, i) => { if (mid) frames.push({ q: `?t=${i + 0.5}`, label: `half-way through step ${i + 1}` }); frames.push({ q: `?step=${i + 1}`, label: `step ${i + 1}: ${s.title || s.id}` }); });
+  // A variant that names no moment (no step, t or upto) is drawn at each of its steps too: drawn only
+  // as embedded, its first moment alone was measured, and a visual whose ?steps=1 (say) has steps of
+  // its own had them looked at with `drive`, with no overlap measuring and no counts (#198). Not a
+  // variant of the scene's presentation alone (hl, note, text, controls, play) on the same steps as
+  // the plain embed: the frames above are those steps. The report says only what is wrong in them.
+  const PRESENTATION = new Set(['hl', 'note', 'text', 'controls', 'play', 'caption']);
+  variants.forEach((f, i) => {
+    frames.push(f);
+    const keys = f.qs.split('&').map(p => p.split('=')[0]);
+    if (keys.some(k => ['step', 't', 'upto'].includes(k))) return;
+    const vs = stepsOf(i + 1).map(s => ({ id: s.id, title: plain(s.title) }));
+    if (!vs.length || (keys.every(k => PRESENTATION.has(k)) && JSON.stringify(vs) === JSON.stringify(steps))) return;
+    f.of = vs.length;
+    vs.forEach((s, k) => frames.push({ q: `${f.q}&step=${k + 1}`, label: `${f.label.split('   ')[0]}, step ${k + 1}: ${s.title || s.id}`, file: `${f.file}-step-${k + 1}`, again: f.again, sub: f }));
+  });
   let r = first;
-  if (frames.length > 1) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
+  if (frames.length > learnParts.length) r = await VC.check({ text: frames.map(f => `![](visual:${name}${f.q})\n`).join('\n'), topic: slug, label: `visual-${slug}-${name}`, outDir, ...W, keep, names: frames.map(f => f.file || null), parts: frames.map(f => `![](visual:${name}${f.q})\n`), labels: frames.map(f => f.label) });
   // --live N: let it really run for N seconds with Play all pressed, to catch what a still can't: an
   // error in the middle of the motion, things drifting over each other. One more frame, dark theme.
   // Always the plain embed, whatever --with says: the motion is the whole of it, and ?play=1 plays
@@ -355,18 +375,26 @@ async function check(slug, name, { width, narrow, mid = false, extra = [], live 
 function checkReport({ v, r, frames, steps, problems, busy = 0, liveRun, live, refused = [], kept = [], retried = [] }) {
   const { LABEL, only, densityLine } = require('./vizcheck');   // the checker's names for what it finds
   const out = [`visuals check ${v.name}: ${steps.length} step(s), ${frames.length} frame(s), light and dark, ${r.width}px wide${r.narrow ? ` (and once at ${r.narrow}px)` : ''}: ${problems ? problems + ' problem(s)' : 'nothing measurable is wrong'}${busy ? `; ${busy} frame(s) busy (a warning, below)` : ''}`];
-  const again = frames.filter(f => f.again).length;
+  const again = frames.filter(f => f.again && !f.sub).length;
   if (again) out.push(`(${again} variant(s) the last check measured drawn again, so their counts and PNGs stay current; --no-earlier draws only what you asked)`);
   for (const x of retried) out.push(`(${x})`);
   for (const e of r.errors) out.push(`  ✗ JS error (${e.themes.join(', ')}): ${String(e.text).split('\n')[0]}`);
   r.drawings.forEach(d => {
-    out.push(`#${d.n} ${frames[d.n - 1]?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
+    const f = frames[d.n - 1];
+    // a variant's steps (#198): the steps with nothing to say in one line under the variant, the others as any frame
+    if (f?.sub && !d.problems.length && !d.busy) return;
+    out.push(`#${d.n} ${f?.label || ''}: ${d.problems.length ? d.problems.length + ' problem(s)' : 'ok'}`);
     for (const p of d.problems.slice(0, 6)) out.push(`  ✗ ${LABEL[p.kind] || p.kind}: ${p.text}${only(p)}`);
     if (d.problems.length > 6) out.push(`  ✗ … and ${d.problems.length - 6} more`);
     for (const n of d.notes) if (!/^interactive/.test(n)) out.push(`  · ${n}`);
     if (d.lit?.length) out.push(`  · lit up in this frame: ${d.lit.join(', ')}`);
     if (d.busy) out.push(`  ⚠ ${d.busy}`); else if (densityLine(d)) out.push(`  · ${densityLine(d)}`);
     if (Object.keys(d.png).length) out.push(`  look: ${Object.values(d.png).map(S.shown).join('  ')}`);
+    if (f?.of) {
+      const subs = r.drawings.filter(x => frames[x.n - 1]?.sub === f), quiet = subs.filter(x => !x.problems.length && !x.busy);
+      const no = x => frames[x.n - 1].q.match(/step=(\d+)$/)[1];
+      out.push(`  · at each of its ${f.of} step(s) too: ${quiet.length === subs.length ? 'all ok' : `${quiet.length ? `step(s) ${quiet.map(no).join(', ')} ok; ` : ''}step(s) ${subs.filter(x => !quiet.includes(x)).map(no).join(', ')} below`}  (${S.shown(path.join(r.dir, f.file))}-step-<n>-dark.png, -light.png)`);
+    }
   });
   for (const x of refused) out.push(`✗ ${x.label}: ${x.why}`);
   if (liveRun) {

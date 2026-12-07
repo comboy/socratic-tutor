@@ -319,6 +319,7 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     goto: k => rest(idx(k) + 1), play: k => { st.t = idx(k); playTo(idx(k) + 1); },
     get t() { return st.t; },
   };
-  (window.__scenes ||= []).push({ name: opts.name || null, steps: steps.map(s => ({ id: s.id, title: plain(s.title), dur: s.dur || 2.5, read: readTime(s) })), ambient: !!spec.ambient });
+  // (part: the frame of a check sheet it was drawn in, app/vizcheck.js; visuals check learns each variant's steps from it)
+  (window.__scenes ||= []).push({ name: opts.name || null, part: box.closest('[data-part]')?.dataset.part ?? null, steps: steps.map(s => ({ id: s.id, title: plain(s.title), dur: s.dur || 2.5, read: readTime(s) })), ambient: !!spec.ambient });
   return sc;
 }
