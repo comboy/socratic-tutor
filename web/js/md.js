@@ -12,7 +12,8 @@
 //   [plain words](more:real name | optional detail) the actual name and more behind a simplified phrase
 //   [x](msg:ID#table2) one block of a message (table, fig; -row3 marks a row); msg:#table is this message's own
 //   [x](msg:topic/ID) a message of another topic (its card says which; a click opens that topic at it)
-//   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit
+//   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit;
+//     media:file.png?w=420 draws it at most 420 px wide
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
 /* global marked, katex */
 import { commonsName } from './commons.js';
@@ -123,12 +124,15 @@ export function withMedia(slug, index, fn) {
 }
 // media:<file>, or a hotlinked Commons URL whose file was downloaded -> { src, info }
 export function mediaImage(href) { return localImage(String(href || '')); }
+// media:<file>?w=420: drawn at most 420 px wide (w: CSS px; a Commons download is 1280 px, and
+// at the column's full width its labels come out several times the size of the text around it)
 function localImage(href) {
   if (!media.slug) return null;
-  const m = href.match(/^media:(.+)$/);
+  const m = href.match(/^media:([^?#]+)(?:\?([^#]*))?/);
+  const w = m && Number((/(?:^|&(?:amp;)?)w=(\d{2,4})(?:px)?(?:&|$)/.exec(m[2] || '') || [])[1]) || null;
   const file = m ? decodeURIComponentSafe(m[1]).trim()
     : /^https?:/i.test(href) ? media.lookup.get(href.replace(/[?#].*$/, '')) || media.lookup.get(commonsName(href)) : null;
-  return file ? { src: `/media/${media.slug}/${encodeURIComponent(file)}`, info: media.index[file] || null } : null;
+  return file ? { src: `/media/${media.slug}/${encodeURIComponent(file)}`, info: media.index[file] || null, w } : null;
 }
 
 export const topicSlug = () => media.slug;
@@ -178,7 +182,7 @@ function makeRenderer() {
     if (!loc) return marked.Renderer.prototype.image.call(r, href, title, text);
     const i = loc.info, cap = text || title || '';
     const credit = i ? [i.author, i.license].filter(Boolean).map(esc).join(' · ') + (i.source ? ` · <a href="${esc(i.source)}" target="_blank" rel="noopener">source</a>` : '') : '';
-    return `<span class="media-fig"><img src="${loc.src}" alt="${text}" loading="lazy"><span class="media-cap">${cap ? `<span class="media-cap-text">${cap}</span>` : ''}${credit ? `<span class="media-credit">${credit}</span>` : ''}</span></span>`;
+    return `<span class="media-fig"${loc.w ? ` style="--w:${loc.w}px"` : ''}><img src="${loc.src}" alt="${text}" loading="lazy"><span class="media-cap">${cap ? `<span class="media-cap-text">${cap}</span>` : ''}${credit ? `<span class="media-credit">${credit}</span>` : ''}</span></span>`;
   };
   r.link = (href, title, text) => {
     const m = String(href || '').match(/^(msg|term|skill|map|wiki|tip|more):(.+)$/);

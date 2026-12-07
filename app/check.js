@@ -34,7 +34,7 @@ function linkChecker(slug) {
     }
     // a link written as code (an example in the notes) is not a link
     text = String(text || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ');
-    for (const m of text.matchAll(/!\[[^\]\n]*\]\(media:([^)\s]+)\)/g))
+    for (const m of text.matchAll(/!\[[^\]\n]*\]\(media:([^)\s?#]+)[^)\s]*\)/g))
       if (!media.has(m[1])) out.push({ type: 'media', id: m[1], why: 'not in media/ (download it first: bin/learn image)', error: true });
     // a prepared visual: it must exist; one that isn't reviewed yet is said so, not refused
     for (const m of text.matchAll(/!\[[^\]\n]*\]\(visual:([^)\s?]*)[^)\s]*\)/g)) {

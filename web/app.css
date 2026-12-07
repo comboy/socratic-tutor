@@ -551,9 +551,12 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .md hr { border: 0; border-top: 1px solid var(--line); margin: 1em 0; }
 .md a { color: var(--accent); }
 .md img { display: block; margin: .6em auto; max-width: 100%; background: #fff; border-radius: 6px; padding: 6px; box-sizing: border-box; } /* transparent diagrams assume a white page; centred in the column */
+/* never taller than most of the window (a portrait 1280 px download at the column's width was ~950 px tall,
+   its labels several times the text's size); the lightbox shows it full size */
+.md img { max-height: 60vh; object-fit: contain; }
 .md img { cursor: zoom-in; }
 /* a downloaded image (![caption](media:file)): caption and credit under it, as wide as the image */
-.md .media-fig { display: block; width: fit-content; max-width: 100%; margin: .6em auto; }
+.md .media-fig { display: block; width: fit-content; max-width: min(var(--w, 100%), 100%); margin: .6em auto; } /* --w: media:file?w=420 (md.js) */
 .md .media-fig img { margin: 0 auto; }
 .media-cap { display: block; padding: 3px 4px 0; text-align: center; font-size: 12.5px; line-height: 1.4; color: var(--muted); }
 .media-cap-text { display: block; color: var(--fg); }
@@ -734,7 +737,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* viz figure: a real image with focus regions, numbered callouts and arrows drawn over it */
 .viz-figure { padding: 10px; }
 .fig-stage { position: relative; width: fit-content; max-width: 100%; margin: 0 auto; line-height: 0; cursor: zoom-in; background: #fff; border-radius: 5px; overflow: hidden; box-sizing: border-box; }
-.md .fig-stage img, .fig-stage img { display: block; max-width: 100%; height: auto; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; }
+.md .fig-stage img, .fig-stage img { display: block; max-width: 100%; height: auto; margin: 0; padding: 0; border-radius: 0; background: none; box-shadow: none; max-height: none; object-fit: fill; } /* a crop sizes the image in % of the stage: no .md img height cap */
 .fig-over { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 .fig-dim { fill: #141a24; }
 .fig-box { fill: none; stroke: var(--kc, var(--k0)); stroke-width: 2.5px; pointer-events: all; }
@@ -1196,7 +1199,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .term-pic .md { font-size: 11.5px; line-height: 1.3; }
 .term-pic .md p { margin: 0; }
 .term-pic .md img { max-height: 120px; object-fit: contain; margin: 0 auto 2px; padding: 3px; }
-.term-pic .media-fig { margin: 0 auto; }
+.term-pic .media-fig { margin: 0 auto; max-width: 100%; }
 .term-pic .media-credit { display: none; }
 .term-pic .linkish { align-self: flex-start; }
 .page-row.missing { opacity: .7; cursor: default; }

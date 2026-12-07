@@ -1573,7 +1573,7 @@ commands.image = async () => {
   const r = local ? M.addLocal(topic, src, { name: f.name, author: f.author, license: f.license, source: f.source })
     : await M.addCommons(topic, src, { name: f.name, width: Number(f.width) || 1280 });
   console.log(`saved ${topic}/media/${r.name}${r.width ? ` (${r.width}×${r.height})` : ''} · ${r.license} · ${r.author}
-show it: ![caption](media:${r.name})`);
+show it: ![caption](media:${r.name})${r.width > 600 ? `   (or media:${r.name}?w=420: drawn at most 420 px wide, so a diagram's labels come out near the text's size)` : ''}`);
 };
 
 // Bold phrases in recent tutor messages that name no glossary term or alias: terms the tutor

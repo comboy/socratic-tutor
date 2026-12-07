@@ -193,6 +193,12 @@ the same plain words again. Which of the three to use:
 **Images**: `![Replication fork](media:dna-replication-en.png)` shows an image downloaded into
 the topic with `bin/learn image`, with the alt text as its caption and the author,
 licence and a source link under it. It works offline. Click any image for a large view.
+How big it is drawn is yours to choose: a download is 1280 px wide (so the large view stays sharp),
+and drawn across the whole column a labelled diagram's numbers and words come out several times the
+size of the text around it (a learner said so, 2026-12-07). `media:file.png?w=420` draws it at most
+420 px wide (CSS px; never wider than the column or than the file); pick the width at which its
+labels read about as large as the text. Without `?w`, it fills the column's width, but never more
+than 60% of the window's height.
 `bin/learn image "File:DNA replication en.svg"` (or a Commons page/image URL) downloads it,
 `bin/learn image search "words"` finds candidates on Wikimedia Commons, and a local file works
 too: `bin/learn image fig.png --author "…" --license "CC BY 4.0" [--source url]`. A message that
