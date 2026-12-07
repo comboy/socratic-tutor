@@ -5,7 +5,7 @@ import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, dockStepBack, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
+import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
@@ -463,14 +463,20 @@ function setLeft(open) {
 // A window that crosses the phone's width gets the panels as a load at its size would: going narrow,
 // both closed (open, they were two overlays stacked with no history entry, and Back left the
 // page); going wide, the desktop's own choice back (a page loaded narrow then widened kept both
-// closed). Neither is saved: the desktop's choice stays the desktop's.
+// closed). Neither is saved: the desktop's choice stays the desktop's. Going wide with a panel
+// open, its entries in the history (the panel's, and one a step inside it) are taken back with it:
+// left behind, the next Backs on the desktop did nothing visible (#189).
 matchMedia(PHONE_Q).addEventListener('change', e => {
   document.documentElement.classList.toggle('phone', e.matches);
   if (!$('#leftToggle')) return;
   if (e.matches) {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
-  } else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
+  } else {
+    const steps = dropDockSteps();
+    if (history.state?.overlay) { closingByBack = true; history.go(-(steps + 1)); }
+    setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
+  }
 });
 // The app's height is the part of the screen the keyboard leaves (Android does it by itself with
 // index.html's interactive-widget; iOS shrinks only the visual viewport, so the input would sit

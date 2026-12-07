@@ -36,6 +36,9 @@ const see = (full, type, id) => full ? go('wiki', type, id) : openDock(type, id)
 // entry over the panel's own (app.js overlayShown), with what the panel showed before it.
 const dockSteps = [];
 function dockStep(was) { dockSteps.push(was); history.pushState({ ...(history.state || {}), overlay: true, dockStep: dockSteps.length }, ''); }
+// the steps' entries are being taken out of the history with the panel's own (app.js, a window
+// going wide): how many there were, forgotten
+export function dropDockSteps() { const n = dockSteps.length; dockSteps.length = 0; return n; }
 // Back on a phone (app.js popstate): one step back inside the panel, if it has one to take
 export function dockStepBack() {
   if (!dockSteps.length || !document.body.classList.contains('dock-open')) return false;
@@ -47,7 +50,7 @@ export function setDock(open) {
   document.body.classList.toggle('dock-open', open); $('#dockBtn').classList.toggle('on', open);
   // a phone: a screen of its own over the conversation (app.js, "the side panels are overlays")
   if (phoneLayout()) {
-    if (!open) { const n = dockSteps.length; dockSteps.length = 0; return overlayHidden(n); }
+    if (!open) return overlayHidden(dropDockSteps());
     if (!document.body.classList.contains('left-closed')) { document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on'); }
     overlayShown();
   } else { dockSteps.length = 0; store.set('dockOpen', open); }

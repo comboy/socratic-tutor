@@ -6665,6 +6665,17 @@ async function main() {
     await page.size(1400, 900); await sleep(300);
     n = await state();
     assert(n.dock === desk.dock && n.left === desk.left && await page.eval(`localStorage['learn:dockOpen']`) === desk.stored, 'widened: as they were: ' + JSON.stringify({ n, desk }));
+    // widened with a panel open in the narrow window, a step taken inside it: its history entries
+    // go with it, so the desktop's next Back is a real one (they stayed, and two Backs did nothing, #189)
+    await page.size(390, 844); await sleep(300);
+    await page.eval(`history.replaceState({ ...(history.state || {}), zzBefore: 1 }, '')`);
+    await page.eval(`document.querySelector('#dockBtn').click()`); await sleep(300);
+    await page.eval(`document.querySelector('.dock-head .seg button').click()`); await sleep(300);
+    await page.eval(`document.querySelector('.dock-body .gl-item').click()`); await sleep(400);
+    const deep = await page.eval(`({ dock: document.body.classList.contains('dock-open'), step: history.state?.dockStep || 0, overlay: !!history.state?.overlay })`);
+    await page.size(1400, 900); await sleep(500);
+    n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`) };
+    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk }));
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
