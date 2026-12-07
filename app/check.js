@@ -337,6 +337,16 @@ function questionPointers(text) {
     if (m[2] && !FN.has(m[2].toLowerCase())) continue;
     if (!new RegExp(`\\b(${m[1]}|both|pair)\\s+[\\p{L}]`, 'iu').test(box.slice(0, m.index))) add(m[0].replace(/\s+\S+$/, m[2] ? '' : '$&'), `${m[1]} of what: the box doesn't name them before this`);
   }
+  // A box that opens by pointing back ("The same person, in the hours after…", "Keep the same
+  // models", "That's why…", "With those two numbers:") was written as the next line of the message
+  // and leans on it, or on the question before: "please provide full context in question… I still
+  // don't know who's that person" (human-body, 2026-12-07; the person was in the previous
+  // question). Only the opening words: "the same" further in mostly names its thing ("two people
+  // eat the same lunch"). On the 575 boxes of four real topics (2026-12-07): 10 flagged, 9 of them
+  // leaning on an earlier message (one was "Take the same amount of oil", clear on its own).
+  const opening = box.replace(/^[\s*_>]*/, '').split(/(?<=[.?!:;])\s/)[0].split(/\s+/).slice(0, 6).join(' ');
+  const back = opening.match(/^(?:(?:now|and|so|still|again|then)\b[\s,]+)?(?:(?:keep|take|for|in|with|back to|at)\s+)?(?:the same|same|this|that|these|those|he|she|they|it|his|her|their|its)\b(?!\s+(?:is|are|was|were)\b)(?:\s+[\p{L}'’-]+)?/iu);
+  if (back) add(back[0], 'the box opens by pointing at something before it: say who or what again inside the box');
   return out;
 }
 

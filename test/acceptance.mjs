@@ -3839,6 +3839,10 @@ async function main() {
       // the question box: "the rule" with no rule outside it, "in bold", "Of the two," flagged; a table that is there, "each of the two helices", not
       out = post('Some text with **a bold claim**.\n\n:::question\nBy the rule in bold, what happens next? Of the two, softmax and argmax, which one keeps the order?\n:::', '--expect', 'x');
       assert(/^question box: the learner reads it on its own.*"the rule" \("rule" is not in this message outside the box\); "in bold".*"Of the two" \(two of what/m.test(out) && /^  The box alone: By the rule in bold/m.test(out), out);
+      // a box that opens by pointing back at the message or the question before
+      out = post('A man is hurt in a fall.\n\n:::question\nThe same person, an hour later: what happens to his blood pressure?\n:::', '--expect', 'x');
+      assert(/^question box: .*"The same person" \(the box opens by pointing at something before it/m.test(out), out);
+      assert(!/question box:/.test(post(':::question\nTwo people eat the same lunch; one runs. Where does the fat go?\n:::', '--expect', 'x')), 'the same further in, naming its thing');
       out = post('| a | b |\n|---|---|\n| 1 | 2 |\n\n:::question\nFrom the table, which row is larger, and in each of the two helices?\n:::', '--expect', 'the RUBRICMARK', '--skill', '4.2');
       const qid = (out.match(/posted message (\S+)/) || [])[1];
       assert(!/question box:/.test(out), 'a table that is in the message, or two helices: ' + out);
