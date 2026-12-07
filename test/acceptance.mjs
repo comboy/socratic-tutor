@@ -3613,10 +3613,11 @@ async function main() {
       fs.writeFileSync(pageFile, ['# Links page', '', '| p | q |', '|---|---|', '| one | 1 |', '| two | 2 |', '', 'See [the second row](msg:#table-row2).'].join('\n'));
       await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn/m/${B}`, 1200);
       await page.waitFor(`document.querySelectorAll('${sel} .ref').length === 9 && document.querySelector('${sel} .term[data-term="temperature"]')`, { timeout: 5000 });
-      const links = await page.eval(`[...document.querySelectorAll('${sel} .ref, ${sel} .term[data-term="temperature"]')].map((a, i) => (a.id = 'zz-l' + i, { tag: a.tagName, href: a.getAttribute('href'), drag: a.getAttribute('draggable') }))`);
+      const links = await page.eval(`[...document.querySelectorAll('${sel} .ref, ${sel} .term[data-term="temperature"]')].map((a, i) => (a.id = 'zz-l' + i, { tag: a.tagName, href: a.getAttribute('href'), drag: a.getAttribute('draggable'), tab: a.tabIndex }))`);
       const want = ['#/demo/wiki/term/token', '#/demo/wiki/skill/4.2', '#/demo/tree/linalg', '#/demo/wiki/page/residual-stream', '#/demo/map/tok',
         `#/demo/learn/m/${A}`, `#/demo/learn/m/${A}/table-row2`, `#/cells/learn/m/${C}`, '#', '#/demo/wiki/term/temperature'];
       assert(links.length === want.length && links.every((l, i) => l.tag === 'A' && l.drag === 'false' && l.href === want[i]), 'each link, its address: ' + JSON.stringify(links));
+      assert(links.at(-1).tab === -1 && links[0].tab === 0, 'a glossary word stays out of the Tab order (a message has dozens), a link the tutor wrote is in it: ' + JSON.stringify(links));
       // msg:#table: its address is the message it stands in, given when the pointer comes to it
       await page.hover('#zz-l8', 400);
       assert(await page.eval(`document.querySelector('#zz-l8').getAttribute('href')`) === `#/demo/learn/m/${B}/table`, 'msg:#table: ' + await page.eval(`document.querySelector('#zz-l8').getAttribute('href')`));

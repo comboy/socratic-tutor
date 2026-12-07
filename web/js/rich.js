@@ -172,7 +172,7 @@ export function linkTerms(root) {
       frag.append(text.slice(last, m.index));
       const s = document.createElement('a');
       s.className = seen.has(id) ? 'term term-again' : 'term';
-      s.href = refHref('term', id) || '#'; s.draggable = false;
+      s.href = refHref('term', id) || '#'; s.draggable = false; s.tabIndex = -1;   // (out of the Tab order, as the words were: a message has dozens)
       s.dataset.term = id; s.textContent = m.text;
       frag.append(s);
       seen.add(id);
