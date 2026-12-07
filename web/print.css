@@ -59,6 +59,9 @@
   details::details-content { content-visibility: visible; display: block; }
   summary { list-style: none; font-weight: 650; } summary::-webkit-details-marker { display: none; }
 
+  /* ---- a choice question's options: a lettered list on paper, without what is for the finger */
+  .choice { min-height: 0; padding: 3px 8px; } .choice-go, .choice::after { display: none !important; }
+
   /* ---- links are words on paper, not buttons */
   .ref, .linkish, .term, .md a { background: none !important; border: 0; padding: 0; color: inherit; text-decoration: none; white-space: normal; }
   .ref-msg { display: none; }

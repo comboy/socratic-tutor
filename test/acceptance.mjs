@@ -1105,6 +1105,162 @@ async function main() {
     const started = journal().filter(e => e.kind === 'session' && e.text === 'Session started' && e.ts > sess.startedAt);
     assert(started.length === 1, 'one "Session started" entry: ' + started.length);
   });
+  // Choice questions (feedback #185: "choose the answer … easily clickable including mobile"):
+  // "- [ ] …" options in a :::question are cards; a pick is sent as an ordinary answer; with
+  // `post --key` the server grades it at once, and the key never reaches a browser.
+  const choicePost = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...a], { env: ENV, input, encoding: 'utf8' });
+  // (into view first, and settled: a reply arriving just before moves the conversation under a click)
+  const tap = async sel => { await page.eval(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' })`); await sleep(250); await page.click(sel); };
+  const cardState = sel => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el && { live: el.classList.contains('live'), answered: el.classList.contains('answered'), multi: el.classList.contains('multi'),
+    cards: [...el.querySelectorAll('.choice')].map(b => b.dataset.c + (b.classList.contains('on') ? '+on' : '') + (b.classList.contains('picked') ? '+picked' : '') + (b.classList.contains('right') ? '+right' : '') + (b.classList.contains('wrong') ? '+wrong' : '') + (b.disabled ? '' : '+live')).join(' '),
+    send: el.querySelector('.choice-send')?.textContent || null }; })()`);
+  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px), one tap picks, a second sends "b) …" with the why from the box; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const before = journal().length;
+    // refused: a key naming no option, an "[x]" in the text, one option, two keys for a pick-one question, a key with no question
+    const bad = [
+      [':::question\nWhich?\n- [ ] one\n- [ ] two\n:::', '--key', 'c', /--key names c, and the options are a, b/],
+      [':::question\nWhich?\n- [x] one\n- [ ] two\n:::', '--key', 'a', /written "\[x\]".*give the answer away/],
+      [':::question\nWhich?\n- [ ] only one\n:::', '--key', 'a', /at least two options/],
+      [':::question\nWhich?\n- [ ] one\n- [ ] two\n:::', '--key', 'a,b', /asks for one.*all that apply/],
+      ['No question here.', '--key', 'a', /no :::question block/],
+      [':::question\nWhich?\n- [ ] one\n- [ ] two\n:::', '--key', 'b)c!', /--key: the letters/],
+    ];
+    for (const [text, ...a] of bad) { const re = a.pop(), r = choicePost(text, ...a); assert(r.status !== 0 && re.test(r.stderr), `${a.join(' ')} on ${JSON.stringify(text)}: ${r.stderr}${r.stdout}`); }
+    assert(journal().length === before, 'a refused post wrote something');
+    const r = choicePost('Pick check.\n\n:::question\nWhich one turns scores into probabilities?\n- [ ] argmax\n- [ ] softmax, with $e^x$\n- [ ] layer norm\n:::', '--key', 'b', '--skill', '1');
+    assert(r.status === 0 && /\[question \+ key b\]/.test(r.stdout), r.stderr + r.stdout);
+    const q = journal().at(-1);
+    assert(q.question && JSON.stringify(q.answerKey) === '["b"]' && !q.expect, JSON.stringify(q));
+    assert(learn('pending', 'demo').includes('Key: b) softmax, with $e^x$'), 'pending prints the key for the tutor');
+    const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'demo', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
+    assert(!sh.stdout.includes('key of') && /key of .*\nb\) softmax/.test(sh.stderr), 'show prints the key apart: ' + sh.stderr);
+    // drawn live in the conversation and above the box (it came by the live stream: the page was open)
+    const T = `[id="m-${q.id}"] .choices`, B = '#composer .box-q .choices';
+    await page.waitFor(`document.querySelectorAll('${T}.live .choice:not([disabled])').length === 3 && document.querySelectorAll('${B}.live .choice').length === 3`);
+    const seen = await page.eval(`import('/js/app.js').then(m => ({ html: document.documentElement.outerHTML, held: JSON.stringify(m.app.topic.journal) }))`);
+    const got = [await api('/api/topic/demo'), await api(`/api/msg/demo/${q.id}`)].map(x => JSON.stringify(x)).join('\n');
+    assert(!/answerKey/.test(seen.html + seen.held + got), 'the key reached the browser');
+    let c = await cardState(T);
+    assert(c.cards === 'a+live b+live c+live' && !c.multi && c.send === 'Send', JSON.stringify(c));
+    assert(await page.eval(`document.querySelector('${T} .choice[data-c="b"] .choice-t .katex') && document.querySelector('${T} .choice[data-c="a"] .choice-l').textContent === 'a'`), 'option text rendered (maths) with its letter');
+    // a phone's width: every card whole and a finger's height (the layout around the conversation
+    // at that width is the phone view's; these are the cards)
+    await page.size(380, 800);
+    await page.eval(`document.head.append(Object.assign(document.createElement('style'), { id: 'narrowTest', textContent: '#left, #dock { display: none !important }' }))`); await sleep(400);
+    try {
+      await page.eval(`document.querySelector('${T}').scrollIntoView({ block: 'center' })`); await sleep(200);
+      const fit = await page.eval(`[...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right) }; })`);
+      assert(fit.every(x => x.h >= 40 && x.l >= 0 && x.r <= 380), 'cards at 380 px: ' + JSON.stringify(fit));
+      await page.shot('choice-narrow');
+    } finally { await page.eval(`document.querySelector('#narrowTest')?.remove()`); await page.size(1400, 900); await sleep(300); }
+    // one tap picks (both copies say so, and the box's Send), another card moves the pick
+    await tap(`${T} .choice[data-c="a"]`);
+    await tap(`${T} .choice[data-c="b"]`);
+    c = await cardState(T);
+    const box = await cardState(B);
+    assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b' && box.cards === c.cards, JSON.stringify({ c, box }));
+    assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && /softmax/.test(document.querySelector('#composer .pick-chip').textContent)`), 'the box says the pick');
+    await page.shot('choice-picked');
+    // a line of why in the box, then the second tap on the same card sends both
+    await page.click('#answerBox'); await page.type('it normalises the scores');
+    await tap(`${T} .choice[data-c="b"]`);
+    const a = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q.id), 'the answer');
+    assert(a.text === 'b) softmax, with $e^x$\n\nit normalises the scores' && JSON.stringify(a.choice) === '["b"]', JSON.stringify(a));
+    const g = journal().find(e => e.kind === 'grade' && e.target === a.id);
+    assert(g && g.by === 'key' && g.verdict === 'correct' && g.questionId === q.id && JSON.stringify(g.right) === '["b"]' && g.skill === '1' && g.role === 'tutor' && g.id.split('.')[1] - a.id.split('.')[1] === 1, 'graded with the answer: ' + JSON.stringify(g));
+    await page.waitFor(`document.querySelector('[id="m-${a.id}"] .verdict-correct') && document.querySelector('${T}.answered')`);
+    c = await cardState(T);
+    assert(!c.live && c.cards === 'a b+picked+right c' && !c.send, 'answered: ' + JSON.stringify(c));
+    assert(await page.eval(`document.querySelector('#answerBox').value === ''`), 'the why was sent: the box is empty');
+    // the tutor: told it is graded, does not grade again
+    const rep = await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a.id), 'the tutor\'s reply');
+    assert(/graded by the app from your --key: correct; picked b, key b/.test(rep.head), rep.head);
+    await sleep(300);
+    assert(journal().filter(e => e.kind === 'grade' && e.target === a.id).length === 1, 'graded twice');
+    await page.shot('choice-answered');
+  });
+  await test('choice question, pick several: ticks and Send; partial, the missed one marked; no --key: the tutor grades the pick; a free answer with nothing picked is an ordinary answer; the server keeps only picks that name options; --corrects checks the key', async () => {
+    if (!(await page.eval('location.hash')).startsWith('#/demo/learn')) await page.nav(`${BASE}/#/demo/learn`, 900);
+    const r = choicePost(':::question\nWhich make the output a distribution? (pick all that apply)\n- [ ] softmax\n- [ ] ReLU\n- [ ] sigmoid per class, normalised\n- [ ] dropout\n:::', '--key', 'a, c');
+    assert(r.status === 0 && /\+ key a,c/.test(r.stdout), r.stderr + r.stdout);
+    const q = journal().at(-1), T = `[id="m-${q.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${T}.live.multi .choice:not([disabled])').length === 4`);
+    await tap(`${T} .choice[data-c="a"]`); await tap(`${T} .choice[data-c="d"]`); await tap(`${T} .choice[data-c="b"]`); await tap(`${T} .choice[data-c="b"]`);
+    let c = await cardState(T);
+    assert(c.cards === 'a+on+live b+live c+live d+on+live' && c.send === 'Send a, d', JSON.stringify(c));
+    await tap(`${T} .choice-send`);
+    const a = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q.id), 'the answer');
+    assert(a.text === 'a) softmax\n\nd) dropout' && JSON.stringify(a.choice) === '["a","d"]', JSON.stringify(a));
+    const g = await until(() => journal().find(e => e.kind === 'grade' && e.target === a.id), 'the grade');
+    assert(g.verdict === 'partial' && g.by === 'key', JSON.stringify(g));
+    await page.waitFor(`document.querySelector('[id="m-${a.id}"] .verdict-partial') && document.querySelector('${T}.answered')`);
+    c = await cardState(T);
+    assert(c.cards === 'a+picked+right b c+right d+picked+wrong', JSON.stringify(c));
+    await page.shot('choice-multi-answered');
+    await page.dark(false); await sleep(250); await page.shot('choice-multi-answered-light'); await page.dark(true);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a.id), 'the tutor\'s reply');
+    // no key: picked and sent the same way, graded by the tutor
+    const r2 = choicePost(':::question\nWhich is cheaper here?\n- [ ] the cache\n- [ ] recomputing\n:::');
+    assert(r2.status === 0 && /choice: 2 options \(a, b, pick one\), no --key/.test(r2.stdout), r2.stdout);
+    const q2 = journal().at(-1), T2 = `[id="m-${q2.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${T2}.live .choice').length === 2`);
+    await tap(`${T2} .choice[data-c="a"]`); await tap(`${T2} .choice[data-c="a"]`);
+    const a2 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q2.id), 'the answer');
+    assert(a2.text === 'a) the cache' && JSON.stringify(a2.choice) === '["a"]', JSON.stringify(a2));
+    const g2 = await until(() => journal().find(e => e.kind === 'grade' && e.target === a2.id), 'the tutor\'s grade');
+    assert(!g2.by && !g2.right, 'graded by the tutor: ' + JSON.stringify(g2));
+    await page.waitFor(`document.querySelector('${T2}.answered .choice.picked[data-c="a"]')`);
+    assert(!(await cardState(T2)).cards.includes('right'), 'no key: right or wrong is not drawn');
+    // a free answer, nothing picked: an ordinary answer, no grade from the key
+    choicePost(':::question\nWhich layer?\n- [ ] the first\n- [ ] the last\n:::', '--key', 'b');
+    const q3 = journal().at(-1);
+    await page.waitFor(`document.querySelectorAll('[id="m-${q3.id}"] .choices.live .choice').length === 2`);
+    await page.click('#answerBox'); await page.type('neither, it depends on the depth');
+    await page.key('Enter', { meta: true });
+    const a3 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q3.id), 'the free answer');
+    assert(a3.text === 'neither, it depends on the depth' && !a3.choice, JSON.stringify(a3));
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a3.id), 'the tutor\'s reply');
+    assert(!journal().some(e => e.kind === 'grade' && e.target === a3.id && e.by), 'a free answer was graded from the key');
+    // the server keeps only picks that are options of the question answered (one, for pick-one)
+    choicePost(':::question\nWhich again?\n- [ ] one\n- [ ] two\n:::', '--key', 'a');
+    const q4 = journal().at(-1);
+    const s1 = await api('/api/send', { topic: 'demo', kind: 'answer', text: 'z) nothing', replyTo: q4.id, choice: ['z'] });
+    const s2 = await api('/api/send', { topic: 'demo', kind: 'answer', text: 'a) one b) two', replyTo: q4.id, choice: ['a', 'b'] });
+    assert(!s1.choice && !s2.choice && !journal().some(e => e.kind === 'grade' && e.by === 'key' && [s1.id, s2.id].includes(e.target)), 'bad picks kept: ' + JSON.stringify([s1, s2]));
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === s2.id), 'the tutor\'s replies');
+    // a correction that changes the options keeps its key in step
+    const q5r = choicePost(':::question\nPick one.\n- [ ] x\n- [ ] y\n- [ ] z\n:::', '--key', 'c');
+    assert(q5r.status === 0, q5r.stderr);
+    const q5 = journal().at(-1);
+    const c1 = choicePost(':::question\nPick one.\n- [ ] x\n- [ ] y\n:::', '--corrects', q5.id, '--note', 'one option fewer');
+    assert(c1.status !== 0 && /the key .* posted with is c: give the new one with --key/.test(c1.stderr), c1.stderr);
+    const c2 = choicePost(':::question\nPick one.\n- [ ] x\n- [ ] y\n:::', '--corrects', q5.id, '--note', 'one option fewer', '--key', 'b');
+    assert(c2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["b"]', c2.stderr + c2.stdout);
+    assert(learn('pending', 'demo').includes('Key: b) y'), 'pending reads the corrected key');
+    assert(!JSON.stringify(await api('/api/topic/demo')).includes('answerKey'), 'the corrected key reached the browser');
+    await page.eval(`(() => { const t = document.querySelector('#answerBox'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } })()`);
+    // the defaults (one box, one conversation): picked above the box, sent with its Send; the pick
+    // can be taken back, and then what is typed goes alone
+    await page.eval(`localStorage['learn:oneBox'] = 'true'; localStorage['learn:threadsView'] = '"one"'`);
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      choicePost(':::question\nOne box: which?\n- [ ] first\n- [ ] second\n:::', '--key', 'a');
+      const q6 = journal().at(-1), B = '#composer .box-q .choices';
+      await page.waitFor(`document.querySelectorAll('${B}.live .choice').length === 2 && document.querySelectorAll('[id="m-${q6.id}"] .choices.live .choice').length === 2`);
+      await tap(`${B} .choice[data-c="b"]`);
+      assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && !!document.querySelector('#pickClear')`), 'the one box says the pick');
+      await page.click('#pickClear');
+      assert(!(await cardState(B)).cards.includes('on') && await page.eval(`!document.querySelector('#pickClear')`), 'the pick taken back');
+      await tap(`${B} .choice[data-c="a"]`);
+      await page.click('#answerBox'); await page.type('? and when is it not');
+      await page.key('Enter', { meta: true });
+      const a6 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q6.id), 'the answer');
+      assert(a6.kind === 'answer' && a6.text === 'a) first\n\n? and when is it not' && JSON.stringify(a6.choice) === '["a"]', JSON.stringify(a6));
+      assert(journal().some(e => e.kind === 'grade' && e.target === a6.id && e.by === 'key' && e.verdict === 'correct'), 'graded from the key');
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a6.id), 'the tutor\'s reply');
+    } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
   await test('ask mode with ⌘↵ keeps working after a redraw; a new question brings the box back to answering', async () => {
     await page.click('#composer .mode-ask');
     await page.waitFor(`document.querySelector('#askBox') && document.querySelector('.box.box-ask') && !document.querySelector('#answerBox')`, { timeout: 2000 });

@@ -942,6 +942,40 @@ function setLevelUnlocked(slug, skillId, level, reason) {
   return appendJournal(slug, [{ role: 'tutor', kind: 'level', skill: String(skillId), from, to: s.level, reason: reason || '' }])[0];
 }
 
+// ---------- choice questions (web/js/choice.js) ----------
+const CHOICE = require('../web/js/choice.js');
+// The picks a browser sent with an answer, checked against the question they answer: letters of
+// its options, one for a single-choice question. -> the letters, sorted, or null (then the answer
+// is stored as typed, without `choice`, and nothing grades it but the tutor)
+function choicePicks(J, qid, choice) {
+  if (!qid || !Array.isArray(choice)) return null;
+  const q = J.find(e => e.id === qid), c = q && q.role === 'tutor' && q.kind === 'message' && q.question ? CHOICE.choiceOf(q.text) : null;
+  const picks = [...new Set(choice.map(x => String(x).toLowerCase()))].sort();
+  if (!c || !picks.length || !picks.every(l => c.options.some(o => o.letter === l)) || (!c.multi && picks.length > 1)) return null;
+  return picks;
+}
+// The grade of a pick, from the key the tutor gave when it posted the question (`post --key`,
+// stored on the message as `answerKey`, which no browser gets). Appended by the server right after
+// the answer, so the learner sees right or wrong the moment they send, not 3-4 minutes later when
+// the tutor's reply comes (feedback #185: quick reviews on the phone). It is an ordinary grade
+// entry in every way that counts (role tutor: the key is the tutor's; target, questionId,
+// verdict, skill: the question's first), so stats, levels, spaced review and `bin/learn grade`
+// read it as they read any (journal.js finalGrades); `by: "key"` says who applied it and `right`
+// which options were right, for the cards. Only the first grade of a question: a second pick sent
+// from a stale tab, or an answer the tutor graded already, gets none.
+// -> the grade entry to append, or null
+function choiceGrade(J, answer) {
+  if (!answer || answer.role !== 'user' || answer.kind !== 'answer' || !answer.replyTo || !Array.isArray(answer.choice) || !answer.choice.length) return null;
+  const q = J.find(e => e.id === answer.replyTo);
+  if (!q || q.role !== 'tutor' || q.kind !== 'message' || !q.question || !Array.isArray(q.answerKey) || !q.answerKey.length) return null;
+  const p = choicePicks(J, q.id, answer.choice);
+  if (!p || p.join() !== answer.choice.join()) return null;
+  if (J.some(e => e.kind === 'grade' && (e.questionId === q.id || e.target === answer.id))) return null;
+  const verdict = CHOICE.choiceVerdict(answer.choice, q.answerKey);
+  return { role: 'tutor', kind: 'grade', by: 'key', target: answer.id, questionId: q.id, verdict, skill: q.skills?.[0] || null, right: q.answerKey.slice(),
+    note: `picked ${answer.choice.join(', ')}; the key is ${q.answerKey.join(', ')}`, ...(answer.track ? { track: answer.track } : {}) };
+}
+
 // ---------- rubrics stay with the tutor ----------
 // A question's rubric (`post --expect`) is what a good answer needs: on the learner's screen it
 // gives the answer away. It is for the tutor only (`wait`, `resume`, `pending`, `show`), and the
@@ -983,7 +1017,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
 
 module.exports = {
   explainedElsewhere,
-  RUBRIC_SPAN, hideRubrics, rubricIn,
+  RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, CHOICE,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,

@@ -16,6 +16,7 @@
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
 /* global marked, katex */
 import { commonsName } from './commons.js';
+import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
 
 const KATEX_OPTS = {
   throwOnError: false,
@@ -37,23 +38,47 @@ const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'det
 const LABELS = { question: 'Question', note: 'Note', recap: 'Recap', insight: 'Insight', warn: 'Careful', example: 'Example', tip: 'Tip', fog: 'Not covered yet', aside: 'Aside' };
 
 const CLOSE = { details: '</div></details>', nitty: '</div></details>', private: '</div>' };
+// A choice question's options (choice.js): the first run of two or more "- [ ] …" lines in a
+// :::question become a group of option buttons, lettered a, b, c… Drawn inert ("disabled") here,
+// as everywhere the message is shown (wiki, sessions, print); the conversation makes the open
+// question's live (learn.js, wireChoices). A link inside an option is drawn as its words: a button
+// can't hold another, and a tap on an option is a pick.
+function choiceHtml(run, multi) {
+  const opts = run.slice(0, MAX_OPTIONS).map((o, i) => {
+    const inner = marked.parseInline(o.text, { renderer, gfm: true }).replace(/<(button|a)\b[^>]*>([\s\S]*?)<\/\1>/g, '$2');
+    const l = 'abcdefgh'[i];
+    return `<button type="button" class="choice" data-c="${l}" disabled aria-pressed="false"><span class="choice-l">${l}</span><span class="choice-t">${inner}</span></button>`;
+  });
+  return `<div class="choices${multi ? ' multi' : ''}" role="group" data-n="${opts.length}">${opts.join('')}</div>`;
+}
 // Turn ::: containers into HTML blocks marked will pass through (markdown inside still parsed).
-function containers(src) {
+// question: the whole text is a question's body (the box above the answer box shows only that)
+function containers(src, { question = false } = {}) {
   const lines = src.split('\n');
   const out = [];
   const stack = [];
-  let fence = null;
-  for (const line of lines) {
+  let fence = null, choiceDone = false;
+  // a question's own words, its options left out: "all that apply" makes it pick-several
+  const multiFrom = i => { const own = []; for (let k = i; k < lines.length && !/^:::\s*$/.test(lines[k]); k++) if (!TASK.test(lines[k])) own.push(lines[k]); return MULTI.test(own.join('\n')); };
+  let multi = question ? multiFrom(0) : false;
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
     const f = line.match(/^\s*(```+|~~~+)/);
     if (f) {
       if (!fence) fence = f[1]; else if (line.trim().startsWith(fence)) fence = null;
       out.push(line); continue;
     }
     if (fence) { out.push(line); continue; }
+    if ((question || stack.includes('question')) && !choiceDone && TASK.test(line)) {
+      const run = [];
+      for (let k = i; k < lines.length; k++) { const t = TASK.exec(lines[k]); if (!t) break; run.push({ mark: t[1], text: t[2] }); }
+      if (run.length >= 2) { out.push('', choiceHtml(run, multi), ''); choiceDone = true; i += run.length - 1; continue; }
+    }
     const open = line.match(/^:::\s*([a-z]+)\s*(.*)$/);
     if (open && CONTAINERS.has(open[1])) {
       const type = open[1], title = open[2].trim();
       stack.push(type);
+      if (type === 'question') { choiceDone = false; multi = multiFrom(i + 1); }
       if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${esc(title || 'More')}</summary><div class="callout-body">`, '');
       // the nitty-gritty (the learner, 2026-12-04): how it really goes, step by step, for a peek; folded,
       // and saying on its fold that nothing in it is to be remembered, so skipping it costs nothing
@@ -179,7 +204,7 @@ function makeRenderer() {
 let renderer = null;
 
 // Main entry: markdown string -> HTML string
-export function md(src, { inline = false } = {}) {
+export function md(src, { inline = false, question = false } = {}) {
   if (!renderer) renderer = makeRenderer();
   src = String(src || '');
   const slots = [];
@@ -199,7 +224,7 @@ export function md(src, { inline = false } = {}) {
       }
       return all;
     });
-  if (!inline) src = containers(src);
+  if (!inline) src = containers(src, { question });
   let html = inline ? marked.parseInline(src, { renderer, gfm: true }) : marked.parse(src, { renderer, gfm: true });
   // restore slots (may be wrapped in <p> when display math stood alone — unwrap)
   html = html.replace(/<p>\s*(<div class="viz viz-visual" data-viz="v\d+"><\/div>)\s*<\/p>/g, '$1')   // a visual on its own line is a block
@@ -239,6 +264,7 @@ export function plain(src, n = 200) {
     .replace(/\{\{([^|}]+)(\|[^}]*)?\}\}/g, '$1')
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))+\)/g, '$1')
     .replace(/^:::.*$/gm, '')
+    .replace(/^ {0,3}[-*+] \[[ xX]\][ \t]+/gm, '· ')   // (a choice question's options)
     .replace(/[*_#>`|]/g, '')
     .replace(/\s+/g, ' ').trim();
   return t.length > n ? t.slice(0, n - 1) + '…' : t;

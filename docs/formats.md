@@ -61,6 +61,31 @@ the answer box that part of the question lights up and the parts their answer na
 a dropped part is visible before sending (`web/js/parts.js`). Put the marker at the start of a line
 when you can: text and blocks up to the next marker belong to its part.
 
+A choice question: options as a task list inside the `:::question` block, one per line, nothing
+between them (the first run of two or more is the choice; at most 8). Pick one by default; the
+words "all that apply" in the question make it pick several. Give the right option(s) with
+`post --key b` (or `--key a,c`), never in the text: write every option `- [ ]` (`post` refuses an
+`[x]`), since the text reaches the browser and the key doesn't (`answerKey`, below).
+
+    :::question
+    Which carries most of the oxygen in arterial blood? (pick all that apply)
+    - [ ] haemoglobin in red cells
+    - [ ] oxygen dissolved in plasma
+    - [ ] myoglobin
+    :::
+
+The UI draws the options as cards lettered a, b, c (full width, a finger's height), live only on
+the open question in the conversation and above the answer box, inert everywhere else (wiki,
+session pages, print, the side panel); plain text keeps them as a list. One tap picks (pick-one: a
+second tap on the same card sends; pick-several: ticks, then Send); what is written in the answer
+box goes with the pick as the why, and a typed answer with nothing picked is an ordinary answer.
+The pick is sent as an ordinary answer whose `text` is `b) <the option's words>` (one paragraph
+per pick) with `choice: ["b"]` beside it, so `wait`, threads, held replies and the review queue
+read it as any answer. With a key, the server grades it as it arrives (`choiceGrade` in
+`app/store.js`): the learner sees right or wrong at once, the cards mark the right options, and
+`wait` tells the tutor it is graded (`web/js/choice.js` has the parsing, the verdict and the
+checks `post` makes).
+
 `details` is collapsed by default. Use it for deeper dives the learner can open. `aside` is a
 book's [i] box: something fun or interesting that is off the main line (where a name comes from,
 a bit of history, a surprising number), drawn smaller and dimmed so it reads as optional and the
@@ -591,7 +616,8 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`). `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
+  `toTutor`, `choice`). `choice` (an answer): the letters the learner picked in a choice question
+  (above), kept by the server only when they name options of the question in `replyTo`. `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
   instructions to the tutor ("> shorter please") and not part of the answer. The server takes
   them out of `text` when it saves the message (`splitToTutor` in `web/js/journal.js`: not inside
   a code fence or a `$$` block, not the answer's own "greater than": `>` tight against a number, a
@@ -614,7 +640,9 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   own and stays in `text` where it was asked (`asks` of `splitToTutor` lists them; `wait` prints
   them apart, the UI marks them, the Questions page counts each as asked). An `answer` that is
   only such lines (and `>` lines) is saved as an `ask` without `replyTo`: it answers nothing.
-- `message` (the tutor; `text`, `skills`, `question`, `expect`, `replyTo`, `track`; `queue: true`
+- `message` (the tutor; `text`, `skills`, `question`, `expect`, `answerKey`, `replyTo`, `track`;
+  `answerKey`: a choice question's right letters (`post --key`), for the tutor and the server only,
+  never sent to a browser, like `expect`; `queue: true`
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
   after the entry that closed the one before; `hold: true` (on a message and its grade, put by
   `post` while two threads are open, not with `--now`): held while the learner has a question open
@@ -623,16 +651,18 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   are shown, held or closed, and where each stands in the conversation; `shownOrder` gives the
   journal in the order the learner saw it)
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
-  closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `regrades`:
+  closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `by: "key"`
+  and `right` (the key's letters) on a grade the server wrote from a choice question's key, right
+  after the pick it grades, never held; `regrades`:
   the id of the grade it replaces, when the message was graded already (`bin/learn grade`). A later
   grade on the same message replaces the verdict, skill and note but not the moment of the check:
   whatever counts or shows grades reads `finalGrades` in `web/js/journal.js`, one per message),
   `level` (`skill`, `from`, `to`, `reason`),
   `session` (a divider; `handoff`)
-- `correction` (`target`, `newText`, `note`, `question`, optional `expect`): the tutor put a
+- `correction` (`target`, `newText`, `note`, `question`, optional `expect`, `answerKey`): the tutor put a
   message of its own right (`bin/learn post --corrects`). Never an edit: the original line stays.
   Readers go through `applyCorrections` (`web/js/journal.js`; `S.readJournal` and the UI do), which
-  gives the target message the new `text` (and `question`/`expect`), `corrected: { ts, note, ids }`
+  gives the target message the new `text` (and `question`/`expect`/`answerKey`), `corrected: { ts, note, ids }`
   and `versions: [{ text, ts }, …]` (what it said before, oldest first). `readJournalFile` is the
   raw lines.
 - `tag`: `{"kind": "tag", "tag": "meta", "ids": ["2026-11-22.33", …]}` marks earlier entries

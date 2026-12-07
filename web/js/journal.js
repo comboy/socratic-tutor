@@ -186,6 +186,7 @@ export function applyCorrections(J) {
     t.text = c.newText;
     if (typeof c.question === 'boolean') t.question = c.question;
     if (c.expect) t.expect = c.expect;
+    if (Array.isArray(c.answerKey)) t.answerKey = c.answerKey;   // (a choice question's key, post --corrects --key)
     t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
   }
   return J;

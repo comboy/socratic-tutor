@@ -21,15 +21,15 @@ const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; cha
 const log = (...a) => console.log(new Date().toISOString(), ...a);
 
 const clients = new Set();
-// Everything the server sends a browser goes through this: a question's rubric (`expect`) never
-// leaves for one, and a "rubric: …" span is hidden (store.js hideRubrics: a correction copied from
+// Everything the server sends a browser goes through this: a question's rubric (`expect`) and a
+// choice question's key (`answerKey`) never leave for one, and a "rubric: …" span is hidden (store.js hideRubrics: a correction copied from
 // `show` carried one to the learner's screen, 2026-12-04) in text the tutor or a job wrote (a
 // message, a correction, an earlier version, the hand-over notes and log, a report, a job's log).
 // The learner's own words are never rewritten: their instructions, above all, the page saves back
 // whole. The tutor reads rubrics from the journal and its commands, never from here.
 const TUTOR_TEXT = new Set(['text', 'newText', 'progress', 'log', 'line']);
 const forBrowser = body => JSON.stringify(body, function (k, v) {
-  if (k === 'expect') return undefined;
+  if (k === 'expect' || k === 'answerKey') return undefined;   // (answerKey: a choice question's key, post --key; web/js/choice.js)
   return typeof v === 'string' && TUTOR_TEXT.has(k) && this.role !== 'user' ? S.hideRubrics(v) : v;
 });
 function broadcast(ev) {
@@ -371,14 +371,23 @@ const routes = {
     }
     if (b.quote) e.quote = b.quote;
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
+    // a pick of a choice question's options (web/js/choice.js; the text says the same in words):
+    // kept when it names options of the question it answers (store.js choicePicks)
+    const J = e.kind === 'answer' && e.replyTo && Array.isArray(b.choice) ? S.readJournal(b.topic) : null;
+    if (J) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
+    // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
+    // message is queued, so the tutor's `wait` already says so
+    let graded = null;
+    if (saved.choice) try { const g = S.choiceGrade([...J, saved], saved); if (g) [graded] = S.appendJournal(b.topic, [g]); }
+    catch (err) { log(`send ${b.topic} ${saved.id}: grading the pick failed: ${err.message}`); }
     // the queued copy keeps the text as typed, with the answer beside it: a tutor whose `wait` was
     // started before this code existed prints `text`, and would otherwise never see the ">" lines
     S.enqueue(saved.toTutor ? { ...saved, text, answer: saved.text } : saved);
     if (cid) { sentByCid.set(cid, saved); if (sentByCid.size > 500) sentByCid.delete(sentByCid.keys().next().value); }
-    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''}${saved.files ? `, ${saved.files.length} file(s)` : ''})`);
-    announce(b.topic, [saved]);
+    log(`send ${b.topic} ${saved.id} ${saved.kind}${saved.track ? ' track=' + saved.track : ''}: queued (${saved.text.length} chars${saved.toTutor ? `, ${saved.toTutor.length} to the tutor` : ''}${saved.files ? `, ${saved.files.length} file(s)` : ''}${saved.choice ? `, picked ${saved.choice.join(',')}` : ''}${graded ? `, graded ${graded.verdict} from the key (${graded.id})` : ''})`);
+    announce(b.topic, graded ? [saved, graded] : [saved]);
     // app remarks for the tutor ("Tell the tutor now"): the tutor gets it (labelled META), and it is also an open item in
     // feedback.md, so later interface work can mine what the learner wanted
     if (saved.meta) {

@@ -3,7 +3,8 @@
 // It follows the real protocol (bin/learn wait / post / handoff), so the launcher, server and UI
 // are exercised end to end. Behaviour:
 //   - starts idle and posts nothing until the learner writes (like the real tutor)
-//   - every learner message gets an "Echo" reply with a new question; answers get graded;
+//   - every learner message gets an "Echo" reply with a new question; answers get graded (not a
+//     pick the app graded already from the question's key);
 //     a META message (About the app) gets an "Echo (meta)" reply posted with --meta, no question
 //   - a message that was only an instruction to the tutor (`wait` prints it as INSTRUCTION) gets
 //     a "Noted (instruction)" reply without a question
@@ -123,7 +124,8 @@ async function main() {
       // only an instruction ("> shorter please"): acknowledged, no new question, nothing to grade
       if (m.kind === 'instruction') { post(`Noted (instruction): ${m.text.split('\n')[0].slice(0, 200)}`, ['--topic', m.topic]); log({ event: 'replied', id: m.id, head: m.extra }); continue; }
       if (m.kind === 'meta') { post(`Echo (meta): ${m.text.slice(0, 300)}`, ['--topic', m.topic, '--meta']); log({ event: 'replied', id: m.id, meta: true, head: m.extra }); continue; }
-      const grade = m.kind === 'answer' ? ['--grade', 'correct', '--note', 'fake tutor grades everything correct'] : [];
+      // (a pick the app graded from the question's --key: not graded again, as `wait` says)
+      const grade = m.kind === 'answer' && !/graded by the app/.test(m.extra) ? ['--grade', 'correct', '--note', 'fake tutor grades everything correct'] : [];
       // two threads: reply in the message's thread (`wait` prints track=…); FAKE-OPEN-TRACKS opens them
       const tr = (m.extra.match(/track=(a|b)/) || [])[1];
       if (/two threads: on/.test(m.text)) {

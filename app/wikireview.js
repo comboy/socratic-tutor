@@ -319,7 +319,9 @@ function reviewTopic(slug) {
     for (const id of [...ids]) for (let p = parentOf.get(id); p; p = parentOf.get(p)) ids.add(p);
     const named = new Set(m.find(box + '\n' + (q.expect || '')).map(h => h.entry.term));
     const on = docs.filter(d => (d.kind === 'page' && d.skills.some(id => ids.has(id))) || (d.kind === 'term' && d.term && (named.has(d.term.term) || d.term.skills.some(x => (q.skills || []).map(String).includes(String(x))))));
-    return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || '', pages: on.map(d => d.file) };
+    // (a choice question posted with --key alone: its key, with the options' words, is what it needs)
+    const key = !q.expect && q.answerKey?.length ? (c => q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '?'}`).join('; '))(S.CHOICE.choiceOf(q.text)) : '';
+    return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || (key ? `the right option: ${key}` : ''), pages: on.map(d => d.file) };
   });
   return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, noPage, openQuestions, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
 }

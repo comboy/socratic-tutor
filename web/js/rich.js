@@ -17,8 +17,8 @@ export function configure(o) {
 
 // ---------------------------------------------------------------- render
 // Render markdown into el (replacing contents). Returns el.
-export function renderInto(el, src, { terms = true, scope = true } = {}) {
-  el.innerHTML = md(src);
+export function renderInto(el, src, { terms = true, scope = true, question = false } = {}) {
+  el.innerHTML = md(src, { question });
   if (scope) el.classList.add('hl-scope');
   finish(el, { terms });
   return el;

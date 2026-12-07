@@ -59,7 +59,9 @@ you need when you need it.
 
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
-- **answer**: answers your pending question. Assess it and grade it (`--grade`).
+- **answer**: answers your pending question. Assess it and grade it (`--grade`). A pick of a choice
+  question posted with `--key` comes graded already: its header says `(graded by the app from your
+  --key: …)`; reply without `--grade` (`--key`, below).
 - **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
   or the Ask box, for a learner who switched back to two boxes). Answer it. It doesn't cancel the
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
@@ -130,7 +132,7 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
 ## Posting
 
     bin/learn post [--topic t] [--skill 6.3] [--grade correct|partial|wrong|skipped] [--grade-of <id>] [--grade-skill 6.3]
-                   [--note "why"] [--expect "what a good answer needs"] <<'EOF'
+                   [--note "why"] [--expect "what a good answer needs"] [--key b|a,c] <<'EOF'
     markdown…
     EOF
 
@@ -153,6 +155,20 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
 - A message with a `:::question` block becomes the pending question, shown above the answer box.
   **One question per message, always inside `:::question`**: a question written as plain prose
   isn't tracked. Add `--expect` with the rubric, so any later session can grade the answer.
+- `--key b` (or `--key a,c`): a choice question, its options a `- [ ] …` list in the
+  `:::question` block (syntax in `docs/formats.md`; when one serves, `docs/method.md`). The key is
+  the right option(s), lettered a, b, c in order, kept with the message for you and the server
+  only, like the rubric. The learner taps an option; the app sends it as their answer
+  (`b) <the option's words>`, and any why they wrote under it) and grades it from the key on the
+  spot, so they see right or wrong without the 3-4 minutes a reply takes: what makes a quick
+  review on a phone worth doing. `wait` then says `(graded by the app from your --key: wrong;
+  picked b, key a)`: don't grade it again; reply with what helps (why the option they picked is
+  tempting and where it goes wrong; for a right pick, nothing unless their why shows a gap). Their
+  why can change the verdict (right pick, wrong reason): `bin/learn grade <id> partial --note …`.
+  Without `--key` a pick is an answer like any, graded by you. `post` refuses a choice it can't
+  use (one option, an `[x]` in the text, a key naming no option, two keys for a pick-one
+  question); `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
+  with the options. `resume`, `pending` and `show` (stderr) print it.
 - `--track a|b`: with two threads open, the thread this message belongs to (required then). The
   reply link, the grade and the pending question are that thread's (a grade for a message from
   the other thread: `--grade-of`, above).
