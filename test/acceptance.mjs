@@ -6698,6 +6698,31 @@ async function main() {
         if (v === 'map') {
           const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(); return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null }; })()`);
           assert(m.left >= 0 && m.right <= m.w && parseInt(m.lvl) < 100 && m.stored === deskZoom, 'the map on a phone starts at Fit: ' + JSON.stringify({ m, deskZoom }));
+          // zoomed in, the map drawn again (map.json changed; a node's card closed by Back) keeps
+          // the zoom and the place: it went back to Fit each time (#190)
+          const zin = () => page.eval(`document.querySelector('.zoom button[title="Zoom in"]').click()`);
+          await zin(); await zin(); await zin();
+          await page.eval(`(() => { const b = document.querySelector('.map-canvas').parentElement; b.scrollLeft = 40; b.scrollTop = 30; })()`);
+          const zoomed = () => page.eval(`(() => { const b = document.querySelector('.map-canvas').parentElement; return { lvl: document.querySelector('#zoomLvl').textContent, x: b.scrollLeft, y: b.scrollTop, title: document.querySelector('.view-bar h1').textContent }; })()`);
+          const z0 = await zoomed();
+          const mp = path.join(HOME, 'topics/demo/map.json'), mj = fs.readFileSync(mp, 'utf8');
+          try {
+            fs.writeFileSync(mp, mj.replace(/"title": "[^"]*/, '$& (redrawn)'));
+            await page.waitFor(`/redrawn/.test(document.querySelector('.view-bar h1').textContent)`, { timeout: 5000 });
+          } finally { fs.writeFileSync(mp, mj); }
+          await page.waitFor(`!/redrawn/.test(document.querySelector('.view-bar h1').textContent)`, { timeout: 5000 });
+          const z1 = await zoomed();
+          await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true }))`); await sleep(400);
+          const card = await page.eval(`document.body.classList.contains('dock-open') && !!history.state?.overlay`);
+          await page.eval(`history.back()`); await sleep(600);
+          const z2 = await zoomed();
+          assert(parseInt(z0.lvl) > parseInt(m.lvl) && z0.x > 0 && card && [z1, z2].every(z => z.lvl === z0.lvl && z.x === z0.x && z.y === z0.y) && !await page.eval(`document.body.classList.contains('dock-open')`),
+            'the zoom and the place kept through a new map.json and a node\'s card closed by Back: ' + JSON.stringify({ fit: m.lvl, z0, z1, z2, card }));
+          // Fit chosen again, a new map.json: at Fit still
+          await page.eval(`[...document.querySelectorAll('.zoom button')].find(b => b.textContent === 'Fit').click()`);
+          const fit = await zoomed();
+          await page.eval(`import('/js/map.js').then(m => m.onTopic('map.json'))`); await sleep(200);
+          assert((await zoomed()).lvl === fit.lvl && fit.lvl === m.lvl, 'Fit stays Fit when drawn again: ' + JSON.stringify({ fit, m }));
         }
       }
       await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);

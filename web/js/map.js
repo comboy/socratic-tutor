@@ -7,26 +7,32 @@ import { openDock, msgLine, termEntry, occurrences, group } from './panels.js';
 import * as learn from './learn.js';
 /* global d3 */
 
-let selected = null, appRef = null, mapSize = null, zoomNow = 1;
+let selected = null, appRef = null, mapSize = null, zoomNow = 1, atFit = false;
 // The zoom is kept on the desktop. A phone (or a window as narrow) opens the map at Fit each
 // time: at 100% a map of eight columns is three screens wide there, and the learner saw a
 // corner of it. Zooming there is a closer look for now, not kept (the desktop's zoom stays the
 // desktop's). Fit may go below the usual 40% so the whole map does fit.
+// A map drawn again while it is on the screen (map.json changed, or the address changed under it:
+// a node's card closed by Back on a phone) keeps the zoom and the place the learner had: at Fit,
+// Fit of the map as it is now; zoomed in, that zoom. On a phone it went back to Fit each time (#190).
 const padX = el => { const c = getComputedStyle(el); return parseFloat(c.paddingLeft) + parseFloat(c.paddingRight); };
 const fitZoom = () => { const { box } = mapSize, p = box.parentElement; return (p.clientWidth - padX(p) - padX(box) - 4) / mapSize.W; };
-function setZoom(z) {
+function setZoom(z, fit = false) {
   if (!mapSize) return;
   z = Math.max(Math.min(0.4, fitZoom()), Math.min(2.5, z));
-  zoomNow = z;
+  zoomNow = z; atFit = fit;
   if (!phoneLayout()) store.set('mapZoom', z);
   mapSize.svg.attr('width', mapSize.W * z).attr('height', mapSize.H * z);
   const l = document.getElementById('zoomLvl'); if (l) l.textContent = Math.round(z * 100) + '%';
 }
 const zoomBy = f => setZoom(zoomNow * f);
-function zoomFit() { if (mapSize) setZoom(fitZoom()); }
+function zoomFit() { if (mapSize) setZoom(fitZoom(), true); }
 export const routeAlways = true;
 
 export function render(center, app, args) {
+  // (the map already on the screen: drawn again, the learner's zoom and place kept)
+  const was = center.querySelector(`:scope > .view > .view-body > .map-canvas[data-topic="${CSS.escape(app.topic.slug)}"]`)?.parentElement;
+  const again = was ? { zoom: atFit ? null : zoomNow, left: was.scrollLeft, top: was.scrollTop } : null;
   appRef = app;
   selected = args[0] || null;
   const map = app.topic.map;
@@ -46,9 +52,10 @@ export function render(center, app, args) {
     body.append(h('div', { class: 'empty' }, map?.error ? 'map.json has an error: ' + map.error : 'No concept map for this topic yet. The tutor creates topics/<slug>/map.json.'));
     return;
   }
-  const canvas = h('div', { class: 'map-canvas' });
+  const canvas = h('div', { class: 'map-canvas', 'data-topic': app.topic.slug });
   body.append(canvas);
-  draw(canvas, map, app);
+  draw(canvas, map, app, again);
+  if (again) { body.scrollLeft = again.left; body.scrollTop = again.top; }
   // (a phone: the node is shown on the map, which its card would cover; a tap on it opens the card)
   if (selected && !phoneLayout()) openDock('node', selected);
 }
@@ -60,7 +67,7 @@ function nodeLevel(n, app) {
   return s ? levelOf(s.node) : (n.level ?? 0);
 }
 
-function draw(box, map, app) {
+function draw(box, map, app, again) {
   const cols = map.cols || 8;
   const CW = 150, RH = map.rowHeight || 100, PAD = 10, GH = 22;
   const nodes = map.nodes || [], groups = map.groups || [];
@@ -68,7 +75,8 @@ function draw(box, map, app) {
   const W = cols * CW, H = rows * RH + 10;
   const svg = d3.select(box).append('svg').attr('class', 'map-svg').attr('viewBox', `0 0 ${W} ${H}`);
   mapSize = { W, H, svg, box };
-  if (phoneLayout()) zoomFit(); else setZoom(store.get('mapZoom', 1));
+  if (again) { if (again.zoom == null) zoomFit(); else setZoom(again.zoom); }
+  else if (phoneLayout()) zoomFit(); else setZoom(store.get('mapZoom', 1));
   const defs = svg.append('defs');
   defs.append('marker').attr('id', 'arrow').attr('viewBox', '0 0 10 10').attr('refX', 9).attr('refY', 5).attr('markerWidth', 7).attr('markerHeight', 7).attr('orient', 'auto-start-reverse')
     .append('path').attr('d', 'M0,0 L10,5 L0,10 z').attr('class', 'map-arrowhead');
