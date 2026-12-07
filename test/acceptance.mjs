@@ -7174,6 +7174,18 @@ async function main() {
       await page.shot('phone-visual-full-landscape');
       await page.eval(`history.back()`); await sleep(300);
       assert(side.scroll <= 1 && side.w === 600 && !side.hint, 'a phone on its side: the whole picture at its own size: ' + JSON.stringify(side));
+      // reloaded with the picture full screen (the app reloads itself for a new version while the phone is put away):
+      // the start takes its entry back with the panels', so the first Back is a real one (it stayed: a Back that did nothing)
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!!document.querySelector('${sel} .sc-svg circle')`);
+      await page.eval(`history.replaceState({ ...(history.state || {}), zzBase: 3 }, '')`);
+      await page.tap(`${sel} .visual-big-btn`, 400);
+      const rb = await hist();
+      await page.nav(`${BASE}/#/cells/learn`, 300);
+      await page.waitFor(`!!document.querySelector('${sel} .sc-svg circle') && !history.state?.vizBig`).catch(() => {}); await sleep(300);
+      v = { ...(await hist()), zzBase: await page.eval(`history.state?.zzBase === 3`) };
+      assert(rb.vizBig === 1 && v.zzBase && !v.vizBig && !v.big && !v.on, 'reloaded with a picture full screen: its entry taken back: ' + JSON.stringify({ rb, v }));
     } finally {
       await page.size(1400, 900);
       fs.rmSync(path.join(HOME, 'topics/cells/visuals/ball-noted.js'), { force: true });

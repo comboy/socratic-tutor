@@ -485,10 +485,7 @@ function layoutChanged() {
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
   } else {
     // (and a picture full screen, viz/big.js: an entry each, its popstate takes it down)
-    // Counted from the entry itself, which says how deep it is (overlay, dockStep, vizBig): the
-    // panel's own count is lost with a reload, and then the Back left the panel's entries behind.
-    const st = history.state || {}, steps = dropDockSteps();
-    const n = (st.overlay ? 1 + Math.max(steps, st.dockStep || 0) : 0) + (st.vizBig || 0);
+    const n = entriesOver(dropDockSteps());
     if (n) { closingByBack = true; history.go(-n); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
   }
@@ -503,6 +500,15 @@ function fitHeight() {
   if (vv && phoneLayout() && vv.scale <= 1.01) root.style.setProperty('--app-h', Math.round(vv.height) + 'px'); else root.style.removeProperty('--app-h');
 }
 window.visualViewport?.addEventListener('resize', fitHeight); fitHeight();
+// The history entries the phone's overlays stand on: a panel's own, the steps inside it (panels.js
+// dockStep), pictures full screen (viz/big.js vizBig). Counted from the entry itself, which says how
+// deep it is: the panel's own count (steps) is lost with a reload, and then the Back left the panel's
+// entries behind; a reload with a picture full screen (the app reloads itself for a new version
+// while the phone is put away) left the picture's.
+function entriesOver(steps = 0) {
+  const st = history.state || {};
+  return (st.overlay ? 1 + Math.max(steps, st.dockStep || 0) : 0) + (st.vizBig || 0);
+}
 const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
 export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
 // (steps: the entries a panel pushed for its own steps, panels.js dockStep, gone with it)
@@ -616,7 +622,12 @@ async function boot() {
     },
   });
   // (a phone starts with the conversation: the panels are overlays there, opened by hand)
-  if (phoneLayout()) { document.body.classList.add('left-closed'); setDock(false); }
+  // (and the entries a reload left: entriesOver; setDock(false) alone took the panel's, not a picture's)
+  if (phoneLayout()) {
+    document.body.classList.add('left-closed'); document.body.classList.remove('dock-open'); $('#dockBtn').classList.remove('on');
+    const n = entriesOver();
+    if (n) { closingByBack = true; history.go(-n); }
+  }
   else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
   initResizers();
   app.topics = await getJSON('/api/topics');
