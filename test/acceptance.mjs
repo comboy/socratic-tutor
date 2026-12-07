@@ -96,6 +96,13 @@ const journal = () => fs.readdirSync(path.join(HOME, 'topics/demo/journal')).sor
   .flatMap(f => fs.readFileSync(path.join(HOME, 'topics/demo/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
 const fakeLog = () => { try { return fs.readFileSync(path.join(HOME, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
 const sessions = () => fakeLog().filter(l => l.args);
+// the (fake) tutor listening on demo, as the phone tests need (a test before may have left it on
+// another topic, or a fresh one with none: a message brings it here)
+const sessTopic = () => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).topic; } catch { return null; } };
+async function tutorOnDemo() {
+  if (sessTopic() !== 'demo') await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' });
+  await until(async () => (await api('/api/status')).phase === 'listening' && sessTopic() === 'demo', 'the tutor listening on demo: ' + sessTopic(), 60000);
+}
 async function until(fn, what, timeout = 15000) {
   const t0 = Date.now();
   for (;;) { const v = await fn(); if (v) return v; if (Date.now() - t0 > timeout) throw new Error('timed out: ' + what); await sleep(150); }
@@ -6596,10 +6603,7 @@ async function main() {
   // (first of the phone tests: the server tells a topic's tutor once an hour)
   await test('phone: opening the app on a phone tells the listening tutor once (not a message, nothing in the conversation, nothing to reply to); not again on a reload; never from a desktop', async () => {
     const opened = () => fakeLog().filter(l => l.event === 'waited' && /OPENED THE APP ON THE PHONE/.test(l.out));
-    // (a tutor that has had no message yet has no topic: one, so it is demo's)
-    const sessTopic = () => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).topic; } catch { return null; } };
-    if (sessTopic() !== 'demo') await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' });
-    await until(async () => (await api('/api/status')).phase === 'listening' && sessTopic() === 'demo', 'the tutor listening on demo: ' + sessTopic(), 30000);
+    await tutorOnDemo();
     const n0 = opened().length, j0 = journal().length;
     await page.nav(`${BASE}/#/demo/learn`, 300);
     await page.eval(`localStorage.removeItem('learn:phoneOpenTold:demo')`);
@@ -6771,6 +6775,7 @@ async function main() {
   // desktop session", and the tutor "should be aware that I connected through mobile" (#185).
   await test('phone: what is sent from it says so (via "phone") and `wait` and `resume` tell the tutor; the phone shows thread b by itself and, with nothing waiting, asks for reviews; they come one at a time in b; the desk keeps thread a and its question; the next message from the computer says it is back', async () => {
     try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    await tutorOnDemo();
     const dq = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force', '--expect', 'anything'], { env: ENV, input: 'At the desk.\n\n:::question\nThe desk lesson question?\n:::', encoding: 'utf8' });
     assert(dq.status === 0, dq.stderr);
     const deskQ = journal().filter(e => e.role === 'tutor').at(-1);
