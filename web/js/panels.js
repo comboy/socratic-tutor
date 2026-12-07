@@ -368,8 +368,8 @@ export function termPanel(body, name, { full = false } = {}) {
       !full && list.length > 12 ? h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', text: `All ${list.length} in the wiki`, onclick: () => go('wiki', 'term', t.term) })) : null,
       !list.length ? h('div', { class: 'empty-row', text: 'Not discussed in any message yet.' }) : null)));
   body.append(h('div', { class: 'actions' },
-    only ? h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you explain “${t.term}”? It has come up, but I haven't been taught it.`) }, icon('ask'), 'Explain this')
-      : h('button', { class: 'btn', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
+    only ? h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(`Can you explain “${t.term}”? It has come up, but I haven't been taught it.`) }, icon('ask'), 'Explain this')
+      : h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
     full ? null : h('button', { class: 'btn', onclick: () => go('wiki', 'term', t.term) }, icon('wiki'), page ? 'Open its page' : 'Open in wiki')));
 }
 function termChip(g, full) {
@@ -401,8 +401,8 @@ export function skillPanel(body, id, { full = false } = {}) {
     h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, m.target), h('span', { text: `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` }),
       m.focus === s.id ? h('span', { class: 'focus-tag', text: 'current focus' }) : null)));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn btn-primary', onclick: () => learn.quickAction(`review ${s.id} (${s.name}): give me a review question`) }, icon('quiz'), 'Quiz me'),
-    h('button', { class: 'btn', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), 'Recap for me'),
+    h('button', { class: 'btn btn-primary writes', onclick: () => learn.quickAction(`review ${s.id} (${s.name}): give me a review question`) }, icon('quiz'), 'Quiz me'),
+    h('button', { class: 'btn writes', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), 'Recap for me'),
     full ? null : h('button', { class: 'btn', onclick: () => go('wiki', 'skill', s.id) }, icon('wiki'), 'Wiki page')));
   if (s.children?.length) body.append(group(['Subskills', h('span', { class: 'count', text: String(s.children.length) })], h('div', { class: 'kids' },
     ...s.children.map(c => h('button', { class: 'kid' + (levelOf(c) === 0 ? ' fog' : ''), title: c.name, onclick: () => see(full, 'skill', c.id) }, lvChip(levelOf(c)), h('span', { class: 'sid', text: c.id }), h('span', { text: c.name }))))));

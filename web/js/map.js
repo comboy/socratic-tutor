@@ -166,8 +166,8 @@ export function nodePanel(body, id, app) {
     h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, app.topic.meta.target), h('span', { text: lv === 0 ? 'not covered yet' : `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` })),
     n.sub ? h('div', { class: 'muted small node-sub', text: n.sub }) : null));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn btn-primary', onclick: () => learn.prefillAsk(lv === 0 ? `I'd like to learn about “${n.label}” next. How does it fit into the picture?` : `Can you re-explain “${n.label}”: what goes in, what comes out, why it's there?`) }, icon('ask'), lv === 0 ? 'Teach me this' : 'Explain again'),
-    lv > 0 ? h('button', { class: 'btn', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), 'Quiz me') : null,
+    h('button', { class: 'btn btn-primary writes', onclick: () => learn.prefillAsk(lv === 0 ? `I'd like to learn about “${n.label}” next. How does it fit into the picture?` : `Can you re-explain “${n.label}”: what goes in, what comes out, why it's there?`) }, icon('ask'), lv === 0 ? 'Teach me this' : 'Explain again'),
+    lv > 0 ? h('button', { class: 'btn writes', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), 'Quiz me') : null,
     s ? h('button', { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), `Skill ${s.id}`) : null));
   if (n.desc) body.append(group('How it works', h('div', { class: 'group-b' }, rich(n.desc, 'hl-scope'))));
   if (n.terms?.length) body.append(group('Terms', h('div', { class: 'group-b chips' }, ...n.terms.map(t => h('button', { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));

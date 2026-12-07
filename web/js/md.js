@@ -17,6 +17,7 @@
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
 /* global marked, katex */
 import { commonsName } from './commons.js';
+import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
 
 const KATEX_OPTS = {
@@ -132,7 +133,7 @@ function localImage(href) {
   const w = m && Number((/(?:^|&(?:amp;)?)w=(\d{2,4})(?:px)?(?:&|$)/.exec(m[2] || '') || [])[1]) || null;
   const file = m ? decodeURIComponentSafe(m[1]).trim()
     : /^https?:/i.test(href) ? media.lookup.get(href.replace(/[?#].*$/, '')) || media.lookup.get(commonsName(href)) : null;
-  return file ? { src: `/media/${media.slug}/${encodeURIComponent(file)}`, info: media.index[file] || null, w } : null;
+  return file ? { src: asset(`/media/${media.slug}/${encodeURIComponent(file)}`), info: media.index[file] || null, w } : null;
 }
 
 export const topicSlug = () => media.slug;

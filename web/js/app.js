@@ -1,5 +1,7 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
+// A read-only copy (bin/learn readonly): readonly.js answers the requests, RO leaves out the writing.
+import { RO, markReadOnly } from './readonly.js';
 import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
@@ -30,6 +32,8 @@ export const app = {
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
 const VIEWS = { learn, map: mapView, tree, wiki, notebook, questions, system, tell: system, waiting };
+// a read-only copy has no settings to change, nothing waiting and no tutor: those pages are not in it
+if (RO) { delete VIEWS.system; delete VIEWS.tell; delete VIEWS.waiting; }
 
 // ---------------------------------------------------------------- data
 // Every request the learner may wait on has a deadline. A browser keeps at most 6 connections to
@@ -235,7 +239,7 @@ async function route() {
   if (app.view === 'learn') learn.leave();   // (where they were reading, for when they come back: learn.js)
   const hash = location.hash.replace(/^#\/?/, '');
   // #/new?goal=…: the new-topic page (also the first screen when there are no topics)
-  if (/^new(\?|$)/.test(hash) || !app.topics.length) {
+  if ((/^new(\?|$)/.test(hash) && !RO) || !app.topics.length) {
     app.view = 'new';
     $$('.views button').forEach(b => b.classList.remove('on'));
     document.body.dataset.view = 'new';
@@ -302,7 +306,7 @@ window.addEventListener('hashchange', route);
 // ---------------------------------------------------------------- toolbar
 function renderTopicSel() {
   $('#topicSel').replaceChildren(...app.topics.map(t => h('option', { value: t.slug, text: t.title, selected: t.slug === app.topic?.slug && app.view !== 'new' })),
-    h('option', { value: '__new', text: '+ New topic…', selected: app.view === 'new' }));
+    ...(RO ? [] : [h('option', { value: '__new', text: '+ New topic…', selected: app.view === 'new' })]));
 }
 export const THEMES = ['auto', 'light', 'dark'];
 export const getTheme = () => store.get('theme', 'auto');
@@ -418,7 +422,7 @@ export function renderLeft() {
       due.length ? h('div', { class: 'review-list' }, ...due.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
         h('span', { class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
-        h('button', { class: 'btn btn-small', title: 'Ask the tutor for a review question on this', onclick: () => learn.quickAction(x.note
+        h('button', { class: 'btn btn-small writes', title: 'Ask the tutor for a review question on this', onclick: () => learn.quickAction(x.note
           ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), 'Quiz me'),
         h('span', { class: 'rv-age', text: x.note ? `tutor’s note · ${x.s.id} ${x.s.name}` : x.last ? `checked ${relDays(x.last)}` : 'not checked in the web UI yet' }))))
         : h('div', { class: 'empty-row', text: 'Nothing due. Skills at level 2+ appear here after a couple of days without a check.' })),
@@ -538,7 +542,7 @@ addEventListener('popstate', e => {
 // a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
 // at the next return to the front; anything else waits for the hour.
 function phoneOpened() {
-  if (!onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
+  if (RO || !onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
   const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
   if (Date.now() - store.get(k, 0) < 3600e3) return;
   postJSON('/api/phone-open', { topic: slug }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
@@ -575,6 +579,7 @@ document.addEventListener('keydown', e => {
 });
 
 async function boot() {
+  markReadOnly();
   hydrateIcons();
   $('#topicSel').addEventListener('change', e => { location.hash = e.target.value === '__new' ? '#/new' : `#/${e.target.value}/${app.view === 'new' ? 'learn' : app.view}`; });
   $$('.views button').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
@@ -633,11 +638,13 @@ async function boot() {
   app.topics = await getJSON('/api/topics');
   app.status = await getJSON('/api/status');
   renderStatus();
-  if (!/[?&]static\b/.test(location.search)) connect();   // ?static: no live updates (headless screenshots)
+  if (!/[?&]static\b/.test(location.search) && !RO) connect();   // ?static: no live updates (headless screenshots); a read-only copy has none
+
   savedPlace();
   await route();
   renderDock();
   restorePlace();
+  if (RO) return;   // (no jobs, nothing waiting, no update in a copy)
   onJobs();
   loadWaiting();
   loadUpdate();

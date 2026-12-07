@@ -12,6 +12,7 @@
 // message that has files.
 import { h, store } from './util.js';
 import { icon } from './icons.js';
+import { asset } from './readonly.js';
 
 // what the app shows by itself, sent as their own type; any other file goes as application/octet-stream
 // (app/uploads.js BODY_TYPES) and comes back as a chip that downloads it
@@ -22,7 +23,7 @@ const save = (key, list) => store.set('att:' + key, list);
 // uploads on their way or refused, per box: key -> [{ id, orig, error?, promise }]
 const going = new Map();
 const trays = new Map();   // key -> the tray on screen now (the box is redrawn often)
-const url = (slug, name) => `/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`;
+const url = (slug, name) => asset(`/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`);   // (a read-only copy: relative to its page)
 const kb = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/.test(f.name || '');
 const isImage = f => /^image\//.test(f.type || '') && !/\.bin$/.test(f.name || '');

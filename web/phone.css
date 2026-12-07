@@ -25,6 +25,9 @@ html.phone #status > :not(.dot) { display: none; }
 html.phone #status .dot { width: 10px; height: 10px; }
 html.phone #awayBtn, html.phone #systemBtn, html.phone #dockBtn { order: 2; }
 html.phone #themeBtn { display: none; }   /* (System → Settings has the theme) */
+html.phone.readonly #themeBtn { display: inline-grid; order: 2; }   /* (a read-only copy has no System page) */
+html.phone .ro-badge { order: 2; height: 34px; line-height: 32px; padding: 0 8px; }
+html.phone .ro-badge .ro-more { display: none; }
 html.phone .views { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 2px; }
 html.phone .views button { height: 40px; padding: 0 1px; flex-direction: column; justify-content: center; gap: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; }
 html.phone .views button .ico { display: inline-block; width: 16px; height: 16px; }
