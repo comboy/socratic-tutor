@@ -634,4 +634,30 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   return best;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion };
+// ---------------------------------------------------------------- places never shown on a picture
+// A part of the body (or of anything with a layout) explained only in words isn't placed: the
+// brainstem was a bold glossary term with a gloss ("the controller at the base of the brain"),
+// used in some 20 lessons over a week, and the learner had "absolute zero clue where the brainstem
+// is" until a picture (human-body 2026-12-07.134-.136; feedback #205). The word lists `resume`
+// prints count a bold term as given, so they can't see this. Here: glossary terms whose card says
+// they are a place ("A small region…", "A gland in the neck…"), used in at least `min` lesson
+// messages, none of which carries a picture, a prepared visual or a drawing. On the four real
+// topics (2026-12-07): 42 such terms, 3 never shown (hypothalamus 5 lessons, pituitary gland 8,
+// thyroid gland 13), all real places a reader can't locate from the words. -> [{ term, n }]
+const PLACE_KIND = /^(?:an?|the)\s+(?:(?:small|tiny|thin|large|big|long|short|hollow|thick|muscular|narrow|wide|main|lowest|lower|upper|outer|inner|central|deep|bony|soft|paired|pea-sized|walnut-sized)[\s,-]+){0,3}(?:region|area|part|gland|organ|lobe|nerve|stalk|bone|muscle|artery|vein|vessel|chamber|valve|tube|duct|cavity|sac|layer|membrane|fold|sheet|canal|space|cord|ring|node|band|bundle|tract|patch|pouch|bag|pit|groove|knot|sinus|plexus|ganglion|structure|compartment)\b/i;
+const PICTURED = /!\[[^\]\n]*\]\((?:visual|media):|^ {0,3}(`{3,}|~{3,})[ \t]*viz\b/m;
+function unplacedTerms(slug, { J, G, min = 4 } = {}) {
+  G = G || S.readGlossary(slug);
+  const lessons = (J || S.readJournal(slug)).filter(e => e.role === 'tutor' && e.text);
+  const out = [];
+  for (const g of G) {
+    if (!PLACE_KIND.test(g.short || '')) continue;
+    const names = [g.term, ...(g.aliases || [])].filter(Boolean).map(n => String(n).replace(/[.*+?^${}()|[\]\\]/g, '\\$&'));
+    const re = new RegExp(`\\b(?:${names.join('|')})\\b`, 'i');
+    const used = lessons.filter(e => re.test(e.text));
+    if (used.length >= min && !used.some(e => PICTURED.test(e.text))) out.push({ term: g.term, n: used.length });
+  }
+  return out.sort((a, b) => b.n - a.n);
+}
+
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion, unplacedTerms };

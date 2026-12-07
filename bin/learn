@@ -468,7 +468,7 @@ commands.resume = () => {
   const lang = S.nativeLanguage(slug), nat = G.filter(g => g.native).length;
   sec(`Glossary terms (${gl.length}; add with \`bin/learn term add\`, see one with \`term show\`)`, (gl.join(', ') || '(none yet)')
     + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : '')
-    + unexplainedLine(slug, J, G) + boxWordsLine(slug, J));
+    + unexplainedLine(slug, J, G) + boxWordsLine(slug, J) + unplacedLine(slug, J, G));
   // term pages: the learner's encyclopedia, written during the lesson (docs/protocol.md "Term pages")
   if (G.length) {
     const TP = S.readTermPages(slug), has = g => !!S.pageForTerm(g, TP);
@@ -1484,6 +1484,14 @@ function boxWordsLine(slug, J) {
   try { w = require('../app/check').boxWords(slug, { J }); } catch { return ''; }
   if (!w.length) return '';
   return `\nWords the last question boxes lean on that are no glossary term, not everyday English, never given in bold and never written by the learner, newest first: ${w.slice(0, 10).map(x => x.word).join(', ')}${w.length > 10 ? ` (+${w.length - 10})` : ''}. A box is read alone: where one may not be in this learner's vocabulary (a subject's word they never studied, an English word a reader of another language may not know), say it in a line or give it a card before leaning on it again; unsure, ask them once.`;
+}
+// Places the lessons keep naming that no lesson showed on a picture (app/check.js unplacedTerms,
+// #205): a bold term with a gloss in words doesn't tell the learner where the thing is.
+function unplacedLine(slug, J, G) {
+  let w = [];
+  try { w = require('../app/check').unplacedTerms(slug, { J, G }); } catch { return ''; }
+  if (!w.length) return '';
+  return `\nPlaces named in lessons but never shown on a picture (the learner may not know where they are): ${w.slice(0, 8).map(x => `${x.term} (${x.n})`).join(', ')}${w.length > 8 ? ` (+${w.length - 8})` : ''}. Before a question leans on where one is, show it: a real picture (\`bin/learn image search "…"\`) or a prepared visual.`;
 }
 // a path relative to the working directory when it's inside it (shorter to read), else absolute
 const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };

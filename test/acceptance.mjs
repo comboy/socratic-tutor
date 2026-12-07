@@ -3795,7 +3795,7 @@ async function main() {
     assert(marks.some(x => x.includes('quillon body')) && !marks.some(x => /nucleus|DNA polymerase/.test(x)), 'marked rows: ' + marks);
     await page.shot('term-untaught');
   });
-  await test('resume lists the words the last question boxes lean on that the learner may not have: no glossary term, not everyday English (nor a common word with a prefix, a suffix or another joined to it), never in bold, never written by the learner (#200)', async () => {
+  await test('resume lists the words the last question boxes lean on that the learner may not have: no glossary term, not everyday English (nor a common word with a prefix, a suffix or another joined to it), never in bold, never written by the learner (#200); and the places named in lessons never shown on a picture (#205)', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-boxwords-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
@@ -3815,6 +3815,13 @@ async function main() {
       assert(spawnSync(process.execPath, [path.join(copy, 'w.js')], { env: cenv, encoding: 'utf8' }).status === 0);
       l = line();
       assert(!/carbohydrate/.test(l), 'not once the learner has written it: ' + l);
+      // a place the lessons keep naming, explained only in words: named until a lesson shows it (#205)
+      const places = () => (run(['resume', 'cells']).stdout.match(/^Places named in lessons but never shown on a picture[^\n]*$/m) || [''])[0];
+      assert(run(['term', 'add', 'cells', 'quillon gland', '--short', 'A small gland behind the knee that makes a made-up hormone.']).status === 0);
+      for (let i = 0; i < 4; i++) post(`Lesson ${i}: the **quillon gland** answers the signal.`);
+      assert(/quillon gland \(4\)/.test(places()), 'named after four lessons in words: ' + places());
+      post('Here it is:\n\n![the knee from behind](visual:ball-crosses)\n\nThe quillon gland sits there.');
+      assert(!/quillon gland/.test(places()), 'not once a lesson naming it carries a picture: ' + places());
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('post nudges for what fast lessons miss: a question box pointing outside itself, a word the lessons lean on with no term, the wiki behind a skill, a shorthand for a part of a visual; resume and wiki show the debt and the open rubrics', async () => {
