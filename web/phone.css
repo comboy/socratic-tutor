@@ -1,5 +1,5 @@
 /* The phone: one column, the side panels as screens of their own, things a finger can hit.
-   Every rule here is under html.phone (index.html sets it; util.js PHONE_Q says when), so the
+   Every rule here is under html.phone (index.html sets it; util.js phoneWanted says when), so the
    desktop is what app.css draws, untouched. docs/design.md, "A phone is for short things". */
 
 /* the app is the height the phone gives it (the on-screen keyboard included: index.html's

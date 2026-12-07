@@ -114,9 +114,10 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
       if (this.isPhone) { this.isPhone = false; await send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
     },
     // a phone: its width, the viewport meta tag honoured, a touch screen (pointer: coarse, hover: none);
-    // size() goes back to the desktop window
-    async phone(w = 390, h = 844) {
-      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenWidth: w, screenHeight: h });
+    // size() goes back to the desktop window. (sw, sh: a screen bigger than the window, as when
+    // the on-screen keyboard shrinks the window: index.html's interactive-widget)
+    async phone(w = 390, h = 844, sw = w, sh = h) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenWidth: sw, screenHeight: sh });
       await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
       this.isPhone = true;
     },

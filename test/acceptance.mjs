@@ -6826,6 +6826,16 @@ async function main() {
       const side = await page.eval(`({ phone: document.documentElement.classList.contains('phone'), sw: document.documentElement.scrollWidth, bar: document.querySelector('.toolbar').offsetHeight, read: document.querySelector('#threadScroll').clientHeight })`);
       await page.shot('phone-landscape');
       assert(side.phone && side.sw <= 844 && side.bar < 60 && side.read >= 60, 'a phone on its side: ' + JSON.stringify(side));
+      // a touch tablet on its side is not a phone, and stays a tablet while the keyboard takes half
+      // its height: the layout is the screen's, not the window's (the window under 500 px high
+      // switched the phone's layout on while typing, the panels closing and opening with the keyboard, #191)
+      await page.phone(1280, 800);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      const tablet = await state();
+      await page.phone(1280, 380, 1280, 800); await sleep(400);
+      const typing = { ...(await state()), phone: await page.eval(`document.documentElement.classList.contains('phone')`), h: await page.eval(`innerHeight`) };
+      await page.phone(1280, 800); await sleep(300);
+      assert(!typing.phone && typing.h === 380 && typing.dock === tablet.dock && typing.left === tablet.left && !await page.eval(`document.documentElement.classList.contains('phone')`), 'a tablet with the keyboard open keeps its layout: ' + JSON.stringify({ tablet, typing }));
     } finally {
       await page.size(1400, 900);
       await page.nav(`${BASE}/#/demo/learn`, 1200);

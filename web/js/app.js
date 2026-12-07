@@ -1,6 +1,6 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
-import { h, $, $$, store, PHONE_Q, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
+import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
@@ -466,10 +466,15 @@ function setLeft(open) {
 // closed). Neither is saved: the desktop's choice stays the desktop's. Going wide with a panel
 // open, its entries in the history (the panel's, and one a step inside it) are taken back with it:
 // left behind, the next Backs on the desktop did nothing visible (#189).
-matchMedia(PHONE_Q).addEventListener('change', e => {
-  document.documentElement.classList.toggle('phone', e.matches);
+// (what decides it: util.js phoneWanted, the width and the screen; a resize covers a screen that
+// turned or a window moved to another one)
+function layoutChanged() {
+  const on = phoneWanted();
+  if (on === phoneLayout()) return;
+  document.documentElement.classList.toggle('phone', on);
+  fitHeight();
   if (!$('#leftToggle')) return;
-  if (e.matches) {
+  if (on) {
     document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on');
     document.body.classList.remove('dock-open'); $('#dockBtn')?.classList.remove('on');
   } else {
@@ -477,17 +482,17 @@ matchMedia(PHONE_Q).addEventListener('change', e => {
     if (history.state?.overlay) { closingByBack = true; history.go(-(steps + 1)); }
     setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true));
   }
-});
+}
+for (const q of ['(max-width: 600px)', '(pointer: coarse)']) matchMedia(q).addEventListener('change', layoutChanged);
+addEventListener('resize', layoutChanged);
 // The app's height is the part of the screen the keyboard leaves (Android does it by itself with
 // index.html's interactive-widget; iOS shrinks only the visual viewport, so the input would sit
 // under the keyboard). Not while zoomed in: that is the learner looking closer, not less room.
-if (window.visualViewport) {
-  const fitHeight = () => {
-    const root = document.documentElement, vv = visualViewport;
-    if (phoneLayout() && vv.scale <= 1.01) root.style.setProperty('--app-h', Math.round(vv.height) + 'px'); else root.style.removeProperty('--app-h');
-  };
-  visualViewport.addEventListener('resize', fitHeight); matchMedia(PHONE_Q).addEventListener('change', () => setTimeout(fitHeight)); fitHeight();
+function fitHeight() {
+  const root = document.documentElement, vv = window.visualViewport;
+  if (vv && phoneLayout() && vv.scale <= 1.01) root.style.setProperty('--app-h', Math.round(vv.height) + 'px'); else root.style.removeProperty('--app-h');
 }
+window.visualViewport?.addEventListener('resize', fitHeight); fitHeight();
 const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
 export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
 // (steps: the entries a panel pushed for its own steps, panels.js dockStep, gone with it)
