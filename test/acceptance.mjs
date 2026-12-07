@@ -6634,6 +6634,8 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
     const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
+    // (one thread: with two open the phone shows b alone, which may hold no message to measure)
+    try { learn('track', '--topic', 'demo', 'close'); await sleep(300); } catch {}
     const deskZoom = await page.eval(`localStorage['learn:mapZoom'] ?? null`);
     // a desktop window narrowed past a phone's width: the panels close (open, they were two
     // overlays stacked, and Back left the page), and widened, they are back as they were
@@ -6825,6 +6827,8 @@ async function main() {
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
+      // (b empty: what earlier tests left open there is withdrawn)
+      for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
       // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
       const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
       await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
