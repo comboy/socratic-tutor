@@ -1,12 +1,12 @@
 // Inspector panel (right dock) and the panels it shows: glossary, pinned messages, term, skill,
 // message, map node. The same panels render full-width in the wiki. Also: hover-card content.
-import { h, $, store, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
+import { h, $, store, phoneLayout, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId } from './util.js';
 import { rich, legendEntries } from './rich.js';
 import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus } from './terms.js';
 import { plain, md, previewSource, withMedia } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
-import { app, go, renderLeft, getJSON } from './app.js';
+import { app, go, renderLeft, getJSON, overlayShown, overlayHidden } from './app.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
 import { logPanel } from './joblog.js';
@@ -24,7 +24,15 @@ export function openDock(type, id, { replace = false } = {}) {
 // wiki is read; in the side panel, its card there. The learner, 2026-12-04: "the content of wiki
 // should be displayed in the middle column" (a page's links opened in the narrow side panel).
 const see = (full, type, id) => full ? go('wiki', type, id) : openDock(type, id);
-export function setDock(open) { document.body.classList.toggle('dock-open', open); store.set('dockOpen', open); $('#dockBtn').classList.toggle('on', open); }
+export function setDock(open) {
+  document.body.classList.toggle('dock-open', open); $('#dockBtn').classList.toggle('on', open);
+  // a phone: a screen of its own over the conversation (app.js, "the side panels are overlays")
+  if (phoneLayout()) {
+    if (!open) return overlayHidden();
+    if (!document.body.classList.contains('left-closed')) { document.body.classList.add('left-closed'); $('#leftToggle').classList.remove('on'); }
+    overlayShown();
+  } else store.set('dockOpen', open);
+}
 function backToTab(tab) { store.set('dockTab', tab); app.dockStack = []; renderDock(); renderLeft(); }
 export function renderDock() {
   const el = $('#dock');

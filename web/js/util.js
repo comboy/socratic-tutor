@@ -7,6 +7,16 @@ export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// A phone (docs/design.md, "A phone is for short things"). Two questions, kept apart:
+// - the layout (html.phone, set in index.html before the first paint and kept current by app.js):
+//   a narrow screen, or a touch screen turned sideways. A narrow desktop window gets it too: one
+//   column with overlays is what fits there as well.
+// - the context (onPhone): that layout on a touch screen. It goes with every message as via:
+//   "phone", so the tutor knows the learner is out with a small screen, and picks the phone's own
+//   line (learn.js). A desktop window made narrow is not a phone.
+export const PHONE_Q = '(max-width: 600px), (pointer: coarse) and (max-height: 500px)';
+export const phoneLayout = () => document.documentElement.classList.contains('phone');
+export const onPhone = () => phoneLayout() && matchMedia('(pointer: coarse)').matches;
 export const store = {
   get(k, d) { try { const v = localStorage.getItem('learn:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
   set(k, v) { try { localStorage.setItem('learn:' + k, JSON.stringify(v)); } catch {} },

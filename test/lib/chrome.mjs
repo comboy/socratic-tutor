@@ -109,7 +109,26 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
 
   const page = {
     errors,
-    async size(w, h) { await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); },
+    async size(w, h) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false });
+      if (this.isPhone) { this.isPhone = false; await send('Emulation.setTouchEmulationEnabled', { enabled: false }); }
+    },
+    // a phone: its width, the viewport meta tag honoured, a touch screen (pointer: coarse, hover: none);
+    // size() goes back to the desktop window
+    async phone(w = 390, h = 844) {
+      await send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 2, mobile: true, screenWidth: w, screenHeight: h });
+      await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 });
+      this.isPhone = true;
+    },
+    // a tap where the element is (touch events, as a finger sends them)
+    async tap(sel, wait = 300) {
+      const p = await page.center(sel);
+      if (!p) throw new Error('not found: ' + sel);
+      const pt = [{ x: p[0], y: p[1] }];
+      await send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: pt });
+      await send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+      await sleep(wait);
+    },
     async dark(on) { await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: on ? 'dark' : 'light' }] }); },
     // the page as the printer gets it (on: print media), and back; the colour scheme goes with it, since one call sets both
     async print(on, dark = true) { await send('Emulation.setEmulatedMedia', { media: on ? 'print' : '', features: [{ name: 'prefers-color-scheme', value: dark ? 'dark' : 'light' }] }); },

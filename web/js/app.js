@@ -1,6 +1,6 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
-import { h, $, $$, store, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
+import { h, $, $$, store, PHONE_Q, phoneLayout, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
@@ -253,6 +253,8 @@ async function route() {
   $('#systemBtn')?.classList.toggle('on', VIEWS[view] === system);
   $('#awayBtn')?.classList.toggle('here', view === 'waiting');
   document.body.dataset.view = view;
+  // (a phone: what the address leads to is in the middle, under a panel that would hide it)
+  if (phoneLayout()) closeOverlays();
   if (switched || prev !== view || !$('#center').firstChild || VIEWS[view].routeAlways) VIEWS[view].render($('#center'), app, args);
   else VIEWS[view].update?.(args);
   if (prev === 'new') renderTopicSel();
@@ -380,6 +382,9 @@ export function renderLeft() {
   due.length = Math.min(due.length, 8);
   const anyCollapsed = Object.values(collapsed).some(Boolean), rnd = roundState(m);
   el.replaceChildren(
+    // (a phone: the sidebar covers the screen, and closes from its top: app.js, "the side panels are overlays")
+    h('div', { class: 'phone-head' }, h('b', { text: 'Skills' }), h('span', { class: 'spacer' }),
+      h('button', { class: 'icon-btn', id: 'leftClose', title: 'Close', 'aria-label': 'Close the skills panel', onclick: () => setLeft(false) }, icon('close'))),
     group('Progress', h('div', { class: 'prog ' + lvClass(ov) },
       h('div', { class: 'prog-title', text: m.title, title: m.title }),
       h('div', { class: 'prog-row' }, h('span', { class: 'prog-big' }, fmtLevel(Math.round(ov * 10) / 10), h('small', { text: ' / 5' })), h('span', { class: 'prog-name', text: LEVEL_NAMES[Math.round(ov)] })),
@@ -431,7 +436,43 @@ function initResizers() {
     rz.addEventListener('dblclick', () => { root.style.removeProperty(rz.dataset.rz === 'left' ? '--left-w' : '--dock-w'); delete w[rz.dataset.rz]; store.set('widths', w); });
   }
 }
-function setLeft(open) { document.body.classList.toggle('left-closed', !open); store.set('leftOpen', open); $('#leftToggle').classList.toggle('on', open); }
+function setLeft(open) {
+  document.body.classList.toggle('left-closed', !open); $('#leftToggle').classList.toggle('on', open);
+  if (phoneLayout()) { if (open) { setDock(false); overlayShown(); } else overlayHidden(); }
+  else store.set('leftOpen', open);
+}
+
+// ---------------------------------------------------------------- phone: the side panels are overlays
+// On a phone there is no room beside the conversation, so the skills sidebar and the reference
+// panel (glossary, a term, a message) cover the screen, one at a time, and close as a phone's
+// screens do: the close button at their top (always in reach: the learner once could not close
+// the glossary at all, its button was off the screen to the right), Esc, and the phone's Back. Back
+// is an entry in the history, pushed when a panel opens and taken back when it is closed by a
+// button, so Back closes the panel instead of leaving the app. Their open/closed state is not saved
+// there: the desktop's choice stays the desktop's, and a phone starts with the conversation.
+matchMedia(PHONE_Q).addEventListener('change', e => document.documentElement.classList.toggle('phone', e.matches));
+// The app's height is the part of the screen the keyboard leaves (Android does it by itself with
+// index.html's interactive-widget; iOS shrinks only the visual viewport, so the input would sit
+// under the keyboard). Not while zoomed in: that is the learner looking closer, not less room.
+if (window.visualViewport) {
+  const fitHeight = () => {
+    const root = document.documentElement, vv = visualViewport;
+    if (phoneLayout() && vv.scale <= 1.01) root.style.setProperty('--app-h', Math.round(vv.height) + 'px'); else root.style.removeProperty('--app-h');
+  };
+  visualViewport.addEventListener('resize', fitHeight); matchMedia(PHONE_Q).addEventListener('change', () => setTimeout(fitHeight)); fitHeight();
+}
+const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
+export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
+export function overlayHidden() { if (!overlayOpen() && history.state?.overlay) { closingByBack = true; history.back(); } }
+let closingByBack = false;
+export function closeOverlays() {
+  if (!document.body.classList.contains('left-closed')) setLeft(false);
+  if (document.body.classList.contains('dock-open')) setDock(false);
+}
+addEventListener('popstate', () => {
+  if (closingByBack) { closingByBack = false; return; }
+  if (phoneLayout() && overlayOpen()) closeOverlays();
+});
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay
@@ -450,6 +491,8 @@ export const ACTIONS = {
 };
 const NO_TOPIC = ['keys'];   // what works on the first screen too
 document.addEventListener('keydown', e => {
+  // a phone (or a window as narrow): Esc closes the panel that covers the screen
+  if (e.key === 'Escape' && phoneLayout() && overlayOpen() && !document.querySelector('.popover, .search-overlay, .lightbox')) { e.preventDefault(); closeOverlays(); return; }
   const typing = !!e.target.closest?.('input, textarea, select, [contenteditable]');
   const s = shortcutFor(e, typing);
   if (!s || !ACTIONS[s.id]) return;
@@ -507,8 +550,9 @@ async function boot() {
       openDock(type, id);
     },
   });
-  setDock(store.get('dockOpen', true));
-  setLeft(store.get('leftOpen', true));
+  // (a phone starts with the conversation: the panels are overlays there, opened by hand)
+  if (phoneLayout()) { document.body.classList.add('left-closed'); setDock(false); }
+  else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
   initResizers();
   app.topics = await getJSON('/api/topics');
   app.status = await getJSON('/api/status');

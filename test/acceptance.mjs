@@ -2812,6 +2812,77 @@ async function main() {
     }
   });
 
+  console.log('\nPhone');
+  // The learner reads and answers on a phone too (#185): a side panel there used to cover the
+  // screen with its close button off it to the right, and the page scrolled sideways.
+  await test('phone (390px, touch): every view fits the width, the bar too; the side panels cover the screen and close by their button, Esc and Back; text big enough to read and to type in; the desktop is as it was', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
+    const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      assert(await page.eval(`document.documentElement.classList.contains('phone')`), 'the phone layout is on');
+      let s = await state();
+      assert(!s.dock && !s.left, 'a phone starts with the conversation, the panels closed: ' + JSON.stringify(s));
+      for (const v of ['learn', 'map', 'tree', 'wiki', 'notebook', 'questions', 'system']) {
+        await page.nav(`${BASE}/#/demo/${v}`, 900);
+        const r = await page.eval(`(() => {
+          const bar = [...document.querySelectorAll('.toolbar > *, .views button')].filter(e => e.offsetParent && e.getBoundingClientRect().width);
+          return { w: innerWidth, sw: document.documentElement.scrollWidth, out: bar.filter(e => { const b = e.getBoundingClientRect(); return b.left < -0.5 || b.right > innerWidth + 0.5 || b.width < 30; }).map(e => e.id || e.className),
+            label: document.querySelector('.views button.on')?.innerText.trim() };
+        })()`);
+        // (innerWidth stays 390: a page wider than the screen makes a phone zoom out to show it all)
+        assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
+        assert(!r.out.length && (r.label || v === 'system'), `${v}: the bar's controls are not all on the screen, whole: ${r.out.join(', ')} (${r.label})`);
+        await page.shot('phone-' + v);
+      }
+      await page.dark(false); await sleep(200); await page.shot('phone-wiki-light'); await page.dark(true);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      // the input: text at 16px (a smaller one makes iOS zoom in on focus), Send on the screen and big enough for a thumb
+      const box = await page.eval(`(() => { const t = document.querySelector('#answerBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
+      assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
+      // the skills sidebar: over the screen, closed by its own button
+      await page.tap('#leftToggle', 400);
+      s = await state();
+      const cover = sel => page.eval(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); return b.left === 0 && b.top === 0 && b.width === innerWidth && b.height === innerHeight; })()`);
+      assert(s.left && s.overlay && await cover('#left'), 'the sidebar covers the screen: ' + JSON.stringify(s));
+      await page.shot('phone-skills');
+      await page.tap('#leftClose', 400);
+      s = await state();
+      assert(!s.left && !s.overlay, 'closed by its button, and the history entry it pushed is gone: ' + JSON.stringify(s));
+      // the glossary: a term tapped in the conversation opens it over the screen, its close button on the screen
+      await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .ref-term')].pop(); t.id = 'zz-phone-term'; })()`);
+      await page.tap('#zz-phone-term', 600);
+      s = await state();
+      const close = await page.eval(`(() => { const b = document.querySelector('.dock-head .icon-btn').getBoundingClientRect(); return b.right <= innerWidth && b.left > innerWidth / 2 && b.top >= 0 && b.height >= 36; })()`);
+      assert(s.dock && s.overlay && await cover('#dock') && close && await page.eval(`!!document.querySelector('.dock-body .crumb')`), 'a term opens over the screen, the close button in reach: ' + JSON.stringify(s));
+      await page.shot('phone-term');
+      await page.tap('.dock-head .icon-btn', 400);
+      s = await state();
+      assert(!s.dock && !s.overlay, 'closed by its button: ' + JSON.stringify(s));
+      await page.tap('#dockBtn', 400);
+      await page.shot('phone-glossary');
+      await page.key('Escape'); await sleep(300);
+      s = await state();
+      assert(!s.dock && !s.overlay, 'closed by Esc: ' + JSON.stringify(s));
+      await page.tap('#dockBtn', 400);
+      await page.eval(`history.back()`); await sleep(400);
+      s = await state();
+      assert(!s.dock && !s.overlay && await page.eval(`location.hash === '#/demo/learn'`), 'closed by Back, and still in the app: ' + JSON.stringify(s));
+      // a popover fits the screen
+      await page.tap('#status', 300);
+      const pop = await page.eval(`(() => { const b = document.querySelector('.popover').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()`);
+      await page.key('Escape');
+      assert(pop, 'the tutor popover fits the phone');
+    } finally {
+      await page.size(1400, 900);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+    }
+    const after = await page.eval(`({ phone: document.documentElement.classList.contains('phone'), dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
+    assert(!after.phone && after.dock === desk.dock && after.left === desk.left && after.stored === desk.stored, 'the desktop is as it was: ' + JSON.stringify({ desk, after }));
+  });
+
   console.log('\nGlossary & feedback');
   await test('term page: expansion with bold initials, parts listed and linked', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/BPE`, 900);
@@ -4790,9 +4861,11 @@ async function main() {
     await page.size(560, 900); await sleep(300); await page.shot('waiting-narrow');
     const fits = `(() => { const p = document.querySelector('.wt-page').getBoundingClientRect(); return [...document.querySelectorAll('.wt-acts .btn, .wt-line')].every(b => { const r = b.getBoundingClientRect(); return r.right <= p.right + 1 && r.left >= p.left - 1 && r.width > 20; }); })()`;
     assert(await page.eval(fits), 'the buttons fit a narrow window');
+    // (opened again at the desktop's width: under 600px the panels are a phone's overlays, one at a time)
+    await page.size(1100, 800); await sleep(300);
     if (docked) await page.click('#dockBtn');
     if (lefted) await page.click('#leftToggle');
-    await page.size(1100, 800); await sleep(300); await page.shot('waiting-squeezed');
+    await sleep(200); await page.shot('waiting-squeezed');
     assert(await page.eval(fits), 'the buttons fit between both side panels');
     await page.size(1400, 900); await sleep(200);
     // a line typed survives a redraw (an agent adds something meanwhile), and the focus stays in it
