@@ -6613,6 +6613,36 @@ async function main() {
       await page.eval(`history.back()`); await sleep(400);
       s = await state();
       assert(!s.dock && !s.overlay && await page.eval(`location.hash === '#/demo/learn'`), 'closed by Back, and still in the app: ' + JSON.stringify(s));
+      // Back inside the panel steps back through it: a term picked in the glossary goes back to
+      // the glossary, and only the glossary (its first page) closes it
+      const dockPage = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), crumb: !!document.querySelector('.dock-body .crumb'), list: !!document.querySelector('.dock-body .gl-list'), overlay: !!history.state?.overlay, hash: location.hash })`);
+      await page.tap('#dockBtn', 400);
+      await page.tap('.dock-head .seg button', 300);   // (the panel opens on the term it last showed)
+      await page.tap('.dock-body .gl-item', 400);
+      s = await dockPage();
+      assert(s.dock && s.crumb && s.overlay, 'a term from the glossary: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(s.dock && !s.crumb && s.list && s.overlay, 'Back from the term: the glossary again, the panel still open: ' + JSON.stringify(s));
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'Back from the glossary closes the panel, in the app: ' + JSON.stringify(s));
+      // the panel's own Back button takes the same step; its close button takes every step with it
+      await page.tap('#dockBtn', 400);
+      await page.tap('.dock-head .seg button', 300);
+      await page.tap('.dock-body .gl-item', 400);
+      await page.tap('.dock-body .crumb .btn', 400);
+      s = await dockPage();
+      assert(s.dock && s.list && s.overlay, 'the panel\'s Back button: the glossary: ' + JSON.stringify(s));
+      await page.tap('.dock-body .gl-item', 400);
+      await page.tap('.dock-head .icon-btn', 500);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay && s.hash === '#/demo/learn', 'closed from a term by its button, no step of it left in the history: ' + JSON.stringify(s));
+      // a term opened straight from the conversation is the panel's first page: Back closes it
+      await page.tap('#zz-phone-term', 600);
+      await page.eval(`history.back()`); await sleep(400);
+      s = await dockPage();
+      assert(!s.dock && !s.overlay, 'Back from a term opened from the conversation closes the panel: ' + JSON.stringify(s));
       // a popover fits the screen
       await page.tap('#status', 300);
       const pop = await page.eval(`(() => { const b = document.querySelector('.popover').getBoundingClientRect(); return b.left >= 0 && b.right <= innerWidth; })()`);

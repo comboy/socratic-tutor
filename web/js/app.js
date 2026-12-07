@@ -5,7 +5,7 @@ import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
+import { openDock, renderDock, setDock, dockStepBack, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
@@ -464,7 +464,12 @@ if (window.visualViewport) {
 }
 const overlayOpen = () => document.body.classList.contains('dock-open') || !document.body.classList.contains('left-closed');
 export function overlayShown() { if (!history.state?.overlay) history.pushState({ ...(history.state || {}), overlay: true }, ''); }
-export function overlayHidden() { if (!overlayOpen() && history.state?.overlay) { closingByBack = true; history.back(); } }
+// (steps: the entries a panel pushed for its own steps, panels.js dockStep, gone with it)
+export function overlayHidden(steps = 0) {
+  if (!history.state?.overlay) return;
+  const n = overlayOpen() ? steps : steps + 1;
+  if (n) { closingByBack = true; history.go(-n); }
+}
 let closingByBack = false;
 export function closeOverlays() {
   if (!document.body.classList.contains('left-closed')) setLeft(false);
@@ -472,7 +477,7 @@ export function closeOverlays() {
 }
 addEventListener('popstate', () => {
   if (closingByBack) { closingByBack = false; return; }
-  if (phoneLayout() && overlayOpen()) closeOverlays();
+  if (phoneLayout() && overlayOpen() && !dockStepBack()) closeOverlays();
 });
 
 // ---------------------------------------------------------------- boot
