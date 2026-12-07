@@ -56,7 +56,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, ...Array.from({ length: 16 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -3794,6 +3794,28 @@ async function main() {
     const marks = await page.waitFor(`(() => { const rows = [...document.querySelectorAll('.gl-row')]; return rows.length ? rows.filter(r => r.querySelector('.gl-untaught')).map(r => r.querySelector('.gl-name').textContent) : null; })()`, { timeout: 5000 });
     assert(marks.some(x => x.includes('quillon body')) && !marks.some(x => /nucleus|DNA polymerase/.test(x)), 'marked rows: ' + marks);
     await page.shot('term-untaught');
+  });
+  await test('resume lists the words the last question boxes lean on that the learner may not have: no glossary term, not everyday English (nor a common word with a prefix, a suffix or another joined to it), never in bold, never written by the learner (#200)', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-boxwords-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[349], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'cells'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, ...a) => { const r = run(['post', '--topic', 'cells', ...tr, ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      const line = () => (run(['resume', 'cells']).stdout.match(/^Words the last question boxes lean on[^\n]*$/m) || [''])[0];
+      assert(!line(), 'no boxes, no line');
+      post('Plants keep their sugar for later.\n\n:::question\nWhich carbohydrate does a plant keep, and how would an overactive pump in a freshwater cell cope with it?\n:::', '--expect', 'starch');
+      post('The **zymoplast** is a made-up store of sugar.\n\n:::question\nWhere would you look for a zymoplast, and what does an organelle have to do with it?\n:::', '--expect', 'near');
+      let l = line();
+      assert(/carbohydrate/.test(l) && !/overactive|freshwater|zymoplast|organelle|plant|sugar|cope/.test(l), 'listed: the word of a subject the box takes for granted; not a common word with a prefix or another joined, one given in bold, a glossary term, an everyday one: ' + l);
+      // the learner writes it (asks what it is, uses it in an answer): it is theirs now, and the tutor has heard of it
+      fs.writeFileSync(path.join(copy, 'w.js'), `require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}).appendJournal('cells', [{ role: 'user', kind: 'answer', text: 'What is a carbohydrate?' }]);`);
+      assert(spawnSync(process.execPath, [path.join(copy, 'w.js')], { env: cenv, encoding: 'utf8' }).status === 0);
+      l = line();
+      assert(!/carbohydrate/.test(l), 'not once the learner has written it: ' + l);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('post nudges for what fast lessons miss: a question box pointing outside itself, a word the lessons lean on with no term, the wiki behind a skill, a shorthand for a part of a visual; resume and wiki show the debt and the open rubrics', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nudge-'));

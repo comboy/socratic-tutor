@@ -427,6 +427,11 @@ function wordsOf(text, m) {
   }
   return out;
 }
+const english = L => {
+  let all = 0, everyday = 0;
+  for (const e of L) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) { all++; if (isCommon(w)) everyday++; }
+  return !all || everyday / all >= 0.4;
+};
 // -> [{ word, n, ids }] most used first. J: the journal (without `text` when that is given: the
 // message being posted, counted as the newest).
 function recurringWords(slug, { J, text = null, window = 30, min = 3, before = 1 } = {}) {
@@ -439,9 +444,7 @@ function recurringWords(slug, { J, text = null, window = 30, min = 3, before = 1
   if (old.length < window) return [];   // a young topic: every word is new to it, and its first lessons make the glossary anyway
   // the list is English: in lessons taught in another language every word would look technical.
   // Of the longer words of real English lessons 76-89% are on it; of a Polish or German text, none.
-  let all = 0, everyday = 0;
-  for (const e of win) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) { all++; if (isCommon(w)) everyday++; }
-  if (all && everyday / all < 0.4) return [];
+  if (!english(win)) return [];
   const seen = new Map();
   for (const e of win) for (const [k, o] of wordsOf(e.text, m)) {
     const s = seen.get(k) || seen.set(k, { word: o.word, n: 0, ids: [], lower: false }).get(k);
@@ -494,6 +497,53 @@ function unexplainedUse(slug, msg, { J } = {}) {
     out.push({ term: g.term, n: s.n + 1 });
   }
   return out;
+}
+
+// ---------------------------------------------------------------- words a question box leans on
+// A question box is read alone, and a word in it the learner doesn't have is a question they can't
+// answer: "carbohydrate", an everyday science word, stood in a box with no glossary entry and was
+// never given in bold, and the learner said it was never explained (#200). Neither list above
+// caught it: it is no glossary term (termStatuses) and it was in fewer than three lessons
+// (recurringWords). This one lists, for `resume`, the words of the last question boxes that are no
+// glossary term, not everyday English (common-words.txt, and a common word with a prefix, a suffix
+// or another common word joined to it: "overactive", "workable", "freshwater"), never given in bold
+// in a lesson, never written by the learner, and not taught on a page of another of their courses.
+// What it can't know is this learner's vocabulary: half of what it lists is everyday to most
+// readers (a needle, an acorn), half is a subject's word the lessons took for granted (a proton,
+// albumin). So it is a short list for the tutor to judge, not a note at each post: replayed on four
+// real topics (2026-12-07, 568 boxes), a note at each post would have spoken under 27-50% of the
+// boxes; the last 10 boxes of each gave 0-4 words (one topic none).
+const PREFIX = /^(over|under|re|un|in|im|dis|mis|non|out|pre|post|self|multi|semi|sub|super|inter|counter)(?=.{4})/;
+function everydayForm(w) {
+  if (isCommon(w)) return true;
+  const p = w.match(PREFIX); if (p && isCommon(w.slice(p[0].length))) return true;
+  for (const [re, subs] of [[/(able|ible)$/, ['', 'e']], [/ists?$/, ['', 'e', 'y']], [/ness$/, ['']], [/less$/, ['']], [/ful$/, ['']]]) {
+    if (!re.test(w)) continue;
+    const b = w.replace(re, '');
+    if (b.length >= 4 && subs.some(s => isCommon(b + s))) return true;
+  }
+  const tail = t => t.length >= 4 && (isCommon(t) || isCommon(t.replace(/ists?$/, 'e')));
+  for (let i = 4; i <= w.length - 4; i++) if (isCommon(w.slice(0, i)) && tail(w.slice(i))) return true;
+  return false;
+}
+const words5 = t => (String(t || '').toLowerCase().match(/\p{L}{5,}/gu) || []).map(wordKey);
+// -> [{ word, id }] newest box first
+function boxWords(slug, { J, boxes = 10 } = {}) {
+  J ||= S.readJournal(slug);
+  const lessons = lessonsOf(J);
+  if (!english(lessons.slice(-30))) return [];
+  const last = lessons.filter(e => S.hasQuestion(e.text)).slice(-boxes).reverse();
+  if (!last.length) return [];
+  const m = termMatcher(S.readGlossary(slug)), bold = new Set(), mine = new Set();
+  for (const e of lessons) for (const b of String(e.text).matchAll(/\*\*([^*\n]+)\*\*/g)) for (const k of words5(b[1])) bold.add(k);
+  for (const e of J) if (e.role === 'user' && e.text) for (const k of words5(e.text)) mine.add(k);
+  let elsewhere = new Map(); try { elsewhere = S.explainedElsewhere(slug); } catch {}
+  const out = new Map();
+  for (const e of last) for (const [k, o] of wordsOf(S.questionText(e.text), m)) {
+    if (out.has(k) || !o.lower || bold.has(k) || mine.has(k) || elsewhere.has(o.word) || everydayForm(o.word)) continue;
+    out.set(k, { word: o.word, id: e.id });
+  }
+  return [...out.values()];
 }
 
 // An alias that begins with an article ("the chain") links that phrase wherever it stands, in any
@@ -574,4 +624,4 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   return best;
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, repeatedQuestion };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion };
