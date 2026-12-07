@@ -15,6 +15,7 @@ import { questions, askedAlong, blocksInWords, noteRefs, READY_LEVEL } from './a
 import { finder, excerpt } from './find.js';
 import { plain } from './md.js';
 import { openSearch } from './search.js';
+import { RO } from './readonly.js';
 
 const sheet = (...kids) => h('div', { class: 'sheet' }, ...kids);
 const inline = (text, cls = '') => h('span', { class: cls, html: md(String(text), { inline: true }) });
@@ -66,11 +67,11 @@ function kept(el) {
   const s0 = sheet(group([icon('ask'), 'Your questions', h('span', { class: 'count', text: String(open.length) }), h('span', { class: 'spacer' }),
     h('span', { class: 'group-note', text: 'kept until each is answered properly; the levels are live' })]));
   const sec = (title, note, items) => { if (items.length) s0.append(h('div', { class: 'q-sec' }, h('div', { class: 'gl-letter' }, title, h('span', { class: 'count', text: ' ' + items.length }), note ? h('span', { class: 'q-sec-note', text: note }) : null), ...items.map(card))); };
-  s0.append(addBox());
+  if (!RO) s0.append(addBox());   // (a read-only copy: the list, nothing to add to it)
   sec('Ready to be answered', 'the building blocks are in place', by('ready'));
   sec('Waiting for building blocks', 'nearest first', by('waiting'));
   sec('Answered in short, more to come', 'the full story waits for its blocks', by('short'));
-  if (!open.length) s0.append(h('div', { class: 'empty-row', text: qs.length ? 'Every question you asked so far has been answered. Ask the next one whenever it comes to you.'
+  if (!open.length) s0.append(h('div', { class: 'empty-row', text: RO ? (qs.length ? 'Every question kept here has been answered.' : 'No questions kept.') : qs.length ? 'Every question you asked so far has been answered. Ask the next one whenever it comes to you.'
     : 'No questions kept yet. Add one above, or ask in the conversation: something bigger than the lesson at hand, the tutor keeps here with what it builds on, and comes back to it when those blocks are in place.' }));
   const done = by('answered').sort((a, b) => String(b.note.by || b.note.closed || '').localeCompare(String(a.note.by || a.note.closed || ''), undefined, { numeric: true }));
   if (done.length) s0.append(h('details', { class: 'notes-done q-done', ...(open.length ? {} : { open: '' }) }, h('summary', { text: `Answered (${done.length})` }), ...done.map(card)));

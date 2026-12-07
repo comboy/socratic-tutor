@@ -13,6 +13,7 @@ import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf, choiceText } from './choice.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
+import { RO } from './readonly.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
@@ -172,7 +173,7 @@ function choiceAnswer(qid) {
   return d._choiceAns.get(qid) || null;
 }
 // the open question a pick goes to: one the box can answer now, not withdrawn, not answered by a pick
-const pickable = qid => boxQs().some(q => q.id === qid) && !app.d.withdrawn?.has(qid) && !choiceAnswer(qid);
+const pickable = qid => !RO && boxQs().some(q => q.id === qid) && !app.d.withdrawn?.has(qid) && !choiceAnswer(qid);
 // Draw the state of every option list under root: live (the open question, in the conversation or
 // above the box), answered (the picks, and right/wrong when the app graded them), or inert.
 // (boxQ: root is the question above the answer box, for that question)
@@ -377,16 +378,16 @@ function fillTracksPop() {
     h('div', { class: 'pop-h' }, icon('threads'), h('b', { text: 'Two threads' }), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', title: 'Close', onclick: closeTracksPop }, icon('close'))),
     h('div', { class: 'pop-b' },
       h('p', { class: 'pop-desc', text: tracksTip() }),
-      tr.open ? h('div', { class: 'tracks-pop-row' },
+      tr.open && !RO ? h('div', { class: 'tracks-pop-row' },
         h('button', { class: 'btn btn-small track-stay' + (staying() ? ' on' : ''), id: 'trackStay', 'aria-pressed': String(staying()), onclick: toggleStay }, staying() ? icon('check') : null, 'Stay here'),
         h('span', { class: 'pop-hint', text: staying() ? 'On: you stay in this thread after sending. Switch with the tabs or t.' : 'Stay in the thread you are in after sending, instead of being taken to the other one.' })) : null,
-      tr.open ? h('div', { class: 'tracks-pop-row' },
-        h('button', { class: 'btn btn-small', id: 'oneThreadBtn', onclick: () => act(TWO_OFF) }, 'One thread'),
+      tr.open && !RO ? h('div', { class: 'tracks-pop-row' },
+        h('button', { class: 'btn btn-small writes', id: 'oneThreadBtn', onclick: () => act(TWO_OFF) }, 'One thread'),
         h('span', { class: 'pop-hint', text: 'Ask the tutor to fold the second thread back into the main one.' })) : null,
       !tr.open ? h('p', { class: 'pop-hint tracks-pop-state', text: asked ? 'The tutor is opening the second thread…' : off ? 'You asked for one thread. It stays that way until you open the second one.' : 'One thread for now; the tutor opens a second when there is material for it.' }) : null,
-      !tr.open && !asked ? h('div', { class: 'tracks-pop-row' },
-        h('button', { class: 'btn btn-small btn-primary', id: 'openThreadsBtn', title: 'Ask the tutor to open the second thread now', onclick: () => act(TWO_ON) }, 'Open it now'),
-        off ? null : h('button', { class: 'btn btn-small', id: 'keepOneBtn', title: 'Stay with one thread: the tutor does not open a second one on its own', onclick: () => act(TWO_OFF) }, 'Keep one thread')) : null));
+      !tr.open && !asked && !RO ? h('div', { class: 'tracks-pop-row' },
+        h('button', { class: 'btn btn-small btn-primary writes', id: 'openThreadsBtn', title: 'Ask the tutor to open the second thread now', onclick: () => act(TWO_ON) }, 'Open it now'),
+        off ? null : h('button', { class: 'btn btn-small writes', id: 'keepOneBtn', title: 'Stay with one thread: the tutor does not open a second one on its own', onclick: () => act(TWO_OFF) }, 'Keep one thread')) : null));
 }
 let noteTimer = 0;
 // opts.toReply: show the reply waiting there (the first tutor message after the learner's last
@@ -686,13 +687,13 @@ export function messageNode(e, opts = {}) {
   if (e.queue) {
     const open = !compact && app.d.queue.some(q => q.id === e.id);
     head.append(h('span', { class: 'kind-tag queue-tag' + (open ? ' open' : ''), title: 'A review question the tutor prepared ahead, so the next one is here as soon as you have answered: one at a time, each graded on its own' }, icon('quiz'), open ? 'Review question' : 'Review'));
-    if (open) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
+    if (open) head.append(h('button', { class: 'btn btn-tiny answer-this writes', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
   } else if (tutor && e.question && !compact && !e._meta) {
     // the thread's own question, open next to a review question: it can be picked from its message too
     // (it had no button, and the box offers the question shown last, so an older one was only in the strip)
     // The button is there from the start and shown while it applies (markPending): this message is
     // not drawn again when another question becomes open next to it.
-    if (merged() || (curTrack() && trackOf(e) === curTrack())) head.append(h('button', { class: 'btn btn-tiny answer-this', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
+    if (merged() || (curTrack() && trackOf(e) === curTrack())) head.append(h('button', { class: 'btn btn-tiny answer-this writes', 'data-q': e.id, hidden: !offersAnswerThis(e.id), title: 'Put this question in the answer box', onclick: () => pickQuestion(e.id) }, 'Answer this'));
   }
   const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
   if (wd) art.classList.add('q-withdrawn');
@@ -716,7 +717,7 @@ export function messageNode(e, opts = {}) {
     head.append(h('span', { class: 'head-actions' },
       h('button', { class: 'icon-btn' + (pinned ? ' on' : ''), title: pinned ? 'Unpin from the side panel' : 'Pin to the side panel (keep it visible while answering)',
         onclick: ev => { togglePin(e.id); ev.currentTarget.classList.toggle('on'); renderDock(); } }, icon('pin')),
-      h('button', { class: 'icon-btn', title: 'Ask about this message', onclick: () => { quote = { id: e.id, text: plain(e.text, 300) }; prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'))));
+      h('button', { class: 'icon-btn writes', title: 'Ask about this message', onclick: () => { quote = { id: e.id, text: plain(e.text, 300) }; prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'))));
   }
   art.append(head);
   if (folded) return art;
@@ -850,6 +851,7 @@ function drawTyping() {
   thread.querySelector('.thread-idle')?.remove();
   thread.querySelector('.held-note')?.remove();
   if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
+  if (RO) return;   // (a read-only copy: no tutor, nothing is being written or held, nothing to write below)
   const s = app.status, m = merged(), t = m ? null : curTrack();
   // (one conversation: the learner's latest message still waiting for its reply, in either thread)
   const waiting = m ? [awaitingReply(app.topic.journal, 'a'), awaitingReply(app.topic.journal, 'b')].filter(Boolean).sort((x, y) => (x.ts < y.ts ? 1 : -1))[0] || null
@@ -1244,6 +1246,7 @@ function pinAnswer(text, pend) {
 const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
 const draftKey = (m, t = curTrack()) => rawDraftKey(m, merged() ? null : t);
 export function openComposer(m, focus = true) {
+  if (RO) return;
   // (one box: q, or the corner's Ask, begins a "?" line in it)
   const ask = m === 'ask' && oneBox() && !quote;
   if (m && !oneBox()) setMode(m);
@@ -1261,6 +1264,7 @@ function hideComposer() {
 }
 function drawComposer(keepFocus) {
   if (!composer) return;
+  if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
   const act = document.activeElement, active = act?.id;
   const caret = act && composer.contains(act) && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd, act.scrollTop] : null;
   const choice = pendingChoice(), pend = choice.q, t = curTrack(), one = oneBox();
@@ -1679,6 +1683,7 @@ function afterSend(t) {
   }
 }
 export async function quickAction(text) {
+  if (RO) return;
   const t = curTrack(), pend = curPending();
   expectReply(t);
   try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(t ? { track: t } : {}) }); sendError = ''; }
@@ -1687,6 +1692,7 @@ export async function quickAction(text) {
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
 }
 export function prefillAsk(text) {
+  if (RO) return;
   // one box: a "?" line at the end of whatever is written there (the box is also the answer)
   if (oneBox() && !quote) {
     const ta = app.view === 'learn' && !store.get('composerHidden', false) && $('#answerBox');
@@ -1757,6 +1763,7 @@ function jot(text) {
 }
 let selBtn = null;
 document.addEventListener('mouseup', () => setTimeout(() => {
+  if (RO) return;   // (its two buttons both write: a read-only copy has neither)
   const sel = window.getSelection();
   const txt = sel && sel.rangeCount && selectedWords(sel).trim();
   selBtn?.remove(); selBtn = null;

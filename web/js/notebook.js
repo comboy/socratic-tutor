@@ -18,22 +18,26 @@ import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
 import { printPage, printButton } from './print.js';
 import { statsBody } from './stats.js';
+import { RO } from './readonly.js';
 
 export const routeAlways = true;
 export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['notes', 'Tutor notes', 'compose']];
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
+// a read-only copy leaves out the tutor's picture of the learner and its notes, unless it was made
+// with them (bin/learn readonly --learner): those tabs aren't in it
+const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes'] : []);
 
 export function render(center, _app, args) {
   let [page, arg] = args;
-  if (!page || !(P[page])) page = store.get('notebookTab', 'cheatsheet');
-  if (!P[page]) page = 'cheatsheet';
+  if (!page || !(P[page]) || LEFT_OUT.has(page)) page = store.get('notebookTab', 'cheatsheet');
+  if (!P[page] || LEFT_OUT.has(page)) page = 'cheatsheet';
   const cur = PARENT[page] || page;
   store.set('notebookTab', cur);
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view notebook' },
-    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.map(([id, label, ic]) =>
+    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !LEFT_OUT.has(id)).map(([id, label, ic]) =>
       h('button', { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), label)))),
     body));
   P[page](body, arg);
@@ -160,7 +164,7 @@ function progress(el) {
   // the round (rounds.js): how far, and once it is done, the next one offered
   const roundRow = !rnd ? null : rnd.done && !rnd.final
     ? h('div', { class: 'group-b round-done' }, h('b', { text: `Round ${rnd.n} is done: ` }), h('span', { text: `every skill is at ${rnd.level} or above. ` }),
-      h('button', { class: 'btn btn-small', title: `Ask the tutor to start round ${rnd.n + 1}: every skill to level ${rnd.level + 1} (${LEVEL_NAMES[rnd.level + 1]})`,
+      h('button', { class: 'btn btn-small writes', title: `Ask the tutor to start round ${rnd.n + 1}: every skill to level ${rnd.level + 1} (${LEVEL_NAMES[rnd.level + 1]})`,
         onclick: () => learnView.quickAction(`next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}`) }, icon('down'), `Go deeper: round ${rnd.n + 1}`))
     : h('div', { class: 'group-b muted small', text: rnd.done ? `The last round is done: every skill is at the target, ${rnd.level}.`
       : `Round ${rnd.n}${rnd.final ? ', the last' : ''}: every skill to ${rnd.level} (${LEVEL_NAMES[rnd.level]}) before any goes deeper · ${rnd.there} of ${rnd.total} there` });
@@ -169,9 +173,9 @@ function progress(el) {
     ...nx.map(s => skillLine(s, h('span', { class: 'muted small', text: 'ready' }))),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), 'Skill tree')))));
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
-  grid.append(group([icon('hole'), 'The tutor’s picture of you'], h('div', { class: 'ov-list' },
+  if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), 'The tutor’s picture of you'], h('div', { class: 'ov-list' },
     due.length ? h('div', { class: 'group-b' }, h('b', { text: `${due.length} review${due.length > 1 ? 's' : ''} due. ` }), h('span', { class: 'muted', text: 'The tutor slips these in; you can also ask: ' }),
-      h('button', { class: 'btn btn-small', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), 'Quiz me')) : null,
+      h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), 'Quiz me')) : null,
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: `${c} ${NOTE_KIND[k][0].toLowerCase()}${c > 1 ? 's' : ''}` }))) : h('div', { class: 'empty-row', text: 'No open notes.' }),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), 'Open “You”')))));
   const allDays = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse(), days = allDays.slice(0, 4);
@@ -226,9 +230,9 @@ async function you(el) {
 // rest of the learner model; edited on the Tell page (toolbar), so there's one editor.
 function instructionsSheet(text) {
   return sheet(group(['Your instructions to every tutor', h('span', { class: 'spacer' }),
-    h('button', { class: 'btn btn-small', id: 'instrEdit', onclick: () => go('system', 'instructions') }, icon('compose'), 'Edit')]),
+    h('button', { class: 'btn btn-small writes', id: 'instrEdit', onclick: () => go('system', 'instructions') }, icon('compose'), 'Edit')]),
   h('div', { class: 'sheet-pad instr' }, text ? rich(text, 'wiki-md', { terms: false })
-    : h('p', { class: 'muted', text: 'None yet: tell the tutors how to work with you (Edit).' })));
+    : h('p', { class: 'muted', text: RO ? 'None.' : 'None yet: tell the tutors how to work with you (Edit).' })));
 }
 
 // The knowledge pill: what you know in this topic as one portable file (app/pill.js), for seeding

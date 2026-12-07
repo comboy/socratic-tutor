@@ -131,6 +131,8 @@ bin/learn test [--only text] [--headed] [--keep] [--real]   acceptance tests (fi
                                          headless Chrome; --real also renders your topics, read-only)
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
+bin/learn readonly [dir] [--topic a,b] [--learner]   a read-only copy of your learning to show someone: plain files for any
+                                         web server, nothing in it can change anything (default ~/learn-readonly; --learner: your profile too)
 bin/learn away [jobs…] | --list | --snapshot   learner is away: one maintenance session looks at everything and decides
                                          (about weekly an open one instead); or run these jobs: maintain, open, builder, reviewer, wiki, visuals, janitor, task
 bin/learn away did <job> "what"          (the maintenance session) a kind of work done without a run of its own, e.g. a review
@@ -261,6 +263,7 @@ commands.pill = () => {
 commands.doctor = () => require('../app/doctor').cli();
 commands.update = () => require('../app/update').cli(argv);
 commands.share = () => { try { require('../app/share').cli(argv); } catch (e) { die(e.message); } };
+commands.readonly = () => { try { require('../app/readonly').cli(argv); } catch (e) { die(e.message); } };
 
 // `bin/learn` is the only command the learner needs, and running it again is harmless: if the
 // tutor is already running it just opens the browser.

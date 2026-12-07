@@ -169,6 +169,13 @@ textarea.input { resize: none; font: 14.5px/1.5 var(--sans); min-height: 64px; }
 .status.think .dot { background: var(--accent); animation: pulse 1s infinite ease-in-out; }
 .status.off { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 45%, var(--line)); }
 .status.off .dot { background: var(--warn); }
+/* a read-only copy (bin/learn readonly, web/js/readonly.js): the mark in the toolbar, always in
+   view, and nothing that would write: no input, no tutor status, no away or settings, none of the
+   buttons that ask the tutor for something (.writes) */
+.ro-badge { display: inline-block; height: 28px; line-height: 26px; padding: 0 10px; box-sizing: border-box; border-radius: 6px; font-size: 12px; font-weight: 700; white-space: nowrap;
+  color: var(--warn); background: color-mix(in srgb, var(--warn) 12%, var(--well)); border: 1px solid color-mix(in srgb, var(--warn) 55%, var(--line)); cursor: help; }
+.ro-badge small { font-weight: 500; font-size: 11.5px; }
+html.readonly #status, html.readonly #awayBtn, html.readonly #systemBtn, html.readonly #reloadBtn, html.readonly #composer, html.readonly .writes { display: none !important; }
 button.status { cursor: pointer; font-family: inherit; }
 button.status:hover, button.status.open { background: var(--hover); }
 .status.swap { color: var(--ask); border-color: color-mix(in srgb, var(--ask) 50%, var(--line)); }
