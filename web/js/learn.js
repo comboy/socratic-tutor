@@ -276,10 +276,19 @@ function markSeen() {
 // replies (2026-11-25). The learner's message counts as being answered only while the tutor has it
 // queued or is working; once the tutor is listening again with no reply here (it answered in the
 // other thread), nothing more is coming.
+// The phone's ask sent in a while one thread was open, and the tutor opened b to answer it there
+// (#185): the reply is being written in b, not in a, whose tab said "writing…" until it came.
+function askMovedToB() {
+  const l = lastLesson('a'), since = app.d.tracks?.open && app.d.tracks.since;
+  return !!since && l?.role === 'user' && l.kind === 'action' && /^phone: /.test(l.text || '') && l.ts <= since ? since : null;
+}
 function trackState(t) {
   const l = lastLesson(t), s = app.status || {};
   // a reply written and held until the learner's next send (journal.js queueState): said where the thread would say "nothing"
   const held = app.d.holding?.some(e => trackOf(e) === t) ? { key: 'held', text: 'reply after your send' } : null;
+  const moved = askMovedToB(), busy = s.phase === 'thinking' || s.phase === 'handoff';
+  if (moved && t === 'a') return held || { key: 'idle', text: 'nothing waiting' };
+  if (moved && busy && (!l || l.ts < moved)) return { key: 'writing', text: 'writing…' };
   if (!l) return held || { key: 'empty', text: 'nothing yet' };
   if (l.role === 'user') {
     const queued = (s.inbox || []).includes(`${app.topic.slug}/${l.id}`);

@@ -6720,7 +6720,12 @@ async function main() {
       // one thread: its open question is the desk's; the phone offers its own line
       await page.waitFor(`/waits for the desk/.test(document.querySelector('#phoneBar')?.innerText || '') && !!document.querySelector('#phoneReviews') && !!document.querySelector('#phoneReading')`, { timeout: 5000 });
       await page.shot('phone-line-empty');
-      await page.tap('#phoneReviews', 300);
+      await page.tap('#phoneReviews', 100);
+      // the (fake) tutor opens b for the ask, sent in a, and prepares there a moment: b's tab says
+      // it is writing, a's no longer does (it said "writing…" until the reviews came)
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && !/Fake phone review/.test(document.querySelector('#composer')?.innerText || '')`, { timeout: 15000 });
+      const tabs = await page.eval(`Object.fromEntries([...document.querySelectorAll('.track-tab')].map(x => [x.querySelector('.track-letter').textContent, x.querySelector('.track-st-t')?.textContent || '']))`);
+      assert(tabs.B === 'writing…' && tabs.A !== 'writing…', 'the tabs while the tutor prepares in b: ' + JSON.stringify(tabs));
       // the (fake) tutor opens thread b for the phone and queues two reviews there: the phone is in b, the first on screen
       await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && /Fake phone review 1/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`, { timeout: 15000 });
       const asked = journal().find(e => e.role === 'user' && /^phone: review/.test(e.text || '') && e.ts > deskQ.ts);

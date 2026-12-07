@@ -145,7 +145,8 @@ async function main() {
       // the phone's buttons (web/js/learn.js PHONE_ASKS): its line is thread b, opened for it if it
       // isn't; reviews come as a queue there (shown one at a time), reading as one message
       if (/^phone: /.test(m.text)) {
-        if (!tr) run(['track', '--topic', m.topic, 'open', 'Main thread', 'On the phone']);
+        // (and prepares a moment after opening it, as a tutor does: the tabs say where it writes)
+        if (!tr) { run(['track', '--topic', m.topic, 'open', 'Main thread', 'On the phone']); await new Promise(r => setTimeout(r, 1500)); }
         if (/^phone: review/.test(m.text)) {
           post('Two review questions for the phone, one at a time.', ['--topic', m.topic, '--track', 'b', '--force']);
           for (const n of [1, 2]) post(`:::question\nFake phone review ${n}?\n:::`, ['--topic', m.topic, '--track', 'b', '--queue', '--expect', 'anything']);
