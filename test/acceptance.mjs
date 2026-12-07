@@ -6291,6 +6291,16 @@ async function main() {
     const arrow = at => page.eval(`(() => { const v = document.querySelector('${sel}'); v.querySelector('${at}').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); return v.querySelector('.sc-count').textContent; })()`);
     assert(await arrow('.sc-controls .slider input') === '2 / 3', 'an arrow key on the slider leaves the scene where it is');
     assert(await arrow('.sc-stage') === '1 / 3', 'an arrow key on the scene steps it');
+    // where the learner left a scene is kept for that embed only: a new message with the same embed opens at its own
+    // step (the place was keyed by the parameters alone, so this test opened at step 3 after the print test, #199)
+    {
+      const again = post('The same picture, once more.\n\n![Where does it end up?](visual:ball-crosses?step=2)\n');
+      const aId = (again.stdout.match(/posted message (\S+)/) || [])[1];
+      assert(again.status === 0 && aId, again.stdout + again.stderr);
+      await page.waitFor(`!!document.querySelector('.msg[data-id="${aId}"] .viz-visual .sc-count')`);
+      const counts = await page.eval(`[document.querySelector('.msg[data-id="${aId}"] .viz-visual .sc-count').textContent, document.querySelector('${sel} .sc-count').textContent]`);
+      assert(counts[0] === '2 / 3' && counts[1] === '1 / 3', 'a new embed opens at its own step, the old one stays where it was left: ' + JSON.stringify(counts));
+    }
     // an embed that stops early (?upto=) is a still: the end of its last allowed step and that step's caption, with no
     // step controls and no "+N later" (controls that stopped short were read as broken, 2026-12-06), and nothing that names the steps after it
     for (const [upto, cap, cx] of [[2, /gate lets it pass/, 330], [1, /drifts to the gate/, null]]) {

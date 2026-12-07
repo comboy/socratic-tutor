@@ -24,9 +24,15 @@
 // interrupt reading"), unless the scene sets `ambient: true` (thermal jiggle that is the point).
 import { h } from './core.js';
 import { plainNames as plain } from '../js/markup.js';
+import { topicSlug } from '../js/md.js';
 
 const NS = 'http://www.w3.org/2000/svg';
-const memo = new Map();   // where the learner left a scene survives re-renders of the page
+// Where the learner left a scene survives re-renders of the page (a message drawn again, the side
+// panel redrawn), per embed: its topic, the message it stands in (else the page: a wiki or term page)
+// and its parameters. Keyed by the parameters alone, a new message embedding the same visual at the
+// same step opened where an older one had been left (step 3 under a tutor's "watch step 2"), even
+// one of another topic with a visual of the same name.
+const memo = new Map();
 const clamp = (x, a = 0, b = 1) => Math.max(a, Math.min(b, x));
 const lerp = (a, b, p) => a + (b - a) * p;
 const ease = p => { p = clamp(p); return p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2; };
@@ -192,7 +198,8 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   box.append(stage, bar, text, controls);
   box.classList.add('viz-scene'); box.tabIndex = 0;
 
-  const key = `${opts.name || spec.name || ''}|${opts.step ?? ''}|${opts.t ?? ''}|${opts.upto ?? ''}`;
+  const place = box.closest('.msg[data-id]')?.dataset.id || location.hash.split('?')[0];
+  const key = `${topicSlug() || ''}|${place}|${opts.name || spec.name || ''}|${opts.step ?? ''}|${opts.t ?? ''}|${opts.upto ?? ''}`;
   const st = { t: 0, playing: false, auto: false, target: 0, clock: 0, raf: 0, lastTs: 0, hold: 0, visible: true };
   const start = opts.t != null && Number.isFinite(Number(opts.t)) ? clamp(Number(opts.t), 0, limit) : stepNo(opts.step) != null ? Math.min(stepNo(opts.step), last) + 1 : null;
   st.t = capped ? (start ?? limit) : memo.has(key) && !still ? memo.get(key) : start ?? 0;
