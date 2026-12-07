@@ -6752,7 +6752,12 @@ async function main() {
   // The learner reads and answers on a phone too (#185): a side panel there used to cover the
   // screen with its close button off it to the right, and the page scrolled sideways.
   await test('phone (390px, touch): every view fits the width, the bar too; the side panels cover the screen and close by their button, Esc and Back; text big enough to read and to type in; the desktop is as it was', async () => {
+    // a fresh page: in the full suite the page this test inherited reloaded itself in the middle of
+    // the #189 steps below (their history log came back empty, twice), a reload left pending by an
+    // earlier test that fires after 90 s without input; a new document starts with none pending
+    await page.eval(`location.reload()`).catch(() => {}); await sleep(1500);
     await page.nav(`${BASE}/#/demo/learn`, 1200);
+    const origin0 = await page.eval(`performance.timeOrigin`), pending0 = await page.eval(`!document.querySelector('#reloadBtn')?.hidden`);
     const desk = await page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), stored: localStorage['learn:dockOpen'] })`);
     const state = () => page.eval(`({ dock: document.body.classList.contains('dock-open'), left: !document.body.classList.contains('left-closed'), overlay: !!history.state?.overlay })`);
     // (one thread: with two open the phone shows b alone, which may hold no message to measure)
@@ -6790,7 +6795,7 @@ async function main() {
     await page.size(1400, 900); await isPhone(false);
     await page.waitFor(`!history.state?.overlay`).catch(() => {}); await sleep(300);
     n = { ...(await state()), before: await page.eval(`history.state?.zzBefore === 1`), hash: await page.eval(`location.hash`), len: await page.eval('history.length') };
-    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk, log: await hlog() }));
+    assert(deep.dock && deep.step === 1 && deep.overlay && n.before && !n.overlay && n.hash === '#/demo/learn' && n.dock === desk.dock && n.left === desk.left, 'widened from a panel two entries deep: back on the entry from before it: ' + JSON.stringify({ deep, n, desk, log: await hlog(), reloadedSinceStart: (await page.eval(`performance.timeOrigin`)) !== origin0, reloadPendingAtStart: pending0 }));
     // the same two entries deep, and the page reloaded (a new version of the app, a pull to refresh): the app starts with
     // the panels closed and takes both entries back (from the entries themselves: it took one, the panel's own count was
     // gone with the reload, and the step's entry stayed, a Back that did nothing)
