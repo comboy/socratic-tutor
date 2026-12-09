@@ -26,7 +26,7 @@ const bin = rel(BIN);
 function prompts(kind, topic, url, prevTokens) {
   const read = `Read docs/protocol.md (the loop, short) and docs/method.md (how to teach).`;
   const quiet = `Keep terminal output minimal: everything the learner should read goes through \`${bin} post\`.`;
-  // the learner's language (config.json): said in the first prompt, so even the first words posted are right
+  // the learner's language and audience (config.json): said in the first prompt, so even the first words posted are right
   const who = S.learnerBrief() ? `\n${S.learnerBrief()}` : '';
   if (kind === 'resume') return `The learning web UI was restarted (${url}). Re-read docs/protocol.md if you need to, then re-arm the listener: run \`${bin} wait\` in the background, and continue the tutoring loop.`;
   if (kind === 'handoff' && topic) return `Web tutoring mode, HANDOFF. You replace a previous tutor session for this learner that was ended to free up context${prevTokens ? ` (it had used ~${Math.round(prevTokens / 1000)}k tokens)` : ''} or to switch topic. The learner is in the browser at ${url} and should notice as little as possible.

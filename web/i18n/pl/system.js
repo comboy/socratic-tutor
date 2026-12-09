@@ -373,4 +373,6 @@ export default {
       'zmienione tutaj pliki, jeszcze bez commita: $1 (może pracuje agent?): aktualizacja ruszy, kiedy będą w commicie'],
     ['^not available: (.*)$', 'niedostępne: $1'],
   ],
+  // keys.js, child mode (young-learner branch)
+  'for a child (config.json "audience"), only the button sends': 'gdy uczy się dziecko (config.json "audience"), wysyła tylko przycisk',
 };

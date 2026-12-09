@@ -38,7 +38,7 @@ export const SHORTCUTS = [
     { id: 'keys', keys: ['?'], on: [{ key: '?' }], what: t('This list'), more: t('? again or Esc closes it'), at: [['js/system.js', 'Escape']] },
   ] },
   { group: t('Writing'), note: t('in the box you write in'), items: [
-    { keys: ['Mod+Enter'], what: t('Send'), at: [['js/learn.js', 'Enter']] },
+    { keys: ['Mod+Enter'], what: t('Send'), more: t('for a child (config.json "audience"), only the button sends'), at: [['js/util.js', 'Enter']] },
     { keys: ['Esc'], what: t('Hide the box to read (a / q bring it back); closes an open popup first'), at: [['js/learn.js', 'Escape']] },
     { keys: ['Tab'], what: t('Put in the glossary term that is suggested while you type'), at: [['js/complete.js', 'Tab']] },
     { keys: ['↑', '↓'], what: t('Choose among several suggested terms'), at: [['js/complete.js', 'ArrowDown'], ['js/complete.js', 'ArrowUp']] },

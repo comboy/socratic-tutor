@@ -1435,7 +1435,8 @@ function drawComposer(keepFocus) {
     b.classList.add('hinted');
   };
   const unhint = () => { if (composer.querySelector('.send-hint')) { composer.querySelector('.send-hint').remove(); composer.querySelector('.send-btn')?.classList.remove('hinted'); } };
-  ta._c = { tint, parts, send: () => (CHILD ? sendHint() : sendIt()),
+  // (send: what a choice card's Send and the key use; the key alone is turned into the hint, textBox)
+  ta._c = { tint, parts, send: sendIt, hint: sendHint,
     input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } } };
   const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
@@ -1526,7 +1527,7 @@ function textBox(key) {
   for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, () => ta._c?.parts());
   ta.addEventListener('input', () => ta._c?.input());
   ta.addEventListener('keydown', ev => {
-    if (isSendKey(ev)) { ev.preventDefault(); ta._c?.send(); }
+    if (isSendKey(ev)) { ev.preventDefault(); if (CHILD) ta._c?.hint(); else ta._c?.send(); }
     else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
   });
   return ta;

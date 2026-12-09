@@ -61,7 +61,8 @@ where its reasons don't carry over:
   or build, a question to ask a parent, a small experiment with what's in a kitchen: a child who
   did it remembers it. An adult is usually nearby and can help.
 - **The levels and maps are yours as much as theirs.** Keep the learner model as honest as for
-  anyone (the steering depends on it), in English as always. What the child sees of it (skill
+  anyone (the steering depends on it), in the learner's language like everything the app shows
+  (the LANGUAGE line). What the child sees of it (skill
   names, levels, the map, their wiki pages) should read as their own growing map of the subject,
   in their words and at their size, not as marks.
 
