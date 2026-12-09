@@ -2183,6 +2183,61 @@ async function main() {
     await clear();
     await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
   });
+  await test('the key that sends: never with AltGr held; a child sends with the button only, the shortcut says so in their language, and a long text keeps growing the box', async () => {
+    const box = `document.querySelector('#answerBox, #askBox')`;
+    const open = async () => { await page.nav(`${BASE}/#/demo/learn`, 900); await page.waitFor(`!!${box} && !!document.querySelector('.send-btn')`); await page.click('#answerBox, #askBox'); };
+    // (a height the learner dragged the box to is theirs and stays; the box grows by itself only without one)
+    await open();
+    const dragged = await page.eval(`localStorage.getItem('learn:composerH')`);
+    await page.eval(`localStorage.removeItem('learn:composerH')`);
+    try {
+      // an adult: Windows reports AltGr as Ctrl+Alt; Enter with it still down is not the send key
+      await open();
+      const jl = journal().length;
+      await page.type('zażółć gęślą');
+      await page.key('Enter', { ctrl: true, alt: true }); await sleep(300);
+      assert(journal().length === jl && await page.eval(`${box}.value.startsWith('zażółć gęślą')`), 'AltGr+Enter sent the text');
+      assert(await page.eval(`!!document.querySelector('.send-btn kbd') && !document.querySelector('.send-hint')`), 'the adult button lost its key');
+      // a child, in Polish: neither Enter nor the shortcut sends; the shortcut points at the button
+      setConfig({ audience: 'child', language: 'pl' });
+      await open();
+      const h0 = await page.eval(`${box}.getBoundingClientRect().height`);
+      await page.eval(`(() => { const b = ${box}; b.focus(); b.setSelectionRange(b.value.length, b.value.length); })()`);
+      await page.type(' ' + 'Był sobie mały sygnał, który pływał w kółko po bateryjce. '.repeat(12));
+      await page.key('Enter'); await sleep(200);
+      await page.key('Enter', { ctrl: true }); await sleep(300);
+      const r = await page.eval(`(() => { const b = ${box}, s = document.querySelector('.send-btn'), hint = document.querySelector('.send-hint');
+        return { value: b.value, focused: document.activeElement === b, height: b.getBoundingClientRect().height, kbd: !!s.querySelector('kbd'), title: s.title,
+          hint: hint?.textContent || '', hintSeen: !!hint && hint.getBoundingClientRect().width > 0 && hint.getBoundingClientRect().bottom <= s.getBoundingClientRect().top + 1 && s.classList.contains('hinted'), label: s.textContent.trim() }; })()`);
+      assert(journal().length === jl, 'a key sent the child\'s text');
+      assert(r.value.length > 600 && r.focused, 'the text or the caret was lost: ' + r.value.length);
+      assert(r.height > h0 + 40, `the box did not grow with a long text: ${h0} -> ${r.height}`);
+      assert(!r.kbd && !/Ctrl|⌘|↵/.test(r.title), 'the child\'s button names a shortcut: ' + r.title);
+      assert(r.hintSeen && r.hint === `Żeby wysłać, kliknij przycisk „${r.label}”.`, 'hint: ' + JSON.stringify(r));
+      await page.shot('child-send-hint');
+      // a narrow window: the hint wraps on its own row, the button stays whole inside the box, the conversation keeps some room
+      await page.size(520, 620); await sleep(300);
+      const n = await page.eval(`(() => { const s = document.querySelector('.send-btn').getBoundingClientRect(), b = document.querySelector('.box').getBoundingClientRect(), th = document.querySelector('.thread');
+        return { inside: s.right <= b.right && s.bottom <= b.bottom && s.bottom <= innerHeight, hint: !!document.querySelector('.send-hint'), ta: ${box}.getBoundingClientRect().height }; })()`);
+      assert(n.inside && n.hint, 'narrow: ' + JSON.stringify(n));
+      await page.size(1400, 900); await sleep(300);
+      // typing on takes the hint away; the button sends the whole text
+      await page.type(' K O N I E C');
+      assert(await page.eval(`!document.querySelector('.send-hint')`), 'the hint stayed while typing');
+      await page.click('.send-btn');
+      await until(() => journal().length > jl, 'the button to send', 5000);
+      const sent = journal().find((e, i) => i >= jl && e.role === 'user');
+      assert(sent.text.startsWith('zażółć gęślą') && sent.text.endsWith('K O N I E C'), 'sent: ' + sent.text.slice(-40));
+      await until(() => journal().some((e, i) => i > jl && e.role === 'tutor'), 'the reply to it', 8000);
+    } finally {
+      setConfig();
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.eval(`(() => { for (const k of Object.keys(localStorage)) if (k.startsWith('learn:draft:')) localStorage.removeItem(k);
+        const d = ${JSON.stringify(dragged)}; if (d != null) localStorage.setItem('learn:composerH', d); })()`);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+    assert(await page.eval(`document.documentElement.lang !== 'pl' && !!document.querySelector('.send-btn kbd')`), 'the default (English, adult) did not come back');
+  });
   await test('status popover shows tutor memory from the transcript', async () => {
     await page.click('#status', 300);
     const t = await page.waitFor(`document.querySelector('.tutor-pop')?.innerText`);

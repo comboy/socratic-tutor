@@ -440,6 +440,9 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-ask:focus-within { border-color: color-mix(in srgb, var(--ask) 55%, var(--line)); }
 .box-f { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--band) 35%, var(--card)); }
 .box-f .send-btn { flex: none; margin-left: auto; }
+/* child mode: the send shortcut points at the button instead of sending (learn.js sendHint) */
+.box .send-hint { flex: none; padding: 4px 12px; text-align: right; font-size: 12.5px; color: var(--fg-strong); background: var(--card); }
+.box-f .send-btn.hinted { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 /* mode switch in the box header: the active mode takes its colour (answer blue, ask violet) */
 .mode-seg { background: var(--card); }
 .mode-seg button { height: 22px; padding: 0 10px; font-size: 12.5px; }

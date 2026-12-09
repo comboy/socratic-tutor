@@ -263,6 +263,14 @@ a minimalist "modern web" page.
   moves to a after a send, the desk lesson keeps its question, and with nothing waiting a bar asks
   the tutor for reviews or reading (`learn.js` `phoneLine`, `docs/method.md` "Teaching to the
   phone"). A desktop window made narrow gets the layout, not the phone's line.
+- **Sending is deliberate.** Plain Enter is a new line everywhere; Ctrl/⌘+Enter sends
+  (`isSendKey` in `web/js/util.js`), but not with Alt down: Windows reports AltGr, the key Polish
+  and many other letters are typed with, as Ctrl+Alt, and Enter pressed with it still held is the
+  likeliest way a child's long story went out mid-sentence (the tutor replies within seconds, so
+  a sent message can't be taken back). For a child (`"audience": "child"`) only the button sends in
+  the answer box (the feedback and new-topic boxes keep the shortcut: short texts, less to lose):
+  the shortcut shows a line pointing at the button and leaves the text and caret alone. If adults
+  report the same slip, the same switch could become a setting of its own; nobody has asked.
 - **In the learner's language.** English or Polish so far (config.json `"language"`, chosen on
   the first screen before the first topic, and then kept: the topics, notes and wiki are written
   in it, and a UI in another language than its content reads worse than either). Strings stay

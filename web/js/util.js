@@ -8,6 +8,10 @@ export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
 export const MOD = /Mac|iPhone|iPad/.test(navigator.platform || '') ? '⌘' : 'Ctrl+';
 export const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+// Is this key press the send key (Ctrl/⌘+Enter)? Not when Alt is down: Windows reports AltGr (the
+// key Polish, German, Czech… letters are typed with) as Ctrl+Alt, so an Enter pressed while it was
+// still held sent a long text in the middle of a sentence. Plain Enter is never it: a new line stays a new line.
+export const isSendKey = ev => ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) && !ev.altKey && !ev.getModifierState?.('AltGraph');
 // Something that leads to a place (a term's page, a message, a skill), drawn with the classes of the
 // button it was, as a real link: its address in href (app.js hrefTo), so a middle or Ctrl/⌘ click
 // and "Open link in new tab" open it in a new tab (#202, docs/design.md). A plain click does what

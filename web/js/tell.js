@@ -6,7 +6,7 @@
 //    builder job (POST /api/feedback). "Tell the tutor now" also sends it to the tutor as META
 //    (POST /api/send kind "meta", which adds the feedback.md item itself). Below: what's still open.
 // Drafts live in localStorage, so a reload, a redraw or a wrong click never loses text.
-import { h, store, MOD } from './util.js';
+import { h, store, MOD, isSendKey } from './util.js';
 import { app, learner, postJSON, send } from './app.js';
 import { rich } from './rich.js';
 import { t, ts } from './i18n.js';
@@ -18,7 +18,7 @@ export function leaveTab() { openList = null; }
 export function onLearner() { if (openList) fillOpen(openList); }
 
 const page = (...kids) => h('div', { class: 'tell-page' }, ...kids);
-const onSaveKey = (ta, fn) => ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); fn(); } });
+const onSaveKey = (ta, fn) => ta.addEventListener('keydown', e => { if (isSendKey(e)) { e.preventDefault(); fn(); } });
 
 // ---------------------------------------------------------------- how to teach me
 export async function instructionsTab(body) {

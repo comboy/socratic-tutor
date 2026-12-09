@@ -1,7 +1,7 @@
 // New topic page (#/new, and the first screen when there are no topics): the learner says what they
 // want to learn; the server scaffolds the topic and queues a START message; the tutor maps the topic
 // and starts a short diagnostic (docs/bootstrap.md).
-import { h, $, store, MOD } from './util.js';
+import { h, $, store, MOD, isSendKey } from './util.js';
 import { icon } from './icons.js';
 import { app, refreshTopics, fetchT } from './app.js';
 import { t, ts, LANG, LANGUAGES, CHILD } from './i18n.js';
@@ -38,7 +38,7 @@ export function renderNewTopic(center, goal0 = '') {
     } catch (e) { btn.disabled = false; note.className = 'nt-note pop-warn'; note.textContent = t('Could not create the topic: {error}', { error: ts(e.message) }); }
   };
   const field = (label, sub, el) => h('label', { class: 'nt-field' }, h('span', { class: 'nt-label' }, label, sub ? h('span', { class: 'nt-sub', text: sub }) : null), el);
-  const keys = ev => { if (ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey)) submit(ev); };
+  const keys = ev => { if (isSendKey(ev)) submit(ev); };
   const form = h('form', { class: 'nt-form', onsubmit: submit, onkeydown: keys },
     field(t('What do you want to learn?'), CHILD ? t('write it your own way; a question is fine too') : t('in your own words, as broad or as narrow as you like'), goal),
     CHILD ? null : field(t('What for, and how deep?'), t('optional'), why),

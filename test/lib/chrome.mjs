@@ -190,9 +190,10 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
       await page.mouse('mouseReleased', x1, y1, { clickCount: 1 }); await sleep(200);
     },
     async type(text) { await send('Input.insertText', { text }); },
-    async key(key, { meta = false } = {}) {
+    // ctrl + alt together is what Windows sends for AltGr
+    async key(key, { meta = false, ctrl = false, alt = false } = {}) {
       const code = key === 'Enter' ? 'Enter' : key;
-      const base = { key, code, modifiers: meta ? 4 : 0, windowsVirtualKeyCode: key === 'Enter' ? 13 : 0 };
+      const base = { key, code, modifiers: (meta ? 4 : 0) | (ctrl ? 2 : 0) | (alt ? 1 : 0), windowsVirtualKeyCode: key === 'Enter' ? 13 : 0 };
       await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
     },

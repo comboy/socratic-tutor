@@ -173,6 +173,7 @@ export default {
   'Closes the question; the tutor grades it  ': 'Zamyka pytanie; nauczyciel oceni odpowiedź  ',
   'Send  ': 'Wyślij  ',
   'Send answer ': 'Wyślij odpowiedź ',
+  'To send, click the “{label}” button.': 'Żeby wysłać, kliknij przycisk „{label}”.',
   'Send ': 'Wyślij ',
   'A question is waiting. ': 'Czeka pytanie. ',
   'Show the input  (a)': 'Pokaż pole pisania  (a)',
