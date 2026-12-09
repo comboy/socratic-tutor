@@ -374,5 +374,5 @@ export default {
     ['^not available: (.*)$', 'niedostępne: $1'],
   ],
   // keys.js, child mode (young-learner branch)
-  'for a child (config.json "audience"), only the button sends': 'gdy uczy się dziecko (config.json "audience"), wysyła tylko przycisk',
+  'for a child (config.json "audience"), only the button sends, unless config.json "childSendKey" allows the shortcut': 'gdy uczy się dziecko (config.json "audience"), wysyła tylko przycisk, chyba że config.json "childSendKey" pozwala na skrót',
 };

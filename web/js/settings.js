@@ -7,3 +7,4 @@ export const dict = {};
 export const LANGUAGES = null;  // { code: name } while the language may still be chosen (no topic yet)
 export const SETUP = null;      // { audience: 'adult' | 'child', age } while the setup may still be changed (no topic yet)
 export const AUDIENCE = null;  // 'child' (config.json "audience"): the UI asks less and explains itself more simply
+export const SEND_KEY = true;  // does Ctrl/⌘+Enter send an answer? For a child only with config.json "childSendKey" (app/store.js sendKey)

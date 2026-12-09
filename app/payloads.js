@@ -76,7 +76,7 @@ function learner() {
   };
 }
 
-// GET /js/settings.js: the UI's language and audience, as web/js/settings.js exports them (that file
+// GET /js/settings.js: the UI's language and audience (and whether the shortcut sends an answer), as web/js/settings.js exports them (that file
 // is the default: English, an adult, nothing to choose). Answered per request, so a changed
 // config.json needs only a reload of the page. choose: offer the setup (the server, while there is
 // no topic yet: store.js setupOpen); a read-only copy offers none.
@@ -86,6 +86,7 @@ function settingsJs({ choose = false } = {}) {
 export const dict = ${lang ? 'd' : '{}'};
 export const LANGUAGES = ${JSON.stringify(choose ? S.LANGUAGES : null)};
 export const AUDIENCE = ${JSON.stringify(S.audience())};
+export const SEND_KEY = ${JSON.stringify(S.sendKey())};
 export const SETUP = ${JSON.stringify(choose ? { audience: S.config().audience === 'child' ? 'child' : 'adult', age: S.birthYear() ? new Date().getFullYear() - S.birthYear() : null } : null)};
 `;
 }

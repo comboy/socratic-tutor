@@ -2183,7 +2183,7 @@ async function main() {
     await clear();
     await page.eval(`localStorage['learn:draft:answer:demo'] = '""'`);
   });
-  await test('the key that sends: never with AltGr held; a child sends with the button only, the shortcut says so in their language, and a long text keeps growing the box', async () => {
+  await test('the key that sends: never with AltGr held; a child sends with the button only, the shortcut says so in their language, and a long text keeps growing the box; config.json "childSendKey" gives a child the shortcut back', async () => {
     const box = `document.querySelector('#answerBox, #askBox')`;
     const open = async () => { await page.nav(`${BASE}/#/demo/learn`, 900); await page.waitFor(`!!${box} && !!document.querySelector('.send-btn')`); await page.click('#answerBox, #askBox'); };
     // (a height the learner dragged the box to is theirs and stays; the box grows by itself only without one)
@@ -2229,6 +2229,19 @@ async function main() {
       const sent = journal().find((e, i) => i >= jl && e.role === 'user');
       assert(sent.text.startsWith('zażółć gęślą') && sent.text.endsWith('K O N I E C'), 'sent: ' + sent.text.slice(-40));
       await until(() => journal().some((e, i) => i > jl && e.role === 'tutor'), 'the reply to it', 8000);
+      // the adult's switch at the computer (config.json "childSendKey"): the shortcut sends for a child too, with its hint on the button; AltGr still doesn't
+      setConfig({ audience: 'child', language: 'pl', childSendKey: true });
+      await open();
+      const jk = journal().length;
+      await page.type('skrótem');
+      await page.key('Enter', { ctrl: true, alt: true }); await sleep(300);
+      assert(journal().length === jk, 'AltGr+Enter sent the child\'s text');
+      assert(await page.eval(`!!document.querySelector('.send-btn kbd') && !document.querySelector('.send-hint')`), 'with the switch on, the button has no key or the hint showed');
+      await page.key('Enter', { ctrl: true });
+      await until(() => journal().length > jk, 'Ctrl+Enter to send with "childSendKey"', 5000);
+      assert(journal().find((e, i) => i >= jk && e.role === 'user')?.text.endsWith('skrótem'), 'sent the wrong text');
+      assert(await page.eval(`!document.querySelector('.send-hint')`), 'the hint showed with the switch on');
+      await until(() => journal().some((e, i) => i > jk && e.role === 'tutor'), 'the reply to it', 8000);
     } finally {
       setConfig();
       await page.nav(`${BASE}/#/demo/learn`, 900);
