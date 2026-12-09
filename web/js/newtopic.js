@@ -28,6 +28,8 @@ export function renderNewTopic(center, goal0 = '') {
     ev?.preventDefault();
     if (goal.value.trim().length < 3) { goal.focus(); note.className = 'nt-note pop-warn'; note.textContent = t('Say what you want to learn, in your own words.'); return; }
     btn.disabled = true; note.className = 'nt-note'; note.textContent = t('Creating the topic…');
+    // (an age typed a moment ago is saved first: once the topic exists the setup is closed)
+    if (setup && !(await setup.flush())) { btn.disabled = false; note.className = 'nt-note'; note.textContent = ''; return; }
     try {
       const r = await fetchT('/api/topics/new', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ goal: goal.value, why: CHILD ? '' : why.value, know: CHILD ? '' : know.value }) });
       const j = await r.json();
@@ -61,7 +63,7 @@ export function renderNewTopic(center, goal0 = '') {
   // who is learning, a child's age. The topics, notes and wiki are written for them from the first
   // message, so it is asked here, first, and the page reloads in a new language or audience; after
   // the first topic it stays (config.json), and a child can't switch the child rules off.
-  const setupCard = first && SETUP ? setupBox(note, save) : null;
+  const setup = first && SETUP ? setupBox(save) : null, setupCard = setup?.el;
   center.replaceChildren(h('div', { class: 'view nt-view' }, h('div', { class: 'view-body' }, h('div', { class: 'nt-wrap' }, setupCard,
     h('div', { class: 'group nt-card' },
       h('div', { class: 'group-h' }, icon('plus'), first ? t('Welcome. What do you want to learn?') : t('New topic')),
@@ -73,7 +75,9 @@ export function renderNewTopic(center, goal0 = '') {
 
 // The setup card (first screen only). seg: a choice of buttons; a new language or audience reloads
 // the page in it, the age is saved as it is typed (as an approximate year of birth, server-side).
-function setupBox(note, saveDraft) {
+function setupBox(saveDraft) {
+  const note = h('div', { class: 'nt-note', role: 'status' });
+  const warn = text => { note.className = 'nt-note pop-warn'; note.textContent = text; };
   const post = async (body, reload) => {
     saveDraft();
     try {
@@ -82,7 +86,7 @@ function setupBox(note, saveDraft) {
       if (!r.ok) throw new Error(j.error || r.status);
       if (reload) location.reload();
       return true;
-    } catch (e) { note.className = 'nt-note pop-warn'; note.textContent = t('Could not save the setup: {error}', { error: ts(e.message) }); return false; }
+    } catch (e) { warn(t('Could not save the setup: {error}', { error: ts(e.message) })); return false; }
   };
   const seg = (cls, label, options, cur, pick) => h('div', { class: `seg nt-seg ${cls}`, role: 'group', 'aria-label': label },
     ...options.map(([v, name, attrs = {}]) => h('button', { type: 'button', ...attrs, 'data-v': v, class: v === cur ? 'on' : '', 'aria-pressed': String(v === cur), onclick: () => { if (v !== cur) pick(v); } }, name)));
@@ -96,20 +100,25 @@ function setupBox(note, saveDraft) {
       ? t('a gentler start, simpler pages, and only the button sends an answer; these child rules stay on and can’t be switched off from the app')
       : t('direct feedback, without softening (Crocker’s rules); you can tell the tutor more about yourself later, on the System page'),
     seg('nt-who', t('Who is learning?'), [['adult', t('An adult')], ['child', t('A child')]], who, v => post({ audience: v }, true)));
-  let ageRow = null;
+  let ageRow = null, flush = async () => true;
   if (who === 'child') {
     const age = h('input', { class: 'input nt-age', id: 'ntAge', type: 'number', min: 3, max: 18, step: 1, inputmode: 'numeric', value: SETUP.age ?? '', 'aria-label': t('Age') });
-    let timer = null;
-    age.addEventListener('input', () => {
-      clearTimeout(timer);
-      const v = age.value.trim();
-      if (v && !(Number(v) >= 3 && Number(v) <= 18)) return;
-      timer = setTimeout(async () => { if (await post({ age: v ? Number(v) : null }, false)) { note.className = 'nt-note'; note.textContent = ''; } }, 400);
-    });
+    // saved a moment after typing stops (and before the topic is created: flush); a value the box
+    // can't read ("e", 9.5) or out of range is said, and nothing is saved over the last good one
+    let timer = null, pending = null;
+    const saveAge = async () => {
+      clearTimeout(timer); timer = null;
+      const v = age.value.trim(), n = Number(v);
+      if (age.validity.badInput || (v && !(Number.isInteger(n) && n >= 3 && n <= 18))) { warn(t('Age: a whole number from 3 to 18, or leave it empty.')); return false; }
+      if (await post({ age: v ? n : null }, false)) { note.className = 'nt-note'; note.textContent = ''; return true; }
+      return false;
+    };
+    age.addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(() => { pending = saveAge(); }, 400); });
+    flush = async () => (timer ? saveAge() : pending ? pending : true);
     ageRow = row(t('Age'), t('optional; kept as an approximate year of birth, so it is still right next year'), age);
   }
-  return h('div', { class: 'group nt-card nt-setup' },
+  return { flush: () => flush(), el: h('div', { class: 'group nt-card nt-setup' },
     h('div', { class: 'group-h' }, icon('gear'), t('Before the first topic')),
     h('div', { class: 'group-b' }, langs, whoRow, ageRow,
-      h('p', { class: 'nt-sub nt-setup-note', text: t('Chosen once: after the first topic it stays as it is (to change it then, edit config.json in the data folder).') })));
+      h('p', { class: 'nt-sub nt-setup-note', text: t('Chosen once: after the first topic it stays as it is (to change it then, edit config.json in the data folder).') }), note)) };
 }

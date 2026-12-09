@@ -94,7 +94,7 @@ export default {
   'Before the first topic': 'Zanim zaczniesz',
   'the tutor writes in it, and so do your notes': 'w tym języku pisze nauczyciel i powstają twoje notatki',
   'Who is learning?': 'Kto się uczy?',
-  'An adult': 'Dorosły',
+  'An adult': 'Osoba dorosła',
   'A child': 'Dziecko',
   'direct feedback, without softening (Crocker’s rules); you can tell the tutor more about yourself later, on the System page': 'bezpośrednie uwagi, bez owijania w bawełnę (zasady Crockera); więcej o sobie możesz napisać później, na stronie System',
   'a gentler start, simpler pages, and only the button sends an answer; these child rules stay on and can’t be switched off from the app': 'łagodniejszy początek, prostsze strony, a odpowiedź wysyła tylko przycisk; te zasady dla dziecka zostają włączone i nie da się ich wyłączyć w aplikacji',
@@ -102,6 +102,8 @@ export default {
   'optional; kept as an approximate year of birth, so it is still right next year': 'nie trzeba podawać; zapisuje się jako przybliżony rok urodzenia, więc za rok nadal będzie się zgadzać',
   'Chosen once: after the first topic it stays as it is (to change it then, edit config.json in the data folder).': 'Wybierasz raz: po pierwszym temacie zostaje tak, jak jest (żeby to potem zmienić, trzeba poprawić config.json w folderze z danymi).',
   'Could not save the setup: {error}': 'Nie udało się zapisać ustawień: {error}',
+  'Age: a whole number from 3 to 18, or leave it empty.': 'Wiek: liczba całkowita od 3 do 18 albo puste pole.',
+  'age: a whole number from 3 to 18': 'wiek: liczba całkowita od 3 do 18',
   // ---- tell.js, for a child
   'Write something about yourself: what you like, what you are curious about, how you like to learn…': 'Napisz coś o sobie: co lubisz, co cię ciekawi, jak lubisz się uczyć…',
   'Tell the tutor about yourself. It reads this first, and it helps it explain things in a way that suits you. A tutor that is running now gets the new version with your next message.': 'Opowiedz nauczycielowi o sobie. Czyta to na samym początku i dzięki temu tłumaczy tak, żeby ci pasowało. Nauczyciel, który teraz działa, dostanie nową wersję z twoją następną wiadomością.',

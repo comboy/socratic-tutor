@@ -56,7 +56,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -7104,7 +7104,7 @@ async function main() {
   // gives the adult default again and forgets the age. Closed with the first topic, like the language.
   await test('setup: "a child" on the first screen (the page turns to child mode at once, an age kept as a year of birth, the adult default "Crocker\'s rules." taken out of their own words and put back for an adult); the tutor is told, the child rules can\'t be changed after the first topic', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-setup-'));
-    const port = SPARE[202], base = `http://localhost:${port}`, env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port };
+    const port = SPARE[204], base = `http://localhost:${port}`, env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port };
     const srv = serveOwn(env);
     const cfg = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
     const own = () => (fs.readFileSync(path.join(home, 'learner', 'profile.md'), 'utf8').match(/^## In my own words[^\n]*\n([\s\S]*?)(?=^## )/m) || [])[1] || '';
@@ -7129,14 +7129,16 @@ async function main() {
       assert((await page.eval(`document.querySelector('#ntAge').value`)) === '', 'the age came back');
       let bad = ''; try { await (async () => { const r = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ age: 40 }) }); if (!r.ok) throw new Error((await r.json()).error); })(); } catch (e) { bad = e.message; }
       assert(/3 to 18/.test(bad), 'an age out of range: ' + bad);
-      await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ age: 9 }) });
+      // an age typed and Start pressed at once: saved before the topic closes the setup
+      await page.eval(`(() => { const a = document.querySelector('#ntAge'); a.value = '9'; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       // the first topic closes it; the tutor is told who it teaches
       await page.eval(`(() => { const g = document.querySelector('#ntGoal'); g.value = 'Why is the sky blue'; g.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-      await page.click('.nt-start', 300);
+      await page.eval(`document.querySelector('.nt-start').click()`);
       await page.waitFor(`/\\/learn$/.test(location.hash)`);
+      assert(cfg().birthYear === new Date().getFullYear() - 9, 'the age typed just before Start: ' + JSON.stringify(cfg()));
       const slug = (await page.eval(`location.hash`)).split('/')[1];
       const res = spawnSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8' });
-      assert(res.status === 0 && /YOUNG LEARNER: the learner is a child, about 8–9 years old now/.test(res.stdout) && /can't switch them off/.test(res.stdout) && /NEW TOPIC: .*young-learner\.md/.test(res.stdout), 'resume: ' + res.stdout.slice(0, 600) + res.stderr);
+      assert(res.status === 0 && /YOUNG LEARNER: the learner is a child, about 9 years old now/.test(res.stdout) && /never change "audience"/.test(res.stdout) && /NEW TOPIC: .*young-learner\.md/.test(res.stdout), 'resume: ' + res.stdout.slice(0, 600) + res.stderr);
       const back = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ audience: 'adult' }) });
       assert(back.status === 400 && cfg().audience === 'child', 'changed after the first topic');
       assert(/SETUP = null/.test(await (await fetch(`${base}/js/settings.js`)).text()), 'the setup still offered');
