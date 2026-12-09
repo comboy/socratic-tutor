@@ -889,6 +889,12 @@ async function main() {
     assert(/pills\/cells\.md/.test(learn('pill', '--all')), '--all');
     const P = (await api('/api/pill/demo')).text;
     assert(P.split('\n')[0] === t.split('\n')[0], 'api');
+    // a Polish learner reads its own words in Polish (the content is theirs already)
+    try {
+      setConfig({ language: 'pl' });
+      const pl = learn('pill', 'demo');
+      assert(/^# Co rozumiem: /.test(pl) && /^\*\*Ogólnie:\*\* /m.test(pl) && /\*\*O uczniu:\*\*/.test(pl) && !/What I understand|Overall|About them|Their tutors/.test(pl), pl.slice(0, 1500));
+    } finally { setConfig(); }
   });
   await test('new, import, terms, doctor: a topic made in the terminal, an old terminal session imported as dated journal entries, the glossary names, the setup checks', async () => {
     const H = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-cli-')), env = { ...ENV, LEARN_HOME: H };

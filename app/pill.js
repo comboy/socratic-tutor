@@ -15,6 +15,21 @@ const S = require('./store');
 const { plainNames } = require('../web/js/markup.js');
 
 const LEVELS = ['unaware', 'heard of it', 'can follow along', 'can do with help', 'can do independently', 'can teach it'];
+// The pill's own words in the learner's language (config.json "language"): they read it in the
+// Notebook and hand it on, and its content (skills, the profile) is written in that language already.
+// The level names are the UI's (web/i18n/pl/shell.js), first person like the pill's title; the rest speaks of
+// the learner, as the English does ("uczeń" in its generic sense).
+const WORDS = {
+  pl: {
+    levels: ['jeszcze nieznane', 'znam ze słyszenia', 'nadążam za tłumaczeniem', 'umiem z pomocą', 'umiem bez pomocy', 'umiem tego nauczyć'],
+    title: 'Co rozumiem', notYet: 'Jeszcze nie', foundations: 'Podstawy', why: 'Dlaczego się tego uczy',
+    intro: d => `Gdzie w tym temacie jest jeden uczeń (${d}), dla czytelnika, który zna przedmiot: dopasuj wyjaśnienia do tego poziomu. Poziomy rosły tylko na podstawie dowodów (co najmniej dwa sprawdzenia, w tym jedno przypomnienie bez podpowiedzi), więc są raczej ostrożne niż pochlebne.`,
+    overall: (avg, n, target) => `**Ogólnie:** ${avg} / 5, umiejętności: ${n} (cel: ${target}).`,
+    corrected: 'Niedawno poprawione, może się jeszcze nie utrwaliło:', about: 'O uczniu:',
+    talk: 'Jak chce, żeby z nim rozmawiać, jego słowami:', noticed: 'Co zauważyli jego nauczyciele:',
+  },
+};
+const words = () => WORDS[(S.language() || '').toLowerCase()] || null;
 const PILLS = path.join(S.LEARNER, 'pills');
 
 // markdown from this workspace -> plain prose that stands alone
@@ -30,7 +45,7 @@ function portable(t) {
     .replace(/(?<![\w.])n\d+\b/g, '')
     .replace(/\(\s*msg\s*(?:[a-z][a-z0-9-]*)?\s*\)/g, '')
     .replace(/\(\s*(?:[,;/]\s*|and\s+|also\s+)*\)/g, '').replace(/\(\s*(?:[,;:]\s*)+/g, '(').replace(/(?:\s*[,;])+\s*\)/g, ')')
-    .replace(/ {2,}/g, ' ').replace(/ +([,.;:)])/g, '$1').trim();
+    .replace(/ {2,}/g, ' ').replace(/ +([,.;:)])/g, '$1').replace(/,(?:\s*,)+/g, ',').trim();   // (an id gone from between two commas)
 }
 
 // The tutor wrote to the learner ("you"); the pill is about them.
@@ -46,20 +61,22 @@ function pill(slug) {
   const meta = S.loadTopicMeta(slug);
   const leaves = []; S.walkSkills(meta.skills, s => { if (!s.children?.length) leaves.push(s); });
   const avg = leaves.length ? leaves.reduce((a, s) => a + (s.level || 0), 0) / leaves.length : 0;
-  const out = [`# What I understand: ${meta.title || slug}`, '',
+  const W = words();
+  const out = W ? [`# ${W.title}: ${meta.title || slug}`, '', W.intro(S.localDate()), ''] : [`# What I understand: ${meta.title || slug}`, '',
     `Where one learner stands in this topic (${S.localDate()}), for a reader who knows the subject: pitch explanations at this level. Levels rose only on evidence (two or more checks, one of them unprompted recall), so they're conservative rather than flattering.`, ''];
-  if (meta.goal) out.push(`**Why they're learning it:** ${third(portable(meta.goal))}`, '');
-  out.push(`**Overall:** ${avg.toFixed(1)} / 5 across ${leaves.length} skills (target ${meta.target ?? 4}).`, '');
+  if (meta.goal) out.push(W ? `**${W.why}:** ${portable(meta.goal)}` : `**Why they're learning it:** ${third(portable(meta.goal))}`, '');
+  out.push(W ? W.overall(avg.toFixed(1), leaves.length, meta.target ?? 4) : `**Overall:** ${avg.toFixed(1)} / 5 across ${leaves.length} skills (target ${meta.target ?? 4}).`, '');
+  const levels = W ? W.levels : LEVELS;
 
   for (let lv = 5; lv >= 0; lv--) {
     const xs = leaves.filter(s => (s.level || 0) === lv);
-    if (xs.length) out.push(`**${lv ? `${LEVELS[lv][0].toUpperCase() + LEVELS[lv].slice(1)} (${lv})` : 'Not yet'}:** ${xs.map(s => s.name).join(' · ')}`, '');
+    if (xs.length) out.push(`**${lv ? `${levels[lv][0].toUpperCase() + levels[lv].slice(1)} (${lv})` : W ? W.notYet : 'Not yet'}:** ${xs.map(s => s.name).join(' · ')}`, '');
   }
-  if (meta.foundations?.length) out.push(`**Foundations:** ${meta.foundations.map(f => `${f.name} ${f.level ?? '?'}`).join(' · ')}`, '');
+  if (meta.foundations?.length) out.push(`**${W ? W.foundations : 'Foundations'}:** ${meta.foundations.map(f => `${f.name} ${f.level ?? '?'}`).join(' · ')}`, '');
 
   // open misconceptions: corrected once, not yet re-checked, so they may still hold
   const mis = S.readNotes(slug).items.filter(n => n.status === 'open' && n.kind === 'misconception').map(n => gist(n.text)).filter(Boolean).map(m => m[0].toUpperCase() + m.slice(1));
-  if (mis.length) out.push('**Recently corrected, may not have stuck yet:**', '', ...mis.slice(-MAX_CORRECTED).map(m => `- ${m}`), '');
+  if (mis.length) out.push(`**${W ? W.corrected : 'Recently corrected, may not have stuck yet:'}**`, '', ...mis.slice(-MAX_CORRECTED).map(m => `- ${m}`), '');
 
   const prof = S.readText(path.join(S.LEARNER, 'profile.md'), '');
   const own = (prof.match(/^## In my own words[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m) || [])[1];
@@ -74,10 +91,10 @@ function pill(slug) {
   const heads = secs.filter(x => !/own words|background|workspace|interface/i.test(x.title)).flatMap(x => bullets(x.body))
     .map(lead);
   if (quote || heads.length || background.length) {
-    out.push('**About them:**', '');
+    out.push(`**${W ? W.about : 'About them:'}**`, '');
     if (background.length) out.push(...background.map(b => `- ${b}`), '');
-    if (quote) out.push('How they want to be talked to, in their words:', '', `> ${quote}`, '');
-    if (heads.length) out.push(`Their tutors noticed: ${heads.map(x => portable(x)).join('; ')}.`, '');
+    if (quote) out.push(W ? W.talk : 'How they want to be talked to, in their words:', '', `> ${quote}`, '');
+    if (heads.length) out.push(`${W ? W.noticed : 'Their tutors noticed:'} ${heads.map(x => portable(x)).join('; ')}.`, '');
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n').trimEnd() + '\n';
 }
