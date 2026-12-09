@@ -210,10 +210,14 @@ function staleNoteRefs(slug) {
   // another topic's note named by its slug ("human-body n68", "cells' n4", "cells:n4") isn't one of ours
   const others = S.listTopics().filter(t => t !== slug).map(t => t.replace(/-/g, '\\-'));
   const theirs = others.length ? new RegExp(`\\b(?:${others.join('|')})(?:'s?)?(?:\\s+notes?)?[\\s:]*$`, 'i') : null;
-  prog.split('\n').forEach((ln, i) => {
+  // What follows the id says it is closed: in English or, since the bookkeeping is written in the
+  // learner's language, in Polish ("n15 zamknięta", not "do zamknięcia"); and a wrapped line may put the word on the next one.
+  const saysClosed = /^[\s,;:)]*(?:[\p{L}\d]+\s+){0,2}(closed|done|resolved|fixed|zamkni\u0119t[aeyo]|zrobion[aeyo]|rozwi\u0105zan[aeyo])(?![\p{L}\d])/iu;
+  const lines = prog.split('\n');
+  lines.forEach((ln, i) => {
     for (const m of ln.matchAll(/(?<![\w.\/-])(n\d+)(?![\w-])/g)) {
       if (theirs && theirs.test(ln.slice(0, m.index))) continue;
-      if (/^[\s,;:)]*(?:\w+\s+){0,2}(closed|done|resolved|fixed)\b/i.test(ln.slice(m.index + m[1].length))) said.add(m[1]);
+      if (saysClosed.test(ln.slice(m.index + m[1].length) + ' ' + (lines[i + 1] || ''))) said.add(m[1]);
       else refs.push({ id: m[1], line: i + 1, text: ln.trim() });
     }
   });

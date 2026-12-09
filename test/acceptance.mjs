@@ -821,6 +821,11 @@ async function main() {
       assert((out.match(/mentions n4, closed/g) || []).length === 1, 'only the demo line, not the one naming cells\' n4: ' + out);
       const r = learn('resume', 'demo');
       assert(/Possibly stale[^\n]*\n  n4 closed/.test(r) && !/^  n[13] closed/m.test(r), r.slice(0, 2000));
+      // the bookkeeping in the learner's language, and a line wrapped before the word
+      fs.writeFileSync(f, orig + '- Notatka n4 jest już zamknięta.\n- Klucz z n4\nzamknięty w .12.\n');
+      assert(!/mentions n4/.test(learn('check', 'demo')), 'said closed in Polish, or on the next line');
+      fs.writeFileSync(f, orig + '- Następne: n4 do zamknięcia.\n');
+      assert(/mentions n4, closed/.test(learn('check', 'demo')), '"do zamknięcia" (still to close) is not "closed"');
     } finally { fs.writeFileSync(f, orig); }
     assert(!/Possibly stale/.test(learn('resume', 'demo')), 'clean progress.md: no warning');
   });
