@@ -2,7 +2,7 @@
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
 // The UI's language (i18n.js): imported first, so the static shell (index.html) is translated
 // before anything else runs.
-import { t, tn, LANG } from './i18n.js';
+import { t, tn, LANG, AUDIENCE } from './i18n.js';
 // A read-only copy (bin/learn readonly): readonly.js answers the requests, RO leaves out the writing.
 import { RO, markReadOnly } from './readonly.js';
 import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
@@ -196,7 +196,7 @@ async function onEvent(m) {
   if (m.type === 'status') { app.status = m; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
   else if (m.type === 'entries' && m.topic === app.topic?.slug) ingest(m.entries);
   else if (m.type === 'topic' && m.topic === app.topic?.slug) { await loadTopic(m.topic, true); renderLeft(); VIEWS[app.view]?.onTopic?.(m.part); renderDock(); }
-  else if (m.type === 'language') { if (m.language !== LANG) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
+  else if (m.type === 'setup') { if (m.language !== LANG || (m.audience === 'child') !== (AUDIENCE === 'child')) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
   else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();

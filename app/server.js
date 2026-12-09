@@ -201,14 +201,15 @@ const routes = {
   // New topic from the browser: scaffold it, journal the learner's request as a START message and
   // queue it. The tutor (on a topic switch, a fresh session) builds the skill tree and runs the
   // diagnostic, as docs/bootstrap.md says.
-  // The learner's language, chosen on the new-topic page while there is no topic yet (store.js
-  // languageOpen): saved to config.json, and the page reloads in it.
-  'POST /api/language': async (req) => {
+  // The setup: language, who is learning (adult or child) and a child's age, chosen on the first
+  // screen while there is no topic yet (store.js setupOpen); saved to config.json, and the page
+  // (every open tab) reloads in it when the language or the audience changed.
+  'POST /api/setup': async (req) => {
     const b = await readBody(req);
-    const language = S.setLanguage(b.language);
-    log(`language: ${language}`);
-    broadcast({ type: 'language', language });
-    return { language };
+    const c = S.setSetup({ language: b.language, audience: b.audience, age: b.age });
+    log(`setup: ${JSON.stringify({ language: c.language, audience: c.audience, birthYear: c.birthYear })}`);
+    if (b.language != null || b.audience != null) broadcast({ type: 'setup', language: c.language || 'en', audience: c.audience || 'adult' });
+    return { language: c.language || 'en', audience: c.audience || 'adult', birthYear: c.birthYear ?? null };
   },
   'POST /api/topics/new': async (req) => {
     const b = await readBody(req);
@@ -597,7 +598,7 @@ async function handle(req, res) {
       return src == null ? send(res, 404, 'no such visual', 'text/plain') : send(res, 200, src, 'text/javascript; charset=utf-8');
     }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
-    if (p === '/js/settings.js') return send(res, 200, P.settingsJs({ choose: S.languageOpen() }), 'text/javascript; charset=utf-8');
+    if (p === '/js/settings.js') return send(res, 200, P.settingsJs({ choose: S.setupOpen() }), 'text/javascript; charset=utf-8');
     // static
     let file = path.normalize(path.join(WEB, p === '/' ? 'index.html' : p));
     if (!file.startsWith(WEB)) return send(res, 403, 'forbidden', 'text/plain');

@@ -5,6 +5,11 @@ worth keeping, roughly in order of how soon they'd pay off.
 
 ## Across topics
 
+- **Reports for a parent** (the owner, 2026-12-09, for another session). With `"audience":
+  "child"`, an adult who set it up would like to see now and then what the child learned, what
+  caught their interest, where they struggled and how the sessions went: a short page or note
+  written for the parent (in their language), drawn from the journal, levels, notes and the
+  profile, apart from what the child reads.
 - **Knowledge probes.** Now and then (the reviewer job, or a "surprise me" button), ask a
   general question that pokes at knowledge from several topics at once, to build a model of the
   patterns available to the learner's brain, not just per-topic levels. Store the results in

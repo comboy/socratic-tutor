@@ -4,7 +4,7 @@
 import { h, $, store, MOD, isSendKey } from './util.js';
 import { icon } from './icons.js';
 import { app, refreshTopics, fetchT } from './app.js';
-import { t, ts, LANG, LANGUAGES, CHILD } from './i18n.js';
+import { t, ts, LANG, LANGUAGES, CHILD, SETUP } from './i18n.js';
 
 const EXAMPLES = ['How the immune system tells friend from foe', 'Linear algebra, enough for machine learning papers',
   'Cell biology: what actually happens inside a cell', 'How compilers turn code into machine instructions', 'Music theory for reading jazz charts'];
@@ -57,28 +57,59 @@ export function renderNewTopic(center, goal0 = '') {
       [t('Then explain, check, repeat. '), t('A chunk of explanation, one question to check it, and your levels rise only on real evidence. Ask anything any time in the "Ask" box.')],
     ]).map(([b, text]) => h('li', {}, h('b', { text: b }), text)));
   const status = app.status?.launcher ? null : h('div', { class: 'pop-warn nt-warn' }, t('No tutor is running yet. Start one in a terminal with '), h('code', { text: 'bin/learn' }), t('; your topic will be waiting for it.'));
-  // The language, while it may still be chosen (no topic yet: app/store.js languageOpen). The
-  // topics, notes and wiki are written in it from the first message, so it is asked here, once,
-  // and the page reloads in it; after that it stays (config.json "language").
-  const langs = first && LANGUAGES && Object.keys(LANGUAGES).length > 1 ? h('div', { class: 'seg seg-small nt-lang', role: 'group', 'aria-label': t('Language'),
-    title: t('The language of the app and of the tutor. It is chosen now, before the first topic, and stays: your topics and notes will be written in it.') },
-    ...Object.entries(LANGUAGES).map(([code, name]) => h('button', { type: 'button', lang: code, class: code === LANG ? 'on' : '', 'aria-pressed': String(code === LANG),
-      onclick: async () => {
-        if (code === LANG) return;
-        save();
-        try {
-          const r = await fetchT('/api/language', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language: code }) });
-          const j = await r.json();
-          if (!r.ok) throw new Error(j.error || r.status);
-          location.reload();
-        } catch (e) { note.className = 'nt-note pop-warn'; note.textContent = t('Could not change the language: {error}', { error: ts(e.message) }); }
-      } }, name))) : null;
-  center.replaceChildren(h('div', { class: 'view nt-view' }, h('div', { class: 'view-body' }, h('div', { class: 'nt-wrap' },
+  // The setup, while it may still be changed (no topic yet: app/store.js setupOpen): the language,
+  // who is learning, a child's age. The topics, notes and wiki are written for them from the first
+  // message, so it is asked here, first, and the page reloads in a new language or audience; after
+  // the first topic it stays (config.json), and a child can't switch the child rules off.
+  const setupCard = first && SETUP ? setupBox(note, save) : null;
+  center.replaceChildren(h('div', { class: 'view nt-view' }, h('div', { class: 'view-body' }, h('div', { class: 'nt-wrap' }, setupCard,
     h('div', { class: 'group nt-card' },
       h('div', { class: 'group-h' }, icon('plus'), first ? t('Welcome. What do you want to learn?') : t('New topic')),
       h('div', { class: 'group-b' }, first ? h('p', { class: 'nt-intro', text: CHILD ? t('Here you can find out how anything works. Write what you are curious about, and the tutor will explain it and talk it through with you.') : t('A tutor that teaches you anything, up to research level: it explains, checks your understanding, and keeps a map of what you know. Everything stays in files on this computer.') }) : null,
-        langs ? h('div', { class: 'nt-field nt-lang-row' }, h('span', { class: 'nt-label' }, 'Language · Język', h('span', { class: 'nt-sub', text: t('chosen once: the tutor writes in it, and so do your notes') })), langs) : null,
         form, status)),
     h('div', { class: 'group nt-card' }, h('div', { class: 'group-h' }, icon('bulb'), t('What happens next')), h('div', { class: 'group-b' }, steps))))));
   requestAnimationFrame(() => goal.focus());
+}
+
+// The setup card (first screen only). seg: a choice of buttons; a new language or audience reloads
+// the page in it, the age is saved as it is typed (as an approximate year of birth, server-side).
+function setupBox(note, saveDraft) {
+  const post = async (body, reload) => {
+    saveDraft();
+    try {
+      const r = await fetchT('/api/setup', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+      const j = await r.json();
+      if (!r.ok) throw new Error(j.error || r.status);
+      if (reload) location.reload();
+      return true;
+    } catch (e) { note.className = 'nt-note pop-warn'; note.textContent = t('Could not save the setup: {error}', { error: ts(e.message) }); return false; }
+  };
+  const seg = (cls, label, options, cur, pick) => h('div', { class: `seg nt-seg ${cls}`, role: 'group', 'aria-label': label },
+    ...options.map(([v, name, attrs = {}]) => h('button', { type: 'button', ...attrs, 'data-v': v, class: v === cur ? 'on' : '', 'aria-pressed': String(v === cur), onclick: () => { if (v !== cur) pick(v); } }, name)));
+  const row = (label, sub, ...kids) => h('div', { class: 'nt-field nt-setup-row' }, h('span', { class: 'nt-label' }, label, sub ? h('span', { class: 'nt-sub', text: sub }) : null), ...kids);
+  const langs = LANGUAGES && Object.keys(LANGUAGES).length > 1
+    ? row('Language · Język', t('the tutor writes in it, and so do your notes'),
+      seg('nt-lang', t('Language'), Object.entries(LANGUAGES).map(([code, name]) => [code, name, { lang: code }]), LANG, code => post({ language: code }, true)))
+    : null;
+  const who = SETUP.audience;
+  const whoRow = row(t('Who is learning?'), who === 'child'
+      ? t('a gentler start, simpler pages, and only the button sends an answer; these child rules stay on and can’t be switched off from the app')
+      : t('direct feedback, without softening (Crocker’s rules); you can tell the tutor more about yourself later, on the System page'),
+    seg('nt-who', t('Who is learning?'), [['adult', t('An adult')], ['child', t('A child')]], who, v => post({ audience: v }, true)));
+  let ageRow = null;
+  if (who === 'child') {
+    const age = h('input', { class: 'input nt-age', id: 'ntAge', type: 'number', min: 3, max: 18, step: 1, inputmode: 'numeric', value: SETUP.age ?? '', 'aria-label': t('Age') });
+    let timer = null;
+    age.addEventListener('input', () => {
+      clearTimeout(timer);
+      const v = age.value.trim();
+      if (v && !(Number(v) >= 3 && Number(v) <= 18)) return;
+      timer = setTimeout(async () => { if (await post({ age: v ? Number(v) : null }, false)) { note.className = 'nt-note'; note.textContent = ''; } }, 400);
+    });
+    ageRow = row(t('Age'), t('optional; kept as an approximate year of birth, so it is still right next year'), age);
+  }
+  return h('div', { class: 'group nt-card nt-setup' },
+    h('div', { class: 'group-h' }, icon('gear'), t('Before the first topic')),
+    h('div', { class: 'group-b' }, langs, whoRow, ageRow,
+      h('p', { class: 'nt-sub nt-setup-note', text: t('Chosen once: after the first topic it stays as it is (to change it then, edit config.json in the data folder).') })));
 }

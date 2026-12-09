@@ -1287,8 +1287,12 @@ svg text { -webkit-user-select: none; user-select: none; }
 .nt-field { display: flex; flex-direction: column; gap: 4px; }
 .nt-label { font-weight: 650; display: flex; gap: 8px; align-items: baseline; }
 .nt-sub { font-weight: 400; color: var(--muted); font-size: 12px; }
-/* the language, before the first topic (newtopic.js): a row of its own above the form */
-.nt-lang-row { margin-bottom: 14px; align-items: flex-start; }
+/* the setup, before the first topic (newtopic.js setupBox): language, who is learning, a child's age */
+.nt-setup .group-b { display: flex; flex-direction: column; gap: 12px; }
+.nt-setup-row { align-items: flex-start; }
+.nt-setup-row .nt-label { flex-wrap: wrap; }
+.nt-age { width: 90px; }
+.nt-setup-note { margin: 0; }
 .nt-goal { font-size: 15px; }
 .nt-actions { display: flex; gap: 8px; align-items: center; }
 .nt-start { padding: 7px 16px; font-size: 14px; }

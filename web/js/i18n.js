@@ -15,8 +15,8 @@
 //
 // A word that needs two translations depending on where it stands gets a context after '|' in the
 // key, dropped when there is no entry: t('Answer|tab') and t('Answer|noun').
-import { LANG, dict, LANGUAGES, AUDIENCE } from './settings.js';
-export { LANG, LANGUAGES, AUDIENCE };
+import { LANG, dict, LANGUAGES, AUDIENCE, SETUP } from './settings.js';
+export { LANG, LANGUAGES, AUDIENCE, SETUP };
 export const CHILD = AUDIENCE === 'child';
 
 const fill = (s, vars) => vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;

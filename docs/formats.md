@@ -526,7 +526,7 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
 - `language`: the language of everything the learner reads. With a code the UI has a dictionary
   for (`web/i18n/<code>.js`; so far `pl`) the interface is in it too; any other value (a language
   name) changes only what the tutors and jobs write. Default English. The new-topic page offers the
-  choice while there is no topic yet (`POST /api/language`) and the page reloads in it; after the
+  choice while there is no topic yet (`POST /api/setup`, with who is learning) and the page reloads in it; after the
   first topic it stays, since topics, notes and the wiki are written in it (change it by hand here
   if you must). What the app shows the learner of the agents' bookkeeping (notes, progress.md, the
   profile, knowledge.md, reports, needs-you lines) is written in it too; docs, commands, commit
@@ -535,10 +535,15 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   taught in English. UI strings are English in the code and looked up by `t()` (`web/js/i18n.js`):
   a new string without a dictionary entry shows in English, so add the entry with the string.
 
-- `audience`: `"child"` when the learner is a child: tutors and jobs follow
-  `docs/young-learner.md`, `resume` stops asking for two threads, the new-topic page asks one
-  question instead of three, and only the button sends an answer. Who the child is belongs in
-  `learner/profile.md`.
+- `audience`: who is learning, `"adult"` or `"child"` (unset: an adult, as before the setting).
+  For a child, tutors and jobs follow `docs/young-learner.md`, `resume` stops asking for two
+  threads, the new-topic page asks one question instead of three, and only the button sends an
+  answer; the child's own words in the profile say who they are and what they like, but don't
+  switch those rules off. `birthYear` (a child's): estimated from the age given at setup, so the
+  brief gives the age a year later too. Language, audience and age are chosen on the first screen
+  before the first topic (`POST /api/setup`, `app/store.js` `setSetup`) and then stay; choosing
+  swaps the profile's default own words (an adult's "Crocker's rules.", a child's none) and never
+  text the learner wrote. Who the child is beyond that belongs in `learner/profile.md`.
 - `port`: the server's port (default 4747; `LEARN_PORT` overrides it), so two learners on one
   machine each have their own without remembering an environment variable.
 

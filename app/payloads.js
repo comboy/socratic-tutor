@@ -76,16 +76,17 @@ function learner() {
   };
 }
 
-// GET /js/settings.js: the UI's language, as web/js/settings.js exports it (that file is the
-// default: English, nothing to choose). Answered per request, so a changed config.json needs only
-// a reload of the page. choose: offer the languages to pick from (the server, while there is no
-// topic yet: store.js languageOpen); a read-only copy offers none.
+// GET /js/settings.js: the UI's language and audience, as web/js/settings.js exports them (that file
+// is the default: English, an adult, nothing to choose). Answered per request, so a changed
+// config.json needs only a reload of the page. choose: offer the setup (the server, while there is
+// no topic yet: store.js setupOpen); a read-only copy offers none.
 function settingsJs({ choose = false } = {}) {
   const lang = S.uiLanguage();
   return `${lang ? `import d from '../i18n/${lang}.js';\n` : ''}export const LANG = ${JSON.stringify(lang || 'en')};
 export const dict = ${lang ? 'd' : '{}'};
 export const LANGUAGES = ${JSON.stringify(choose ? S.LANGUAGES : null)};
 export const AUDIENCE = ${JSON.stringify(S.audience())};
+export const SETUP = ${JSON.stringify(choose ? { audience: S.config().audience === 'child' ? 'child' : 'adult', age: S.birthYear() ? new Date().getFullYear() - S.birthYear() : null } : null)};
 `;
 }
 

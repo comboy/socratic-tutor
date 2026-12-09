@@ -9,7 +9,7 @@
 import { h, store, MOD, isSendKey } from './util.js';
 import { app, learner, postJSON, send } from './app.js';
 import { rich } from './rich.js';
-import { t, ts } from './i18n.js';
+import { t, ts, CHILD } from './i18n.js';
 
 let openList = null;   // the "still open" list on the app tab, refreshed when feedback.md changes
 // a tab is about to be drawn: the list of the last one is gone
@@ -23,12 +23,14 @@ const onSaveKey = (ta, fn) => ta.addEventListener('keydown', e => { if (isSendKe
 // ---------------------------------------------------------------- how to teach me
 export async function instructionsTab(body) {
   const ta = h('textarea', { class: 'input tell-box', id: 'instrBox', spellcheck: 'true',
-    placeholder: t('How should the tutors work with you? Tone, pace, how direct the feedback, what to avoid…') });
+    // (a child: who they are and what they like; the child rules themselves are not here to change, store.js learnerBrief)
+    placeholder: CHILD ? t('Write something about yourself: what you like, what you are curious about, how you like to learn…') : t('How should the tutors work with you? Tone, pace, how direct the feedback, what to avoid…') });
   const note = h('div', { class: 'tell-note', role: 'status' });
   const save = h('button', { class: 'btn btn-primary', id: 'instrSave', title: `${t('Save')}  ${MOD}↵` }, t('Save'));
   const revert = h('button', { class: 'btn', id: 'instrRevert', title: t('Back to the saved version') }, t('Revert'));
   body.append(page(
-    h('p', { class: 'tell-desc' }, t('How every tutor should work with you. They read this first, and it overrides whatever they work out about you themselves. A tutor that is running now gets the new version with your next message.')),
+    h('p', { class: 'tell-desc' }, CHILD ? t('Tell the tutor about yourself. It reads this first, and it helps it explain things in a way that suits you. A tutor that is running now gets the new version with your next message.')
+      : t('How every tutor should work with you. They read this first, and it overrides whatever they work out about you themselves. A tutor that is running now gets the new version with your next message.')),
     ta,
     h('div', { class: 'tell-actions' }, save, revert, h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' ' + t('saves · Markdown')), h('span', { class: 'spacer' }),
       h('span', { class: 'muted small', title: t('Section "In my own words". The tutors never edit it. Committed to your data repo on every save.') }, t('Kept in your data folder:') + ' ', h('code', { text: 'learner/profile.md' }))),

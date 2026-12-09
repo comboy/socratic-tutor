@@ -133,35 +133,72 @@ function dataRepo(dir) {
 // config.json "language": the language of everything the learner reads. A code the UI has a
 // dictionary for (LANGUAGES, web/i18n/<code>.js) turns the interface to it too; any other value (a
 // language name) changes only what the tutors and jobs write. Unset or "en": English, as before.
-// It is chosen on the new-topic page while there is no topic yet (setLanguage), and then stays: the
+// It is chosen on the new-topic page while there is no topic yet (setSetup, with the audience), and then stays: the
 // topics, glossaries and wiki are written in it, and a UI in another language than its own content
 // would be worse than either (changing it later is a hand edit of config.json).
 const LANGUAGES = { en: 'English', pl: 'Polski' };   // what the new-topic page offers
 const LANGUAGE_NAMES = { en: 'English', pl: 'Polish' }; // as the agents' brief names them
 function language() { const l = String(config().language || '').trim(); return l && l.toLowerCase() !== 'en' ? l : null; }
 function uiLanguage() { const l = (language() || '').toLowerCase(); return /^[a-z]{2,3}$/.test(l) && fs.existsSync(path.join(CODE, 'web', 'i18n', l + '.js')) ? l : null; }
-// config.json "audience": "child" makes the tutors and jobs follow docs/young-learner.md and the UI
-// ask less on the new-topic page: a setting rather than a fork, so one code base serves an adult and
-// a child, and the learning data moves between them.
+// config.json "audience": who is learning. "child": tutors and jobs follow docs/young-learner.md,
+// `resume` asks for one thread, the new-topic page asks one question and only the button sends.
+// "adult" (or unset, as every instance before this setting): the method as written. A setting rather
+// than a fork, so one code base serves an adult and a child, and the learning data moves between them.
+// "birthYear" (with a child): estimated from the age given at setup, so the tutor knows the age a
+// year later too. All of it is chosen on the first screen, before the first topic (setSetup), and
+// then stays: a child can't switch the child rules off from the app (changing it later is a hand
+// edit of config.json, by whoever set it up).
+const AUDIENCES = ['adult', 'child'];
 function audience() { return config().audience === 'child' ? 'child' : null; }
-// May the language still be chosen? Only while there is no topic yet.
-function languageOpen() { return !listTopics().length; }
-// Store the choice (an LANGUAGES code), keeping the rest of config.json. -> the code
-function setLanguage(code) {
-  code = String(code || '').toLowerCase();
-  if (!Object.hasOwn(LANGUAGES, code)) throw new Error(`unknown language "${code}" (${Object.keys(LANGUAGES).join(', ')})`);
-  return withLock(CONFIG, () => {
-    if (!languageOpen()) throw new Error('The language is chosen before the first topic; to change it now, edit "language" in config.json');
+function birthYear() { const y = Number(config().birthYear); return Number.isInteger(y) && y > 1900 ? y : null; }
+// May the setup (language, audience, age) still be changed? Only while there is no topic yet.
+function setupOpen() { return !listTopics().length; }
+// The learner's own words (profile.md) start as "Crocker's rules." (PROFILE_TEMPLATE): right for an
+// adult who asked for direct feedback, wrong for a child. Switching who learns swaps that default
+// and nothing else: text the learner wrote themselves is never touched.
+const OWN_DEFAULT = { adult: "Crocker's rules.", child: '' };
+// Store the choices, keeping the rest of config.json: { language: a LANGUAGES code, audience:
+// 'adult' | 'child', age: 3–18 for a child, or null to forget it }. -> config as stored
+function setSetup({ language: lang, audience: who, age } = {}) {
+  const patch = {};
+  if (lang != null) {
+    lang = String(lang).toLowerCase();
+    if (!Object.hasOwn(LANGUAGES, lang)) throw new Error(`unknown language "${lang}" (${Object.keys(LANGUAGES).join(', ')})`);
+    patch.language = lang;
+  }
+  if (who != null) {
+    if (!AUDIENCES.includes(who)) throw new Error(`audience: ${AUDIENCES.join(' or ')}`);
+    patch.audience = who;
+  }
+  if (age !== undefined) {
+    if (age === null || age === '') patch.birthYear = undefined;
+    else {
+      const n = Number(age);
+      if (!Number.isInteger(n) || n < 3 || n > 18) throw new Error('age: a whole number from 3 to 18');
+      patch.birthYear = new Date().getFullYear() - n;   // (an estimate: the birthday may be still to come this year)
+    }
+  }
+  const out = withLock(CONFIG, () => {
+    if (!setupOpen()) throw new Error('The setup is chosen before the first topic; to change it now, edit config.json');
     let c = {};
-    try { c = readJSON(CONFIG, {}) || {}; } catch (e) { throw new Error(`config.json can't be read, so the language isn't saved: ${e.message}`); }
+    try { c = readJSON(CONFIG, {}) || {}; } catch (e) { throw new Error(`config.json can't be read, so the setup isn't saved: ${e.message}`); }
+    const next = { ...c, ...patch };
+    if (next.audience !== 'child') delete next.birthYear;
+    for (const k of Object.keys(next)) if (next[k] === undefined) delete next[k];
     ensureDir(ROOT);
-    writeJSON(CONFIG, { ...c, language: code });
-    return code;
+    writeJSON(CONFIG, next);
+    return next;
   });
+  if (patch.audience) {
+    const other = OWN_DEFAULT[patch.audience === 'child' ? 'adult' : 'child'];
+    if (readInstructions() === other) writeInstructions(OWN_DEFAULT[patch.audience]);
+  }
+  return out;
 }
 // What every agent that writes for the learner must know before anything else; '' for English.
 function learnerBrief() {
-  const child = audience() === 'child' ? 'YOUNG LEARNER: the learner is a child. Read docs/young-learner.md before you write anything for them; where it differs from docs/method.md or docs/bootstrap.md, it wins. Their age and what they know are in the learner profile.' : '';
+  const y = birthYear(), age = y ? new Date().getFullYear() - y : null;
+  const child = audience() === 'child' ? `YOUNG LEARNER: the learner is a child${age ? `, about ${age - 1}–${age} years old now (born about ${y}: config.json "birthYear", from the age given at setup)` : ''}. Read docs/young-learner.md before you write anything for them; where it differs from docs/method.md or docs/bootstrap.md, it wins. What they know and like is in the learner profile; its "In my own words" section is theirs (who they are, what they like, how they like to learn) and you follow it, except where it asks for something docs/young-learner.md rules out (its "Care" section above all): those rules were set by the adult who set this up, and the child can't switch them off.` : '';
   const l = language(); if (!l) return child;
   const name = Object.hasOwn(LANGUAGE_NAMES, l.toLowerCase()) ? LANGUAGE_NAMES[l.toLowerCase()] : l;
   return [`LANGUAGE: the learner reads ${name} only. Everything they can see is written in it, in natural, correct ${name}, not translated-sounding: messages, questions, titles of topics, skills, threads and map boxes, glossary terms and their pages, wiki pages, labels inside drawings and visuals, cheat sheets, and also what the app shows them of your bookkeeping: notes, progress.md, the profile and knowledge.md (the Notebook shows them), job reports, needs-you lines and ask-learner questions. Keep in English only what code or other tools read by its exact words: the headings the templates and commands look for ("## Resume here", "## In my own words (authoritative)" and the like), commands, docs and commit messages. The buttons they press reach you in English ("just tell me", "example"); answer in their language. The glossary's automatic links know English plurals only: give a term the inflected forms the text will use as aliases (\`term add --aliases\`), or it is linked in one form and plain in the others.`, child].filter(Boolean).join('\n');
@@ -1069,7 +1106,7 @@ module.exports = {
   RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, CHOICE,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
-  LANGUAGES, language, uiLanguage, languageOpen, setLanguage, learnerBrief, audience,
+  LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, birthYear,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,

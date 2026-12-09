@@ -7048,8 +7048,8 @@ async function main() {
     const js = await (await fetch(`${BASE}/js/settings.js`)).text();
     assert(/LANG = "en"/.test(js) && /LANGUAGES = null/.test(js) && !/i18n/.test(js), 'settings.js with topics and no language: ' + js);
     await page.nav(`${BASE}/#/new`, 900);
-    assert(await page.eval(`!!document.querySelector('.nt-form') && !document.querySelector('.nt-lang') && document.documentElement.lang !== 'pl'`), 'a language to choose with topics there');
-    let refused = ''; try { await api('/api/language', { language: 'pl' }); } catch (e) { refused = e.message; }
+    assert(await page.eval(`!!document.querySelector('.nt-form') && !document.querySelector('.nt-setup') && document.documentElement.lang !== 'pl'`), 'a setup to choose with topics there');
+    let refused = ''; try { await api('/api/setup', { language: 'pl' }); } catch (e) { refused = e.message; }
     const cfg = fs.existsSync(path.join(HOME, 'config.json')) ? fs.readFileSync(path.join(HOME, 'config.json'), 'utf8') : '';
     assert(/before the first topic/.test(refused) && !/"language"/.test(cfg), 'the language changed with topics there: ' + refused + ' ' + cfg);
     await page.nav(`${BASE}/#/demo/learn`, 900);
@@ -7069,7 +7069,7 @@ async function main() {
       await page.eval(`(() => { const g = document.querySelector('#ntGoal'); g.value = 'Jak działa tęcza'; g.dispatchEvent(new Event('input', { bubbles: true })); })()`);
       await page.click('.nt-lang button[lang="pl"]', 300);
       await page.waitFor(`document.documentElement.lang === 'pl' && !!document.querySelector('.nt-form')`);
-      const r = await page.eval(`JSON.stringify({ head: document.querySelector('.nt-card .group-h').textContent, goal: document.querySelector('#ntGoal').value, on: document.querySelector('.nt-lang button.on')?.textContent, start: document.querySelector('.nt-start').textContent.trim() })`);
+      const r = await page.eval(`JSON.stringify({ head: document.querySelector('.nt-card:not(.nt-setup) .group-h').textContent, goal: document.querySelector('#ntGoal').value, on: document.querySelector('.nt-lang button.on')?.textContent, start: document.querySelector('.nt-start').textContent.trim() })`);
       const o = JSON.parse(r);
       assert(o.head.startsWith('Cześć! Czego chcesz się nauczyć?') && o.goal === 'Jak działa tęcza' && o.on === 'Polski' && o.start === 'Zaczynamy', 'after choosing Polish: ' + r);
       assert(JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).language === 'pl', 'config.json');
@@ -7080,10 +7080,10 @@ async function main() {
       const slug = (await page.eval(`location.hash`)).split('/')[1];
       const js = await (await fetch(`${base}/js/settings.js`)).text();
       assert(/import d from '..\/i18n\/pl.js'/.test(js) && /LANG = "pl"/.test(js) && /LANGUAGES = null/.test(js), 'settings.js after the first topic: ' + js);
-      const back = await fetch(`${base}/api/language`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language: 'en' }) });
+      const back = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ language: 'en' }) });
       assert(back.status === 400 && JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')).language === 'pl', 'changed after the first topic: ' + back.status);
       await page.nav(`${base}/#/new`, 900);
-      assert(await page.eval(`!document.querySelector('.nt-lang') && document.documentElement.lang === 'pl'`), 'still offered after the first topic');
+      assert(await page.eval(`!document.querySelector('.nt-setup') && document.documentElement.lang === 'pl'`), 'still offered after the first topic');
       // the tutor is told, in English, to write Polish
       const res = spawnSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8' });
       assert(res.status === 0 && /LANGUAGE: the learner reads Polish only/.test(res.stdout), 'resume: ' + res.stdout.slice(0, 400) + res.stderr);
@@ -7095,6 +7095,57 @@ async function main() {
     } finally {
       srv.kill();
       fs.rmSync(home, { recursive: true, force: true }); fs.rmSync(path.dirname(out), { recursive: true, force: true });
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
+
+  // Who is learning, on the same first screen: a child gets the child rules (the brief, the one-box
+  // page), an age kept as a year of birth, and own words without the adult default; switching back
+  // gives the adult default again and forgets the age. Closed with the first topic, like the language.
+  await test('setup: "a child" on the first screen (the page turns to child mode at once, an age kept as a year of birth, the adult default "Crocker\'s rules." taken out of their own words and put back for an adult); the tutor is told, the child rules can\'t be changed after the first topic', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-setup-'));
+    const port = SPARE[202], base = `http://localhost:${port}`, env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port };
+    const srv = serveOwn(env);
+    const cfg = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8'));
+    const own = () => (fs.readFileSync(path.join(home, 'learner', 'profile.md'), 'utf8').match(/^## In my own words[^\n]*\n([\s\S]*?)(?=^## )/m) || [])[1] || '';
+    try {
+      await srv.up(() => fetch(`${base}/api/ping`).then(r => r.ok).catch(() => false));
+      await page.nav(`${base}/`, 1200);
+      await page.waitFor(`document.querySelector('.nt-who button.on')?.dataset.v === 'adult'`);
+      assert(/Crocker's rules\./.test(own()), 'the adult default in a fresh profile: ' + own());
+      await page.click('.nt-who button[data-v="child"]', 300);
+      await page.waitFor(`document.documentElement.dataset.audience === 'child' && !!document.querySelector('#ntAge')`);
+      assert(await page.eval(`!document.querySelector('#ntWhy') && !document.querySelector('#ntKnow') && document.querySelector('.nt-who button.on')?.dataset.v === 'child'`), 'the child page: one box');
+      assert(cfg().audience === 'child' && !/Crocker/.test(own()), 'stored: ' + JSON.stringify(cfg()) + ' / ' + own());
+      await page.eval(`(() => { const a = document.querySelector('#ntAge'); a.value = '9'; a.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await until(() => cfg().birthYear === new Date().getFullYear() - 9, 'the age as a year of birth: ' + JSON.stringify(cfg()));
+      await page.shot('setup-child');
+      // back to an adult: the default comes back, the age goes; and a child again
+      await page.click('.nt-who button[data-v="adult"]', 300);
+      await page.waitFor(`document.documentElement.dataset.audience !== 'child' && !!document.querySelector('#ntWhy') && !document.querySelector('#ntAge')`);
+      assert(cfg().audience === 'adult' && cfg().birthYear == null && /Crocker's rules\./.test(own()), 'back to an adult: ' + JSON.stringify(cfg()));
+      await page.click('.nt-who button[data-v="child"]', 300);
+      await page.waitFor(`document.documentElement.dataset.audience === 'child' && !!document.querySelector('#ntAge')`);
+      assert((await page.eval(`document.querySelector('#ntAge').value`)) === '', 'the age came back');
+      let bad = ''; try { await (async () => { const r = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ age: 40 }) }); if (!r.ok) throw new Error((await r.json()).error); })(); } catch (e) { bad = e.message; }
+      assert(/3 to 18/.test(bad), 'an age out of range: ' + bad);
+      await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ age: 9 }) });
+      // the first topic closes it; the tutor is told who it teaches
+      await page.eval(`(() => { const g = document.querySelector('#ntGoal'); g.value = 'Why is the sky blue'; g.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await page.click('.nt-start', 300);
+      await page.waitFor(`/\\/learn$/.test(location.hash)`);
+      const slug = (await page.eval(`location.hash`)).split('/')[1];
+      const res = spawnSync(process.execPath, [BIN, 'resume', slug], { env, encoding: 'utf8' });
+      assert(res.status === 0 && /YOUNG LEARNER: the learner is a child, about 8–9 years old now/.test(res.stdout) && /can't switch them off/.test(res.stdout) && /NEW TOPIC: .*young-learner\.md/.test(res.stdout), 'resume: ' + res.stdout.slice(0, 600) + res.stderr);
+      const back = await fetch(`${base}/api/setup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ audience: 'adult' }) });
+      assert(back.status === 400 && cfg().audience === 'child', 'changed after the first topic');
+      assert(/SETUP = null/.test(await (await fetch(`${base}/js/settings.js`)).text()), 'the setup still offered');
+      // the instructions page asks a child about themselves
+      await page.nav(`${base}/#/${slug}/system/instructions`, 1200);
+      await page.waitFor(`!!document.querySelector('#instrBox')`);
+      assert(/about yourself/.test(await page.eval(`document.querySelector('#instrBox').placeholder`)), 'the child\'s instructions page');
+    } finally {
+      srv.kill(); fs.rmSync(home, { recursive: true, force: true });
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
