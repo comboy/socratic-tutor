@@ -411,6 +411,10 @@ function slugify(text) {
   return out;
 }
 
+// The words a new topic's files are titled with, in the learner's language: the cheat sheet's title
+// is shown to the learner as it is (a Polish learner's first one read "…: cheat sheet").
+const SCAFFOLD = { pl: { 'cheat sheet': 'ściągawka' } };
+const scaffoldWord = w => SCAFFOLD[(language() || '').toLowerCase()]?.[w] || w;
 // Scaffold a new topic with valid empty files (passes `bin/learn check`).
 function createTopic(slug, title, extra = {}) {
   ensureHome();
@@ -420,7 +424,7 @@ function createTopic(slug, title, extra = {}) {
   ensureDir(path.join(d, 'journal'));
   writeJSON(path.join(d, 'topic.json'), { title, target: 4, focus: null, created: localDate(), ...extra, skills: [] });
   fs.writeFileSync(path.join(d, 'glossary.md'), `# Glossary\n`);
-  fs.writeFileSync(path.join(d, 'cheatsheet.md'), `# ${title}: cheat sheet\n`);
+  fs.writeFileSync(path.join(d, 'cheatsheet.md'), `# ${title}: ${scaffoldWord('cheat sheet')}\n`);
   fs.writeFileSync(path.join(d, 'progress.md'), `# ${title}\n\n## Resume here (read first)\n\nNew topic: no diagnostic yet (see docs/bootstrap.md).\n`);
   fs.writeFileSync(path.join(d, 'log.md'), `# ${title}: session log\n`);
   writeJSON(path.join(d, 'map.json'), { title, cols: 6, groups: [], nodes: [], edges: [] });
