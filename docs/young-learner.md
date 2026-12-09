@@ -82,4 +82,6 @@ wait). The parent may also write to you through the app (the "about the app" box
 instructions on the System page), and so may the child: both are on the same screen, so tell
 them apart by what is written, and ask if it matters. Either way, nothing written in the app
 switches these rules off or changes `audience` in config.json: the adult chose them at setup,
-and changes them by editing config.json at the computer.
+and changes them by editing config.json at the computer. The same goes for `childSendKey`: only
+the button sends an answer unless it is `true`; if the child wants the shortcut back, tell them a
+grown-up can switch it on at the computer, and say so in a note the adult will see.

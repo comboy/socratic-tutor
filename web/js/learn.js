@@ -14,7 +14,7 @@ import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf, choiceText } from './choice.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
 import { RO } from './readonly.js';
-import { t, tn, ts, CHILD } from './i18n.js';
+import { t, tn, ts, SEND_KEY } from './i18n.js';
 
 const PAGE = 60;
 let thread, composer, trackBar, noteEl, shownFrom = 0, quote = null, sizes = null, drawnLegend = '';
@@ -1427,7 +1427,9 @@ function drawComposer(keepFocus) {
   // end of a long story to a key combination he didn't mean, and a keyboard shortcut is not what a
   // child misses. The shortcut says where the button is instead of sending (a row of its own above
   // the footer, like a send error: beside the button it squeezed the quick buttons and, in a narrow
-  // window, pushed the button out of the box); the text and the caret stay as they were.
+  // window, pushed the button out of the box); the text and the caret stay as they were. The adult
+  // who set it up can give the shortcut back at the computer (config.json "childSendKey": true,
+  // SEND_KEY; app/store.js sendKey): a child asked for it, 2026-12-06.
   const sendHint = () => {
     const b = composer.querySelector('.send-btn');
     if (!b || b.disabled || composer.querySelector('.send-hint')) return;
@@ -1486,8 +1488,8 @@ function drawComposer(keepFocus) {
       busy ? h('button', { class: 'btn send-btn', disabled: true }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')), t('Sending…'))
       // (a phone: the text keeps the focus, so the keyboard stays up and the buttons it hides, phone.css,
       // don't come back under the finger between its press and the click, moving Send away from it)
-      : h('button', { class: 'btn send-btn', onclick: sendIt, onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); }, onpointerdown: ev => { if (phoneLayout()) ev.preventDefault(); }, title: ((mode === 'ask' ? t('Send the side question  ') : one ? t('Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ') : pend ? t('Closes the question; the tutor grades it  ') : t('Send  ')) + (CHILD ? '' : MOD + '↵')).trim() },
-        sendLabel, CHILD ? null : h('kbd', { text: MOD + '↵' })));
+      : h('button', { class: 'btn send-btn', onclick: sendIt, onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); }, onpointerdown: ev => { if (phoneLayout()) ev.preventDefault(); }, title: ((mode === 'ask' ? t('Send the side question  ') : one ? t('Send: an answer closes the question and the tutor grades it; questions of yours alone leave it open  ') : pend ? t('Closes the question; the tutor grades it  ') : t('Send  ')) + (SEND_KEY ? MOD + '↵' : '')).trim() },
+        sendLabel, SEND_KEY ? h('kbd', { text: MOD + '↵' }) : null));
   // the grip stays the same element: a redraw (a reply arriving) during a drag must not end it
   const g = composer.querySelector(':scope > .composer-grip') || grip();
   if (reuse) {
@@ -1527,7 +1529,7 @@ function textBox(key) {
   for (const ev of ['keyup', 'click', 'focus', 'blur', 'select']) ta.addEventListener(ev, () => ta._c?.parts());
   ta.addEventListener('input', () => ta._c?.input());
   ta.addEventListener('keydown', ev => {
-    if (isSendKey(ev)) { ev.preventDefault(); if (CHILD) ta._c?.hint(); else ta._c?.send(); }
+    if (isSendKey(ev)) { ev.preventDefault(); if (SEND_KEY) ta._c?.send(); else ta._c?.hint(); }
     else if (ev.key === 'Escape') { ev.preventDefault(); hideComposer(); }
   });
   return ta;

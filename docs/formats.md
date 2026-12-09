@@ -538,7 +538,8 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
 - `audience`: who is learning, `"adult"` or `"child"` (unset: an adult, as before the setting).
   For a child, tutors and jobs follow `docs/young-learner.md`, `resume` stops asking for two
   threads, the new-topic page asks one question instead of three, and only the button sends an
-  answer; the child's own words in the profile say who they are and what they like, but don't
+  answer (`childSendKey`: `true` lets Ctrl/⌘+Enter send it too, as for an adult; the adult's switch,
+  set here by hand, since nothing in the app changes the child rules); the child's own words in the profile say who they are and what they like, but don't
   switch those rules off. `birthYear` (a child's): estimated from the age given at setup, so the
   brief gives the age a year later too. Language, audience and age are chosen on the first screen
   before the first topic (`POST /api/setup`, `app/store.js` `setSetup`) and then stay; choosing

@@ -269,8 +269,12 @@ a minimalist "modern web" page.
   likeliest way a child's long story went out mid-sentence (the tutor replies within seconds, so
   a sent message can't be taken back). For a child (`"audience": "child"`) only the button sends in
   the answer box (the feedback and new-topic boxes keep the shortcut: short texts, less to lose):
-  the shortcut shows a line pointing at the button and leaves the text and caret alone. If adults
-  report the same slip, the same switch could become a setting of its own; nobody has asked.
+  the shortcut shows a line pointing at the button and leaves the text and caret alone. That rule
+  came from one accident, and a child may want the shortcut back (one asked, 2026-12-06): config.json
+  `"childSendKey": true` gives it back, with the button's key hint, and the Alt guard stays. It is
+  a key in config.json, not a setting in the app, because the child rules are the adult's, changed
+  at the computer: the setup card promises they can't be switched off from the app. If adults
+  report the same slip, the switch could work the other way for them too; nobody has asked.
 - **In the learner's language.** English or Polish so far (config.json `"language"`, chosen on
   the first screen before the first topic, and then kept: the topics, notes and wiki are written
   in it, and a UI in another language than its content reads worse than either). Strings stay
