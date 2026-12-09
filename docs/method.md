@@ -148,7 +148,10 @@ them against the learner in front of you.
   while the distractors are short and blunt. A learner noticed within a dozen picks ("check
   correlation between answer length and it being the right choice, there should be none",
   2026-12-09): picks made on that tell measure nothing. Give every option the same length and
-  the same care, and vary the key's position.
+  the same care, and vary the key's position. Each wrong option is plainly wrong, not a smaller
+  true effect ("a spinning ball is a gyroscope" is true, it just doesn't bend the path: the same
+  learner, 12-09), and the right one holds at the moment the question names ("frozen laundry is
+  still ice" is true for a while).
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowed to the part they could reason out from what they had, it worked straight
   away. It happens most at a chapter's opening and in a fast run of new material: questions
