@@ -526,9 +526,10 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   name) changes only what the tutors and jobs write. Default English. The new-topic page offers the
   choice while there is no topic yet (`POST /api/language`) and the page reloads in it; after the
   first topic it stays, since topics, notes and the wiki are written in it (change it by hand here
-  if you must). The docs, commands, reports and the agents' notes about the learner stay in English
-  either way (`app/store.js`, `learnerBrief`, which `resume`, the tutor's first prompt and every job
-  prompt carry). Not the same as `nativeLanguage` below, which labels glossary terms for a learner
+  if you must). What the app shows the learner of the agents' bookkeeping (notes, progress.md, the
+  profile, knowledge.md, reports, needs-you lines) is written in it too; docs, commands, commit
+  messages and the headings code looks for stay English (`app/store.js`, `learnerBrief`, which
+  `resume`, the tutor's first prompt and every job prompt carry). Not the same as `nativeLanguage` below, which labels glossary terms for a learner
   taught in English. UI strings are English in the code and looked up by `t()` (`web/js/i18n.js`):
   a new string without a dictionary entry shows in English, so add the entry with the string.
 
