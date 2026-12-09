@@ -350,6 +350,7 @@ commands.resume = () => {
   // (a phone message of yesterday says nothing about where they are now)
   if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
+  if (S.learnerBrief()) out.push(S.learnerBrief());
 
   const prof = S.readText(path.join(S.LEARNER, 'profile.md'), '');
   const know = S.readText(path.join(S.LEARNER, 'knowledge.md'), '');

@@ -2,9 +2,10 @@
 import { h, flatSkills, levelOf, overall, skillById, levelBar, lvChip, fmtLevel, fmtDate, relDays, daysAgo } from './util.js';
 import { app } from './app.js';
 import { openDock } from './panels.js';
+import { t, tn, LOCALE } from './i18n.js';
 /* global d3 */
 
-const VERDICTS = [['correct', '✓ correct'], ['partial', '◐ partial'], ['wrong', '✗ not quite'], ['skipped', '↷ skipped']];
+const VERDICTS = [['correct', t('✓ correct')], ['partial', t('◐ partial')], ['wrong', t('✗ not quite')], ['skipped', t('↷ skipped')]];
 
 // The numbers of a topic, into `into` (the Notebook's Progress tab, web/js/notebook.js).
 export function statsBody(into) {
@@ -28,21 +29,21 @@ export function statsBody(into) {
   const streak = (() => { let s = 0; const set = new Set(days.keys()); for (let d = new Date(); ; d.setDate(d.getDate() - 1)) { const k = d.toISOString().slice(0, 10); if (set.has(k)) s++; else if (s || k !== new Date().toISOString().slice(0, 10)) break; } return s; })();
 
   el.append(h('div', { class: 'tiles' },
-    tile('Overall level', `${fmtLevel(Math.round(overall(m) * 10) / 10)}`, `/5 · target ${m.target}`, levelBar(overall(m), m.target)),
-    tile('Days studied', dayList.length, streak > 1 ? `${streak}-day streak` : `since ${dayList[0] ? fmtDate(dayList[0].d) : '—'}`),
-    tile('Time learning', minutes >= 90 ? (minutes / 60).toFixed(1) : Math.round(minutes), minutes >= 90 ? 'hours (est.)' : 'minutes (est.)'),
-    tile('Your messages', answers.length + asks.length, `${asks.length} side questions`),
-    tile('Graded checks', grades.length ? `${correct}/${grades.length}` : '—', grades.length ? `${Math.round(correct / grades.length * 100)}% fully correct` : 'grading started with the web UI'),
-    tile('Terms', app.topic.glossary.length, 'in the glossary'),
+    tile(t('Overall level'), `${fmtLevel(Math.round(overall(m) * 10) / 10)}`, t('/5 · target {n}', { n: m.target }), levelBar(overall(m), m.target)),
+    tile(t('Days studied'), dayList.length, streak > 1 ? t('{n}-day streak', { n: streak }) : t('since {date}', { date: dayList[0] ? fmtDate(dayList[0].d) : '—' })),
+    tile(t('Time learning'), minutes >= 90 ? (LOCALE ? (minutes / 60).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : (minutes / 60).toFixed(1)) : Math.round(minutes), minutes >= 90 ? t('hours (est.)') : t('minutes (est.)')),
+    tile(t('Your messages'), answers.length + asks.length, tn(asks.length, '{n} side questions', '{n} side questions')),
+    tile(t('Graded checks'), grades.length ? `${correct}/${grades.length}` : '—', grades.length ? t('{n}% fully correct', { n: Math.round(correct / grades.length * 100) }) : t('grading started with the web UI')),
+    tile(t('Terms'), app.topic.glossary.length, t('in the glossary')),
   ));
 
   // ----- activity per day
-  el.append(section('Activity per day', 'Minutes estimated from gaps under 25 min between messages.', box => barsChart(box, dayList.map(x => ({ k: x.d, label: fmtDate(x.d), v: Math.round(x.minutes), tip: `${fmtDate(x.d, { weekday: 'short', month: 'short', day: 'numeric' })}<br>${Math.round(x.minutes)} min · ${x.user} your msgs · ${x.tutor} tutor` })), 'min')));
+  el.append(section(t('Activity per day'), t('Minutes estimated from gaps under 25 min between messages.'), box => barsChart(box, dayList.map(x => ({ k: x.d, label: fmtDate(x.d), v: Math.round(x.minutes), tip: `${fmtDate(x.d, { weekday: 'short', month: 'short', day: 'numeric' })}<br>${t('{min} min · {user} your msgs · {tutor} tutor', { min: Math.round(x.minutes), user: x.user, tutor: x.tutor })}` })), 'min')));
 
   // ----- level history
   const lvEvents = J.filter(e => e.kind === 'level');
-  el.append(section('Overall level over time', lvEvents.length ? 'Reconstructed from recorded level changes.' : 'Level changes are recorded from now on (bin/learn level). Earlier levels came from the terminal sessions.', box => {
-    if (!lvEvents.length) { box.append(h('div', { class: 'muted small', text: `Current: ${fmtLevel(overall(m))}/5` })); return; }
+  el.append(section(t('Overall level over time'), lvEvents.length ? t('Reconstructed from recorded level changes.') : t('Level changes are recorded from now on (bin/learn level). Earlier levels came from the terminal sessions.'), box => {
+    if (!lvEvents.length) { box.append(h('div', { class: 'muted small', text: t('Current: {l}/5', { l: fmtLevel(overall(m)) }) })); return; }
     const meta = JSON.parse(JSON.stringify(m));
     const pts = [{ t: new Date(), v: overall(meta) }];
     for (const e of [...lvEvents].reverse()) { const s = skillById(meta, e.skill); if (s) s.node.level = e.from; pts.unshift({ t: new Date(e.ts), v: overall(meta), e }); }
@@ -53,8 +54,8 @@ export function statsBody(into) {
   const leaf = flatSkills(m.skills);
   const bySkill = new Map();
   for (const g of grades) { const k = String(g.skill || '?'); if (!bySkill.has(k)) bySkill.set(k, { correct: 0, partial: 0, wrong: 0, skipped: 0 }); bySkill.get(k)[g.verdict]++; }
-  el.append(section('Checks by skill', 'How your graded answers went, per subskill.', box => {
-    if (!bySkill.size) { box.append(h('div', { class: 'muted small', text: 'No graded checks yet. They start with the web UI.' })); return; }
+  el.append(section(t('Checks by skill'), t('How your graded answers went, per subskill.'), box => {
+    if (!bySkill.size) { box.append(h('div', { class: 'muted small', text: t('No graded checks yet. They start with the web UI.') })); return; }
     stackChart(box, [...bySkill].sort((a, b) => a[0].localeCompare(b[0], undefined, { numeric: true })).map(([k, v]) => ({ k, label: `${k} ${skillById(m, k)?.name || ''}`, v })));
   }));
 
@@ -64,18 +65,18 @@ export function statsBody(into) {
   const lastTaught = new Map();
   for (const e of J) if (e.role === 'tutor' && e.kind === 'message') for (const s of e._skills || []) lastTaught.set(s, e.ts);
   const age = r => (r.last ? daysAgo(r.last) : 1e4);
-  el.append(section('Skill freshness', 'Oldest “last checked” first: these are the ones to review.', box => {
+  el.append(section(t('Skill freshness'), t('Oldest “last checked” first: these are the ones to review.'), box => {
     const rows = leaf.filter(s => !s.children?.length).map(s => ({ s, lv: levelOf(s.node), last: last.get(s.id), taught: lastTaught.get(s.id), n: count.get(s.id) || 0 }))
       .sort((a, b) => (a.lv === 0) - (b.lv === 0) || age(b) - age(a));
     box.style.padding = '0';
-    const t = h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ...['Skill', 'Level', 'Checks', 'Last checked', 'Last taught'].map(x => h('th', { text: x })))),
+    const tbl = h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ...[t('Skill'), t('Level'), t('Checks'), t('Last checked'), t('Last taught')].map(x => h('th', { text: x })))),
       h('tbody', {}, ...rows.map(r => h('tr', { class: r.lv === 0 ? 'fog' : '' },
         h('td', {}, h('button', { class: 'linkish', text: `${r.s.id} ${r.s.name}`, onclick: () => openDock('skill', r.s.id) })),
         h('td', {}, h('span', { class: 'lvcell' }, lvChip(r.lv), levelBar(r.lv))),
         h('td', { text: r.n || '—' }),
         h('td', { text: r.last ? relDays(r.last) : '—' }),
         h('td', { text: r.taught ? relDays(r.taught) : '—' })))));
-    box.append(t);
+    box.append(tbl);
   }));
 }
 
@@ -114,13 +115,17 @@ function roundTop(x, y, w, h, r) {
   r = Math.min(r, h, w / 2);
   return `M${x},${y + h} V${y + r} Q${x},${y} ${x + r},${y} H${x + w - r} Q${x + w},${y} ${x + w},${y + r} V${y + h} Z`;
 }
+// date ticks in the UI's language, by the same steps as d3's own (English) tick format
+const dateTick = d => d3.timeDay(d) < d ? d.toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' })
+  : d3.timeMonth(d) < d ? d.toLocaleDateString(LOCALE, { month: 'short', day: 'numeric' })
+  : d3.timeYear(d) < d ? d.toLocaleDateString(LOCALE, { month: 'long' }) : String(d.getFullYear());
 function lineChart(box, pts) {
   const W = Math.max(320, box.clientWidth), H = 180, mg = { t: 10, r: 14, b: 26, l: 36 };
   const svg = d3.select(box).append('svg').attr('width', W).attr('height', H).attr('class', 'chart');
   const x = d3.scaleTime().domain(d3.extent(pts, d => d.t)).range([mg.l, W - mg.r]);
   const y = d3.scaleLinear().domain([0, 5]).range([H - mg.b, mg.t]);
   svg.append('g').attr('class', 'grid').attr('transform', `translate(${mg.l},0)`).call(d3.axisLeft(y).ticks(5).tickSize(-(W - mg.l - mg.r)));
-  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - mg.b})`).call(d3.axisBottom(x).ticks(5).tickSizeOuter(0));
+  svg.append('g').attr('class', 'axis').attr('transform', `translate(0,${H - mg.b})`).call(d3.axisBottom(x).ticks(5).tickSizeOuter(0).tickFormat(LOCALE ? dateTick : null));
   svg.append('path').datum(pts).attr('class', 'line').attr('d', d3.line().curve(d3.curveStepAfter).x(d => x(d.t)).y(d => y(d.v)));
   const tip = tooltip(box);
   const dot = svg.append('circle').attr('r', 4.5).attr('class', 'dot').style('opacity', 0);
@@ -130,7 +135,7 @@ function lineChart(box, pts) {
       let p = pts[0]; for (const q of pts) if (q.t <= t) p = q;
       dot.attr('cx', x(p.t)).attr('cy', y(p.v)).style('opacity', 1);
       const [bx, by] = d3.pointer(ev, box);
-      tip.show(`${p.t.toLocaleDateString()}<br><b>${p.v.toFixed(2)}</b>/5${p.e ? `<br>${p.e.skill}: ${p.e.from}→${p.e.to}` : ''}`, bx + 12, by - 10);
+      tip.show(`${p.t.toLocaleDateString(LOCALE)}<br><b>${p.v.toFixed(2)}</b>/5${p.e ? `<br>${p.e.skill}: ${p.e.from}→${p.e.to}` : ''}`, bx + 12, by - 10);
     })
     .on('mouseleave', () => { tip.hide(); dot.style('opacity', 0); });
 }

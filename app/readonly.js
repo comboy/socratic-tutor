@@ -131,6 +131,8 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   const d = target(dir || path.join(os.homedir(), 'learn-readonly'));
 
   fs.cpSync(WEB, d, { recursive: true });
+  // the UI's language as the server gives it (nothing to choose in a copy)
+  fs.writeFileSync(path.join(d, 'js', 'settings.js'), P.settingsJs());
   const info = { made: now.toISOString(), topics: chosen, learner: !!learner };
   fs.writeFileSync(path.join(d, 'index.html'), indexPage(info));
 

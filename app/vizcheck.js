@@ -363,6 +363,8 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
     if (p === '/__check.html') { progress.asked++; if (hold) return; return send(200, PAGE, MIME['.html']); }   // (hold: a test's page that never loads)
     if (p === '/__at') { const q = new URL(req.url, 'http://x').searchParams; if (q.get('run') === String(progress.run)) progress.at = Number(q.get('i')); return send(200, 'ok', 'text/plain'); }
+    // (the drawings' own buttons in the learner's language, as they will see them: Polish labels are longer)
+    if (p === '/js/settings.js') return send(200, require('./payloads').settingsJs(), MIME['.js']);
     if (p === '/__data') { progress.data++; return send(200, JSON.stringify(data), MIME['.json']); }
     // (tests: LEARN_VIZ_TEST_SLOW=ms: the first prepared visual each check serves comes that late, as on a busy machine)
     if (p.startsWith('/visuals/') && Number(process.env.LEARN_VIZ_TEST_SLOW) && !progress.slowed) { progress.slowed = true; return setTimeout(() => server.emit('request', req, res), Number(process.env.LEARN_VIZ_TEST_SLOW)); }

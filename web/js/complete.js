@@ -19,6 +19,7 @@ import { h, store } from './util.js';
 import { icon } from './icons.js';
 import { plain } from './md.js';
 import { rankTerms, nativeForms, abbreviates } from './terms.js';
+import { t as tr } from './i18n.js';   // (tr: `t` is a glossary term in this file)
 
 export const completeOn = () => store.get('termComplete', true) !== false;
 export const setCompleteOn = on => store.set('termComplete', !!on);
@@ -127,8 +128,8 @@ function row(it, i) {
     onmousedown: e => { e.preventDefault(); pop.sel = i; accept(); },
     onmousemove: () => { if (pop && pop.sel !== i) { pop.sel = i; draw(); } } },
     h('span', { class: 'tc-name' }, h('b', { text: it.form || t.term }), it.alias && it.form ? h('span', { class: 'tc-alias', text: ' = ' + t.term }) : null, it.native ? h('span', { class: 'native-name' }, h('i', { text: it.native })) : null),
-    h('span', { class: 'tc-def', text: defOf(t) || '(no definition yet)' }),
-    pop.mode === 'type' && i === pop.sel ? h('kbd', { class: 'tc-key', title: 'Tab puts it in your text · Esc closes the list · or just keep typing', text: 'Tab' }) : null);
+    h('span', { class: 'tc-def', text: defOf(t) || tr('(no definition yet)') }),
+    pop.mode === 'type' && i === pop.sel ? h('kbd', { class: 'tc-key', title: tr('Tab puts it in your text · Esc closes the list · or just keep typing'), text: 'Tab' }) : null);
 }
 function draw() {
   const kb = (key, what) => h('span', {}, h('kbd', { text: key }), ' ' + what);
@@ -136,8 +137,8 @@ function draw() {
   const many = pop.items.length > 1;
   // (the search field stays the same element: replacing it would take the focus from under the typing)
   if (pop.mode === 'find') pop.body.replaceChildren(
-    pop.items.length ? list : h('div', { class: 'tc-empty', text: pop.input.value.trim() ? 'No term like that in this topic’s glossary.' : 'No terms in this topic’s glossary yet.' }),
-    h('div', { class: 'tc-foot' }, kb('↵', 'insert'), many ? kb('↑↓', 'choose') : null, kb('Esc', 'back to writing')));
+    pop.items.length ? list : h('div', { class: 'tc-empty', text: pop.input.value.trim() ? tr('No term like that in this topic’s glossary.') : tr('No terms in this topic’s glossary yet.') }),
+    h('div', { class: 'tc-foot' }, kb('↵', tr('insert')), many ? kb('↑↓', tr('choose')) : null, kb('Esc', tr('back to writing'))));
   // while typing: the rows and nothing else (the key is on the chosen row), so the list fits under
   // the line being written, in the little room a text box at the bottom of the window leaves
   else pop.body.replaceChildren(list);
@@ -213,7 +214,7 @@ export function findTerm(ta, focusSkills = []) {
   if (pop?.mode === 'find') { closeComplete(); ta.focus(); return; }
   const at = ta.selectionStart, before = ta.value.slice(0, at);
   const word = ta.selectionEnd === at && !WORD.test(ta.value[at] || '') ? (before.match(/[\p{L}\p{N}′']+$/u) || [''])[0] : '';
-  const input = h('input', { class: 'tc-input', type: 'text', id: 'findTermBox', placeholder: 'Part of the name, or what it does…', spellcheck: 'false', autocomplete: 'off', 'aria-label': 'Find a glossary term' });
+  const input = h('input', { class: 'tc-input', type: 'text', id: 'findTermBox', placeholder: tr('Part of the name, or what it does…'), spellcheck: 'false', autocomplete: 'off', 'aria-label': tr('Find a glossary term') });
   input.value = word;
   const near = new Set((focusSkills || []).map(String));
   const fill = () => {

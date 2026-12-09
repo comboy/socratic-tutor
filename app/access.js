@@ -182,7 +182,14 @@ Or open this address in the browser and let it in from the server with \`bin/lea
   }
   if (fresh && Date.now() - lastAskLog > 10e3 && (lastAskLog = Date.now())) log(`access: a browser at ${entry.addr} (${entry.browser}) has no access cookie and is waiting, code ${entry.code}. To let it in, type in a terminal on this machine: bin/learn allow`);
   res.writeHead(401, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store', 'set-cookie': `${ASK}=${secret}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${ASK_TTL / 1000}` });
-  res.end(page('learn: waiting to be let in', `<h1>This browser isn't known here yet</h1>
+  // (the one page of the server's own that a learner meets: in their language where we have it)
+  res.end(S.uiLanguage() === 'pl' ? page('learn: czekam na wpuszczenie', `<h1>Ta przeglądarka nie jest tu jeszcze znana</h1>
+<p>Poproś osobę, która uruchomiła nauczyciela, żeby w terminalu na tamtym komputerze wpisała:</p>
+<p><code>bin/learn allow</code></p>
+<p>To wpuści tę przeglądarkę. Jeśli czeka ich kilka, polecenie zapyta o kod; kod tej to <span class="code">${entry.code}</span></p>
+<p class="muted">Ta strona sprawdza co kilka sekund i sama otworzy aplikację, gdy tylko zostanie wpuszczona. Potem przeglądarka jest już zapamiętana.</p>
+<details><summary>Albo wklej token dostępu</summary><form method="get" action="/"><input name="token" autocomplete="off" placeholder="token z bin/learn status (część po ?token=)"><button>Otwórz</button></form></details>`, 4)
+  : page('learn: waiting to be let in', `<h1>This browser isn't known here yet</h1>
 <p>In a terminal on the machine that runs the tutor, type:</p>
 <p><code>bin/learn allow</code></p>
 <p>It lets this browser in. If several are waiting it asks for the code; this one is <span class="code">${entry.code}</span></p>

@@ -6,6 +6,7 @@ import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus }
 import { plain, md, previewSource, withMedia, refHref } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
+import { t as tr, tn, ts, LOCALE } from './i18n.js';   // (tr: `t` is a glossary term all over this file)
 import { app, go, hrefTo, renderLeft, getJSON, overlayShown, overlayHidden } from './app.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
@@ -67,15 +68,15 @@ export function renderDock() {
   const pins = store.get('pins:' + app.topic.slug, []);
   const head = h('div', { class: 'dock-head' },
     h('div', { class: 'seg' },
-      h('button', { class: !top && tab === 'glossary' ? 'on' : '', onclick: () => backToTab('glossary') }, icon('book'), 'Glossary'),
-      h('button', { class: !top && tab === 'pinned' ? 'on' : '', onclick: () => backToTab('pinned') }, icon('pin'), `Pinned${pins.length ? ' · ' + pins.length : ''}`)),
+      h('button', { class: !top && tab === 'glossary' ? 'on' : '', onclick: () => backToTab('glossary') }, icon('book'), tr('Glossary')),
+      h('button', { class: !top && tab === 'pinned' ? 'on' : '', onclick: () => backToTab('pinned') }, icon('pin'), tr('Pinned') + (pins.length ? ' · ' + pins.length : ''))),
     h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn', title: 'Close panel  ]', onclick: () => setDock(false) }, icon('close')));
+    h('button', { class: 'icon-btn', title: tr('Close panel  ]'), onclick: () => setDock(false) }, icon('close')));
   const body = h('div', { class: 'dock-body' });
   if (top) {
-    const label = { term: 'Glossary term', fterm: 'Another course’s term', msg: 'Message', skill: 'Skill', node: 'Concept map node', report: 'Report', joblog: 'Progress log' }[top.type] || '';
+    const label = { term: tr('Glossary term'), fterm: tr('Another course’s term'), msg: tr('Message'), skill: tr('Skill'), node: tr('Concept map node'), report: tr('Report'), joblog: tr('Progress log') }[top.type] || '';
     body.append(h('div', { class: 'crumb' },
-      h('button', { class: 'btn btn-small', title: 'Back', onclick: () => { if (dockSteps.length && phoneLayout()) return void backOver(1, lessDeep('dockStep')); app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? 'Back' : (tab === 'pinned' ? 'Pinned' : 'Glossary')),
+      h('button', { class: 'btn btn-small', title: tr('Back'), onclick: () => { if (dockSteps.length && phoneLayout()) return void backOver(1, lessDeep('dockStep')); app.dockStack.pop(); renderDock(); renderLeft(); } }, icon('back'), app.dockStack.length > 1 ? tr('Back') : (tab === 'pinned' ? tr('Pinned') : tr('Glossary'))),
       h('b', { text: label })));
     try { (DOCK[top.type] || (() => body.append('?')))(body, top.id); }
     catch (e) { body.append(h('div', { class: 'error', text: e.message })); }
@@ -87,7 +88,7 @@ export function renderDock() {
 
 let dockFilter = '';
 function dockGlossary(body) {
-  const q = h('input', { class: 'input', type: 'search', placeholder: `Filter ${app.topic.glossary.length} terms…`, value: dockFilter });
+  const q = h('input', { class: 'input', type: 'search', placeholder: tn(app.topic.glossary.length, 'Filter {n} terms…', 'Filter {n} terms…'), value: dockFilter });
   const list = h('div', { class: 'gl-list' });
   const draw = () => {
     dockFilter = q.value;
@@ -99,11 +100,11 @@ function dockGlossary(body) {
       const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
       const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
       list.append(navLink(t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term), { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
-        lvChip(lv, t.from ? `your level in ${t.from.title}: ${fmtLevel(lv)}` : sk ? `${sk.id} ${sk.name}: level ${fmtLevel(lv)}` : 'no skill'),
-        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: 'Has its own page' }, icon('page')) : null, untaughtMark(t)),
+        lvChip(lv, t.from ? tr('your level in {course}: {l}', { course: t.from.title, l: fmtLevel(lv) }) : sk ? tr('{skill}: level {l}', { skill: `${sk.id} ${sk.name}`, l: fmtLevel(lv) }) : tr('no skill')),
+        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: tr('Has its own page') }, icon('page')) : null, untaughtMark(t)),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
-    if (!items.length) list.append(h('div', { class: 'empty-row', text: 'No matching terms.' }));
+    if (!items.length) list.append(h('div', { class: 'empty-row', text: tr('No matching terms.') }));
   };
   q.addEventListener('input', draw);
   q.addEventListener('keydown', ev => { if (ev.key === 'Enter') list.querySelector('.gl-item')?.click(); });
@@ -136,13 +137,13 @@ export const otherEntries = () => othersOn() ? courses.list.filter(t => t.from.s
 // this course's words that another course has too (lower case), while the switch is on
 function twins() { const o = new Set(otherEntries().map(t => t.term.toLowerCase())); return o; }
 export function courseTag(t) {
-  if (t.from) return h('span', { class: 'gl-course', title: `A term of your course ${t.from.title}`, text: t.from.title });
-  return othersOn() && twins().has(t.term.toLowerCase()) ? h('span', { class: 'gl-course gl-course-here', title: 'This course’s; another of your courses has the word too', text: app.topic.meta.title }) : null;
+  if (t.from) return h('span', { class: 'gl-course', title: tr('A term of your course {course}', { course: t.from.title }), text: t.from.title });
+  return othersOn() && twins().has(t.term.toLowerCase()) ? h('span', { class: 'gl-course gl-course-here', title: tr('This course’s; another of your courses has the word too'), text: app.topic.meta.title }) : null;
 }
 export const hasPage = t => t.from ? !!t.page : !!termPage(t);
 export function othersToggle(redraw, { short = false } = {}) {
   if ((app.topics || []).length < 2) return null;
-  const b = h('button', { class: 'btn btn-small gl-others' + (othersOn() ? ' on' : ''), title: 'Add the terms of your other courses, each labelled with its course', 'aria-pressed': String(othersOn()), onclick: async () => {
+  const b = h('button', { class: 'btn btn-small gl-others' + (othersOn() ? ' on' : ''), title: tr('Add the terms of your other courses, each labelled with its course'), 'aria-pressed': String(othersOn()), onclick: async () => {
     store.set('glossaryOthers', !othersOn());
     b.classList.toggle('on', othersOn()); b.setAttribute('aria-pressed', String(othersOn()));
     if (othersOn() && !courses.at) await loadOthers();
@@ -150,27 +151,27 @@ export function othersToggle(redraw, { short = false } = {}) {
     // one setting for both glossaries: the other one follows
     if (short) { if (app.view === 'wiki' && app.args[0] === 'glossary') go('wiki', 'glossary'); }
     else if (!app.dockStack.length && store.get('dockTab', 'glossary') === 'glossary') renderDock();
-  } }, icon('book'), short ? 'Others' : 'Other courses');
+  } }, icon('book'), short ? tr('Others') : tr('Other courses'));
   return b;
 }
 // A term of another course, in the side panel: what it is there, and the way to its page in that course.
 function foreignTerm(body, id) {
   const i = String(id).indexOf('/'), slug = id.slice(0, i), name = id.slice(i + 1);
   const t = courses.list.find(x => x.from.slug === slug && x.term === name);
-  if (!t) { body.append(h('div', { class: 'empty-row', text: courses.at ? `No term “${name}” in that course.` : 'Loading…' })); if (!courses.at) loadOthers().then(renderDock); return; }
+  if (!t) { body.append(h('div', { class: 'empty-row', text: courses.at ? tr('No term “{name}” in that course.', { name }) : tr('Loading…') })); if (!courses.at) loadOthers().then(renderDock); return; }
   body.append(h('div', { class: 'title-block' },
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
-    h('div', { class: 'title-meta' }, lvChip(t.level, `your level in ${t.from.title}`), courseTag(t), t.aliases?.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null),
-    navLink(`#/${slug}/wiki/term/${encodeURIComponent(t.term)}`, { class: 'btn btn-small term-read', title: `Open it in ${t.from.title}’s wiki (switches the course)`, onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? `Read its page in ${t.from.title}` : `Open in ${t.from.title}`)));
-  body.append(group('Definition', h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
+    h('div', { class: 'title-meta' }, lvChip(t.level, tr('your level in {course}', { course: t.from.title })), courseTag(t), t.aliases?.length ? h('span', { text: tr('also: {names}', { names: t.aliases.join(', ') }) }) : null),
+    navLink(`#/${slug}/wiki/term/${encodeURIComponent(t.term)}`, { class: 'btn btn-small term-read', title: tr('Open it in {course}’s wiki (switches the course)', { course: t.from.title }), onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? tr('Read its page in {course}', { course: t.from.title }) : tr('Open in {course}', { course: t.from.title }))));
+  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
 }
 
 // ---------------------------------------------------------------- glossary order
 // 'alpha' (A–Z, sectioned by initial), 'new' (newest first, sectioned by the day the term was
 // introduced) or 'recent' (most recently mentioned first, sectioned by that day). Shared by the
 // dock and the wiki glossary; remembered in localStorage.
-const alpha = (a, b) => a.term.localeCompare(b.term, undefined, { sensitivity: 'base' });
+const alpha = (a, b) => a.term.localeCompare(b.term, LOCALE, { sensitivity: 'base' });
 // When a term was introduced: the first tutor message mentioning it (or an alias), or the
 // earliest of its refs if that is earlier. No metadata needed. Returns { id, day, ts } or null.
 export function introOf(t) {
@@ -192,9 +193,9 @@ export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own 
   const when = mode === 'new' ? introOf : lastMentionOf;
   return app.topic.glossary.map(t => ({ t, intro: when(t) }))
     .sort((a, b) => (!a.intro || !b.intro ? !a.intro - !b.intro : b.intro.ts.localeCompare(a.intro.ts)) || alpha(a.t, b.t))
-    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : 'Not in a message yet' }))
+    .map(x => ({ ...x, section: x.intro ? fmtDate(x.intro.day, { weekday: 'short', month: 'short', day: 'numeric' }) : tr('Not in a message yet') }))
     // their dates are another course's lessons: those terms follow, A–Z
-    .concat(theirs.sort(alpha).map(t => ({ t, section: 'Other courses' })));
+    .concat(theirs.sort(alpha).map(t => ({ t, section: tr('Other courses') })));
 }
 // The glossary as a filter box shows it: everything in the chosen order, or, while something is
 // typed, the matches ranked (terms.js rankTerms: name from its start, inside the name, the
@@ -204,13 +205,13 @@ export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own 
 export function filteredGlossary(query) {
   const all = sortedGlossary();
   if (!String(query || '').trim()) return all;
-  return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000)).map(({ t, tier }) => ({ t, tier, section: TERM_TIERS[tier] }));
+  return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000)).map(({ t, tier }) => ({ t, tier, section: tr(TERM_TIERS[tier]) }));
 }
-const SORTS = [['alpha', 'A–Z', 'Alphabetical'], ['new', 'Newest', 'Newest first: by the first message that used the term'],
-  ['recent', 'Recent', 'Most recently mentioned first: by the latest message that used the term']];
+const SORTS = [['alpha', tr('A–Z'), tr('Alphabetical')], ['new', tr('Newest'), tr('Newest first: by the first message that used the term')],
+  ['recent', tr('Recent'), tr('Most recently mentioned first: by the latest message that used the term')]];
 export function sortToggle(redraw) {
   const mode = store.get('glossarySort', 'alpha');
-  const seg = h('div', { class: 'seg seg-small gl-sort', title: 'Sort the glossary' });
+  const seg = h('div', { class: 'seg seg-small gl-sort', title: tr('Sort the glossary') });
   for (const [id, label, title] of SORTS) {
     seg.append(h('button', { class: mode === id ? 'on' : '', 'data-sort': id, title, text: label, onclick: () => {
       store.set('glossarySort', id);
@@ -222,7 +223,7 @@ export function sortToggle(redraw) {
 }
 function dockPinned(body, pins) {
   const pinned = pins.map(id => app.d.byId.get(id)).filter(Boolean);
-  if (!pinned.length) { body.append(h('div', { class: 'empty-row', text: 'Pin a tutor message (pin button in its header) to keep it here while you answer, e.g. the one with the matrix you need.' })); return; }
+  if (!pinned.length) { body.append(h('div', { class: 'empty-row', text: tr('Pin a tutor message (pin button in its header) to keep it here while you answer, e.g. the one with the matrix you need.') })); return; }
   for (const e of pinned) body.append(h('div', { class: 'pin-card' }, learn.messageNode(e, { compact: true, pinnable: true })));
 }
 
@@ -244,7 +245,7 @@ export function termEntry(name) {
 // the tooltip, or a label where there is room (`label`).
 export function nativeName(text, { label = false } = {}) {
   const lang = app.topic?.nativeLanguage || '';
-  return h('span', { class: 'native-name', title: lang ? `Its name in ${lang}` : 'Its name in your language' }, label && lang ? h('span', { class: 'native-lang', text: lang }) : null, h('i', { text: text }));
+  return h('span', { class: 'native-name', title: lang ? tr('Its name in {language}', { language: lang }) : tr('Its name in your language') }, label && lang ? h('span', { class: 'native-lang', text: lang }) : null, h('i', { text: text }));
 }
 // Tutor messages that mention a term (any form, the same matching as the auto-links), oldest
 // first: [{ e, n }]. Computed for all terms at once, again only when the journal or glossary changes.
@@ -279,8 +280,8 @@ export function untaught(t) {
   }
   return statusAll.map.get(t.term)?.status === 'mentioned';
 }
-const UNTAUGHT_WHY = 'Lessons have used this word, but none has explained it yet (none gave it in bold, and it has no page of its own).';
-export const untaughtMark = t => untaught(t) ? h('span', { class: 'gl-untaught', title: UNTAUGHT_WHY, text: 'not explained yet' }) : null;
+const UNTAUGHT_WHY = tr('Lessons have used this word, but none has explained it yet (none gave it in bold, and it has no page of its own).');
+export const untaughtMark = t => untaught(t) ? h('span', { class: 'gl-untaught', title: UNTAUGHT_WHY, text: tr('not explained yet') }) : null;
 // What points at each term, for the "Linked from" box: other terms that are built from it
 // (parts:), list it under see:, or mention it in their definition or page; standalone pages that
 // mention it. And images in tutor messages whose caption names it. Computed for all terms at once.
@@ -319,7 +320,7 @@ export function group(title, ...kids) { return h('div', { class: 'group' }, h('d
 
 export function termPanel(body, name, { full = false } = {}) {
   const t = termEntry(name);
-  if (!t) { body.append(h('div', { class: 'empty-row', text: `No glossary entry for “${name}”.` })); return; }
+  if (!t) { body.append(h('div', { class: 'empty-row', text: tr('No glossary entry for “{name}”.', { name }) })); return; }
   const sk = t.skill ? skillById(app.topic.meta, t.skill) : null;
   const lv = sk ? levelOf(sk.node) : 0;
   const page = termPage(t);
@@ -329,49 +330,49 @@ export function termPanel(body, name, { full = false } = {}) {
     h('div', { class: 'title-meta' },
       sk ? navLink(hrefTo('wiki', 'skill', sk.id), { class: 'chip chip-btn', onclick: () => see(full, 'skill', sk.id) }, lvChip(lv), `${sk.id} ${sk.name}`) : null,
       ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? navLink(hrefTo('wiki', 'skill', s2.id), { class: 'chip chip-btn', title: s2.name, onclick: () => see(full, 'skill', s2.id) }, lvChip(levelOf(s2.node)), s2.id) : null; }),
-      t.size ? h('span', { class: 'chip', title: 'size in Llama-2-7B', text: t.size }) : null,
-      ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: `Its colour in diagrams (key "${x.key}")` },
-        h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? `${x.label} in diagrams` : 'in diagrams')),
-      t.aliases.length ? h('span', { text: 'also: ' + t.aliases.join(', ') }) : null,
-      untaught(t) ? h('span', { class: 'chip chip-untaught', title: UNTAUGHT_WHY + ' “Explain this” asks for it.', text: 'mentioned, not explained yet' }) : null),
+      t.size ? h('span', { class: 'chip', title: tr('size in Llama-2-7B'), text: t.size }) : null,
+      ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: tr('Its colour in diagrams (key "{key}")', { key: x.key }) },
+        h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? tr('{label} in diagrams', { label: x.label }) : tr('in diagrams'))),
+      t.aliases.length ? h('span', { text: tr('also: {names}', { names: t.aliases.join(', ') }) }) : null,
+      untaught(t) ? h('span', { class: 'chip chip-untaught', title: UNTAUGHT_WHY + tr(' “Explain this” asks for it.'), text: tr('mentioned, not explained yet') }) : null),
     // in the side panel, a term with a page of its own offers it at the top, as the main content:
     // a long article reads better wide (the learner, 2026-12-04; the link at the bottom went unseen)
-    !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: 'Open this term’s page in the middle, as the main content', onclick: () => go('wiki', 'term', t.term) }, icon('page'), 'Read its page') : null));
+    !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: tr('Open this term’s page in the middle, as the main content'), onclick: () => go('wiki', 'term', t.term) }, icon('page'), tr('Read its page')) : null));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
-  body.append(group('Definition', h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope')), t.body ? own(rich(t.body, 'hl-scope')) : null)));
+  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope')), t.body ? own(rich(t.body, 'hl-scope')) : null)));
   // the term's own page: what the learner knows about it, written from their lessons
-  if (page) body.append(h('div', { class: 'group term-page' }, h('div', { class: 'group-h' }, icon('page'), 'What you know', h('span', { class: 'spacer' }),
-      h('span', { class: 'group-note', title: `topics/${app.topic.slug}/terms/${page.name}.md`, text: `written from your lessons · ${fmtDate(page.mtime.slice(0, 10))}` })),
+  if (page) body.append(h('div', { class: 'group term-page' }, h('div', { class: 'group-h' }, icon('page'), tr('What you know'), h('span', { class: 'spacer' }),
+      h('span', { class: 'group-note', title: `topics/${app.topic.slug}/terms/${page.name}.md`, text: tr('written from your lessons · {date}', { date: fmtDate(page.mtime.slice(0, 10)) }) })),
     h('div', { class: full ? 'sheet-pad' : 'group-b' }, own(rich(page.text, 'wiki-md term-md hl-scope')))));
-  else if (full) body.append(group([icon('page'), 'What you know'], h('div', { class: 'empty-row', text: 'No page for this term yet. The tutor writes it right after the next lesson that teaches this term; the wiki job (I’m away) catches up on the ones taught earlier.' })));
-  if (t.parts.length) body.append(group(['Built from', h('span', { class: 'count', text: String(t.parts.length) })], h('div', { class: 'parts' }, ...t.parts.map(p => partRow(p, full)))));
-  if (t.see.length) body.append(group('Related terms', h('div', { class: 'group-b chips' }, ...t.see.map(s => navLink(hrefTo('wiki', 'term', termEntry(s)?.term || s), { class: 'chip chip-btn' + (termEntry(s) ? '' : ' missing'), text: s, onclick: () => see(full, 'term', s) })))));
+  else if (full) body.append(group([icon('page'), tr('What you know')], h('div', { class: 'empty-row', text: tr('No page for this term yet. The tutor writes it right after the next lesson that teaches this term; the wiki job (I’m away) catches up on the ones taught earlier.') })));
+  if (t.parts.length) body.append(group([tr('Built from'), h('span', { class: 'count', text: String(t.parts.length) })], h('div', { class: 'parts' }, ...t.parts.map(p => partRow(p, full)))));
+  if (t.see.length) body.append(group(tr('Related terms'), h('div', { class: 'group-b chips' }, ...t.see.map(s => navLink(hrefTo('wiki', 'term', termEntry(s)?.term || s), { class: 'chip chip-btn' + (termEntry(s) ? '' : ' missing'), text: s, onclick: () => see(full, 'term', s) })))));
   const L = linkedFrom(t);
   const nodes = (app.topic.map?.nodes || []).filter(n => (n.terms || []).some(x => termEntry(x) === t));
   const nLinks = L.parts.length + L.terms.length + L.pages.length + nodes.length;
-  if (nLinks) body.append(group(['Linked from', h('span', { class: 'count', text: String(nLinks) })], h('div', { class: 'group-b links-from' },
-    L.parts.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Part of' }), ...L.parts.map(g => termChip(g, full))) : null,
-    L.terms.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Terms' }), ...L.terms.map(g => termChip(g, full))) : null,
-    L.pages.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Pages' }), ...L.pages.map(pg => navLink(hrefTo('wiki', 'page', pg.name), { class: 'chip chip-btn', onclick: () => go('wiki', 'page', pg.name) }, icon('page'), pg.title))) : null,
-    nodes.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'On the map' }), ...nodes.map(n => navLink(hrefTo('map', n.id), { class: 'chip chip-btn', title: n.sub || '', onclick: () => go('map', n.id) }, icon('map'), n.label))) : null)));
-  if (L.pics.length) body.append(group(['Pictures from your lessons', h('span', { class: 'count', text: String(L.pics.length) })], h('div', { class: 'term-pics' },
+  if (nLinks) body.append(group([tr('Linked from'), h('span', { class: 'count', text: String(nLinks) })], h('div', { class: 'group-b links-from' },
+    L.parts.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('Part of') }), ...L.parts.map(g => termChip(g, full))) : null,
+    L.terms.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('Terms') }), ...L.terms.map(g => termChip(g, full))) : null,
+    L.pages.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('Pages') }), ...L.pages.map(pg => navLink(hrefTo('wiki', 'page', pg.name), { class: 'chip chip-btn', onclick: () => go('wiki', 'page', pg.name) }, icon('page'), pg.title))) : null,
+    nodes.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('On the map') }), ...nodes.map(n => navLink(hrefTo('map', n.id), { class: 'chip chip-btn', title: n.sub || '', onclick: () => go('map', n.id) }, icon('map'), n.label))) : null)));
+  if (L.pics.length) body.append(group([tr('Pictures from your lessons'), h('span', { class: 'count', text: String(L.pics.length) })], h('div', { class: 'term-pics' },
     ...L.pics.slice(0, full ? 999 : 6).map(p => h('div', { class: 'term-pic' }, rich(`![${p.alt}](${p.src})`, 'term-pic-img'),
-      navLink(hrefTo('learn', 'm', p.msg), { class: 'linkish small', text: 'from ' + shortId(p.msg), title: 'Open the message it was in', onclick: () => openDock('msg', p.msg) })))),
-    !full && L.pics.length > 6 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small', text: `All ${L.pics.length} in the wiki`, onclick: () => go('wiki', 'term', t.term) })) : null));
+      navLink(hrefTo('learn', 'm', p.msg), { class: 'linkish small', text: tr('from {id}', { id: shortId(p.msg) }), title: tr('Open the message it was in'), onclick: () => openDock('msg', p.msg) })))),
+    !full && L.pics.length > 6 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small', text: tr('All {n} in the wiki', { n: L.pics.length }), onclick: () => go('wiki', 'term', t.term) })) : null));
   const occ = occurrences(t);
   const refs = t.refs.map(id => app.d.byId.get(id)).filter(Boolean);
   const list = [...refs.map(e => ({ e, best: true })), ...occ.filter(o => !t.refs.includes(o.e.id)).map(o => ({ e: o.e }))];
   const firstOther = list.find(x => !x.best);
   const only = untaught(t);
-  body.append(group([only ? 'Mentioned in' : 'Explained in', h('span', { class: 'count', text: String(list.length) })],
+  body.append(group([only ? tr('Mentioned in') : tr('Explained in'), h('span', { class: 'count', text: String(list.length) })],
     h('div', { class: 'occ' }, ...list.slice(0, full ? 999 : 12).map(o => msgLine(o.e, t.term, o.best ? 'best' : o === firstOther ? 'first' : null)),
-      !full && list.length > 12 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small', text: `All ${list.length} in the wiki`, onclick: () => go('wiki', 'term', t.term) })) : null,
-      !list.length ? h('div', { class: 'empty-row', text: 'Not discussed in any message yet.' }) : null)));
+      !full && list.length > 12 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small', text: tr('All {n} in the wiki', { n: list.length }), onclick: () => go('wiki', 'term', t.term) })) : null,
+      !list.length ? h('div', { class: 'empty-row', text: tr('Not discussed in any message yet.') }) : null)));
   body.append(h('div', { class: 'actions' },
-    only ? h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(`Can you explain “${t.term}”? It has come up, but I haven't been taught it.`) }, icon('ask'), 'Explain this')
-      : h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(`Can you re-explain “${t.term}”? I forgot how it works.`) }, icon('ask'), 'Explain this again'),
-    full ? null : navLink(hrefTo('wiki', 'term', t.term), { class: 'btn', onclick: () => go('wiki', 'term', t.term) }, icon('wiki'), page ? 'Open its page' : 'Open in wiki')));
+    only ? h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(tr('Can you explain “{term}”? It has come up, but I haven\'t been taught it.', { term: t.term })) }, icon('ask'), tr('Explain this'))
+      : h('button', { class: 'btn writes', onclick: () => learn.prefillAsk(tr('Can you re-explain “{term}”? I forgot how it works.', { term: t.term })) }, icon('ask'), tr('Explain this again')),
+    full ? null : navLink(hrefTo('wiki', 'term', t.term), { class: 'btn', onclick: () => go('wiki', 'term', t.term) }, icon('wiki'), page ? tr('Open its page') : tr('Open in wiki'))));
 }
 function termChip(g, full) {
   const sk = g.skill ? skillById(app.topic.meta, g.skill) : null;
@@ -380,7 +381,7 @@ function termChip(g, full) {
 // a sub-term from `parts:`: level chip, name, its short definition
 function partRow(name, full) {
   const p = termEntry(name);
-  if (!p) return h('div', { class: 'part missing', title: 'No glossary entry yet' }, lvChip(0), h('span', { class: 'gl-term', text: name }), h('span', { class: 'gl-short', text: 'not in the glossary yet' }));
+  if (!p) return h('div', { class: 'part missing', title: tr('No glossary entry yet') }, lvChip(0), h('span', { class: 'gl-term', text: name }), h('span', { class: 'gl-short', text: tr('not in the glossary yet') }));
   const sk = p.skill ? skillById(app.topic.meta, p.skill) : null;
   return navLink(hrefTo('wiki', 'term', p.term), { class: 'part', onclick: () => see(full, 'term', p.term) }, lvChip(sk ? levelOf(sk.node) : 0),
     h('span', { class: 'gl-term' }, p.term, p.full ? h('span', { class: 'gl-full', text: plain(p.full, 80) }) : null),
@@ -389,51 +390,51 @@ function partRow(name, full) {
 export function msgLine(e, needle, badge) {
   return navLink(hrefTo('learn', 'm', e.id), { class: 'msgline', onclick: () => openDock('msg', e.id) },
     h('span', { class: 'msgline-id', text: shortId(e.id) }),
-    badge ? h('span', { class: 'badge badge-' + badge, text: badge === 'best' ? 'best explanation' : 'first' }) : h('span'),
+    badge ? h('span', { class: 'badge badge-' + badge, text: badge === 'best' ? tr('best explanation') : tr('first') }) : h('span'),
     h('span', { class: 'msgline-snip', text: snippet(e.text, needle) }));
 }
 
 export function skillPanel(body, id, { full = false } = {}) {
   const m = app.topic.meta, s = skillById(m, id);
-  if (!s) { body.append(h('div', { class: 'empty-row', text: `No skill ${id}` })); return; }
+  if (!s) { body.append(h('div', { class: 'empty-row', text: tr('No skill {id}', { id }) })); return; }
   const lv = levelOf(s.node);
   body.append(h('div', { class: 'title-block' },
     h('h2', {}, h('span', { class: 'sid', text: s.id }), s.name),
     h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, m.target), h('span', { text: `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` }),
-      m.focus === s.id ? h('span', { class: 'focus-tag', text: 'current focus' }) : null)));
+      m.focus === s.id ? h('span', { class: 'focus-tag', text: tr('current focus') }) : null)));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn btn-primary writes', onclick: () => learn.quickAction(`review ${s.id} (${s.name}): give me a review question`) }, icon('quiz'), 'Quiz me'),
-    h('button', { class: 'btn writes', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), 'Recap for me'),
-    full ? null : navLink(hrefTo('wiki', 'skill', s.id), { class: 'btn', onclick: () => go('wiki', 'skill', s.id) }, icon('wiki'), 'Wiki page')));
-  if (s.children?.length) body.append(group(['Subskills', h('span', { class: 'count', text: String(s.children.length) })], h('div', { class: 'kids' },
+    h('button', { class: 'btn btn-primary writes', onclick: () => learn.quickAction(`review ${s.id} (${s.name}): give me a review question`) }, icon('quiz'), tr('Quiz me')),
+    h('button', { class: 'btn writes', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), tr('Recap for me')),
+    full ? null : navLink(hrefTo('wiki', 'skill', s.id), { class: 'btn', onclick: () => go('wiki', 'skill', s.id) }, icon('wiki'), tr('Wiki page'))));
+  if (s.children?.length) body.append(group([tr('Subskills'), h('span', { class: 'count', text: String(s.children.length) })], h('div', { class: 'kids' },
     ...s.children.map(c => navLink(hrefTo('wiki', 'skill', c.id), { class: 'kid' + (levelOf(c) === 0 ? ' fog' : ''), title: c.name, onclick: () => see(full, 'skill', c.id) }, lvChip(levelOf(c)), h('span', { class: 'sid', text: c.id }), h('span', { text: c.name }))))));
   const deps = dependencies(m, s);
-  if (deps.needs.length || deps.unlocks.length) body.append(group('Builds on · leads to', h('div', { class: 'group-b deps' },
-    deps.needs.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Needs' }), ...deps.needs.map(d => depChip(d, full))) : null,
-    deps.unlocks.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: 'Unlocks' }), ...deps.unlocks.map(d => depChip(d, full))) : null)));
+  if (deps.needs.length || deps.unlocks.length) body.append(group(tr('Builds on · leads to'), h('div', { class: 'group-b deps' },
+    deps.needs.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('Needs') }), ...deps.needs.map(d => depChip(d, full))) : null,
+    deps.unlocks.length ? h('div', { class: 'deps-row' }, h('span', { class: 'deps-label', text: tr('Unlocks') }), ...deps.unlocks.map(d => depChip(d, full))) : null)));
   const ids0 = descendants(m, id);
   const notes = (app.topic.notes?.items || []).filter(n => n.skill && ids0.has(n.skill));
   const openN = notes.filter(n => n.status === 'open');
-  if (openN.length) body.append(group(['Tutor’s notes', h('span', { class: 'count', text: String(openN.length) })], h('div', { class: 'notes-list' }, ...openN.map(noteRow))));
-  if (s.summary) body.append(group('What you covered', h('div', { class: 'group-b' }, rich(s.summary, 'hl-scope'))));
-  if (s.notes) body.append(group('Notes', h('div', { class: 'group-b' }, rich(s.notes))));
-  if (s.misconceptions?.length) body.append(group('Misconceptions seen', h('div', { class: 'group-b' }, h('ul', { class: 'plain-list' }, ...s.misconceptions.map(x => h('li', { html: md(x, { inline: true }) }))))));
-  if (s.unknown?.length) body.append(group('Not covered yet', h('div', { class: 'group-b' }, h('ul', { class: 'plain-list fog-list' }, ...s.unknown.map(x => h('li', { html: md(x, { inline: true }) }))))));
+  if (openN.length) body.append(group([tr('Tutor’s notes'), h('span', { class: 'count', text: String(openN.length) })], h('div', { class: 'notes-list' }, ...openN.map(noteRow))));
+  if (s.summary) body.append(group(tr('What you covered'), h('div', { class: 'group-b' }, rich(s.summary, 'hl-scope'))));
+  if (s.notes) body.append(group(tr('Notes'), h('div', { class: 'group-b' }, rich(s.notes))));
+  if (s.misconceptions?.length) body.append(group(tr('Misconceptions seen'), h('div', { class: 'group-b' }, h('ul', { class: 'plain-list' }, ...s.misconceptions.map(x => h('li', { html: md(x, { inline: true }) }))))));
+  if (s.unknown?.length) body.append(group(tr('Not covered yet'), h('div', { class: 'group-b' }, h('ul', { class: 'plain-list fog-list' }, ...s.unknown.map(x => h('li', { html: md(x, { inline: true }) }))))));
   const ids = descendants(m, id), J = app.topic.journal;
   const fin = new Map([...app.d.grades.values()].map(g => [g.id, g]));   // a changed grade: once, as it stands (journal.js finalGrades)
   const hist = J.filter(e => (e.kind === 'level' || fin.has(e.id)) && !e._meta).map(e => fin.get(e.id) || e).filter(e => ids.has(String(e.skill)));
-  if (hist.length) body.append(group('Checks & level changes', h('div', { class: 'hist' }, ...hist.slice().reverse().map(e => h('div', { class: 'hist-row' },
+  if (hist.length) body.append(group(tr('Checks & level changes'), h('div', { class: 'hist' }, ...hist.slice().reverse().map(e => h('div', { class: 'hist-row' },
     h('span', { class: 'muted small', text: fmtDate(e.ts) }),
-    e.kind === 'level' ? h('span', { class: 'chip', text: `${e.skill}: ${e.from} → ${e.to}` }) : navLink(hrefTo('learn', 'm', e.target), { class: `badge verdict-${e.verdict}`, text: e.verdict, onclick: () => openDock('msg', e.target) }),
-    h('span', { class: 'small', text: (e.regraded ? `changed from ${e.regraded.from}: ` : '') + (e.reason || e.note || '') }))))));
+    e.kind === 'level' ? h('span', { class: 'chip', text: `${e.skill}: ${e.from} → ${e.to}` }) : navLink(hrefTo('learn', 'm', e.target), { class: `badge verdict-${e.verdict}`, text: ts(e.verdict), onclick: () => openDock('msg', e.target) }),
+    h('span', { class: 'small', text: (e.regraded ? tr('changed from {verdict}: ', { verdict: ts(e.regraded.from) }) : '') + (e.reason || e.note || '') }))))));
   const msgs = J.filter(e => e.role === 'tutor' && e.kind === 'message' && !e._meta && !e._held && e._skills.some(x => ids.has(x)));
-  body.append(group(['Explanations', h('span', { class: 'count', text: String(msgs.length) })], h('div', { class: 'occ' }, ...msgs.slice(0, full ? 999 : 15).map(e => msgLine(e, null)),
-    !full && msgs.length > 15 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'skill', id), { class: 'btn btn-small', text: `All ${msgs.length} in the wiki`, onclick: () => go('wiki', 'skill', id) })) : null,
-    !msgs.length ? h('div', { class: 'empty-row', text: 'No messages tagged with this skill yet.' }) : null)));
+  body.append(group([tr('Explanations'), h('span', { class: 'count', text: String(msgs.length) })], h('div', { class: 'occ' }, ...msgs.slice(0, full ? 999 : 15).map(e => msgLine(e, null)),
+    !full && msgs.length > 15 ? h('div', { class: 'group-b' }, navLink(hrefTo('wiki', 'skill', id), { class: 'btn btn-small', text: tr('All {n} in the wiki', { n: msgs.length }), onclick: () => go('wiki', 'skill', id) })) : null,
+    !msgs.length ? h('div', { class: 'empty-row', text: tr('No messages tagged with this skill yet.') }) : null)));
   const pages = (app.topic.pages || []).filter(pg => [...pg.text.matchAll(/\]\(skill:([^)\s]+)\)/g)].some(x => ids.has(x[1])));
-  if (pages.length) body.append(group(['Wiki pages', h('span', { class: 'count', text: String(pages.length) })], h('div', { class: 'group-b chips' }, ...pages.map(pg => navLink(hrefTo('wiki', 'page', pg.name), { class: 'chip chip-btn', text: pg.title, onclick: () => go('wiki', 'page', pg.name) })))));
+  if (pages.length) body.append(group([tr('Wiki pages'), h('span', { class: 'count', text: String(pages.length) })], h('div', { class: 'group-b chips' }, ...pages.map(pg => navLink(hrefTo('wiki', 'page', pg.name), { class: 'chip chip-btn', text: pg.title, onclick: () => go('wiki', 'page', pg.name) })))));
   const terms = app.topic.glossary.filter(t => (t.skills || []).some(x => ids.has(String(x))));
-  if (terms.length) body.append(group(['Terms', h('span', { class: 'count', text: String(terms.length) })], h('div', { class: 'group-b chips' }, ...terms.map(t => navLink(hrefTo('wiki', 'term', t.term), { class: 'chip chip-btn', text: t.term, onclick: () => see(full, 'term', t.term) })))));
+  if (terms.length) body.append(group([tr('Terms'), h('span', { class: 'count', text: String(terms.length) })], h('div', { class: 'group-b chips' }, ...terms.map(t => navLink(hrefTo('wiki', 'term', t.term), { class: 'chip chip-btn', text: t.term, onclick: () => see(full, 'term', t.term) })))));
 }
 
 // ---------------------------------------------------------------- skill dependencies (topic.json `needs`)
@@ -445,11 +446,11 @@ export function dependencies(meta, s) {
   return { needs, unlocks };
 }
 function depChip(d, full) {
-  if (d.foundation) return navLink(hrefTo('tree', d.id), { class: 'chip chip-btn chip-found', title: `Foundation (outside this topic): ${d.foundation.name}${d.foundation.why ? ' · ' + d.foundation.why : ''}`, onclick: () => go('tree', d.id) },
+  if (d.foundation) return navLink(hrefTo('tree', d.id), { class: 'chip chip-btn chip-found', title: tr('Foundation (outside this topic): {name}', { name: d.foundation.name }) + (d.foundation.why ? ' · ' + d.foundation.why : ''), onclick: () => go('tree', d.id) },
     lvChip(d.foundation.level ?? 0), d.foundation.name);
   if (!d.skill) return h('span', { class: 'chip missing', text: d.id });
   const lv = levelOf(d.skill.node);
-  return navLink(hrefTo('wiki', 'skill', d.id), { class: 'chip chip-btn' + (lv < 2 ? ' chip-weak' : ''), title: lv < 2 ? 'Below level 2: worth firming up first' : '', onclick: () => see(full, 'skill', d.id) }, lvChip(lv), `${d.id} ${d.skill.name}`);
+  return navLink(hrefTo('wiki', 'skill', d.id), { class: 'chip chip-btn' + (lv < 2 ? ' chip-weak' : ''), title: lv < 2 ? tr('Below level 2: worth firming up first') : '', onclick: () => see(full, 'skill', d.id) }, lvChip(lv), `${d.id} ${d.skill.name}`);
 }
 
 // ---------------------------------------------------------------- tutor's notes (notes.json)
@@ -457,11 +458,11 @@ export const NOTE_KIND = { review: ['Re-test', 'quiz'], hole: ['Possible gap', '
 // a note is about a skill, or about a foundation (knowledge from outside the topic, e.g. chemistry)
 function noteSkillChip(id) {
   const fd = (app.topic.meta.foundations || []).find(f => f.id === id);
-  if (fd) return navLink(hrefTo('tree', id), { class: 'chip chip-btn chip-found', text: fd.name, title: `Foundation (outside this topic): ${fd.name}`, onclick: () => go('tree', id) });
+  if (fd) return navLink(hrefTo('tree', id), { class: 'chip chip-btn chip-found', text: fd.name, title: tr('Foundation (outside this topic): {name}', { name: fd.name }), onclick: () => go('tree', id) });
   return navLink(hrefTo('wiki', 'skill', id), { class: 'chip chip-btn', text: id, title: skillById(app.topic.meta, id)?.name || '', onclick: () => openDock('skill', id) });
 }
 export function noteRow(n) {
-  const [label, ic] = NOTE_KIND[n.kind] || [n.kind, 'dot'];
+  const [name, ic] = NOTE_KIND[n.kind] || [n.kind, 'dot'], label = tr(name);   // (NOTE_KIND stays English: wiki.js builds on its words)
   const due = n.due && n.status === 'open' && n.due <= new Date().toISOString().slice(0, 10);
   return h('div', { class: `note-row note-${n.kind}` + (n.status === 'done' ? ' done' : '') },
     h('span', { class: 'note-kind', title: label }, icon(ic), label),
@@ -469,21 +470,21 @@ export function noteRow(n) {
       n.outcome ? h('span', { class: 'muted small', text: ' → ' + n.outcome }) : null),
     h('span', { class: 'note-meta' },
       n.skill ? noteSkillChip(n.skill) : null,
-      n.ref ? navLink(hrefTo('learn', 'm', n.ref), { class: 'icon-btn', title: 'The message it came from', onclick: () => openDock('msg', n.ref) }, icon('link')) : null,
-      n.due && n.status === 'open' ? h('span', { class: 'small ' + (due ? 'note-due' : 'muted'), text: due ? 'due' : 'due ' + fmtDate(n.due) }) : null,
-      n.status === 'done' ? h('span', { class: 'muted small', text: n.closed ? fmtDate(n.closed) : 'done' }) : null));
+      n.ref ? navLink(hrefTo('learn', 'm', n.ref), { class: 'icon-btn', title: tr('The message it came from'), onclick: () => openDock('msg', n.ref) }, icon('link')) : null,
+      n.due && n.status === 'open' ? h('span', { class: 'small ' + (due ? 'note-due' : 'muted'), text: due ? tr('due') : tr('due {date}', { date: fmtDate(n.due) }) }) : null,
+      n.status === 'done' ? h('span', { class: 'muted small', text: n.closed ? fmtDate(n.closed) : tr('done') }) : null));
 }
 
 const DOCK = {
   fterm: (b, id) => foreignTerm(b, id),
   report: (b, file) => {
-    const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: 'Loading…' }));
+    const box = h('div', { class: 'group-b' }, h('div', { class: 'muted', text: tr('Loading…') }));
     b.append(h('div', { class: 'report' }, box));
     getJSON('/api/report/' + encodeURIComponent(file)).then(j => {
       box.replaceChildren(rich(j.text, 'hl-scope report-md'));
       // the run's progress log, step by step (joblog.js)
-      if (j.log) box.before(h('div', { class: 'actions' }, h('button', { class: 'btn btn-small', id: 'reportLog', onclick: () => openDock('joblog', j.log) }, icon('progress'), 'Progress log of this run')));
-    }).catch(e => box.replaceChildren(h('div', { class: 'error', text: e.message })));
+      if (j.log) box.before(h('div', { class: 'actions' }, h('button', { class: 'btn btn-small', id: 'reportLog', onclick: () => openDock('joblog', j.log) }, icon('progress'), tr('Progress log of this run'))));
+    }).catch(e => box.replaceChildren(h('div', { class: 'error', text: ts(e.message) })));
   },
   joblog: (b, id) => logPanel(b, id),
   term: (b, id) => termPanel(b, id),
@@ -491,10 +492,10 @@ const DOCK = {
   node: (b, id) => mapView.nodePanel(b, id, app),
   msg: (b, id) => {
     const e = app.d.byId.get(id);
-    if (!e) { b.append(h('div', { class: 'empty-row', text: `Message ${id} not found` })); return; }
+    if (!e) { b.append(h('div', { class: 'empty-row', text: tr('Message {id} not found', { id }) })); return; }
     b.append(h('div', { class: 'actions' },
-      navLink(hrefTo('learn', 'm', e.id), { class: 'btn btn-small', onclick: () => learn.reveal(e.id) }, icon('learn'), 'Show in conversation'),
-      h('button', { class: 'btn btn-small', onclick: () => { togglePin(id); renderDock(); } }, icon('pin'), isPinned(id) ? 'Unpin' : 'Pin')));
+      navLink(hrefTo('learn', 'm', e.id), { class: 'btn btn-small', onclick: () => learn.reveal(e.id) }, icon('learn'), tr('Show in conversation')),
+      h('button', { class: 'btn btn-small', onclick: () => { togglePin(id); renderDock(); } }, icon('pin'), isPinned(id) ? tr('Unpin') : tr('Pin'))));
     b.append(learn.messageNode(e, { compact: true }));
   },
 };
@@ -530,7 +531,7 @@ export function findBlock(root, name) {
   const el = all[(+m[2] || 1) - 1];
   if (!el) return null;
   const row = m[3] && m[1] === 'table' ? el.querySelectorAll('tbody tr')[+m[3] - 1] : null;
-  return { el, row, label: `${m[1] === 'table' ? 'table' : 'figure'}${all.length > 1 ? ' ' + (+m[2] || 1) : ''}${row ? `, row ${+m[3]}` : ''}` };
+  return { el, row, label: `${m[1] === 'table' ? tr('table|block') : tr('figure|block')}${all.length > 1 ? ' ' + (+m[2] || 1) : ''}${row ? tr(', row {n}', { n: +m[3] }) : ''}` };
 }
 // what msg:#table looks in: the message the link stands in, else the whole text around it (a wiki page)
 export function blockRoot(t) {
@@ -554,8 +555,8 @@ export function hoverCard(t) {
     const [name, detail] = splitMore(t.dataset.more);
     return h('div', { class: 'hc-more' },
       h('div', { class: 'hc-head' }, h('span', { class: 'hc-more-said', text: t.textContent }),
-        name ? h('span', { class: 'hc-more-is', text: 'is called' }) : null, name ? h('b', { class: 'hc-more-name', html: md(name, { inline: true }) }) : null,
-        h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: 'more · optional' })),
+        name ? h('span', { class: 'hc-more-is', text: tr('is called') }) : null, name ? h('b', { class: 'hc-more-name', html: md(name, { inline: true }) }) : null,
+        h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: tr('more · optional') })),
       detail ? rich(detail, 'hc-body hl-scope') : null);
   }
   // a tip written for this one message ([text](tip:…)): the same card as a glossary term
@@ -563,7 +564,7 @@ export function hoverCard(t) {
     return h('div', {},
       // (tip-again: the same words, explained with this note in an earlier message: rich.js linkTerms)
       h('div', { class: 'hc-head' }, h('b', { text: t.textContent }), h('span', { class: 'spacer' }),
-        h('span', { class: 'hc-kind', text: t.dataset.from ? `note from #${t.dataset.from.split('.')[1] || t.dataset.from}` : 'in this message' })),
+        h('span', { class: 'hc-kind', text: t.dataset.from ? tr('note from #{id}', { id: t.dataset.from.split('.')[1] || t.dataset.from }) : tr('in this message') })),
       rich(t.dataset.tip || '', 'hc-body hl-scope'));
   }
   if (t.classList.contains('term') || t.dataset.ref === 'term') {
@@ -576,25 +577,25 @@ export function hoverCard(t) {
         e.full ? h('span', { class: 'hc-full', html: '— ' + md(e.full, { inline: true }) }) : null,
         h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null),
       rich(e.short, 'hc-body hl-scope', { terms: false }),
-      e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: 'Built from' }),
+      e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: tr('Built from') }),
         ...e.parts.map(p => termEntry(p) ? h('a', { class: 'ref ref-term', href: refHref('term', p) || '#', draggable: 'false', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
-      h('div', { class: 'hc-foot', text: `${untaught(e) ? 'Mentioned in' : 'Explained in'} ${occ.length} message${occ.length === 1 ? '' : 's'}${untaught(e) ? ', not explained yet' : ''}${termPage(e) ? ' · has its own page' : ''} · click for details` }));
+      h('div', { class: 'hc-foot', text: `${untaught(e) ? tn(occ.length, 'Mentioned in {n} message', 'Mentioned in {n} messages') + tr(', not explained yet') : tn(occ.length, 'Explained in {n} message', 'Explained in {n} messages')}${termPage(e) ? ' · ' + tr('has its own page') : ''} · ${tr('click for details')}` }));
   }
   if (t.dataset.ref === 'msg') {
     // a message of another topic: fetched (a promise; rich.js shows the card when it is there), drawn with that topic's images
     const r = msgRef(t.dataset.id);
     if (r.slug) return otherMsg(r.slug, r.id).then(x => withMedia(x.topic, x.media, () => msgCard(t, x.entry, x)),
-      err => h('div', { class: 'hc-body muted', text: err.message }));
+      err => h('div', { class: 'hc-body muted', text: ts(err.message) }));
     return msgCard(t, r.id ? app.d.byId.get(r.id) : null, null);
   }
   if (t.dataset.ref === 'skill') {
     const fd = (app.topic.meta.foundations || []).find(f => f.id === t.dataset.id);
     if (fd) return h('div', {}, h('div', { class: 'hc-head' }, lvChip(fd.level ?? 0), h('b', { text: fd.name })),
-      h('div', { class: 'hc-body' + (fd.why ? '' : ' muted'), text: fd.why ? `Foundation (from outside this topic): ${fd.why}` : 'Foundation: knowledge from outside this topic' }));
+      h('div', { class: 'hc-body' + (fd.why ? '' : ' muted'), text: fd.why ? tr('Foundation (from outside this topic): {why}', { why: fd.why }) : tr('Foundation: knowledge from outside this topic') }));
     const s = skillById(app.topic.meta, t.dataset.id);
     if (!s) return null;
     return h('div', {}, h('div', { class: 'hc-head' }, lvChip(levelOf(s.node)), h('b', { text: `${s.id} ${s.name}` })),
-      s.summary ? rich(s.summary, 'hc-body', { terms: false }) : h('div', { class: 'hc-body muted', text: 'No summary yet' }));
+      s.summary ? rich(s.summary, 'hc-body', { terms: false }) : h('div', { class: 'hc-body muted', text: tr('No summary yet') }));
   }
   return null;
 }
@@ -602,8 +603,8 @@ export function hoverCard(t) {
 // The card of a msg: link. e: the message (null: not found, or msg:#table, a block of the text the
 // link stands in); from: { topic, title } when it is another topic's.
 function msgCard(t, e, from) {
-  const who = e => (e.role === 'tutor' ? 'Tutor' : 'You');
-  const topicTag = from ? h('span', { class: 'hc-topic', title: `A message of another topic: ${from.title}`, text: from.title }) : null;
+  const who = e => (e.role === 'tutor' ? tr('Tutor') : tr('You'));
+  const topicTag = from ? h('span', { class: 'hc-topic', title: tr('A message of another topic: {title}', { title: from.title }), text: from.title }) : null;
   if (t.dataset.block) {
     // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
     // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
@@ -615,13 +616,13 @@ function msgCard(t, e, from) {
       (e0 ? b.row : b.row && el.querySelectorAll('tbody tr')[[...b.el.querySelectorAll('tbody tr')].indexOf(b.row)])?.classList.add('hc-row');
       for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
       full.replaceChildren(el);
-      return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? who(e0) : 'Here' }),
+      return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? who(e0) : tr('Here') }),
         topicTag, e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
-        full, h('div', { class: 'hc-foot', text: !e0 ? 'Click to go to it' : from ? `Click to open ${from.title} at this place` : 'Click to open the message at this place' }));
+        full, h('div', { class: 'hc-foot', text: !e0 ? tr('Click to go to it') : from ? tr('Click to open {title} at this place', { title: from.title }) : tr('Click to open the message at this place') }));
     }
   }
-  if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !msgRef(t.dataset.id).id ? 'Not found in this message' : 'Message not found' });
+  if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !msgRef(t.dataset.id).id ? tr('Not found in this message') : tr('Message not found') });
   return h('div', {}, h('div', { class: 'hc-head' }, h('b', { text: who(e) }), topicTag, h('span', { class: 'muted small', text: shortId(e.id) })),
     rich(previewSource(e.text), 'hc-body hc-msg hl-scope', { terms: false }),
-    h('div', { class: 'hc-foot', text: from ? `Click to open ${from.title} at this message` : 'Click to open in the side panel' }));
+    h('div', { class: 'hc-foot', text: from ? tr('Click to open {title} at this message', { title: from.title }) : tr('Click to open in the side panel') }));
 }

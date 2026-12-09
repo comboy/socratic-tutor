@@ -25,6 +25,7 @@
 import { h } from './core.js';
 import { plainNames as plain } from '../js/markup.js';
 import { topicSlug } from '../js/md.js';
+import { t } from '../js/i18n.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // Where the learner left a scene survives re-renders of the page (a message drawn again, the side
@@ -207,11 +208,11 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
 
   // ---- controls: the same on every scene
   const B = (cls, label, title, fn) => h('button', { type: 'button', class: 'btn btn-small ' + cls, title, onclick: e => { e.stopPropagation(); fn(); } }, label);
-  const back = B('', '◀ Back', 'Back one step (←)', () => rest(Math.ceil(st.t - 1e-6) - 1));
-  const main = B('btn-primary sc-main', '', 'Play the next step (→ or space)', () => primary());
-  const all = B('btn-quiet', '▶▶ Play all', 'Play every step in a row, pausing on each', () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
+  const back = B('', t('◀ Back'), t('Back one step (←)'), () => rest(Math.ceil(st.t - 1e-6) - 1));
+  const main = B('btn-primary sc-main', '', t('Play the next step (→ or space)'), () => primary());
+  const all = B('btn-quiet', t('▶▶ Play all'), t('Play every step in a row, pausing on each'), () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
   // one dot per step, the current one filled (click = play that step)
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: `Step ${k + 1}: ${plain(s.title)}`, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: t('Step {n}: {title}', { n: k + 1, title: plain(s.title) }), onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
   const where = h('span', { class: 'sc-where' });
   if (capped) bar.hidden = true;
   else if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
@@ -242,9 +243,9 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   }, 0);
   let shownCap = -1;
   function frame() {
-    const t = st.t, i = N ? Math.min(N - 1, Math.floor(t)) : 0;
-    const at = id => clamp(t - idx(id));
-    const f = { t, i, id: steps[i]?.id, p: N ? clamp(t - i) : 0, clock: still ? 1.3 + t * 1.9 : st.clock, at, seg: (id, a, b) => clamp((at(id) - a) / (b - a)), is: id => idx(id) === capIndex(), still };
+    const now = st.t, i = N ? Math.min(N - 1, Math.floor(now)) : 0;
+    const at = id => clamp(now - idx(id));
+    const f = { t: now, i, id: steps[i]?.id, p: N ? clamp(now - i) : 0, clock: still ? 1.3 + now * 1.9 : st.clock, at, seg: (id, a, b) => clamp((at(id) - a) / (b - a)), is: id => idx(id) === capIndex(), still };
     if (drawFn) drawFn(f);
     const c = capIndex();
     if (c !== shownCap) {
@@ -255,9 +256,9 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
       if (steps[c]?.hl) ctx.highlight(steps[c].hl);
       for (const [id, node] of named) if (stepRules(id)) enable(node, !offNow(id));
     }
-    const atRest = !st.playing, end = t >= limit - 1e-6;
-    main.textContent = st.playing ? '❚❚ Pause' : end ? '↻ Replay' : t <= 0 ? '▶ Play' : 'Next ▶';
-    back.disabled = t <= 0 && atRest;
+    const atRest = !st.playing, end = now >= limit - 1e-6;
+    main.textContent = st.playing ? t('❚❚ Pause') : end ? t('↻ Replay') : now <= 0 ? t('▶ Play') : t('Next ▶');
+    back.disabled = now <= 0 && atRest;
     box.classList.toggle('sc-playing', st.playing);
   }
   function tick(ts) {

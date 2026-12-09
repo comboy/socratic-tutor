@@ -9,6 +9,7 @@
 //   editable: true, id: "state key" }. layers[i] = { Wq, Wk, Wv (d×dh), Wo (dh×d), Wup (d×f),
 //   Wdown (f×d), units: [f names] }. tokens must be words from vocab (embed has one row per vocab word).
 import { register, registry, h } from './core.js';
+import { t as tr } from '../js/i18n.js';   // (t is the selected token throughout this file)
 
 export const DEFAULTS = {
   tokens: ['the', 'river', 'bank'],
@@ -149,8 +150,8 @@ register('residual', (el, spec, ctx) => {
 
   // ---------------------------------------------------------- shell
   const tokSeg = h('div', { class: 'seg rs-toks no-terms' });
-  const prev = h('button', { class: 'btn btn-small', text: '← Prev', onclick: () => go(st.step - 1) });
-  const next = h('button', { class: 'btn btn-small btn-primary', text: 'Next →', onclick: () => go(st.step + 1) });
+  const prev = h('button', { class: 'btn btn-small', text: tr('← Prev'), onclick: () => go(st.step - 1) });
+  const next = h('button', { class: 'btn btn-small btn-primary', text: tr('Next →'), onclick: () => go(st.step + 1) });
   const where = h('div', { class: 'rs-where' });
   const track = h('div', { class: 'rs-track no-terms' });
   const stream = h('div', { class: 'rs-stream no-terms' });
@@ -159,8 +160,8 @@ register('residual', (el, spec, ctx) => {
   const panel = (title, note, ...kids) => h('div', { class: 'rs-panel' },
     h('div', { class: 'rs-ph no-terms' }, h('span', { class: 'rs-pt', html: ctx.inline(title) }), h('span', { class: 'spacer' }), note), ...kids);
   const legend = h('span', { class: 'rs-legend' },
-    h('span', { class: 'rs-lg rs-lg-read', text: 'read' }), h('span', { class: 'rs-lg rs-lg-write', text: 'written' }),
-    h('span', { class: 'rs-lg rs-lg-future', text: 'not yet computed' }), h('span', { class: 'rs-lg rs-lg-chg', text: 'changed by your edit' }));
+    h('span', { class: 'rs-lg rs-lg-read', text: tr('read|legend') }), h('span', { class: 'rs-lg rs-lg-write', text: tr('written|legend') }),
+    h('span', { class: 'rs-lg rs-lg-future', text: tr('not yet computed') }), h('span', { class: 'rs-lg rs-lg-chg', text: tr('changed by your edit') }));
   el.append(
     h('div', { class: 'rs-bar no-terms' }, h('span', { class: 'rs-bar-label', text: 'Token' }), tokSeg, h('span', { class: 'spacer' }), where, h('span', { class: 'rs-nav' }, prev, next)),
     track,
@@ -227,9 +228,9 @@ register('residual', (el, spec, ctx) => {
       ...LAY.map((_, l) => h('div', { class: 'rs-gh rs-gap', style: 'grid-column: span 4', text: `layer ${l + 1}` })));
     grid.append(h('div', { class: 'rs-blank', style: 'grid-column: span 2' }), ...I.map((x, sg) => h('button', {
       class: `rs-stg rs-${x.kind}` + (x.gap ? ' rs-gap' : '') + (x.future ? ' future' : '') + (sg === s.writes ? ' cur' : ''),
-      style: `--c: var(${TYPE[x.type]})`, 'data-k': x.type, title: x.desc + ' · click: jump to the step that computes it', html: ctx.inline(x.lab), onclick: () => go(writesAt[sg]) })));
+      style: `--c: var(${TYPE[x.type]})`, 'data-k': x.type, title: x.desc + tr(' · click: jump to the step that computes it'), html: ctx.inline(x.lab), onclick: () => go(writesAt[sg]) })));
     T.forEach((w, j) => {
-      grid.append(h('button', { class: 'rs-tokl' + (j === t ? ' on' : ''), 'data-k': w, title: `select ${w}`, onclick: () => pick(j) }, w),
+      grid.append(h('button', { class: 'rs-tokl' + (j === t ? ' on' : ''), 'data-k': w, title: tr('select {token}', { token: w }), onclick: () => pick(j) }, w),
         h('div', { class: 'rs-diml' + (j === t ? ' on' : '') }, ...D.map(d => h('span', { 'data-k': d, text: d }))));
       I.forEach((x, sg) => {
         const vals = stage(m, sg)[j], was = stage(base, sg)[j];
@@ -429,7 +430,7 @@ register('residual', (el, spec, ctx) => {
     });
     tweak.replaceChildren(
       h('div', { class: 'rs-tw-h' }, h('span', {}, 'Embedding row of ', h('b', { 'data-k': T[t], text: T[t] }), ` (E[${row}]). Try `, h('i', { text: hint(t) }), '.'),
-        h('span', { class: 'spacer' }), h('button', { class: 'btn btn-small', text: 'Reset all', disabled: !changed, onclick: () => { st.embed = cfg.embed.map(r => r.slice()); recompute(); drawTweak(); } })),
+        h('span', { class: 'spacer' }), h('button', { class: 'btn btn-small', text: tr('Reset all'), disabled: !changed, onclick: () => { st.embed = cfg.embed.map(r => r.slice()); recompute(); drawTweak(); } })),
       sl);
   }
   const hint = t => (T[t] === 'river' ? 'water → 0: no shore-sense for river after layer 1, so bank gets none in layer 2'

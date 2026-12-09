@@ -44,6 +44,7 @@ in order, improving the app, deciding what to do next) is the agents' job, done 
 - **Tutor** (started by `bin/learn` with a prompt pointing here): `docs/protocol.md` (the loop:
   `bin/learn resume / wait / post`), `docs/method.md` (how to teach), `docs/bootstrap.md` (new
   topics), `docs/formats.md` (file formats and the markdown the UI renders, read on demand).
+  When config.json sets `"language"`, everything the learner reads is in it (`app/store.js`, `learnerBrief`).
 - **Background job** (`bin/learn away` or the UI's "I'm going away" button, run headless): one
   maintenance session (`docs/jobs/maintain.md`) looks at the whole system and what's waiting,
   does small things itself and hands larger work to subagents briefed with the other guides

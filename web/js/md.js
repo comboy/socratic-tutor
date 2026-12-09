@@ -20,6 +20,7 @@
 import { commonsName } from './commons.js';
 import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
+import { t as tr } from './i18n.js';   // (tr: `t` is a local name in several functions here)
 
 const KATEX_OPTS = {
   throwOnError: false,
@@ -38,7 +39,7 @@ export function esc(s) {
 }
 
 const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'details', 'example', 'tip', 'fog', 'aside', 'nitty', 'private']);
-const LABELS = { question: 'Question', note: 'Note', recap: 'Recap', insight: 'Insight', warn: 'Careful', example: 'Example', tip: 'Tip', fog: 'Not covered yet', aside: 'Aside' };
+const LABELS = { question: tr('Question'), note: tr('Note'), recap: tr('Recap'), insight: tr('Insight'), warn: tr('Careful'), example: tr('Example'), tip: tr('Tip'), fog: tr('Not covered yet'), aside: tr('Aside') };
 
 const CLOSE = { details: '</div></details>', nitty: '</div></details>', private: '</div>' };
 // A choice question's options (choice.js): the first run of two or more "- [ ] …" lines in a
@@ -82,10 +83,10 @@ function containers(src, { question = false } = {}) {
       const type = open[1], title = open[2].trim();
       stack.push(type);
       if (type === 'question') { choiceDone = false; multi = multiFrom(i + 1); }
-      if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${esc(title || 'More')}</summary><div class="callout-body">`, '');
+      if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${esc(title || tr('More'))}</summary><div class="callout-body">`, '');
       // the nitty-gritty (the learner, 2026-12-04): how it really goes, step by step, for a peek; folded,
       // and saying on its fold that nothing in it is to be remembered, so skipping it costs nothing
-      else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">Nitty-gritty</span><span class="nitty-title">${esc(title)}</span><span class="nitty-note">optional · nothing here to remember</span></summary><div class="callout-body">`, '');
+      else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">${esc(tr('Nitty-gritty'))}</span><span class="nitty-title">${esc(title)}</span><span class="nitty-note">${esc(tr('optional · nothing here to remember'))}</span></summary><div class="callout-body">`, '');
       // personal health content: nothing on screen says so (display: contents); a shared view drops it (markup.js withoutPrivate)
       else if (type === 'private') out.push('', '<div class="private-part">', '');
       else out.push('', `<div class="callout callout-${type}"><div class="callout-label">${esc(title || LABELS[type])}</div><div class="callout-body">`, '');
@@ -214,7 +215,7 @@ function makeRenderer() {
     const loc = localImage(String(href || ''));
     if (!loc) return marked.Renderer.prototype.image.call(r, href, title, text);
     const i = loc.info, cap = text || title || '';
-    const credit = i ? [i.author, i.license].filter(Boolean).map(esc).join(' · ') + (i.source ? ` · <a href="${esc(i.source)}" target="_blank" rel="noopener">source</a>` : '') : '';
+    const credit = i ? [i.author, i.license].filter(Boolean).map(esc).join(' · ') + (i.source ? ` · <a href="${esc(i.source)}" target="_blank" rel="noopener">${esc(tr('source'))}</a>` : '') : '';
     return `<span class="media-fig"${loc.w ? ` style="--w:${loc.w}px"` : ''}><img src="${loc.src}" alt="${text}" loading="lazy"><span class="media-cap">${cap ? `<span class="media-cap-text">${cap}</span>` : ''}${credit ? `<span class="media-credit">${credit}</span>` : ''}</span></span>`;
   };
   r.link = (href, title, text) => {
@@ -275,8 +276,8 @@ export function md(src, { inline = false, question = false } = {}) {
 // display maths, so the preview can't show a half-parsed block.
 const VIZ_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*viz[ \t]+([A-Za-z0-9_-]+)[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm;
 export function previewSource(src, max = 1400) {
-  let t = String(src || '').replace(VIZ_FENCE, (_, f, type) => `\n<div class="viz-ph">${type.toLowerCase() === 'js' ? 'Drawing' : `Diagram (${esc(type.toLowerCase())})`} · open the message to see it</div>\n`)
-    .replace(/!\[([^\]\n]*)\]\(visual:[^)\s]+\)/g, (_, cap) => `\n<div class="viz-ph">Animation${cap ? ': ' + esc(cap) : ''} · open the message to see it</div>\n`);
+  let t = String(src || '').replace(VIZ_FENCE, (_, f, type) => `\n<div class="viz-ph">${type.toLowerCase() === 'js' ? tr('Drawing') : tr('Diagram ({type})', { type: esc(type.toLowerCase()) })} · ${tr('open the message to see it')}</div>\n`)
+    .replace(/!\[([^\]\n]*)\]\(visual:[^)\s]+\)/g, (_, cap) => `\n<div class="viz-ph">${tr('Animation')}${cap ? ': ' + esc(cap) : ''} · ${tr('open the message to see it')}</div>\n`);
   if (t.length <= max) return t;
   t = t.slice(0, max);
   const para = t.lastIndexOf('\n\n');
@@ -295,8 +296,8 @@ export function previewSource(src, max = 1400) {
 // Plain text preview of markdown (for lists / search results)
 export function plain(src, n = 200) {
   const t = String(src || '')
-    .replace(/```[\s\S]*?```/g, ' [code] ')
-    .replace(/\$\$[\s\S]*?\$\$/g, ' [formula] ')
+    .replace(/```[\s\S]*?```/g, ` ${tr('[code]')} `)
+    .replace(/\$\$[\s\S]*?\$\$/g, ` ${tr('[formula]')} `)
     .replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/g, '$1')
     .replace(/\{\{([^|}]+)(\|[^}]*)?\}\}/g, '$1')
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))+\)/g, '$1')

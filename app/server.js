@@ -201,6 +201,15 @@ const routes = {
   // New topic from the browser: scaffold it, journal the learner's request as a START message and
   // queue it. The tutor (on a topic switch, a fresh session) builds the skill tree and runs the
   // diagnostic, as docs/bootstrap.md says.
+  // The learner's language, chosen on the new-topic page while there is no topic yet (store.js
+  // languageOpen): saved to config.json, and the page reloads in it.
+  'POST /api/language': async (req) => {
+    const b = await readBody(req);
+    const language = S.setLanguage(b.language);
+    log(`language: ${language}`);
+    broadcast({ type: 'language', language });
+    return { language };
+  },
   'POST /api/topics/new': async (req) => {
     const b = await readBody(req);
     const goal = String(b.goal || '').trim();
@@ -210,8 +219,10 @@ const routes = {
     S.createTopic(slug, title, { goal });
     primeSeen(slug);
     const lines = [goal];
-    if (String(b.why || '').trim()) lines.push('', `**What for / how deep:** ${String(b.why).trim()}`);
-    if (String(b.know || '').trim()) lines.push('', `**What I already know:** ${String(b.know).trim()}`);
+    // (their own first message: its labels in their language)
+    const L = S.uiLanguage() === 'pl' ? ['Po co i jak dokładnie', 'Co już wiem'] : ['What for / how deep', 'What I already know'];
+    if (String(b.why || '').trim()) lines.push('', `**${L[0]}:** ${String(b.why).trim()}`);
+    if (String(b.know || '').trim()) lines.push('', `**${L[1]}:** ${String(b.know).trim()}`);
     const [saved] = S.appendJournal(slug, [{ role: 'user', kind: 'start', text: lines.join('\n') }]);
     S.enqueue(saved);
     broadcast({ type: 'topics' });
@@ -586,6 +597,7 @@ async function handle(req, res) {
       return src == null ? send(res, 404, 'no such visual', 'text/plain') : send(res, 200, src, 'text/javascript; charset=utf-8');
     }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
+    if (p === '/js/settings.js') return send(res, 200, P.settingsJs({ choose: S.languageOpen() }), 'text/javascript; charset=utf-8');
     // static
     let file = path.normalize(path.join(WEB, p === '/' ? 'index.html' : p));
     if (!file.startsWith(WEB)) return send(res, 403, 'forbidden', 'text/plain');
@@ -717,9 +729,10 @@ function restart(reason) {
   setTimeout(() => process.exit(0), 100);
 }
 function titleFrom(goal) {
-  const t = goal.replace(/^(i (want|would like|'d like) to (learn|understand|know)( about| how)?|teach me( about)?|learn( about)?|how (do|does))\s+/i, '').replace(/[.?!].*$/s, '').trim();
+  const t = goal.replace(/^(i (want|would like|'d like) to (learn|understand|know)( about| how)?|teach me( about)?|learn( about)?|how (do|does))\s+/i, '')
+    .replace(/^(chc(ę|e|iał(a|)bym)( się)? (nauczyć|dowiedzieć|zrozumieć)( się)?( czegoś)?( o| o tym,?| jak)?|naucz mnie( o)?)\s+/i, '').replace(/[.?!].*$/s, '').trim();
   const short = t.split(/\s+/).slice(0, 6).join(' ');
-  return short ? short[0].toUpperCase() + short.slice(1) : 'New topic';
+  return short ? short[0].toUpperCase() + short.slice(1) : S.uiLanguage() === 'pl' ? 'Nowy temat' : 'New topic';
 }
 
 function start() {

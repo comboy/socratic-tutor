@@ -263,6 +263,14 @@ a minimalist "modern web" page.
   moves to a after a send, the desk lesson keeps its question, and with nothing waiting a bar asks
   the tutor for reviews or reading (`learn.js` `phoneLine`, `docs/method.md` "Teaching to the
   phone"). A desktop window made narrow gets the layout, not the phone's line.
+- **In the learner's language.** English or Polish so far (config.json `"language"`, chosen on
+  the first screen before the first topic, and then kept: the topics, notes and wiki are written
+  in it, and a UI in another language than its content reads worse than either). Strings stay
+  English in the code and go through `t()` / `tn()` / `ts()` (`web/js/i18n.js`); the English
+  text is the key, so with no dictionary nothing changes and an untranslated string shows in
+  English rather than breaking. Add the Polish entry (`web/i18n/pl/`) with the string;
+  `test/i18n.mjs` (run by `bin/learn test`) lists the keys without one. Polish wording: informal
+  "ty", and no form that assumes the reader's gender.
 - **No dependencies, no build step,** so anyone can clone it and run it. Plain ES modules; d3,
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.

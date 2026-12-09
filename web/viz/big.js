@@ -21,6 +21,7 @@
 // entry is taken back, so the next Back is a real one, not a press that does nothing.
 // (Back over a picture's entry stays in the app when Chrome dropped the one under it: js/back.js)
 import { backOver, lessDeep } from '../js/back.js';
+import { t } from '../js/i18n.js';
 
 const el = (tag, cls, attrs = {}, ...kids) => {
   const e = document.createElement(tag);
@@ -35,9 +36,9 @@ const bigOnes = () => [...document.querySelectorAll('.viz.viz-big')];
 
 // the full screen button and the head of the full screen view (its caption, a hint, ✕); the CSS
 // shows them on a phone only (phone.css)
-export const bigButton = box => el('button', 'btn btn-small visual-big-btn', { type: 'button', title: 'The picture on the whole screen, at its own size', onclick: e => { e.stopPropagation(); bigView(box, true); } }, '⤢ Full screen');
-export const bigHead = (box, captionHtml = '') => (box.__bigCaption = captionHtml, el('div', 'visual-big-head', {}, el('b', '', { html: captionHtml }), el('span', 'visual-big-hint', { text: 'turn the phone to see it all' }),
-  el('button', 'icon-btn', { type: 'button', title: 'Close', 'aria-label': 'Close the full screen picture', onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕')));
+export const bigButton = box => el('button', 'btn btn-small visual-big-btn', { type: 'button', title: t('The picture on the whole screen, at its own size'), onclick: e => { e.stopPropagation(); bigView(box, true); } }, t('⤢ Full screen'));
+export const bigHead = (box, captionHtml = '') => (box.__bigCaption = captionHtml, el('div', 'visual-big-head', {}, el('b', '', { html: captionHtml }), el('span', 'visual-big-hint', { text: t('turn the phone to see it all') }),
+  el('button', 'icon-btn', { type: 'button', title: t('Close'), 'aria-label': t('Close the full screen picture'), onclick: e => { e.stopPropagation(); bigView(box, false); } }, '✕')));
 
 export function bigView(box, on) {
   if (on === box.classList.contains('viz-big')) return;

@@ -3,6 +3,7 @@
 // from web/viz/index.js. See web/viz/README.md.
 /* global d3 */
 import { bigButton, bigHead, shrunk } from './big.js';
+import { t } from '../js/i18n.js';
 export const registry = {};
 export function register(name, fn) { registry[name] = fn; }
 
@@ -216,15 +217,15 @@ register('steps', (el, spec, ctx) => {
   let i = 0;
   const body = h('div', { class: 'steps-body' });
   const count = h('span', { class: 'steps-count' });
-  const prev = h('button', { class: 'btn btn-small', text: '← Prev', onclick: () => go(i - 1) });
-  const next = h('button', { class: 'btn btn-small btn-primary', text: 'Next →', onclick: () => go(i + 1) });
-  const dots = h('div', { class: 'steps-dots' }, steps.map((_, k) => h('button', { class: 'steps-dot', title: `Step ${k + 1}`, onclick: () => go(k) })));
+  const prev = h('button', { class: 'btn btn-small', text: t('← Prev'), onclick: () => go(i - 1) });
+  const next = h('button', { class: 'btn btn-small btn-primary', text: t('Next →'), onclick: () => go(i + 1) });
+  const dots = h('div', { class: 'steps-dots' }, steps.map((_, k) => h('button', { class: 'steps-dot', title: t('Step {n}', { n: k + 1 }), onclick: () => go(k) })));
   el.append(h('div', { class: 'steps-bar' }, prev, count, next, dots), body);
   function go(k) {
     i = Math.max(0, Math.min(steps.length - 1, k));
     body.replaceChildren(ctx.md(steps[i].md || ''));
     ctx.mountAll(body);
-    count.textContent = `Step ${i + 1} / ${steps.length}`;
+    count.textContent = t('Step {i} / {n}', { i: i + 1, n: steps.length });
     prev.disabled = i === 0; next.disabled = i === steps.length - 1;
     [...dots.children].forEach((d, k2) => d.classList.toggle('on', k2 === i));
     ctx.highlight(steps[i].hl || []);

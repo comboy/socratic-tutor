@@ -1,5 +1,8 @@
 // App shell: data, live updates, routing, toolbar, skills sidebar, theme, resizing, keys.
 // Inspector panels: panels.js · search: search.js · tutor status: tutor.js · views: learn/map/tree/wiki/notebook/questions.
+// The UI's language (i18n.js): imported first, so the static shell (index.html) is translated
+// before anything else runs.
+import { t, tn, LANG } from './i18n.js';
 // A read-only copy (bin/learn readonly): readonly.js answers the requests, RO leaves out the writing.
 import { RO, markReadOnly } from './readonly.js';
 import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
@@ -41,7 +44,7 @@ if (RO) { delete VIEWS.system; delete VIEWS.tell; delete VIEWS.waiting; }
 // a host over plain http, and a request with none free waits for one without end and without an
 // error: the page just says "Sending…" or "Loading…" for ever (2026-12-03, several tabs open from
 // another machine). Better a clear message, and a way out, after a while.
-export const NO_ANSWER = 'The server didn’t answer. Too many tabs of this app open? Close the others and try again.';
+export const NO_ANSWER = t('The server didn’t answer. Too many tabs of this app open? Close the others and try again.');
 export async function fetchT(url, opts = {}, ms = 20e3) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), ms);
   try { return await fetch(url, { ...opts, signal: ctl.signal }); }
@@ -92,7 +95,7 @@ export async function postJSON(url, body, { tries = 5, timeout = 8000, deadline 
       last = e;
     } finally { clearTimeout(timer); }
   }
-  throw new Error(last?.name === 'AbortError' ? NO_ANSWER : `the learn server didn't answer (${last?.message || 'unreachable'}). Is bin/learn still running in its terminal?`);
+  throw new Error(last?.name === 'AbortError' ? NO_ANSWER : t("the learn server didn't answer ({why}). Is bin/learn still running in its terminal?", { why: last?.message || t('unreachable') }));
 }
 async function loadTopic(slug, keepJournal = false) { showTopic(await getJSON('/api/topic/' + slug), keepJournal); }
 // what the topic's files said when last shown (all but the journal), to tell after a gap in the
@@ -118,7 +121,7 @@ function renderViewCounts() {
   if (!b) return;
   const n = (app.topic?.notes?.items || []).filter(x => x.kind === 'question' && x.status !== 'done').length;
   b.querySelector('.count')?.remove();
-  if (n) b.append(h('span', { class: 'count', title: `${n} kept question${n === 1 ? '' : 's'} still open`, text: String(n) }));
+  if (n) b.append(h('span', { class: 'count', title: tn(n, '{n} kept question still open', '{n} kept questions still open'), text: String(n) }));
 }
 // the topic's hover notes, for the same words anywhere in it (terms.js topicTips)
 const tipsOf = t => { const g = termMatcher(t.glossary); return topicTips(t.journal, p => !!g.lookup(p)); };
@@ -193,6 +196,7 @@ async function onEvent(m) {
   if (m.type === 'status') { app.status = m; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
   else if (m.type === 'entries' && m.topic === app.topic?.slug) ingest(m.entries);
   else if (m.type === 'topic' && m.topic === app.topic?.slug) { await loadTopic(m.topic, true); renderLeft(); VIEWS[app.view]?.onTopic?.(m.part); renderDock(); }
+  else if (m.type === 'language') { if (m.language !== LANG) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
   else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();
@@ -309,17 +313,17 @@ window.addEventListener('hashchange', route);
 // ---------------------------------------------------------------- toolbar
 function renderTopicSel() {
   $('#topicSel').replaceChildren(...app.topics.map(t => h('option', { value: t.slug, text: t.title, selected: t.slug === app.topic?.slug && app.view !== 'new' })),
-    ...(RO ? [] : [h('option', { value: '__new', text: '+ New topic…', selected: app.view === 'new' })]));
+    ...(RO ? [] : [h('option', { value: '__new', text: t('+ New topic…'), selected: app.view === 'new' })]));
 }
 export const THEMES = ['auto', 'light', 'dark'];
 export const getTheme = () => store.get('theme', 'auto');
 // the toolbar button cycles; System → Settings has the three as buttons
-export function setTheme(t) {
-  store.set('theme', t);
-  if (t === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
+export function setTheme(th) {
+  store.set('theme', th);
+  if (th === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = th;
   const b = $('#themeBtn');
-  b.replaceChildren(icon(t === 'auto' ? 'auto' : t === 'light' ? 'sun' : 'moon'));
-  b.title = `Theme: ${t === 'auto' ? 'follows the system' : t} (click to switch)`;
+  b.replaceChildren(icon(th === 'auto' ? 'auto' : th === 'light' ? 'sun' : 'moon'));
+  b.title = t('Theme: {theme} (click to switch)', { theme: th === 'auto' ? t('follows the system') : t(th + '|theme') });
   VIEWS[app.view]?.onTheme?.();
 }
 
@@ -344,8 +348,8 @@ function renderMarks() {
   if (!b) return;
   b.querySelector('.badge-n')?.remove();
   b.querySelector('.badge-dot')?.remove();
-  b.title = (up ? `A newer version of the app is out (${up} change${up > 1 ? 's' : ''}): click to see what changed. ` : '')
-    + 'System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status';
+  b.title = (up ? tn(up, 'A newer version of the app is out ({n} change): click to see what changed.', 'A newer version of the app is out ({n} changes): click to see what changed.') + ' ' : '')
+    + t('System: how the tutors should work with you, changes you want in the app, settings, keyboard shortcuts (?), status');
   if (up) b.append(h('span', { class: 'badge-dot', id: 'updateMark' }));
 }
 
@@ -378,17 +382,17 @@ export function renderLeft() {
     const lv = levelOf(s.node), kids = s.children?.length;
     tree.append(h('div', {
       class: `trow ${s.depth ? 'child' : 'parent'}` + (m.focus === s.id ? ' focus' : '') + (lv === 0 ? ' fog' : '') + (sel?.type === 'skill' && sel.id === s.id ? ' sel' : ''),
-      title: `${s.id} ${s.name} · level ${fmtLevel(lv)}/5${m.focus === s.id ? ' · current focus' : ''}`,
+      title: `${s.id} ${s.name} · ${t('level {l}/5', { l: fmtLevel(lv) })}${m.focus === s.id ? ' · ' + t('current focus') : ''}`,
       onclick: () => openDock('skill', s.id),
     },
       // Rows give their width to the name (the learner reads this at high zoom, where the old fold
       // button + number + inline bar left the text a few letters): a sub-skill is indented by a few
       // pixels and has no empty fold slot; a chapter's progress is a thin bar under its title.
-      s.depth ? null : kids ? h('button', { class: 'tw' + (collapsed[s.id] ? '' : ' open'), title: collapsed[s.id] ? 'Expand' : 'Collapse',
+      s.depth ? null : kids ? h('button', { class: 'tw' + (collapsed[s.id] ? '' : ' open'), title: collapsed[s.id] ? t('Expand') : t('Collapse'),
         onclick: e => { e.stopPropagation(); collapsed[s.id] = !collapsed[s.id]; store.set('collapsed:' + app.topic.slug, collapsed); renderLeft(); } }, icon('chev')) : h('span'),
       h('span', { class: 'sid', text: s.id }),
       h('span', { class: 'name', text: s.name }),
-      h('span', { class: 'right' }, m.focus === s.id ? h('span', { class: 'focus-tag', text: 'now' }) : null, lvChip(lv)),
+      h('span', { class: 'right' }, m.focus === s.id ? h('span', { class: 'focus-tag', text: t('now|focus') }) : null, lvChip(lv)),
       kids && !s.depth ? meter(lv, null, 'under') : null));
     if (s.depth > 1) tree.lastChild.style.paddingLeft = 18 + (s.depth - 1) * 10 + 'px';
   }
@@ -406,29 +410,31 @@ export function renderLeft() {
   const anyCollapsed = Object.values(collapsed).some(Boolean), rnd = roundState(m);
   el.replaceChildren(
     // (a phone: the sidebar covers the screen, and closes from its top: app.js, "the side panels are overlays")
-    h('div', { class: 'phone-head' }, h('b', { text: 'Skills' }), h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', id: 'leftClose', title: 'Close', 'aria-label': 'Close the skills panel', onclick: () => setLeft(false) }, icon('close'))),
-    group('Progress', h('div', { class: 'prog ' + lvClass(ov) },
+    h('div', { class: 'phone-head' }, h('b', { text: t('Skills') }), h('span', { class: 'spacer' }),
+      h('button', { class: 'icon-btn', id: 'leftClose', title: t('Close'), 'aria-label': t('Close the skills panel'), onclick: () => setLeft(false) }, icon('close'))),
+    group(t('Progress'), h('div', { class: 'prog ' + lvClass(ov) },
       h('div', { class: 'prog-title', text: m.title, title: m.title }),
       h('div', { class: 'prog-row' }, h('span', { class: 'prog-big' }, fmtLevel(Math.round(ov * 10) / 10), h('small', { text: ' / 5' })), h('span', { class: 'prog-name', text: LEVEL_NAMES[Math.round(ov)] })),
       meter(ov, m.target, 'big', rnd?.level),
-      h('div', { class: 'prog-sub' }, h('span', { text: `Target ${m.target} · ${LEVEL_NAMES[m.target]}` }), h('span', { text: `${Math.round(ov / 5 * 100)}%` })),
-      rnd ? h('div', { class: 'prog-round' + (rnd.done ? ' done' : ''), title: `Taught in rounds: every skill to level ${rnd.level} (${LEVEL_NAMES[rnd.level]}) before any goes deeper${rnd.final ? '; this is the last round, to the target' : `, then the next round; the last one is the target, ${rnd.target}`}. ${rnd.there} of ${rnd.total} skills are there.` },
-        h('span', {}, h('b', { text: `Round ${rnd.n}` }), ` · every skill to ${rnd.level}`), h('span', { text: rnd.done ? 'done' : `${rnd.there} of ${rnd.total}` })) : null)),
-    group(['Skills', h('span', { class: 'count', text: String(flatSkills(m.skills).filter(s => !s.children?.length).length) }), h('span', { class: 'spacer' }),
-      h('button', { class: 'linkish small', text: anyCollapsed ? 'Expand all' : 'Collapse all', onclick: () => {
+      h('div', { class: 'prog-sub' }, h('span', { text: t('Target {n} · {name}', { n: m.target, name: LEVEL_NAMES[m.target] }) }), h('span', { text: `${Math.round(ov / 5 * 100)}%` })),
+      rnd ? h('div', { class: 'prog-round' + (rnd.done ? ' done' : ''), title: t('Taught in rounds: every skill to level {level} ({name}) before any goes deeper', { level: rnd.level, name: LEVEL_NAMES[rnd.level] })
+          + (rnd.final ? t('; this is the last round, to the target') : t(', then the next round; the last one is the target, {target}', { target: rnd.target }))
+          + '. ' + t('{there} of {total} skills are there.', { there: rnd.there, total: rnd.total }) },
+        h('span', {}, h('b', { text: t('Round {n}', { n: rnd.n }) }), t(' · every skill to {level}', { level: rnd.level })), h('span', { text: rnd.done ? t('done|round') : t('{there} of {total}', { there: rnd.there, total: rnd.total }) })) : null)),
+    group([t('Skills'), h('span', { class: 'count', text: String(flatSkills(m.skills).filter(s => !s.children?.length).length) }), h('span', { class: 'spacer' }),
+      h('button', { class: 'linkish small', text: anyCollapsed ? t('Expand all') : t('Collapse all'), onclick: () => {
         const next = {}; if (!anyCollapsed) for (const s of m.skills) if (s.children?.length) next[s.id] = true;
         store.set('collapsed:' + app.topic.slug, next); renderLeft();
       } })],
-      m.skills?.length ? tree : h('div', { class: 'empty-row', text: 'No skills yet: the tutor maps the topic after your first answers.' }), h('div', { class: 'legend-row' }, levelScale())),
-    group(['Due for review', h('span', { class: 'count', text: due.length ? String(due.length) : '' })],
+      m.skills?.length ? tree : h('div', { class: 'empty-row', text: t('No skills yet: the tutor maps the topic after your first answers.') }), h('div', { class: 'legend-row' }, levelScale())),
+    group([t('Due for review'), h('span', { class: 'count', text: due.length ? String(due.length) : '' })],
       due.length ? h('div', { class: 'review-list' }, ...due.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
         h('span', { class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
-        h('button', { class: 'btn btn-small writes', title: 'Ask the tutor for a review question on this', onclick: () => learn.quickAction(x.note
-          ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), 'Quiz me'),
-        h('span', { class: 'rv-age', text: x.note ? `tutor’s note · ${x.s.id} ${x.s.name}` : x.last ? `checked ${relDays(x.last)}` : 'not checked in the web UI yet' }))))
-        : h('div', { class: 'empty-row', text: 'Nothing due. Skills at level 2+ appear here after a couple of days without a check.' })),
+        h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a review question on this'), onclick: () => learn.quickAction(x.note
+          ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), t('Quiz me')),
+        h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))))
+        : h('div', { class: 'empty-row', text: t('Nothing due. Skills at level 2+ appear here after a couple of days without a check.') })),
   );
 }
 export function lastChecks() {

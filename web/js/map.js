@@ -5,6 +5,7 @@ import { rich } from './rich.js';
 import { icon } from './icons.js';
 import { openDock, msgLine, termEntry, occurrences, group } from './panels.js';
 import * as learn from './learn.js';
+import { t, ts } from './i18n.js';
 /* global d3 */
 
 let selected = null, appRef = null, mapSize = null, zoomNow = 1, atFit = false;
@@ -38,18 +39,18 @@ export function render(center, app, args) {
   const map = app.topic.map;
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view' },
-    h('div', { class: 'view-bar' }, h('h1', { text: map?.title || 'Concept map' }),
+    h('div', { class: 'view-bar' }, h('h1', { text: map?.title || t('Concept map') }),
       h('span', { class: 'zoom' },
-        h('button', { class: 'icon-btn', title: 'Zoom out', text: '−', onclick: () => zoomBy(1 / 1.15) }),
+        h('button', { class: 'icon-btn', title: t('Zoom out'), text: '−', onclick: () => zoomBy(1 / 1.15) }),
         h('span', { class: 'lvl', id: 'zoomLvl' }),
-        h('button', { class: 'icon-btn', title: 'Zoom in', text: '+', onclick: () => zoomBy(1.15) }),
-        h('button', { class: 'btn btn-tiny', text: 'Fit', title: 'Fit the whole map in the window', onclick: () => zoomFit() }),
+        h('button', { class: 'icon-btn', title: t('Zoom in'), text: '+', onclick: () => zoomBy(1.15) }),
+        h('button', { class: 'btn btn-tiny', text: t('Fit'), title: t('Fit the whole map in the window'), onclick: () => zoomFit() }),
         h('button', { class: 'btn btn-tiny', text: '100%', onclick: () => setZoom(1) })),
       h('span', { class: 'spacer' }),
-      h('span', { class: 'muted small', text: 'Box colour = your level:' }), levelScale()),
+      h('span', { class: 'muted small', text: t('Box colour = your level:') }), levelScale()),
     body));
   if (!map || map.error) {
-    body.append(h('div', { class: 'empty' }, map?.error ? 'map.json has an error: ' + map.error : 'No concept map for this topic yet. The tutor creates topics/<slug>/map.json.'));
+    body.append(h('div', { class: 'empty' }, map?.error ? t('map.json has an error: ') + ts(map.error) : t('No concept map for this topic yet. The tutor creates topics/<slug>/map.json.')));
     return;
   }
   const canvas = h('div', { class: 'map-canvas', 'data-topic': app.topic.slug });
@@ -134,8 +135,8 @@ function draw(box, map, app, again) {
     const div = fo.append('xhtml:div').attr('class', 'map-node-html');
     div.append('div').attr('class', 'mn-label').text(n.label);
     if (n.sub) div.append('div').attr('class', 'mn-sub').text(n.sub);
-    if (fog) div.append('div').attr('class', 'mn-fog').text('not covered yet');
-    g.append('title').text(`${n.label}${n.skill ? ` · skill ${n.skill}` : ''} · level ${fmtLevel(lv)}/5 · ${LEVEL_NAMES[Math.round(lv)]}`);
+    if (fog) div.append('div').attr('class', 'mn-fog').text(t('not covered yet'));
+    g.append('title').text(`${n.label}${n.skill ? ` · ${t('skill {id}', { id: n.skill })}` : ''} · ${t('level {l}/5', { l: fmtLevel(lv) })} · ${LEVEL_NAMES[Math.round(lv)]}`);
   }
   function hot(id) { edgeEls.forEach(x => { const on = !!id && (x.e.from === id || x.e.to === id); x.p.classed('hot', on); x.t?.classed('hot', on); }); }
   hot(selected);
@@ -158,26 +159,26 @@ function edgePoint(r, toward) {
 // Inspector content for a node
 export function nodePanel(body, id, app) {
   const n = (app.topic.map?.nodes || []).find(x => x.id === id);
-  if (!n) { body.append(h('div', { class: 'empty-row', text: `No map node ${id}` })); return; }
+  if (!n) { body.append(h('div', { class: 'empty-row', text: t('No map node {id}', { id }) })); return; }
   const lv = nodeLevel(n, app);
   const s = n.skill ? skillById(app.topic.meta, n.skill) : null;
   body.append(h('div', { class: 'title-block' },
     h('h2', { text: n.label }),
-    h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, app.topic.meta.target), h('span', { text: lv === 0 ? 'not covered yet' : `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` })),
+    h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, app.topic.meta.target), h('span', { text: lv === 0 ? t('not covered yet') : `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` })),
     n.sub ? h('div', { class: 'muted small node-sub', text: n.sub }) : null));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn btn-primary writes', onclick: () => learn.prefillAsk(lv === 0 ? `I'd like to learn about “${n.label}” next. How does it fit into the picture?` : `Can you re-explain “${n.label}”: what goes in, what comes out, why it's there?`) }, icon('ask'), lv === 0 ? 'Teach me this' : 'Explain again'),
-    lv > 0 ? h('button', { class: 'btn writes', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), 'Quiz me') : null,
-    s ? h('button', { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), `Skill ${s.id}`) : null));
-  if (n.desc) body.append(group('How it works', h('div', { class: 'group-b' }, rich(n.desc, 'hl-scope'))));
-  if (n.terms?.length) body.append(group('Terms', h('div', { class: 'group-b chips' }, ...n.terms.map(t => h('button', { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));
+    h('button', { class: 'btn btn-primary writes', onclick: () => learn.prefillAsk(lv === 0 ? t("I'd like to learn about “{name}” next. How does it fit into the picture?", { name: n.label }) : t("Can you re-explain “{name}”: what goes in, what comes out, why it's there?", { name: n.label })) }, icon('ask'), lv === 0 ? t('Teach me this') : t('Explain again')),
+    lv > 0 ? h('button', { class: 'btn writes', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), t('Quiz me')) : null,
+    s ? h('button', { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), t('Skill {id}', { id: s.id })) : null));
+  if (n.desc) body.append(group(t('How it works'), h('div', { class: 'group-b' }, rich(n.desc, 'hl-scope'))));
+  if (n.terms?.length) body.append(group(t('Terms'), h('div', { class: 'group-b chips' }, ...n.terms.map(t => h('button', { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));
   const ids = n.skill ? descendants(app.topic.meta, n.skill) : new Set();
   const tagged = app.topic.journal.filter(e => e.role === 'tutor' && e.kind === 'message' && !e._meta && !e._held && e._skills.some(x => ids.has(x)));
   const seen = new Set(tagged.map(e => e.id)), mentioned = [];
   for (const t of n.terms || []) { const te = termEntry(t); if (te) for (const o of occurrences(te)) if (!seen.has(o.e.id)) { seen.add(o.e.id); mentioned.push(o.e); } }
   mentioned.sort((a, b) => a.ts.localeCompare(b.ts));
-  body.append(group(['Explained in', h('span', { class: 'count', text: String(tagged.length) })], h('div', { class: 'occ' }, ...tagged.map(e => msgLine(e, n.terms?.[0])),
-    !tagged.length ? h('div', { class: 'empty-row', text: 'No messages tagged with this skill yet.' }) : null)));
-  if (mentioned.length) body.append(group(['Also mentioned in', h('span', { class: 'count', text: String(mentioned.length) })], h('div', { class: 'occ' }, ...mentioned.slice(0, 30).map(e => msgLine(e, n.terms?.[0])),
-    mentioned.length > 30 ? h('div', { class: 'empty-row', text: `The first 30 of ${mentioned.length}. Each term above lists every message that mentions it.` }) : null)));
+  body.append(group([t('Explained in'), h('span', { class: 'count', text: String(tagged.length) })], h('div', { class: 'occ' }, ...tagged.map(e => msgLine(e, n.terms?.[0])),
+    !tagged.length ? h('div', { class: 'empty-row', text: t('No messages tagged with this skill yet.') }) : null)));
+  if (mentioned.length) body.append(group([t('Also mentioned in'), h('span', { class: 'count', text: String(mentioned.length) })], h('div', { class: 'occ' }, ...mentioned.slice(0, 30).map(e => msgLine(e, n.terms?.[0])),
+    mentioned.length > 30 ? h('div', { class: 'empty-row', text: t('The first 30 of {n}. Each term above lists every message that mentions it.', { n: mentioned.length }) }) : null)));
 }

@@ -18,6 +18,7 @@
 // typed (find.js); and picking a message shows it in the conversation, where the reply follows
 // it (Shift+Enter keeps the old way, the side panel).
 import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime } from './util.js';
+import { t } from './i18n.js';
 import { plain } from './md.js';
 import { pageForTerm, abbreviates } from './terms.js';
 import { icon } from './icons.js';
@@ -27,9 +28,9 @@ import { trackOf } from './journal.js';
 import { replyIndex } from './asked.js';
 import { finder, excerpt } from './find.js';
 
-const SCOPES = [['all', 'Everything', 'Terms, skills, the map, wiki pages and every message'],
-  ['msgs', 'Messages', 'Every message, yours and the tutor’s, newest first'],
-  ['mine', 'What I wrote', 'Your own questions and answers, each matched together with the tutor’s reply to it, newest first']];
+const SCOPES = [['all', t('Everything'), t('Terms, skills, the map, wiki pages and every message')],
+  ['msgs', t('Messages'), t('Every message, yours and the tutor’s, newest first')],
+  ['mine', t('What I wrote'), t('Your own questions and answers, each matched together with the tutor’s reply to it, newest first')]];
 const MAX = 60;
 
 // The messages as the search reads them, built once per journal state: lowercase texts (and the
@@ -55,8 +56,8 @@ const firstLine = e => plain(e.text, 400).replace(/^\[(?:code|formula)\]\s*/, ''
 // "You asked · Mon, Jan 5, 14:02 · thread B"
 function who(d) {
   const e = d.e;
-  const role = e.role === 'tutor' ? 'Tutor' : e.kind === 'ask' ? 'You asked' : e.kind === 'answer' ? 'You answered' : 'You';
-  return [role, `${fmtDate(e.ts.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })}, ${fmtTime(e.ts)}`, d.two ? 'thread ' + trackOf(e).toUpperCase() : null, e._meta ? 'about the app' : null].filter(Boolean).join(' · ');
+  const role = e.role === 'tutor' ? t('Tutor') : e.kind === 'ask' ? t('You asked') : e.kind === 'answer' ? t('You answered') : t('You');
+  return [role, `${fmtDate(e.ts.slice(0, 10), { weekday: 'short', month: 'short', day: 'numeric' })}, ${fmtTime(e.ts)}`, d.two ? t('thread {x}', { x: trackOf(e).toUpperCase() }) : null, e._meta ? t('about the app') : null].filter(Boolean).join(' · ');
 }
 // text with the found words marked
 function marked(cls, { text, marks }, lead = null) {
@@ -68,7 +69,7 @@ function marked(cls, { text, marks }, lead = null) {
 
 export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
   if ($('.search-overlay') || !app.topic) return;   // (the first screen has nothing to search)
-  const input = h('input', { class: 'input search-input', placeholder: 'Search terms, skills, the map and every message…', type: 'search', value: query });
+  const input = h('input', { class: 'input search-input', placeholder: t('Search terms, skills, the map and every message…'), type: 'search', value: query });
   const results = h('div', { class: 'search-results' });
   const seg = h('div', { class: 'seg seg-small search-scope', role: 'group' });
   const hint = h('div', { class: 'search-hint' });
@@ -102,8 +103,8 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
       // (one word that is a term's letters, "icf", names it: terms.js abbreviates)
       const letters = t => words.length === 1 && [t.term, ...t.aliases, plain(t.full || '', 200)].some(f => abbreviates(words[0], f));
       for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(pageForTerm(t, app.topic.termPages)?.text || '') || letters(t)) rest.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) || letters(t) ? 3 : 1 });
-      for (const s of flatSkills(app.topic.meta.skills)) if (has(s.name) || has(s.summary || '')) rest.push({ type: 'skill', id: s.id, title: `${s.id} ${s.name}`, sub: `level ${fmtLevel(levelOf(s.node))}`, score: has(s.name) ? 2.5 : 1 });
-      for (const pg of app.topic.pages || []) if (has(pg.title) || has(pg.text)) rest.push({ type: 'page', id: pg.name, title: pg.title, sub: `wiki page · pages/${pg.name}.md`, score: has(pg.title) ? 2.8 : 1.2 });
+      for (const s of flatSkills(app.topic.meta.skills)) if (has(s.name) || has(s.summary || '')) rest.push({ type: 'skill', id: s.id, title: `${s.id} ${s.name}`, sub: t('level {l}', { l: fmtLevel(levelOf(s.node)) }), score: has(s.name) ? 2.5 : 1 });
+      for (const pg of app.topic.pages || []) if (has(pg.title) || has(pg.text)) rest.push({ type: 'page', id: pg.name, title: pg.title, sub: t('wiki page · {file}', { file: `pages/${pg.name}.md` }), score: has(pg.title) ? 2.8 : 1.2 });
       for (const n of app.topic.map?.nodes || []) if (has(n.label) || has(n.desc || '')) rest.push({ type: 'node', id: n.id, title: n.label, sub: n.sub || '', score: 2 });
       rest.sort((a, b) => b.score - a.score);
     }
@@ -116,7 +117,8 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
     total = list.length; items = list.slice(0, MAX);
     sel = 0; draw();
   };
-  const LBL = { term: 'term', skill: 'skill', node: 'map', page: 'page' };
+  const LBL = { term: t('term|search'), skill: t('skill|search'), node: t('map|search'), page: t('page|search') };
+  const KIND = { tutor: t('tutor|search'), ask: t('ask|search'), you: t('you|search') };
   const row = (it, i) => {
     const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, onclick: ev => pick(it, ev.shiftKey) };
     if (it.type !== 'msg') return h('button', attrs, h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
@@ -125,20 +127,20 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
     // the reply: around what was found in it when the match needed it, else how it begins
     const rep = !d.reply ? null : it.inReply ? excerpt(plainOf(d.reply), it.F.needles(d.replyLow), 150) : { text: firstLine(d.reply).slice(0, 150), marks: [] };
     return h('button', attrs,
-      h('span', { class: 'sr-type t-msg t-' + kind, text: kind }),
-      h('span', { class: 'sr-title sr-who' }, who(d), it.tier && it.tier < 3 ? h('span', { class: 'sr-loose', title: 'Not every word as you typed it: other forms of a word, a likely typo, or most of the words', text: 'similar' }) : null),
+      h('span', { class: 'sr-type t-msg t-' + kind, text: KIND[kind] }),
+      h('span', { class: 'sr-title sr-who' }, who(d), it.tier && it.tier < 3 ? h('span', { class: 'sr-loose', title: t('Not every word as you typed it: other forms of a word, a likely typo, or most of the words'), text: t('similar|search') }) : null),
       marked('sr-sub', own),
-      rep ? marked('sr-sub sr-reply', rep, h('span', { class: 'sr-reply-l', text: '↳ Tutor: ' })) : d.mine ? h('span', { class: 'sr-sub sr-reply muted', text: '↳ no reply yet' }) : null);
+      rep ? marked('sr-sub sr-reply', rep, h('span', { class: 'sr-reply-l', text: t('↳ Tutor: ') })) : d.mine ? h('span', { class: 'sr-sub sr-reply muted', text: t('↳ no reply yet') }) : null);
   };
   const draw = () => {
     seg.replaceChildren(...SCOPES.map(([id, label, title]) => h('button', { class: scope === id ? 'on' : '', 'data-scope': id, title, 'aria-pressed': String(scope === id), onclick: () => { scope = id; run(); input.focus(); } },
       label, input.value.trim() ? h('span', { class: 'count', text: String(counts[id] ?? 0) }) : null)));
     results.replaceChildren(...items.map(row));
     const typed = input.value.trim();
-    if (total > items.length) results.append(h('div', { class: 'empty-row', text: typed ? `The ${scope === 'all' ? 'best' : 'latest'} ${items.length} of ${total} matches. Add a word to narrow it down.` : `The latest ${items.length} of ${total}. Type what you remember of it.` }));
-    else if (!items.length && typed) results.append(h('div', { class: 'empty-row' }, scope === 'all' ? 'Nothing found.' : 'No message found. ',
-      scope !== 'all' && counts.all ? h('button', { class: 'linkish', text: `${counts.all} in Everything`, onclick: () => { scope = 'all'; run(); input.focus(); } }) : null));
-    hint.textContent = '↑↓ move · Enter opens; a message is shown in the conversation (Shift+Enter: in the side panel) · Tab: what to search · Esc closes';
+    if (total > items.length) results.append(h('div', { class: 'empty-row', text: typed ? (scope === 'all' ? t('The best {n} of {total} matches. Add a word to narrow it down.', { n: items.length, total }) : t('The latest {n} of {total} matches. Add a word to narrow it down.', { n: items.length, total })) : t('The latest {n} of {total}. Type what you remember of it.', { n: items.length, total }) }));
+    else if (!items.length && typed) results.append(h('div', { class: 'empty-row' }, scope === 'all' ? t('Nothing found.') : t('No message found. '),
+      scope !== 'all' && counts.all ? h('button', { class: 'linkish', text: t('{n} in Everything', { n: counts.all }), onclick: () => { scope = 'all'; run(); input.focus(); } }) : null));
+    hint.textContent = t('↑↓ move · Enter opens; a message is shown in the conversation (Shift+Enter: in the side panel) · Tab: what to search · Esc closes');
     results.children[sel]?.scrollIntoView({ block: 'nearest' });
   };
   const pick = (it, side = false) => {

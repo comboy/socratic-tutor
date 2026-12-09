@@ -10,7 +10,10 @@ in a few minutes, without a long questionnaire.
 ## 1. First reply, fast (within your first response)
 
 Run `bin/learn resume <topic>` (it shows the goal, the learner profile and their knowledge from
-other topics). Before posting, sketch the whole diagnostic: 4–6 short questions spread over
+other topics). If it prints a LANGUAGE line, the learner chose that language for the whole
+instance (config.json `"language"`): the titles, thread names, skills, map and glossary you are
+about to write are in it, like every message; the examples below are English only because these
+docs are. Before posting, sketch the whole diagnostic: 4–6 short questions spread over
 the branches you expect and over **kinds of understanding**, since each kind shows something
 different:
 - **mechanism**: "walk me through what you think happens when …": their mental model,

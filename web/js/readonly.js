@@ -8,12 +8,14 @@
 // the copy works at any sub-path of a site), the ones it has nothing for get an empty answer, and
 // anything that would write gets a refusal made here, without a request leaving the page.
 // Pictures, visuals and attached files are fetched relative to the page too (asset()).
-// Outside a copy it does nothing (RO is null) and touches no browser API, so it may be imported anywhere.
+// Outside a copy it does nothing (RO is null) and touches no browser API itself; its texts come from
+// i18n.js, which translates the page's shell when it loads, so this is for the browser only.
 
 import { applyCorrections } from './journal.js';
+import { t, LOCALE } from './i18n.js';
 
 export const RO = globalThis.LEARN_READONLY || null;
-export const RO_REFUSED = 'This is a read-only copy: nothing can be changed here.';
+export const RO_REFUSED = t('This is a read-only copy: nothing can be changed here.');
 
 // '/media/demo/x.png' -> 'media/demo/x.png' in a copy (relative to the page), unchanged otherwise
 export const asset = p => (RO && String(p).startsWith('/') ? String(p).slice(1) : p);
@@ -32,7 +34,7 @@ if (RO) {
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
   const file = async (rel, init) => {
     const r = await real(rel, { ...init, method: 'GET' });
-    return r.ok ? r : json({ error: 'not in this read-only copy' }, 404);
+    return r.ok ? r : json({ error: t('not in this read-only copy') }, 404);
   };
   const topics = new Map();
   const topicJSON = slug => {
@@ -52,11 +54,11 @@ if (RO) {
       // one message of another topic (a msg:<topic>/<id> link's card): from that topic's file
       const mg = p.match(/^\/api\/msg\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
       if (mg) {
-        const t = await topicJSON(mg[1]), id = decodeURIComponent(mg[2]);
+        const tp = await topicJSON(mg[1]), id = decodeURIComponent(mg[2]);
         // (as the server's: the message as corrected)
-        const e = t && applyCorrections(structuredClone(t.journal)).find(x => x.id === id);
-        if (!t) return json({ error: 'That message is in a topic this read-only copy doesn’t have.' }, 404);
-        return e ? json({ topic: t.slug, title: t.meta.title, media: t.media || {}, entry: e }) : json({ error: `That message (${id}) isn’t in this read-only copy.` }, 404);
+        const e = tp && applyCorrections(structuredClone(tp.journal)).find(x => x.id === id);
+        if (!tp) return json({ error: t('That message is in a topic this read-only copy doesn’t have.') }, 404);
+        return e ? json({ topic: tp.slug, title: tp.meta.title, media: tp.media || {}, entry: e }) : json({ error: t('That message ({id}) isn’t in this read-only copy.', { id }) }, 404);
       }
       return file(p.slice(1) + '.json', init);
     }
@@ -72,14 +74,14 @@ export function markReadOnly() {
   if (!RO) return;
   document.documentElement.classList.add('readonly');
   const made = RO.made ? new Date(RO.made) : null;
-  const day = made && !isNaN(made) ? made.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
+  const day = made && !isNaN(made) ? made.toLocaleDateString(LOCALE, { day: 'numeric', month: 'short', year: 'numeric' }) : '';
   const b = document.createElement('span');
   b.className = 'ro-badge';
   b.id = 'roBadge';
-  b.title = `A read-only copy of this learning${day ? `, made ${day}` : ''}. You can read and look around everywhere; nothing here can be changed, and nothing reaches the tutor.`;
+  b.title = (day ? t('A read-only copy of this learning, made {day}.', { day }) : t('A read-only copy of this learning.')) + ' ' + t('You can read and look around everywhere; nothing here can be changed, and nothing reaches the tutor.');
   // (a phone shows "Read-only" alone: the topic's name needs the room, phone.css)
   const part = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; e.textContent = text; return e; };
-  b.append('Read-only', part('span', 'ro-more', ' copy'));
+  b.append(t('Read-only'), part('span', 'ro-more', t(' copy|readonly')));
   if (day) b.append(part('small', 'ro-more', ` · ${day}`));
   document.querySelector('.toolbar .app-mark')?.after(b);
 }

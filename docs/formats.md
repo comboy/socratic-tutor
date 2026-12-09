@@ -516,9 +516,21 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   "agentMcp": false,
   "tutorPermissionMode": "auto",
   "jobPermissionMode": "auto",
-  "learner": "../learner"
+  "learner": "../learner",
+  "language": "pl"
 }
 ```
+
+- `language`: the language of everything the learner reads. With a code the UI has a dictionary
+  for (`web/i18n/<code>.js`; so far `pl`) the interface is in it too; any other value (a language
+  name) changes only what the tutors and jobs write. Default English. The new-topic page offers the
+  choice while there is no topic yet (`POST /api/language`) and the page reloads in it; after the
+  first topic it stays, since topics, notes and the wiki are written in it (change it by hand here
+  if you must). The docs, commands, reports and the agents' notes about the learner stay in English
+  either way (`app/store.js`, `learnerBrief`, which `resume`, the tutor's first prompt and every job
+  prompt carry). Not the same as `nativeLanguage` below, which labels glossary terms for a learner
+  taught in English. UI strings are English in the code and looked up by `t()` (`web/js/i18n.js`):
+  a new string without a dictionary entry shows in English, so add the entry with the string.
 
 - `learner`: where `learner/` (profile, knowledge, pills) lives, relative to the data home's real
   location or absolute. Default: `learner/` inside the data home. Set it when the learner folder is

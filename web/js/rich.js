@@ -5,6 +5,7 @@ import { tools as drawTools } from '../viz/scene.js';
 import { labelTerms, isControl } from '../viz/terms.js';
 import { termMatcher } from './terms.js';
 import { markParts } from './parts.js';
+import { t } from './i18n.js';
 // a touch screen (a phone, a tablet): glossary words carry no href there (see where they are made)
 const COARSE = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
 
@@ -54,7 +55,7 @@ export function mountAll(root) {
       labelTerms(box, labelEnv);   // glossary cards on the drawing's labels (web/viz/terms.js); it follows redraws too
     } catch (e) {
       box.classList.add('viz-error');
-      box.append(h('div', { class: 'viz-err-msg', text: `viz ${spec.type}: ${e.message}` }), h('details', {}, h('summary', { text: 'source' }), h('pre', { text: spec.src })));
+      box.append(h('div', { class: 'viz-err-msg', text: `viz ${spec.type}: ${e.message}` }), h('details', {}, h('summary', { text: t('source') }), h('pre', { text: spec.src })));
     }
   }
 }
@@ -246,7 +247,7 @@ export function legendEntries(keys) {
   return keys ? [].concat(keys).map(k => { const o = k && typeof k === 'object' ? k : { key: k }, e = all.find(x => x.key === o.key) || { key: o.key, label: o.key }; return o.label != null ? { ...e, label: String(o.label) } : e; }) : all;
 }
 export function legendRow(keys, scope = null) {
-  const row = h('div', { class: 'viz-legend' }, ...legendEntries(keys).map(x => h('span', { class: 'vl-item', 'data-k': x.key, title: x.term ? `${x.label || x.key} (glossary: ${x.term})` : '' },
+  const row = h('div', { class: 'viz-legend' }, ...legendEntries(keys).map(x => h('span', { class: 'vl-item', 'data-k': x.key, title: x.term ? t('{label} (glossary: {term})', { label: x.label || x.key, term: x.term }) : '' },
     h('span', { class: 'vl-sw', style: { background: x.color || (scope ? keyColor(scope, x.key) : 'var(--faint)') } }), h('span', { class: 'vl-label', text: x.label || x.key }))));
   return row;
 }
@@ -376,7 +377,7 @@ document.addEventListener('click', e => {
   const img = e.target.closest?.('.md img');
   if (!img || e.target.closest('a, button, .viz')) return;
   const cap = img.closest('.media-fig')?.querySelector('.media-cap');
-  const box = h('div', { class: 'lightbox', title: 'Click or press Escape to close' },
+  const box = h('div', { class: 'lightbox', title: t('Click or press Escape to close') },
     h('img', { src: img.currentSrc || img.src, alt: img.alt }),
     cap ? h('div', { class: 'lightbox-cap', html: cap.innerHTML }) : img.alt ? h('div', { class: 'lightbox-cap', text: img.alt }) : null);
   closeLightbox();

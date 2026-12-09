@@ -303,7 +303,7 @@ function promptFor(name, reportFile) {
 - This run ends when your turn ends, and nothing brings you back: a headless run has no later turn in which a background agent's result could arrive. So an agent you start must be waited for: start subagents in the foreground (several started in one message still run in parallel), and finish, merge and clean up what they did (their branches and worktrees) before your last message. Twice a job's whole report was "waiting for my agents": its tested commits sat on a branch for a day, and another agent's work sat uncommitted in a worktree. The same goes for a command left running in the background.
 - Your final message is saved verbatim as the report the learner reads when they're back (${rel(reportFile)}). Start it with a "# " title line, then keep it short and concrete: what you did (with commit hashes or file names), what you skipped and why, the decisions you left on their page (\`ask-learner\`).
 - A feedback item you finished: \`bin/learn feedback done <n> "what changed (commit)"\` (n: the line it starts on, as \`bin/learn feedback\` lists them). What you leave of it: one new item per piece (\`bin/learn feedback "…"\`), since an item with several parts never gets closed.
-${needsNote()}
+${S.learnerBrief() ? `- ${S.learnerBrief().replace(/\n/g, '\n- ')}\n` : ''}${needsNote()}
 ${body}${extra}`;
 }
 

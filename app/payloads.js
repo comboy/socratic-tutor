@@ -76,4 +76,16 @@ function learner() {
   };
 }
 
-module.exports = { forBrowser, topics, topic, glossaries, learner };
+// GET /js/settings.js: the UI's language, as web/js/settings.js exports it (that file is the
+// default: English, nothing to choose). Answered per request, so a changed config.json needs only
+// a reload of the page. choose: offer the languages to pick from (the server, while there is no
+// topic yet: store.js languageOpen); a read-only copy offers none.
+function settingsJs({ choose = false } = {}) {
+  const lang = S.uiLanguage();
+  return `${lang ? `import d from '../i18n/${lang}.js';\n` : ''}export const LANG = ${JSON.stringify(lang || 'en')};
+export const dict = ${lang ? 'd' : '{}'};
+export const LANGUAGES = ${JSON.stringify(choose ? S.LANGUAGES : null)};
+`;
+}
+
+module.exports = { forBrowser, topics, topic, glossaries, learner, settingsJs };

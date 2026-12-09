@@ -11,6 +11,7 @@
 // went, moveAttached(from, to) when a box's draft goes into another, and filesNode(e) under a
 // message that has files.
 import { h, store } from './util.js';
+import { t, ts, LOCALE } from './i18n.js';
 import { icon } from './icons.js';
 import { asset } from './readonly.js';
 
@@ -24,7 +25,8 @@ const save = (key, list) => store.set('att:' + key, list);
 const going = new Map();
 const trays = new Map();   // key -> the tray on screen now (the box is redrawn often)
 const url = (slug, name) => asset(`/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`);   // (a read-only copy: relative to its page)
-const kb = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
+// (the decimal point as the UI's language writes it: 1.5 MB, 1,5 MB)
+const kb = n => (n >= 1024 * 1024 ? `${(n / 1024 / 1024).toLocaleString(LOCALE || 'en', { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })} MB` : `${Math.max(1, Math.round(n / 1024))} KB`);
 const isPdf = f => f.type === 'application/pdf' || /\.pdf$/.test(f.name || '');
 const isImage = f => /^image\//.test(f.type || '') && !/\.bin$/.test(f.name || '');
 // the label on a chip: PDF, or the file's extension (CSV, TXT, …)
@@ -41,7 +43,7 @@ function add(key, slug, file) {
   const item = { id: Math.random().toString(36).slice(2), orig: file.name || 'file' };
   list.push(item);
   const drop = () => { list.splice(list.indexOf(item), 1); redraw(key, slug); };
-  if (file.size > MAX) item.error = `${kb(file.size)}: the limit is ${MAX >> 20} MB`;
+  if (file.size > MAX) item.error = t('{size}: the limit is {max} MB', { size: kb(file.size), max: MAX >> 20 });
   if (item.error) { item.drop = drop; redraw(key, slug); return; }
   item.promise = fetch(`/api/upload?topic=${encodeURIComponent(slug)}&name=${encodeURIComponent(item.orig)}`, { method: 'POST', headers: { 'content-type': TYPES.includes(file.type) ? file.type : 'application/octet-stream' }, body: file })
     .then(async r => {
@@ -52,7 +54,7 @@ function add(key, slug, file) {
       save(k, [...saved(k), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
       drop(); if (k !== key) redraw(k, slug);
     })
-    .catch(e => { item.error = e.message || 'not uploaded'; item.drop = drop; item.promise = null; redraw(key, slug); });
+    .catch(e => { item.error = ts(e.message) || t('not uploaded'); item.drop = drop; item.promise = null; redraw(key, slug); });
   redraw(key, slug);
 }
 function fillTray(tray, key, slug) {
@@ -64,14 +66,14 @@ function fillTray(tray, key, slug) {
     fetch('/api/upload/remove', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: slug, name }) }).catch(() => {});
   };
   tray.replaceChildren(
-    ...done.map(f => h('span', { class: 'att-chip', title: `${f.orig || f.name} · ${kb(f.size)} · goes with your next message` },
+    ...done.map(f => h('span', { class: 'att-chip', title: t('{name} · {size} · goes with your next message', { name: f.orig || f.name, size: kb(f.size) }) },
       isImage(f) ? h('img', { class: 'att-thumb', src: url(slug, f.name), alt: '' }) : h('span', { class: 'att-pdf' + (isPdf(f) ? '' : ' att-other'), text: label(f) }),
       h('span', { class: 'att-name', text: f.orig || f.name }),
-      h('button', { class: 'icon-btn att-x', title: 'Remove it from this message', onclick: () => remove(f.name) }, icon('close')))),
-    ...list.map(it => h('span', { class: 'att-chip' + (it.error ? ' att-err' : ' att-up'), role: it.error ? 'alert' : 'status', title: it.error || 'Uploading…' },
+      h('button', { class: 'icon-btn att-x', title: t('Remove it from this message'), onclick: () => remove(f.name) }, icon('close')))),
+    ...list.map(it => h('span', { class: 'att-chip' + (it.error ? ' att-err' : ' att-up'), role: it.error ? 'alert' : 'status', title: it.error || t('Uploading…') },
       it.error ? null : h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
-      h('span', { class: 'att-name', text: it.error ? `${it.orig}: not attached (${it.error})` : it.orig }),
-      it.error ? h('button', { class: 'icon-btn att-x', title: 'Dismiss', onclick: it.drop }, icon('close')) : null)));
+      h('span', { class: 'att-name', text: it.error ? t('{name}: not attached ({error})', { name: it.orig, error: it.error }) : it.orig }),
+      it.error ? h('button', { class: 'icon-btn att-x', title: t('Dismiss'), onclick: it.drop }, icon('close')) : null)));
 }
 const wanted = dt => [...(dt?.files || [])];
 // Once per box and page: a file it holds that is no longer on the computer (removed in another tab,
@@ -85,7 +87,7 @@ function verify(key, slug) {
     if (r.status !== 404) return;
     save(key, saved(key).filter(x => x.name !== f.name));
     const list = going.get(key) || going.set(key, []).get(key);
-    const it = { id: f.name, orig: f.orig || f.name, error: 'no longer on this computer: attach it again' };
+    const it = { id: f.name, orig: f.orig || f.name, error: t('no longer on this computer: attach it again') };
     it.drop = () => { list.splice(list.indexOf(it), 1); redraw(key, slug); };
     list.push(it);
     redraw(key, slug);
@@ -101,7 +103,7 @@ export function attachBox(key, slug) {
   input.addEventListener('change', () => { for (const f of input.files) add(key, slug, f); input.value = ''; });
   // (the input beside the button, not in it: its click would reach the button again)
   const button = h('span', { class: 'attach' }, input,
-    h('button', { class: 'icon-btn attach-btn', title: 'Attach a file: a photo, a PDF, a CSV, anything (or drop / paste it on the box): it goes with this message, and stays on this computer', onclick: () => input.click() }, icon('clip')));
+    h('button', { class: 'icon-btn attach-btn', title: t('Attach a file: a photo, a PDF, a CSV, anything (or drop / paste it on the box): it goes with this message, and stays on this computer'), onclick: () => input.click() }, icon('clip')));
   return {
     tray, button,
     // drop and paste on the box: a file is attached, text is left to the box
@@ -163,7 +165,7 @@ export function filesNode(e, slug) {
   return h('div', { class: 'md msg-files' }, ...e.files.map(f => isImage(f)
     ? h('img', { class: 'msg-file-img', src: url(slug, f.name), alt: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)}`, loading: 'lazy' })
     : isPdf(f)
-      ? h('a', { class: 'att-file', href: url(slug, f.name), target: '_blank', rel: 'noopener', title: `${f.orig || f.name} · ${kb(f.size)} · opens in a new tab` }, h('span', { class: 'att-pdf', text: 'PDF' }), h('span', { class: 'att-name', text: f.orig || f.name }))
-      : h('a', { class: 'att-file', href: url(slug, f.name), download: f.orig || f.name, title: `${f.orig || f.name} · ${kb(f.size)} · downloads it` },
+      ? h('a', { class: 'att-file', href: url(slug, f.name), target: '_blank', rel: 'noopener', title: t('{name} · {size} · opens in a new tab', { name: f.orig || f.name, size: kb(f.size) }) }, h('span', { class: 'att-pdf', text: 'PDF' }), h('span', { class: 'att-name', text: f.orig || f.name }))
+      : h('a', { class: 'att-file', href: url(slug, f.name), download: f.orig || f.name, title: t('{name} · {size} · downloads it', { name: f.orig || f.name, size: kb(f.size) }) },
         h('span', { class: 'att-pdf att-other', text: label(f) }), h('span', { class: 'att-name', text: f.orig || f.name }), h('span', { class: 'att-size', text: kb(f.size) }))));
 }

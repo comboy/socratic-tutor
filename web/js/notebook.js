@@ -19,6 +19,7 @@ import { messageNode } from './learn.js';
 import { printPage, printButton } from './print.js';
 import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
+import { t, tn, ts, LOCALE } from './i18n.js';
 
 export const routeAlways = true;
 export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['notes', 'Tutor notes', 'compose']];
@@ -38,15 +39,23 @@ export function render(center, _app, args) {
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view notebook' },
     h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !LEFT_OUT.has(id)).map(([id, label, ic]) =>
-      h('button', { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), label)))),
+      h('button', { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
     body));
   P[page](body, arg);
 }
 export function onTopic() { render(document.getElementById('center'), app, app.args); }
 export function onLearner() { if (['you', 'progress'].includes(app.args[0] || store.get('notebookTab', 'cheatsheet'))) onTopic(); }
 const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
-const printBtn = what => printButton('Print', `Print this ${what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now`, printPage, 'print-btn');
-const more = (n, sep = '') => n > 0 ? `${sep}+${n} more` : '';
+const printBtn = what => printButton(t('Print'), t('Print this {what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now', { what }), printPage, 'print-btn');
+const more = (n, sep = '') => n > 0 ? sep + t('+{n} more', { n }) : '';
+
+// a count of open notes of one kind, as a chip says it (NOTE_KIND stays English: wiki.js builds on its words)
+function noteCount(k, c) {
+  return k === 'review' ? tn(c, '{n} re-test', '{n} re-tests') : k === 'hole' ? tn(c, '{n} possible gap', '{n} possible gaps')
+    : k === 'parked' ? tn(c, '{n} parked', '{n} parked') : k === 'misconception' ? tn(c, '{n} misconception', '{n} misconceptions')
+    : k === 'question' ? tn(c, '{n} your question', '{n} your questions')
+    : `${c} ${NOTE_KIND[k][0].toLowerCase()}${c > 1 ? 's' : ''}`;
+}
 
 const P = {
   cheatsheet(el) {
@@ -54,26 +63,26 @@ const P = {
     // When it last changed is said, since a sheet behind the lessons is worth knowing about (the
     // tutor and the wiki job keep it current: docs/protocol.md, "The cheat sheet").
     const at = app.topic.cheatsheetAt;
-    el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: 'The short reference for this topic: its key pictures, tables and formulas.' }),
-      at ? h('span', { class: 'muted small cs-at', title: new Date(at).toLocaleString(), text: `updated ${relDays(at)}` }) : null, printBtn('cheat sheet')),
-    h('div', { class: 'sheet-pad' }, rich(app.topic.cheatsheet || '*No cheat sheet yet.*', 'wiki-md hl-scope'))));
+    el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('The short reference for this topic: its key pictures, tables and formulas.') }),
+      at ? h('span', { class: 'muted small cs-at', title: new Date(at).toLocaleString(LOCALE), text: t('updated {when}', { when: relDays(at) }) }) : null, printBtn(t('cheat sheet|print'))),
+    h('div', { class: 'sheet-pad' }, rich(app.topic.cheatsheet || t('*No cheat sheet yet.*'), 'wiki-md hl-scope'))));
     const L = legendEntries();
-    if (L.length) el.append(sheet(group([icon('palette'), 'Colours in diagrams', h('span', { class: 'count', text: String(L.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'one colour per thing, the same in every diagram and highlight' })]),
-      h('div', { class: 'vlg-list hl-scope' }, ...L.map(x => { const t = x.term ? termEntry(x.term) : null; return h('div', { class: 'vlg-row', 'data-k': x.key },
+    if (L.length) el.append(sheet(group([icon('palette'), t('Colours in diagrams'), h('span', { class: 'count', text: String(L.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('one colour per thing, the same in every diagram and highlight') })]),
+      h('div', { class: 'vlg-list hl-scope' }, ...L.map(x => { const g = x.term ? termEntry(x.term) : null; return h('div', { class: 'vlg-row', 'data-k': x.key },
         h('span', { class: 'vl-sw', style: { background: x.color } }), h('span', { text: x.label || x.key }),
-        t ? navLink(hrefTo('wiki', 'term', t.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', t.term) }, icon('book'), t.term) : h('span'),
-        h('span', { class: 'vlg-key', title: 'key: {{text|key}} in messages, ctx.color(key) in drawings', text: x.key })); }))));
+        g ? navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', g.term) }, icon('book'), g.term) : h('span'),
+        h('span', { class: 'vlg-key', title: t('key: {{text|key}} in messages, ctx.color(key) in drawings'), text: x.key })); }))));
   },
   progress(el) { progress(el); },
   you(el) { you(el); },
   notes(el) {
-    el.append(sheet(group('Tutor’s hand-over notes (progress.md)'),
+    el.append(sheet(group(t('Tutor’s hand-over notes (progress.md)')),
       h('div', { class: 'sheet-pad' }, rich(app.topic.progress || '', 'wiki-md notes-md hl-scope', { terms: false }))));
-    if (app.topic.log) el.append(sheet(group('Session log (log.md)'),
+    if (app.topic.log) el.append(sheet(group(t('Session log (log.md)')),
       h('div', { class: 'sheet-pad' }, rich(app.topic.log.replace(/^# .*\n/, ''), 'wiki-md notes-md log-md hl-scope', { terms: false }))));
   },
   skills(el) {
-    const s0 = sheet(group('All skills, with what you covered'));
+    const s0 = sheet(group(t('All skills, with what you covered')));
     for (const s of flatSkills(app.topic.meta.skills)) {
       const lv = levelOf(s.node);
       s0.append(h('div', { class: `wsk depth-${s.depth}` + (lv === 0 ? ' fog' : '') },
@@ -96,13 +105,13 @@ const P = {
       const heads = [...new Set(tutor.flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))];
       const skills = [...new Set(es.flatMap(e => e._skills || []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
       list.append(h('button', { class: 'sess', onclick: () => go('notebook', 'session', d) },
-        h('div', { class: 'sess-date' }, h('b', { text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }), es.some(e => e.imported) ? h('span', { class: 'imported-tag', text: 'terminal' }) : null),
+        h('div', { class: 'sess-date' }, h('b', { text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }), es.some(e => e.imported) ? h('span', { class: 'imported-tag', text: t('terminal') }) : null),
         h('div', { class: 'sess-heads', text: heads.length ? heads.slice(0, 6).join(' · ') + more(heads.length - 6, ' · ') : plain(tutor[0]?.text || '', 160) }),
-        h('div', { class: 'sess-stats', text: `${tutor.length} tutor messages · ${user.length} yours${grades.length ? ` · ${grades.filter(g => g.verdict === 'correct').length}/${grades.length} checks correct` : ''}${lv.length ? ` · ${lv.length} level change${lv.length > 1 ? 's' : ''}` : ''}` }),
+        h('div', { class: 'sess-stats', text: [tn(tutor.length, '{n} tutor messages', '{n} tutor messages'), tn(user.length, '{n} yours', '{n} yours'), grades.length ? t('{a}/{b} checks correct', { a: grades.filter(g => g.verdict === 'correct').length, b: grades.length }) : '', lv.length ? tn(lv.length, '{n} level change', '{n} level changes') : ''].filter(Boolean).join(' · ') }),
         skills.length ? h('div', { class: 'chips' }, ...skills.slice(0, 14).map(s => { const sk = skillById(app.topic.meta, s); return h('span', { class: 'chip chip-skill l' + Math.round(sk ? levelOf(sk.node) : 0), text: s, title: sk?.name || '' }); }),
           skills.length > 14 ? h('span', { class: 'muted small', text: more(skills.length - 14) }) : null) : null));
     }
-    el.append(sheet(group(['Sessions', h('span', { class: 'count', text: String(days.size) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'open one to re-read it in full' })]), list));
+    el.append(sheet(group([t('Sessions'), h('span', { class: 'count', text: String(days.size) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('open one to re-read it in full') })]), list));
   },
   session(el, d) {
     const all = app.topic.journal.filter(e => e.ts.slice(0, 10) === d && (e.text || e.kind === 'level') && !e._held);   // (not a review question still held back: journal.js queueState)
@@ -111,17 +120,17 @@ const P = {
     const i = days.indexOf(d);
     const th = h('div', { class: 'thread reader' });
     for (const e of es) {
-      if (e.kind === 'session') th.append(h('div', { class: 'divider session' }, h('span', { text: e.text })));
+      if (e.kind === 'session') th.append(h('div', { class: 'divider session' }, h('span', { text: ts(e.text) })));
       else if (e.kind === 'level') th.append(h('div', { class: 'sysline', text: `${e.skill}: ${e.from} → ${e.to} · ${e.reason || ''}` }));
       else th.append(messageNode(e, { compact: true }));
     }
-    if (appTalk) th.append(h('div', { class: 'empty-row', text: `${appTalk} message${appTalk > 1 ? 's' : ''} about the app not shown here (they’re in the conversation, dimmed).` }));
+    if (appTalk) th.append(h('div', { class: 'empty-row', text: tn(appTalk, '{n} message about the app not shown here (they’re in the conversation, dimmed).', '{n} messages about the app not shown here (they’re in the conversation, dimmed).') }));
     el.append(sheet(
       h('div', { class: 'actions' },
-        h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'sessions') }, icon('back'), 'All sessions'),
+        h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'sessions') }, icon('back'), t('All sessions')),
         h('b', { class: 'reader-title', text: fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) }),
-        i > 0 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i - 1]) }, '‹ Earlier day') : null,
-        i < days.length - 1 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i + 1]) }, 'Later day ›') : null),
+        i > 0 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i - 1]) }, t('‹ Earlier day')) : null,
+        i < days.length - 1 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i + 1]) }, t('Later day ›')) : null),
       th));
   },
 };
@@ -156,40 +165,40 @@ function progress(el) {
       h('div', { class: 'ov-big ' + lvClass(ov) }, h('b', { text: fmtLevel(Math.round(ov * 10) / 10) }), h('small', { text: ' / 5' }), h('div', { class: 'muted small', text: LEVEL_NAMES[Math.round(ov)] })),
       h('div', { class: 'ov-goal' },
         meter(ov, m.target, 'big', rnd?.level),
-        m.goal ? h('p', {}, h('span', { class: 'muted', text: 'Your goal: ' }), m.goal) : null,
-        h('p', { class: 'muted small', text: `${leaves().length} skills · ${leaves().filter(s => (s.level || 0) >= (m.target || 4)).length} at target${rnd && !rnd.final ? ` · ${rnd.there} at ${rnd.level} (round ${rnd.n})` : ''} · ${app.topic.glossary.length} terms · ${new Set(J.map(e => e.ts.slice(0, 10))).size} days of sessions` }))))));
+        m.goal ? h('p', {}, h('span', { class: 'muted', text: t('Your goal: ') }), m.goal) : null,
+        h('p', { class: 'muted small', text: [tn(leaves().length, '{n} skills', '{n} skills'), t('{n} at target', { n: leaves().filter(s => (s.level || 0) >= (m.target || 4)).length }), rnd && !rnd.final ? t('{n} at {level} (round {round})', { n: rnd.there, level: rnd.level, round: rnd.n }) : '', tn(app.topic.glossary.length, '{n} terms', '{n} terms'), tn(new Set(J.map(e => e.ts.slice(0, 10))).size, '{n} days of sessions', '{n} days of sessions')].filter(Boolean).join(' · ') }))))));
   const grid = h('div', { class: 'ov-grid' });
   el.append(sheet(grid));
   const nx = nextUp();
   // the round (rounds.js): how far, and once it is done, the next one offered
   const roundRow = !rnd ? null : rnd.done && !rnd.final
-    ? h('div', { class: 'group-b round-done' }, h('b', { text: `Round ${rnd.n} is done: ` }), h('span', { text: `every skill is at ${rnd.level} or above. ` }),
-      h('button', { class: 'btn btn-small writes', title: `Ask the tutor to start round ${rnd.n + 1}: every skill to level ${rnd.level + 1} (${LEVEL_NAMES[rnd.level + 1]})`,
-        onclick: () => learnView.quickAction(`next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}`) }, icon('down'), `Go deeper: round ${rnd.n + 1}`))
-    : h('div', { class: 'group-b muted small', text: rnd.done ? `The last round is done: every skill is at the target, ${rnd.level}.`
-      : `Round ${rnd.n}${rnd.final ? ', the last' : ''}: every skill to ${rnd.level} (${LEVEL_NAMES[rnd.level]}) before any goes deeper · ${rnd.there} of ${rnd.total} there` });
-  grid.append(group([icon('learn'), 'Now and next'], h('div', { class: 'ov-list' }, roundRow,
-    focus ? skillLine(focus, h('span', { class: 'focus-tag', text: 'now' })) : h('div', { class: 'empty-row', text: 'No focus set yet.' }),
-    ...nx.map(s => skillLine(s, h('span', { class: 'muted small', text: 'ready' }))),
-    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), 'Skill tree')))));
+    ? h('div', { class: 'group-b round-done' }, h('b', { text: t('Round {n} is done: ', { n: rnd.n }) }), h('span', { text: t('every skill is at {level} or above. ', { level: rnd.level }) }),
+      h('button', { class: 'btn btn-small writes', title: t('Ask the tutor to start round {n}: every skill to level {level} ({name})', { n: rnd.n + 1, level: rnd.level + 1, name: LEVEL_NAMES[rnd.level + 1] }),
+        onclick: () => learnView.quickAction(`next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}`) }, icon('down'), t('Go deeper: round {n}', { n: rnd.n + 1 })))
+    : h('div', { class: 'group-b muted small', text: rnd.done ? t('The last round is done: every skill is at the target, {level}.', { level: rnd.level })
+      : (rnd.final ? t('Round {n}, the last: every skill to {level} ({name}) before any goes deeper', { n: rnd.n, level: rnd.level, name: LEVEL_NAMES[rnd.level] }) : t('Round {n}: every skill to {level} ({name}) before any goes deeper', { n: rnd.n, level: rnd.level, name: LEVEL_NAMES[rnd.level] })) + ' · ' + t('{there} of {total} there', { there: rnd.there, total: rnd.total }) });
+  grid.append(group([icon('learn'), t('Now and next')], h('div', { class: 'ov-list' }, roundRow,
+    focus ? skillLine(focus, h('span', { class: 'focus-tag', text: t('now') })) : h('div', { class: 'empty-row', text: t('No focus set yet.') }),
+    ...nx.map(s => skillLine(s, h('span', { class: 'muted small', text: t('ready') }))),
+    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), t('Skill tree'))))));
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
-  if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), 'The tutor’s picture of you'], h('div', { class: 'ov-list' },
-    due.length ? h('div', { class: 'group-b' }, h('b', { text: `${due.length} review${due.length > 1 ? 's' : ''} due. ` }), h('span', { class: 'muted', text: 'The tutor slips these in; you can also ask: ' }),
-      h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), 'Quiz me')) : null,
-    counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: `${c} ${NOTE_KIND[k][0].toLowerCase()}${c > 1 ? 's' : ''}` }))) : h('div', { class: 'empty-row', text: 'No open notes.' }),
-    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), 'Open “You”')))));
+  if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), t('The tutor’s picture of you')], h('div', { class: 'ov-list' },
+    due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} review due. ', '{n} reviews due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
+      h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), t('Quiz me'))) : null,
+    counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: noteCount(k, c) }))) : h('div', { class: 'empty-row', text: t('No open notes.') }),
+    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
   const allDays = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse(), days = allDays.slice(0, 4);
-  grid.append(group([icon('sessions'), 'Recent sessions'], h('div', { class: 'ov-list' }, ...days.map(d => {
+  grid.append(group([icon('sessions'), t('Recent sessions')], h('div', { class: 'ov-list' }, ...days.map(d => {
     const es = J.filter(e => e.ts.slice(0, 10) === d);
     const heads = [...new Set(es.filter(e => e.role === 'tutor' && e.kind === 'message').flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 3);
     const sk = [...new Set(es.flatMap(e => e._skills || []))].slice(0, 6);
     return h('button', { class: 'ov-row', onclick: () => go('notebook', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
-      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.join(', ') || `${es.length} entries` }));
-  }), !days.length ? h('div', { class: 'empty-row', text: 'No sessions yet.' }) : null,
-    allDays.length > days.length ? allRow(`All ${allDays.length} days of sessions`, ['notebook', 'sessions'], 'sessions') : null)));
-  if (m.foundations?.length) grid.append(group([icon('tree'), 'Foundations this topic builds on'], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
-    h('button', { class: 'ov-row', title: f.why || '', onclick: () => go('tree', f.id) }, lvChip(f.level ?? 0), h('span', { class: 'ov-name', text: f.name }), (f.level ?? 0) < 2 ? h('span', { class: 'chip chip-weak', text: 'shaky' }) : null)))));
-  const st = sheet(group([icon('stats'), 'Statistics']));
+      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.join(', ') || tn(es.length, '{n} entries', '{n} entries') }));
+  }), !days.length ? h('div', { class: 'empty-row', text: t('No sessions yet.') }) : null,
+    allDays.length > days.length ? allRow(t('All {n} days of sessions', { n: allDays.length }), ['notebook', 'sessions'], 'sessions') : null)));
+  if (m.foundations?.length) grid.append(group([icon('tree'), t('Foundations this topic builds on')], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
+    h('button', { class: 'ov-row', title: f.why || '', onclick: () => go('tree', f.id) }, lvChip(f.level ?? 0), h('span', { class: 'ov-name', text: f.name }), (f.level ?? 0) < 2 ? h('span', { class: 'chip chip-weak', text: t('shaky') }) : null)))));
+  const st = sheet(group([icon('stats'), t('Statistics')]));
   statsBody(st);
   el.append(st);
 }
@@ -199,16 +208,16 @@ async function you(el) {
   const L0 = h('div');
   const notes = (app.topic.notes?.items || []).filter(n => n.kind !== 'question');   // the learner's questions have their own page (Questions)
   const open = notes.filter(n => n.status === 'open'), done = notes.filter(n => n.status !== 'open').reverse();
-  const s0 = sheet(group(['What the tutor has noticed', h('span', { class: 'count', text: String(open.length) }), h('span', { class: 'spacer' }),
-    h('span', { class: 'group-note', text: 'kept so nothing gets lost, without derailing the lesson' })]));
+  const s0 = sheet(group([t('What the tutor has noticed'), h('span', { class: 'count', text: String(open.length) }), h('span', { class: 'spacer' }),
+    h('span', { class: 'group-note', text: t('kept so nothing gets lost, without derailing the lesson') })]));
   for (const k of Object.keys(NOTE_KIND)) {
     const items = open.filter(n => n.kind === k);
     if (!items.length) continue;
-    s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: { review: 'To re-test (spaced review)', hole: 'Possible gaps (probed when relevant)', parked: 'Put off for later', misconception: 'Misconceptions being worked on' }[k] }),
+    s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: { review: t('To re-test (spaced review)'), hole: t('Possible gaps (probed when relevant)'), parked: t('Put off for later'), misconception: t('Misconceptions being worked on') }[k] }),
       h('div', { class: 'notes-list' }, ...items.map(noteRow))));
   }
-  if (!open.length) s0.append(h('div', { class: 'empty-row', text: 'No open notes for this topic.' }));
-  if (done.length) s0.append(h('details', { class: 'notes-done' }, h('summary', { text: `Settled (${done.length})` }), h('div', { class: 'notes-list' }, ...done.map(noteRow))));
+  if (!open.length) s0.append(h('div', { class: 'empty-row', text: t('No open notes for this topic.') }));
+  if (done.length) s0.append(h('details', { class: 'notes-done' }, h('summary', { text: t('Settled ({n})', { n: done.length }) }), h('div', { class: 'notes-list' }, ...done.map(noteRow))));
   el.append(s0);
   const L = h('div');
   el.prepend(L0);
@@ -218,21 +227,21 @@ async function you(el) {
     L0.replaceChildren(instructionsSheet(l.instructions || ''));
     // the profile without its title and without "In my own words" (shown above, editable)
     const strip = t => String(t || '').replace(/^# [^\n]*\n[\s\S]*?(?=^## )/m, '').replace(/^## In my own words[^\n]*\n[\s\S]*?(?=^## |(?![\s\S]))/m, '');
-    L.append(sheet(group(['Across all your topics', h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'learner/knowledge.md: kept by the tutors and the reviewer' })]),
-      h('div', { class: 'sheet-pad' }, rich(strip(l.knowledge) || '*Nothing yet.*', 'wiki-md hl-scope', { terms: false }))));
-    L.append(sheet(group(['How you like to learn', h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: 'learner/profile.md: every tutor reads this; edit it freely' })]),
-      h('div', { class: 'sheet-pad' }, rich(strip(l.profile) || '*Empty.*', 'wiki-md hl-scope', { terms: false }))));
-  } catch (e) { L.append(h('div', { class: 'error', text: 'Could not load the learner files: ' + e.message })); }
+    L.append(sheet(group([t('Across all your topics'), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('learner/knowledge.md: kept by the tutors and the reviewer') })]),
+      h('div', { class: 'sheet-pad' }, rich(strip(l.knowledge) || t('*Nothing yet.*'), 'wiki-md hl-scope', { terms: false }))));
+    L.append(sheet(group([t('How you like to learn'), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('learner/profile.md: every tutor reads this; edit it freely') })]),
+      h('div', { class: 'sheet-pad' }, rich(strip(l.profile) || t('*Empty.*'), 'wiki-md hl-scope', { terms: false }))));
+  } catch (e) { L.append(h('div', { class: 'error', text: t('Could not load the learner files: ') + ts(e.message) })); }
   el.append(pillSheet(app.topic.slug));
 }
 
 // Your instructions to every tutor (learner/profile.md, "In my own words"): shown here with the
 // rest of the learner model; edited on the Tell page (toolbar), so there's one editor.
 function instructionsSheet(text) {
-  return sheet(group(['Your instructions to every tutor', h('span', { class: 'spacer' }),
-    h('button', { class: 'btn btn-small writes', id: 'instrEdit', onclick: () => go('system', 'instructions') }, icon('compose'), 'Edit')]),
+  return sheet(group([t('Your instructions to every tutor'), h('span', { class: 'spacer' }),
+    h('button', { class: 'btn btn-small writes', id: 'instrEdit', onclick: () => go('system', 'instructions') }, icon('compose'), t('Edit'))]),
   h('div', { class: 'sheet-pad instr' }, text ? rich(text, 'wiki-md', { terms: false })
-    : h('p', { class: 'muted', text: RO ? 'None.' : 'None yet: tell the tutors how to work with you (Edit).' })));
+    : h('p', { class: 'muted', text: RO ? t('None.') : t('None yet: tell the tutors how to work with you (Edit).') })));
 }
 
 // The knowledge pill: what you know in this topic as one portable file (app/pill.js), for seeding
@@ -243,15 +252,15 @@ function pillSheet(slug) {
   let text = null;
   const load = async () => { if (text == null) text = (await getJSON('/api/pill/' + slug)).text; return text; };
   const copy = h('button', { class: 'btn btn-small', id: 'pillCopy', onclick: async () => {
-    try { await navigator.clipboard.writeText(await load()); note.textContent = 'Copied'; } catch (e) { note.textContent = 'Could not copy: ' + e.message; }
+    try { await navigator.clipboard.writeText(await load()); note.textContent = t('Copied'); } catch (e) { note.textContent = t('Could not copy: ') + ts(e.message); }
     setTimeout(() => { note.textContent = ''; }, 2500);
-  } }, icon('page'), 'Copy');
+  } }, icon('page'), t('Copy'));
   const show = h('button', { class: 'btn btn-small', id: 'pillShow', onclick: async () => {
-    if (body.childElementCount) { body.replaceChildren(); show.lastChild.textContent = 'Show'; return; }
-    try { body.append(h('div', { class: 'pill-text' }, rich(await load(), 'wiki-md', { terms: false }))); show.lastChild.textContent = 'Hide'; } catch (e) { body.append(h('div', { class: 'error', text: e.message })); }
-  } }, icon('book'), h('span', { text: 'Show' }));
-  return sheet(group(['Your knowledge pill', h('span', { class: 'spacer' }), note, copy, show]),
-    h('div', { class: 'sheet-pad pill-desc' }, h('p', { class: 'muted' }, 'Where you stand in this topic, as one short markdown file: skills by level, foundations, what was corrected recently, your background and how you learn. Attach it to any chat or agent so it talks to you at the right level. Made fresh from your data each time; ',
-      h('code', { text: 'bin/learn pill --all' }), ' saves every topic’s to ', h('code', { text: 'learner/pills/' }), '.')),
+    if (body.childElementCount) { body.replaceChildren(); show.lastChild.textContent = t('Show'); return; }
+    try { body.append(h('div', { class: 'pill-text' }, rich(await load(), 'wiki-md', { terms: false }))); show.lastChild.textContent = t('Hide'); } catch (e) { body.append(h('div', { class: 'error', text: ts(e.message) })); }
+  } }, icon('book'), h('span', { text: t('Show') }));
+  return sheet(group([t('Your knowledge pill'), h('span', { class: 'spacer' }), note, copy, show]),
+    h('div', { class: 'sheet-pad pill-desc' }, h('p', { class: 'muted' }, t('Where you stand in this topic, as one short markdown file: skills by level, foundations, what was corrected recently, your background and how you learn. Attach it to any chat or agent so it talks to you at the right level. Made fresh from your data each time; '),
+      h('code', { text: 'bin/learn pill --all' }), t(' saves every topic’s to '), h('code', { text: 'learner/pills/' }), '.')),
     body);
 }

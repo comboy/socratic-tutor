@@ -26,17 +26,19 @@ const bin = rel(BIN);
 function prompts(kind, topic, url, prevTokens) {
   const read = `Read docs/protocol.md (the loop, short) and docs/method.md (how to teach).`;
   const quiet = `Keep terminal output minimal: everything the learner should read goes through \`${bin} post\`.`;
+  // the learner's language (config.json): said in the first prompt, so even the first words posted are right
+  const who = S.learnerBrief() ? `\n${S.learnerBrief()}` : '';
   if (kind === 'resume') return `The learning web UI was restarted (${url}). Re-read docs/protocol.md if you need to, then re-arm the listener: run \`${bin} wait\` in the background, and continue the tutoring loop.`;
   if (kind === 'handoff' && topic) return `Web tutoring mode, HANDOFF. You replace a previous tutor session for this learner that was ended to free up context${prevTokens ? ` (it had used ~${Math.round(prevTokens / 1000)}k tokens)` : ''} or to switch topic. The learner is in the browser at ${url} and should notice as little as possible.
 ${read} ${quiet}
 Topic: ${topic}. Run \`${bin} resume ${topic}\`: it prints the notes the previous tutor just saved, the skill tree, the pending question with its rubric, open notes and the last messages. Use \`${bin} grep\`/\`show\` for anything older.
-Do NOT greet, recap or post anything now. Messages the old tutor didn't answer are already queued for you. Just start \`${bin} wait\` in the background and continue the loop when it returns.`;
+Do NOT greet, recap or post anything now. Messages the old tutor didn't answer are already queued for you. Just start \`${bin} wait\` in the background and continue the loop when it returns.${who}`;
   // fresh start: idle until the learner sends something. The browser decides which topic (and
   // whether they want a recap: the "welcome back" bar sends an action); the tutor loads a topic
   // only when a message for it arrives.
   return `Web tutoring mode, started by bin/learn. The learner is in the browser at ${url}${S.listTopics().length ? '' : '; there are no topics yet, they create one there'}.
 ${read} ${quiet}
-Start \`${bin} wait\` in the background now and post nothing until the learner writes. When a message arrives, \`wait\` says which topic it is for: run \`${bin} resume <topic>\` first (once per topic), then reply. A START message means a new topic: follow docs/bootstrap.md.`;
+Start \`${bin} wait\` in the background now and post nothing until the learner writes. When a message arrives, \`wait\` says which topic it is for: run \`${bin} resume <topic>\` first (once per topic), then reply. A START message means a new topic: follow docs/bootstrap.md.${who}`;
 }
 
 async function ensureServer() {

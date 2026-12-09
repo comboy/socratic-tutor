@@ -1,4 +1,5 @@
 // Shared helpers: DOM, skills, derived journal data.
+import { t, tn, LOCALE } from './i18n.js';
 export { h } from '../viz/core.js';
 import { h } from '../viz/core.js';
 import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn, finalGrades } from './journal.js';
@@ -66,31 +67,31 @@ export function descendants(meta, id) {
 export function lvClass(l) { return 'l' + Math.max(0, Math.min(5, Math.round(Number(l) || 0))); }
 // coloured chip with the level number (mastery colour scale)
 export function lvChip(l, title) {
-  return h('span', { class: 'lv ' + lvClass(l), title: title || `level ${fmtLevel(l)}/5 · ${LEVEL_NAMES[Math.round(l)] || ''}`, text: fmtLevel(l) });
+  return h('span', { class: 'lv ' + lvClass(l), title: title || `${t('level {l}/5', { l: fmtLevel(l) })} · ${LEVEL_NAMES[Math.round(l)] || ''}`, text: fmtLevel(l) });
 }
 // thin bar coloured by level, optional target marker (and the current round's level, dashed: web/js/rounds.js)
 export function meter(l, target = null, cls = '', round = null) {
-  const m = h('span', { class: `meter ${lvClass(l)} ${cls}`, title: `level ${fmtLevel(l)}/5` }, h('i', { style: { width: Math.max(0, Math.min(1, l / 5)) * 100 + '%' } }));
+  const m = h('span', { class: `meter ${lvClass(l)} ${cls}`, title: t('level {l}/5', { l: fmtLevel(l) }) }, h('i', { style: { width: Math.max(0, Math.min(1, l / 5)) * 100 + '%' } }));
   if (round && round < target) m.append(h('span', { class: 'tgt rnd', style: { left: `calc(${round / 5 * 100}% - 1px)` } }));
   if (target) m.append(h('span', { class: 'tgt', style: { left: `calc(${target / 5 * 100}% - 1px)` } }));
   return m;
 }
 export const levelBar = meter;
 export function levelScale() {
-  return h('span', { class: 'scale' }, ...[0, 1, 2, 3, 4, 5].map(l => h('span', { class: 'lv ' + lvClass(l), title: LEVEL_NAMES[l], text: l === 0 ? 'unknown' : `${l} ${['', 'heard', 'follow', 'with help', 'independent', 'teach'][l]}` })));
+  return h('span', { class: 'scale' }, ...[0, 1, 2, 3, 4, 5].map(l => h('span', { class: 'lv ' + lvClass(l), title: LEVEL_NAMES[l], text: l === 0 ? t('unknown') : `${l} ${['', t('heard'), t('follow'), t('with help'), t('independent|short'), t('teach')][l]}` })));
 }
 export function fmtLevel(l) { l = Number(l) || 0; return Number.isInteger(l) ? String(l) : l.toFixed(1); }
-export const LEVEL_NAMES = ['unaware', 'heard of it', 'can follow along', 'can do with help', 'independent', 'can teach it'];
+export const LEVEL_NAMES = [t('unaware'), t('heard of it'), t('can follow along'), t('can do with help'), t('independent'), t('can teach it')];
 
 // ---------- dates ----------
 export function fmtDate(d, opts = { month: 'short', day: 'numeric' }) {
-  return new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString(undefined, opts);
+  return new Date(d + (d.length === 10 ? 'T12:00:00' : '')).toLocaleDateString(LOCALE, opts);
 }
-export function fmtTime(ts) { return new Date(ts).toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' }); }
+export function fmtTime(ts) { return new Date(ts).toLocaleTimeString(LOCALE, { hour: '2-digit', minute: '2-digit' }); }
 export function daysAgo(ts) { return Math.floor((Date.now() - new Date(ts).getTime()) / 86400000); }
 export function relDays(ts) {
   const d = daysAgo(ts);
-  return d <= 0 ? 'today' : d === 1 ? 'yesterday' : `${d} days ago`;
+  return d <= 0 ? t('today') : d === 1 ? t('yesterday') : tn(d, '{n} day ago', '{n} days ago');
 }
 export function shortId(id) { const [d, n] = String(id).split('.'); return `${fmtDate(d)} · #${n}`; }
 

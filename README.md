@@ -46,6 +46,7 @@ learn.
 - The agents run in Claude Code's auto mode: no permission prompts (nobody's watching the
   terminal), and Claude Code blocks the risky stuff. It all runs on your own Claude subscription.
 - The background jobs commit their app changes to your clone. Your learning data stays in `data/`.
+- It speaks English or Polish: you pick on the first screen, before your first topic.
 - Built and used on macOS. Linux should be fine.
 - The details (every button, where data lives, other agents, config, tests) are in
   [docs/how-it-works.md](docs/how-it-works.md). Agents start at [AGENTS.md](AGENTS.md).

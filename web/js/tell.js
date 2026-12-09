@@ -9,6 +9,7 @@
 import { h, store, MOD } from './util.js';
 import { app, learner, postJSON, send } from './app.js';
 import { rich } from './rich.js';
+import { t, ts } from './i18n.js';
 
 let openList = null;   // the "still open" list on the app tab, refreshed when feedback.md changes
 // a tab is about to be drawn: the list of the last one is gone
@@ -22,19 +23,19 @@ const onSaveKey = (ta, fn) => ta.addEventListener('keydown', e => { if (e.key ==
 // ---------------------------------------------------------------- how to teach me
 export async function instructionsTab(body) {
   const ta = h('textarea', { class: 'input tell-box', id: 'instrBox', spellcheck: 'true',
-    placeholder: 'How should the tutors work with you? Tone, pace, how direct the feedback, what to avoid…' });
+    placeholder: t('How should the tutors work with you? Tone, pace, how direct the feedback, what to avoid…') });
   const note = h('div', { class: 'tell-note', role: 'status' });
-  const save = h('button', { class: 'btn btn-primary', id: 'instrSave', title: `Save  ${MOD}↵` }, 'Save');
-  const revert = h('button', { class: 'btn', id: 'instrRevert', title: 'Back to the saved version' }, 'Revert');
+  const save = h('button', { class: 'btn btn-primary', id: 'instrSave', title: `${t('Save')}  ${MOD}↵` }, t('Save'));
+  const revert = h('button', { class: 'btn', id: 'instrRevert', title: t('Back to the saved version') }, t('Revert'));
   body.append(page(
-    h('p', { class: 'tell-desc' }, 'How every tutor should work with you. They read this first, and it overrides whatever they work out about you themselves. A tutor that is running now gets the new version with your next message.'),
+    h('p', { class: 'tell-desc' }, t('How every tutor should work with you. They read this first, and it overrides whatever they work out about you themselves. A tutor that is running now gets the new version with your next message.')),
     ta,
-    h('div', { class: 'tell-actions' }, save, revert, h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' saves · Markdown'), h('span', { class: 'spacer' }),
-      h('span', { class: 'muted small', title: 'Section "In my own words". The tutors never edit it. Committed to your data repo on every save.' }, 'Kept in your data folder: ', h('code', { text: 'learner/profile.md' }))),
+    h('div', { class: 'tell-actions' }, save, revert, h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' ' + t('saves · Markdown')), h('span', { class: 'spacer' }),
+      h('span', { class: 'muted small', title: t('Section "In my own words". The tutors never edit it. Committed to your data repo on every save.') }, t('Kept in your data folder:') + ' ', h('code', { text: 'learner/profile.md' }))),
     note));
   let saved = '';
   try { saved = (await learner()).instructions || ''; }
-  catch (e) { note.className = 'tell-note pop-warn'; note.textContent = 'Could not load: ' + e.message; }
+  catch (e) { note.className = 'tell-note pop-warn'; note.textContent = t('Could not load: {error}', { error: ts(e.message) }); }
   const draft = store.get('draft:instructions', null);
   ta.value = draft ?? saved;
   const dirty = () => ta.value.trim() !== saved.trim();
@@ -47,8 +48,8 @@ export async function instructionsTab(body) {
     try {
       saved = (await postJSON('/api/instructions', { text: ta.value }, { tries: 3 })).instructions;
       ta.value = saved; store.set('draft:instructions', null);
-      note.className = 'tell-note ok'; note.textContent = 'Saved. Every tutor reads it from now on; the one running now with your next message.';
-    } catch (e) { note.className = 'tell-note pop-warn'; note.textContent = 'Not saved: ' + e.message + ' Your text is still here.'; }
+      note.className = 'tell-note ok'; note.textContent = t('Saved. Every tutor reads it from now on; the one running now with your next message.');
+    } catch (e) { note.className = 'tell-note pop-warn'; note.textContent = t('Not saved: {error} Your text is still here.', { error: ts(e.message) }); }
     sync();
   };
   save.addEventListener('click', doSave);
@@ -60,13 +61,13 @@ export async function instructionsTab(body) {
 // ---------------------------------------------------------------- change the app
 export function appTab(body) {
   const ta = h('textarea', { class: 'input tell-box', id: 'feedbackBox',
-    placeholder: 'Something awkward, missing or broken in the app, or in how the sessions run…' });
+    placeholder: t('Something awkward, missing or broken in the app, or in how the sessions run…') });
   ta.value = store.get('draft:feedback', '');
   const note = h('div', { class: 'tell-note', role: 'status' });
-  const save = h('button', { class: 'btn btn-primary', id: 'feedbackSave', title: `Save  ${MOD}↵` });
+  const save = h('button', { class: 'btn btn-primary', id: 'feedbackSave', title: `${t('Save')}  ${MOD}↵` });
   const live = h('input', { type: 'checkbox', id: 'feedbackLive' });
   live.checked = store.get('feedbackLive', false);
-  const label = () => { save.textContent = live.checked ? 'Send to the tutor' : 'Save for the builder'; };
+  const label = () => { save.textContent = live.checked ? t('Send to the tutor') : t('Save for the builder'); };
   live.addEventListener('change', () => { store.set('feedbackLive', live.checked); label(); });
   label();
   ta.addEventListener('input', () => { store.set('draft:feedback', ta.value); note.textContent = ''; note.className = 'tell-note'; });
@@ -82,23 +83,23 @@ export function appTab(body) {
       // told to the tutor: its reply comes in the conversation, so go there (as the quick buttons do)
       if (live.checked && app.topic) { location.hash = `#/${app.topic.slug}/learn`; return; }
       note.className = 'tell-note ok';
-      note.replaceChildren(h('b', { text: live.checked ? 'Sent' : 'Saved' }), live.checked
-        ? ' to the tutor; it answers in the conversation (folded as app talk). Also kept in feedback.md for the builder.'
-        : ` to ${file}. The tutor isn’t interrupted; the builder works through it while you’re away (the coffee-cup button).`);
-    } catch (e) { note.className = 'tell-note pop-warn'; note.textContent = 'Not saved: ' + e.message + ' Your text is still here.'; }
+      note.replaceChildren(h('b', { text: live.checked ? t('Sent') : t('Saved') }), live.checked
+        ? t(' to the tutor; it answers in the conversation (folded as app talk). Also kept in feedback.md for the builder.')
+        : t(' to {file}. The tutor isn’t interrupted; the builder works through it while you’re away (the coffee-cup button).', { file }));
+    } catch (e) { note.className = 'tell-note pop-warn'; note.textContent = t('Not saved: {error} Your text is still here.', { error: ts(e.message) }); }
     save.disabled = false;
   };
   save.addEventListener('click', submit);
   onSaveKey(ta, submit);
   openList = h('div', { class: 'tell-open' });
   body.append(page(
-    h('p', { class: 'tell-desc' }, 'About the interface or the way sessions run, not the lesson. It is saved to ', h('code', { text: 'feedback.md' }),
-      ' in your data folder and doesn’t interrupt the tutor; the builder implements it while you’re away.'),
+    h('p', { class: 'tell-desc' }, t('About the interface or the way sessions run, not the lesson. It is saved to '), h('code', { text: 'feedback.md' }),
+      t(' in your data folder and doesn’t interrupt the tutor; the builder implements it while you’re away.')),
     ta,
     h('div', { class: 'tell-actions' }, save,
-      h('label', { class: 'fb-live', title: 'The tutor reads it now and replies in the conversation (dimmed and folded, kept out of the lesson record)' },
-        live, h('span', { text: 'Tell the tutor now' }), h('span', { class: 'muted', text: '(it replies in the conversation)' })),
-      h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' saves')),
+      h('label', { class: 'fb-live', title: t('The tutor reads it now and replies in the conversation (dimmed and folded, kept out of the lesson record)') },
+        live, h('span', { text: t('Tell the tutor now') }), h('span', { class: 'muted', text: t('(it replies in the conversation)') })),
+      h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' ' + t('saves'))),
     note,
     openList));
   fillOpen(openList);
@@ -115,9 +116,9 @@ async function fillOpen(el) {
     else if (items.length && /^\s+\S/.test(line)) items[items.length - 1].text += '\n' + line.trim();
   }
   const open = items.filter(i => i.open).reverse();
-  el.replaceChildren(h('div', { class: 'tell-open-h' }, h('b', { text: 'Waiting for the builder' }), h('span', { class: 'count', text: String(open.length) }),
-    h('span', { class: 'muted small', text: `${items.length - open.length} done` })),
+  el.replaceChildren(h('div', { class: 'tell-open-h' }, h('b', { text: t('Waiting for the builder') }), h('span', { class: 'count', text: String(open.length) }),
+    h('span', { class: 'muted small', text: t('{n} done', { n: items.length - open.length }) })),
   ...(open.length ? open.map(i => h('div', { class: 'tell-item' }, h('span', { class: 'tell-item-meta', text: `${i.date} · ${i.ctx}` }),
     rich(i.text.length > 600 ? i.text.slice(0, 600) + '…' : i.text, 'wiki-md', { terms: false })))
-    : [h('div', { class: 'empty-row', text: 'Nothing open.' })]));
+    : [h('div', { class: 'empty-row', text: t('Nothing open.') })]));
 }

@@ -6,6 +6,7 @@
 // stays where it is. It survives the dock being redrawn (topic updates redraw it): the text and the
 // place are kept here, per log.
 import { h } from './util.js';
+import { t, ts, LOCALE } from './i18n.js';
 import { getJSON } from './app.js';
 
 const logs = new Map();   // id -> { text, size, running, cut, top, follow, loading, err }
@@ -19,7 +20,7 @@ export function parseLine(l) {
 // the job's name and start from the log's id ("2026-12-03-1402-maintain")
 export function logTitle(id) {
   const m = String(id).match(/^(\d{4}-\d\d-\d\d)-(\d\d)(\d\d)-(.+)$/);
-  return m ? `${m[4].replace(/-\d+$/, '')}, ${new Date(`${m[1]}T${m[2]}:${m[3]}`).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : id;
+  return m ? `${m[4].replace(/-\d+$/, '')}, ${new Date(`${m[1]}T${m[2]}:${m[3]}`).toLocaleString(LOCALE, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : id;
 }
 
 function lineNode(l, main) {
@@ -48,11 +49,11 @@ function draw(all) {
   if (!shown) return;
   const { box, status, state, id } = shown, main = mainRole(id);
   if (all) {
-    box.replaceChildren(...(state.cut ? [h('div', { class: 'jl-cut', text: '(the start of a long log is left out)' })] : []),
+    box.replaceChildren(...(state.cut ? [h('div', { class: 'jl-cut', text: t('(the start of a long log is left out)') })] : []),
       ...state.text.split('\n').filter(l => l.trim()).map(l => lineNode(l, main)));
-    if (!state.text && !state.loading) box.append(h('div', { class: 'jl-cut', text: state.err || 'Nothing in this log yet.' }));
+    if (!state.text && !state.loading) box.append(h('div', { class: 'jl-cut', text: state.err ? ts(state.err) : t('Nothing in this log yet.') }));
   }
-  status.textContent = state.err ? '' : state.running ? 'running, follows new lines' : 'ended';
+  status.textContent = state.err ? '' : state.running ? t('running, follows new lines') : t('ended|log');
   status.className = 'jl-status' + (state.running ? ' on' : '');
   // (the first draw happens before the dock puts the panel on the page: its place is set once it is there)
   const place = () => { box.scrollTop = state.follow ? box.scrollHeight : state.top; };

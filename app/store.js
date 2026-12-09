@@ -127,6 +127,39 @@ function dataRepo(dir) {
   try { top = execFileSync('git', ['rev-parse', '--show-toplevel'], { cwd: realish(dir), encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }).trim(); } catch { return null; }
   return top && realish(top) !== realish(CODE) ? realish(top) : null;
 }
+// ---------- the learner's language ----------
+// config.json "language": the language of everything the learner reads. A code the UI has a
+// dictionary for (LANGUAGES, web/i18n/<code>.js) turns the interface to it too; any other value (a
+// language name) changes only what the tutors and jobs write. Unset or "en": English, as before.
+// It is chosen on the new-topic page while there is no topic yet (setLanguage), and then stays: the
+// topics, glossaries and wiki are written in it, and a UI in another language than its own content
+// would be worse than either (changing it later is a hand edit of config.json).
+const LANGUAGES = { en: 'English', pl: 'Polski' };   // what the new-topic page offers
+const LANGUAGE_NAMES = { en: 'English', pl: 'Polish' }; // as the agents' brief names them
+function language() { const l = String(config().language || '').trim(); return l && l.toLowerCase() !== 'en' ? l : null; }
+function uiLanguage() { const l = (language() || '').toLowerCase(); return /^[a-z]{2,3}$/.test(l) && fs.existsSync(path.join(CODE, 'web', 'i18n', l + '.js')) ? l : null; }
+// May the language still be chosen? Only while there is no topic yet.
+function languageOpen() { return !listTopics().length; }
+// Store the choice (an LANGUAGES code), keeping the rest of config.json. -> the code
+function setLanguage(code) {
+  code = String(code || '').toLowerCase();
+  if (!Object.hasOwn(LANGUAGES, code)) throw new Error(`unknown language "${code}" (${Object.keys(LANGUAGES).join(', ')})`);
+  return withLock(CONFIG, () => {
+    if (!languageOpen()) throw new Error('The language is chosen before the first topic; to change it now, edit "language" in config.json');
+    let c = {};
+    try { c = readJSON(CONFIG, {}) || {}; } catch (e) { throw new Error(`config.json can't be read, so the language isn't saved: ${e.message}`); }
+    ensureDir(ROOT);
+    writeJSON(CONFIG, { ...c, language: code });
+    return code;
+  });
+}
+// What every agent that writes for the learner must know before anything else; '' for English.
+function learnerBrief() {
+  const l = language(); if (!l) return '';
+  const name = Object.hasOwn(LANGUAGE_NAMES, l.toLowerCase()) ? LANGUAGE_NAMES[l.toLowerCase()] : l;
+  return `LANGUAGE: the learner reads ${name} only. Everything they can see is written in it, in natural, correct ${name}, not translated-sounding: messages, questions, titles of topics, skills, threads and map boxes, glossary terms and their pages, wiki pages, labels inside drawings and visuals, cheat sheets, and also what the app shows them of your bookkeeping: notes, progress.md, the profile and knowledge.md (the Notebook shows them), job reports, needs-you lines and ask-learner questions. Keep in English only what code or other tools read by its exact words: the headings the templates and commands look for ("## Resume here", "## In my own words (authoritative)" and the like), commands, docs and commit messages. The buttons they press reach you in English ("just tell me", "example"); answer in their language. The glossary's automatic links know English plurals only: give a term the inflected forms the text will use as aliases (\`term add --aliases\`), or it is linked in one form and plain in the others.`;
+}
+
 const PROFILE_TEMPLATE = `# Learner profile
 
 Who the learner is and how they like to be taught. Shared by every topic. Tutors read it at the start
@@ -314,8 +347,11 @@ function loadTopicMeta(slug) { return readJSON(path.join(topicDir(slug), 'topic.
 function saveTopicMeta(slug, meta) { writeJSON(path.join(topicDir(slug), 'topic.json'), meta); }
 
 function slugify(text) {
-  const stop = new Set(['a', 'an', 'the', 'how', 'to', 'of', 'and', 'i', 'want', 'learn', 'about', 'in', 'on', 'for', 'what', 'is', 'are', 'do', 'does', 'work', 'works', 'understand', 'me', 'my', 'some', 'basics']);
-  const words = String(text).toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, ' ').split(/[\s_]+/).filter(w => w && !stop.has(w));
+  const stop = new Set(['a', 'an', 'the', 'how', 'to', 'of', 'and', 'i', 'want', 'learn', 'about', 'in', 'on', 'for', 'what', 'is', 'are', 'do', 'does', 'work', 'works', 'understand', 'me', 'my', 'some', 'basics',
+    // (Polish: "jak działa", "chcę się nauczyć", "o", "w"…, folded as below)
+    'jak', 'dziala', 'dzialaja', 'sie', 'chce', 'nauczyc', 'naucz', 'mnie', 'o', 'w', 'z', 'co', 'to', 'czym', 'jest', 'sa', 'na', 'do', 'po', 'dlaczego', 'czemu', 'zrozumiec', 'podstawy']);
+  // (accents dropped, not turned into a break: "działa" -> "dziala", not "dzia-a")
+  const words = String(text).toLowerCase().replace(/ł/g, 'l').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[^\w\s-]/g, ' ').split(/[\s_]+/).filter(w => w && !stop.has(w));
   let s = words.slice(0, 3).join('-').replace(/[^a-z0-9-]/g, '').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 32) || 'topic';
   if (!/^[a-z0-9]/.test(s)) s = 't-' + s;
   if (s === 'new') s = 'new-topic';   // #/new is the new-topic page
@@ -447,7 +483,12 @@ function glossaryPath(slug) { return path.join(topicDir(slug), 'glossary.md'); }
 function readGlossary(slug) { return parseGlossary(readText(glossaryPath(slug), '')); }
 // The language the learner's `native:` names are in ("German"), for labels: a topic's own
 // (topic.json "nativeLanguage") or the learner's (config.json). null: shown without a label.
-function nativeLanguage(slug) { const v = (slug && loadTopicMeta(slug).nativeLanguage) || config().nativeLanguage; return v ? String(v).trim() || null : null; }
+function nativeLanguage(slug) {
+  const v = String((slug && loadTopicMeta(slug).nativeLanguage) || config().nativeLanguage || '').trim();
+  // (the learner taught in their own language (config "language") needs no second name in it)
+  const l = String(config().language || '').trim().toLowerCase(), same = [l, LANGUAGE_NAMES[l], LANGUAGES[l]].filter(Boolean).map(x => x.toLowerCase());
+  return v && !same.includes(v.toLowerCase()) ? v : null;
+}
 // Append a glossary entry. Refuses a term (or alias) that already exists.
 function addTerm(slug, args) { return withLock(glossaryPath(slug), () => addTermUnlocked(slug, args)); }
 function addTermUnlocked(slug, { term, short, body, ...meta }) {
@@ -1021,6 +1062,7 @@ module.exports = {
   RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, CHOICE,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
+  LANGUAGES, language, uiLanguage, languageOpen, setLanguage, learnerBrief,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,

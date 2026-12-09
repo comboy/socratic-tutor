@@ -22,6 +22,7 @@
 // when a crop is added; nothing on the machine may be able to cut the file itself (a Commons SVG
 // came with 40% empty margin, 2026-12-03), and this keeps the original file and its credit as they are.
 import { register, h } from './core.js';
+import { t } from '../js/i18n.js';
 import { mediaImage, plain } from '../js/md.js';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -51,7 +52,7 @@ register('figure', (el, spec, ctx) => {
 
   const img = h('img', { src, alt: plain(spec.caption || spec.alt || file, 200), draggable: 'false' });
   const svg = s('svg', { class: 'fig-over', 'aria-hidden': 'true' });
-  const stage = h('div', { class: 'fig-stage', title: 'Click to see it full size' }, img, svg);
+  const stage = h('div', { class: 'fig-stage', title: t('Click to see it full size') }, img, svg);
   el.append(stage);
   if (focus.some(r => r.label)) {
     el.append(h('ol', { class: 'fig-list' }, ...focus.map((r, i) => r.label ? h('li', { 'data-k': keys[i] },
@@ -62,7 +63,7 @@ register('figure', (el, spec, ctx) => {
   if (spec.caption || credit) {
     el.append(h('div', { class: 'media-cap fig-cap' },
       spec.caption ? h('span', { class: 'media-cap-text', html: ctx.inline(spec.caption) }) : null,
-      credit ? h('span', { class: 'media-credit' }, credit, info.source ? h('span', {}, ' · ', h('a', { href: info.source, target: '_blank', rel: 'noopener', text: 'source' })) : null) : null));
+      credit ? h('span', { class: 'media-credit' }, credit, info.source ? h('span', {}, ' · ', h('a', { href: info.source, target: '_blank', rel: 'noopener', text: t('source') })) : null) : null));
   }
 
   function draw() {
@@ -142,7 +143,7 @@ register('figure', (el, spec, ctx) => {
   if (img.complete && img.naturalWidth) draw(); else img.addEventListener('load', draw, { once: true });
   img.addEventListener('error', () => {
     el.classList.add('viz-error');
-    el.prepend(h('div', { class: 'viz-err-msg', text: `viz figure: can't load ${file} (is it in media/? bin/learn image list)` }));
+    el.prepend(h('div', { class: 'viz-err-msg', text: t('viz figure: can\'t load {file} (is it in media/? bin/learn image list)', { file }) }));
   }, { once: true });
 
   // full size: the same figure, as large as the window allows
@@ -155,7 +156,7 @@ register('figure', (el, spec, ctx) => {
     big.style.width = '';   // (a cropped stage's own width: the lightbox sizes it)
     const cap = el.querySelector('.fig-cap');
     const list = el.querySelector('.fig-list');
-    const box = h('div', { class: 'lightbox', title: 'Click or press Escape to close' }, big,
+    const box = h('div', { class: 'lightbox', title: t('Click or press Escape to close') }, big,
       list || cap ? h('div', { class: 'lightbox-cap fig-big-cap' }, list ? list.cloneNode(true) : null, cap ? h('div', { html: cap.innerHTML }) : null) : null);
     box.addEventListener('click', () => box.remove());
     document.body.append(box);

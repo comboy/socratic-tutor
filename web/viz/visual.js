@@ -12,6 +12,7 @@
 //   kit   the topic's own drawing kit (visuals/_kit.js): how its recurring things are drawn
 //   ctx   as in `viz js`, plus ctx.scene({ w, h, steps }) (web/viz/scene.js) and ctx.tools
 import { register, h } from './core.js';
+import { t } from '../js/i18n.js';
 import { makeScene } from './scene.js';
 import { topicSlug } from '../js/md.js';
 import { visualHeader as header } from '../js/markup.js';
@@ -50,7 +51,7 @@ register('visual', (box, spec, ctx) => {
   window.__vizLoading = (window.__vizLoading || 0) + 1;
   Promise.all([load(`/visuals/${slug}/${name}.js`), load(`/visuals/${slug}/_kit.js`)]).then(([src, kitSrc]) => {
     if (!box.isConnected && !window.__vizStill) return;
-    if (src == null) return fail(box, `there is no prepared visual "${name}" in this topic (bin/learn visuals lists them)`);
+    if (src == null) return fail(box, t('there is no prepared visual "{name}" in this topic (bin/learn visuals lists them)', { name }));
     const head = header(src);
     try {
       const vctx = Object.create(ctx);
@@ -70,13 +71,13 @@ register('visual', (box, spec, ctx) => {
         const cut = head.simplified.length > 190 ? head.simplified.search(/[.:;] (?=[A-Z])/) : -1;
         const first = cut > 20 ? head.simplified.slice(0, cut + 1) : head.simplified, rest = cut > 20 ? head.simplified.slice(cut + 2) : '';
         const body = h('div', { class: 'visual-note-body' }, ctx.md(first));
-        if (rest) body.append(h('details', {}, h('summary', { text: 'What else is simplified' }), ctx.md(rest)));
-        box.append(h('div', { class: 'visual-note' }, h('span', { class: 'visual-note-tag', text: head.kind || 'Schematic' }), body));
+        if (rest) body.append(h('details', {}, h('summary', { text: t('What else is simplified') }), ctx.md(rest)));
+        box.append(h('div', { class: 'visual-note' }, h('span', { class: 'visual-note-tag', text: head.kind || t('Schematic') }), body));
       }
       // one picture on paper: this one alone, as it stands (web/js/print.js); on a phone, the
       // picture on the whole screen instead (big.js)
       (box.querySelector(':scope > .visual-note') || box).append(
-        h('button', { type: 'button', class: 'visual-print', title: 'Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption', 'aria-label': 'Print this picture', onclick: e => { e.stopPropagation(); printFigure(box); } }, 'Print'),
+        h('button', { type: 'button', class: 'visual-print', title: t('Print this picture alone, as it is now: one sheet, on white, with its title, legend and caption'), 'aria-label': t('Print this picture'), onclick: e => { e.stopPropagation(); printFigure(box); } }, t('Print')),
         bigButton(box));
       box.prepend(bigHead(box, caption ? ctx.inline(caption) : ''));
       box.dataset.visual = name;

@@ -6,12 +6,13 @@
 // shows readiness, it never locks. Without any `needs` in topic.json it is always "Branches".
 import { h, store, phoneLayout, flatSkills, levelOf, lvChip, lvClass, levelScale, fmtLevel, LEVEL_NAMES } from './util.js';
 import { openDock, noteRow } from './panels.js';
+import { t, tn } from './i18n.js';
 /* global d3 */
 
 const NWT = 176, NWB = 200, NH = 56, CG = 68, RG = 12, RH = NH + RG, HH = 40, PAD = 18, LANE = 10;
 const READY = 2, MASTERED = 4;
 let NW = NWT;   // card width: set by the layout last run (wider cards in Branches, there is room)
-const SHORT = ['not covered', 'heard of it', 'can follow', 'with help', 'independent', 'can teach'];
+const SHORT = [t('not covered'), t('heard of it'), t('can follow'), t('with help'), t('independent|short'), t('can teach')];
 const ZKEYS = { tiers: 'treeZoom', branches: 'treeZoomBranches' }, MKEY = 'treeLayout';
 const zkey = () => ZKEYS[ui?.mode] || ZKEYS.tiers;
 
@@ -109,17 +110,17 @@ function layout(G) {
   const fnd = all.filter(n => n.kind === 'f');
   const skills = all.filter(n => n.kind === 's');
   const cols = [];   // { key, label, sub, nodes, kind, bi }
-  if (fnd.length) cols.push({ key: 'f', label: 'Foundations', sub: 'external', nodes: fnd, kind: 'f' });
+  if (fnd.length) cols.push({ key: 'f', label: t('Foundations'), sub: t('external'), nodes: fnd, kind: 'f' });
   if (G.hasNeeds) {
     const maxR = Math.max(0, ...skills.map(n => n.rank));
     for (let r = 0; r <= maxR; r++) {
       const ns = skills.filter(n => n.rank === r).sort((a, b) => a.bi - b.bi || cmpId(a.id, b.id));
-      cols.push({ key: 't' + r, label: `Tier ${r + 1}`, sub: r === 0 ? 'starting points' : `${ns.length} skill${ns.length === 1 ? '' : 's'}`, nodes: ns, kind: 't' });
+      cols.push({ key: 't' + r, label: t('Tier {n}', { n: r + 1 }), sub: r === 0 ? t('starting points') : tn(ns.length, '{n} skill', '{n} skills'), nodes: ns, kind: 't' });
     }
   } else {
-    G.tops.forEach((t, i) => {
+    G.tops.forEach((top, i) => {
       const ns = skills.filter(n => n.bi === i).sort((a, b) => cmpId(a.id, b.id));
-      if (ns.length) cols.push({ key: 'b' + i, label: `${t.id} ${t.name || ''}`.trim(), sub: `${ns.length} skill${ns.length === 1 ? '' : 's'}`, nodes: ns, kind: 'b', bi: i });
+      if (ns.length) cols.push({ key: 'b' + i, label: `${top.id} ${top.name || ''}`.trim(), sub: tn(ns.length, '{n} skill', '{n} skills'), nodes: ns, kind: 'b', bi: i });
     });
   }
   const y = new Map();
@@ -160,11 +161,11 @@ export function layoutBranches(G, bw, bh) {
   const all = [...G.nodes.values()];
   const panels = [];
   const fnd = all.filter(n => n.kind === 'f');
-  if (fnd.length) panels.push({ key: 'f', label: 'Foundations', sub: 'external', nodes: fnd, kind: 'f' });
-  G.tops.forEach((t, i) => {
+  if (fnd.length) panels.push({ key: 'f', label: t('Foundations'), sub: t('external'), nodes: fnd, kind: 'f' });
+  G.tops.forEach((top, i) => {
     const ns = all.filter(n => n.kind === 's' && n.bi === i).sort((a, b) => cmpId(a.id, b.id));
     const done = ns.filter(n => n.state === 'mastered').length;
-    if (ns.length) panels.push({ key: 'b' + i, label: `${t.id} ${t.name || ''}`.trim(), sub: done ? `${done}/${ns.length} mastered` : `${ns.length} skill${ns.length === 1 ? '' : 's'}`, nodes: ns, kind: 'b', bi: i });
+    if (ns.length) panels.push({ key: 'b' + i, label: `${top.id} ${top.name || ''}`.trim(), sub: done ? t('{done}/{n} mastered', { done, n: ns.length }) : tn(ns.length, '{n} skill', '{n} skills'), nodes: ns, kind: 'b', bi: i });
   });
   for (const p of panels) p.h = PHEAD + p.nodes.length * RH - RG + PBOT;
   let best = null;
@@ -270,38 +271,38 @@ function draw(center, app, keep = false) {
     else if (n.state !== 'ready') counts[n.state]++;
   }
   const zl = h('span', { class: 'lvl', id: 'treeZoomLvl' });
-  const brSel = h('select', { class: 'tree-select', title: 'Highlight one branch', onchange: e => { branchHl = e.target.value; applyBranch(); } },
-    h('option', { value: '', text: 'All branches' }),
+  const brSel = h('select', { class: 'tree-select', title: t('Highlight one branch'), onchange: e => { branchHl = e.target.value; applyBranch(); } },
+    h('option', { value: '', text: t('All branches') }),
     ...G.tops.map((t, i) => h('option', { value: String(i), text: `${t.id} ${t.name || ''}`, selected: branchHl === String(i) })));
-  const modeSeg = h('div', { class: 'seg seg-small tree-mode', title: 'Layout of the tree' });
-  for (const [id, label, title] of [['tiers', 'Tiers', 'Tech-tree columns: each tier needs the ones to its left'], ['branches', 'Branches', 'Compact: one panel per branch, links across branches on hover']])
+  const modeSeg = h('div', { class: 'seg seg-small tree-mode', title: t('Layout of the tree') });
+  for (const [id, label, title] of [['tiers', t('Tiers'), t('Tech-tree columns: each tier needs the ones to its left')], ['branches', t('Branches'), t('Compact: one panel per branch, links across branches on hover')]])
     modeSeg.append(h('button', { 'data-mode': id, title, text: label, onclick: () => { store.set(MKEY, id); closePop(); draw(center, appRef); } }));
   const bar = h('div', { class: 'view-bar tree-bar' },
-    h('h1', { text: 'Skill tree' }),
+    h('h1', { text: t('Skill tree') }),
     h('span', { class: 'zoom' },
-      h('button', { class: 'icon-btn', title: 'Zoom out', text: '−', onclick: () => zoomBy(1 / 1.15) }),
+      h('button', { class: 'icon-btn', title: t('Zoom out'), text: '−', onclick: () => zoomBy(1 / 1.15) }),
       zl,
-      h('button', { class: 'icon-btn', title: 'Zoom in', text: '+', onclick: () => zoomBy(1.15) }),
-      h('button', { class: 'btn btn-tiny', text: 'Fit', title: 'Fit the whole tree in the window', onclick: zoomFit }),
+      h('button', { class: 'icon-btn', title: t('Zoom in'), text: '+', onclick: () => zoomBy(1.15) }),
+      h('button', { class: 'btn btn-tiny', text: t('Fit'), title: t('Fit the whole tree in the window'), onclick: zoomFit }),
       h('button', { class: 'btn btn-tiny', text: '100%', onclick: () => setZoom(1) })),
     G.hasNeeds ? modeSeg : null,
-    G.focus && G.nodes.has(G.focus) ? h('button', { class: 'btn btn-tiny', text: 'Now', title: `Scroll to the current skill (${G.focus})`, onclick: () => scrollToNode(G.focus, true) }) : null,
+    G.focus && G.nodes.has(G.focus) ? h('button', { class: 'btn btn-tiny', text: t('Now'), title: t('Scroll to the current skill ({id})', { id: G.focus }), onclick: () => scrollToNode(G.focus, true) }) : null,
     G.tops.length > 1 ? brSel : null,
     h('span', { class: 'spacer' }),
     h('span', { class: 'tree-legend' },
-      !G.hasNeeds ? null : h('span', { class: 'tree-key', title: 'Not learned yet, and every prerequisite is at level 2+: a good next step' }, h('span', { class: 'tree-mark ready', text: 'ready' }), String(counts.ready)),
-      !G.hasNeeds ? null : h('span', { class: 'tree-key', title: 'Some prerequisite is still below level 2 (you can still study it: prerequisites are soft)' }, h('span', { class: 'tree-mark early' }, warnIcon()), `early ${counts.early}`),
-      h('span', { class: 'tree-key mastered', title: 'Level 4+ (independent)' }, h('i'), `mastered ${counts.mastered}`),
-      !(meta.foundations || []).length ? null : h('span', { class: 'tree-key fnd', title: 'Knowledge from outside this topic' }, h('i'), 'foundation'),
-      !G.hasNeeds ? null : h('span', { class: 'tree-key edges', title: 'Hover or select a skill: blue = what it needs, purple = what it unlocks. In the Branches layout, links across branches show only then (and as chips on the card).' }, h('b', { class: 'up' }), 'needs', h('b', { class: 'down' }), 'unlocks')),
+      !G.hasNeeds ? null : h('span', { class: 'tree-key', title: t('Not learned yet, and every prerequisite is at level 2+: a good next step') }, h('span', { class: 'tree-mark ready', text: t('ready') }), String(counts.ready)),
+      !G.hasNeeds ? null : h('span', { class: 'tree-key', title: t('Some prerequisite is still below level 2 (you can still study it: prerequisites are soft)') }, h('span', { class: 'tree-mark early' }, warnIcon()), t('early {n}', { n: counts.early })),
+      h('span', { class: 'tree-key mastered', title: t('Level 4+ (independent)') }, h('i'), t('mastered {n}', { n: counts.mastered })),
+      !(meta.foundations || []).length ? null : h('span', { class: 'tree-key fnd', title: t('Knowledge from outside this topic') }, h('i'), t('foundation')),
+      !G.hasNeeds ? null : h('span', { class: 'tree-key edges', title: t('Hover or select a skill: blue = what it needs, purple = what it unlocks. In the Branches layout, links across branches show only then (and as chips on the card).') }, h('b', { class: 'up' }), t('needs'), h('b', { class: 'down' }), t('unlocks'))),
     levelScale());
   const hints = [];
-  if (!G.hasNeeds) hints.push(h('div', { class: 'tree-hint' }, 'No prerequisites recorded yet: the tutor adds ', h('code', { text: 'needs' }), ' to topic.json. Showing one panel per branch.'));
-  if (G.missing.length) hints.push(h('div', { class: 'tree-hint warn' }, `Unknown prerequisite id${G.missing.length > 1 ? 's' : ''} in needs (not a skill or foundation): `, h('code', { text: G.missing.join(', ') })));
+  if (!G.hasNeeds) hints.push(h('div', { class: 'tree-hint' }, t('No prerequisites recorded yet: the tutor adds '), h('code', { text: 'needs' }), t(' to topic.json. Showing one panel per branch.')));
+  if (G.missing.length) hints.push(h('div', { class: 'tree-hint warn' }, tn(G.missing.length, 'Unknown prerequisite id in needs (not a skill or foundation): ', 'Unknown prerequisite ids in needs (not a skill or foundation): '), h('code', { text: G.missing.join(', ') })));
   center.replaceChildren(h('div', { class: 'view tree-view' }, bar, hints.length ? h('div', { class: 'tree-hints' }, ...hints) : null, body));
   if (!G.nodes.size || ![...G.nodes.values()].some(n => n.kind === 's')) {
     ui = null;
-    body.append(h('div', { class: 'empty', text: 'No skills in topic.json yet. The tutor builds the skill tree as the topic takes shape.' }));
+    body.append(h('div', { class: 'empty', text: t('No skills in topic.json yet. The tutor builds the skill tree as the topic takes shape.') }));
     return;
   }
 
@@ -377,20 +378,20 @@ function draw(center, app, keep = false) {
 
   // nodes
   const nameOf = id => { const x = G.nodes.get(id); return x ? (x.kind === 'f' ? x.name : `${x.id} ${x.name}`) : id; };
-  const lvTxt = id => { const x = G.nodes.get(id); return x.level == null ? 'not estimated' : `level ${fmtLevel(x.level)}`; };
+  const lvTxt = id => { const x = G.nodes.get(id); return x.level == null ? t('not estimated') : t('level {l}', { l: fmtLevel(x.level) }); };
   for (const n of G.nodes.values()) {
     const isF = n.kind === 'f', lv = n.level ?? 0, fog = !isF && lv === 0;
     const cls = ['tree-node', isF ? 'fnd' : '', lvClass(lv), fog ? 'fog' : '', 'st-' + n.state, n.id === G.focus ? 'now' : '', isF && n.level == null ? 'unest' : ''].filter(Boolean).join(' ');
-    const weakTip = n.weak.length ? 'Prerequisites below level 2:\n' + n.weak.map(m => `• ${nameOf(m)} (${lvTxt(m)})`).join('\n') : '';
-    const needTip = n.needs.length ? '\nNeeds: ' + n.needs.join(', ') : '';
+    const weakTip = n.weak.length ? t('Prerequisites below level 2:') + '\n' + n.weak.map(m => `• ${nameOf(m)} (${lvTxt(m)})`).join('\n') : '';
+    const needTip = n.needs.length ? '\n' + t('Needs: {ids}', { ids: n.needs.join(', ') }) : '';
     const title = isF
-      ? `${n.name}\nFoundation (outside this topic) · ${n.level == null ? 'level not estimated' : `level ${fmtLevel(lv)}/5 · ${LEVEL_NAMES[Math.round(lv)]}`}\nNeeded by: ${n.deps.join(', ') || 'nothing yet'}`
-      : `${n.id} ${n.name}\nlevel ${fmtLevel(lv)}/5 · ${LEVEL_NAMES[Math.round(lv)]}${needTip}\n${n.state === 'early' ? weakTip : n.state === 'ready' && n.needs.length ? 'Ready: every prerequisite is at level 2+' : ''}`.trim();
+      ? `${n.name}\n${t('Foundation (outside this topic)')} · ${n.level == null ? t('level not estimated') : `${t('level {l}/5', { l: fmtLevel(lv) })} · ${LEVEL_NAMES[Math.round(lv)]}`}\n${t('Needed by: {ids}', { ids: n.deps.join(', ') || t('nothing yet') })}`
+      : `${n.id} ${n.name}\n${t('level {l}/5', { l: fmtLevel(lv) })} · ${LEVEL_NAMES[Math.round(lv)]}${needTip}\n${n.state === 'early' ? weakTip : n.state === 'ready' && n.needs.length ? t('Ready: every prerequisite is at level 2+') : ''}`.trim();
     const marks = [];
-    if (n.id === G.focus) marks.push(h('span', { class: 'tree-mark now', text: 'now', title: 'Current focus skill' }));
+    if (n.id === G.focus) marks.push(h('span', { class: 'tree-mark now', text: t('now'), title: t('Current focus skill') }));
     if (!isF && n.state === 'early') marks.push(h('span', { class: 'tree-mark early', title: weakTip }, warnIcon(), String(n.weak.length)));
-    else if (!isF && n.state === 'ready' && lv <= 1 && n.needs.length) marks.push(h('span', { class: 'tree-mark ready', text: 'ready', title: 'Every prerequisite is at level 2+: a good next step' }));
-    if (isF && n.f.topic) marks.push(h('span', { class: 'tree-mark topic', text: 'topic', title: `Has its own topic: ${n.f.topic}` }));
+    else if (!isF && n.state === 'ready' && lv <= 1 && n.needs.length) marks.push(h('span', { class: 'tree-mark ready', text: t('ready'), title: t('Every prerequisite is at level 2+: a good next step') }));
+    if (isF && n.f.topic) marks.push(h('span', { class: 'tree-mark topic', text: t('topic'), title: t('Has its own topic: {topic}', { topic: n.f.topic }) }));
     const el = h('button', {
       class: cls, 'data-id': n.id, title,
       style: { left: n.x + 'px', top: n.y + 'px', width: NW + 'px', height: NH + 'px', ...(isF ? {} : { '--br': `var(--r${n.bi % 6})` }) },
@@ -400,11 +401,11 @@ function draw(center, app, keep = false) {
     },
       h('span', { class: 'tree-stripe' }),
       h('span', { class: 'tree-n-top' },
-        h('span', { class: 'tree-id', text: isF ? 'FND' : n.id }),
+        h('span', { class: 'tree-id', text: isF ? t('FND') : n.id }),
         h('span', { class: 'tree-name', text: n.name })),
       h('span', { class: 'tree-n-bot' },
-        isF && n.level == null ? h('span', { class: 'lv l0', text: '?', title: 'level not estimated' }) : lvChip(lv),
-        h('span', { class: 'tree-lvname', text: isF && n.level == null ? 'not estimated' : SHORT[Math.round(lv)] }),
+        isF && n.level == null ? h('span', { class: 'lv l0', text: '?', title: t('level not estimated') }) : lvChip(lv),
+        h('span', { class: 'tree-lvname', text: isF && n.level == null ? t('not estimated') : SHORT[Math.round(lv)] }),
         ...marks, ...(mode === 'branches' && !isF ? xChips(n) : [])));
     n.el = el;
     stage.append(el);
@@ -432,7 +433,7 @@ function xChips(n) {
     .sort((a, b) => (a.kind === 'f') - (b.kind === 'f') || cmpId(a.id, b.id));
   if (!xs.length) return [];
   const show = xs.length > 3 ? xs.slice(0, 2) : xs;
-  const tip = 'From other branches:\n' + xs.map(a => `• ${a.kind === 'f' ? a.name + ' (foundation)' : a.id + ' ' + a.name} · level ${a.level == null ? '?' : fmtLevel(a.level)}`).join('\n');
+  const tip = t('From other branches:') + '\n' + xs.map(a => `• ${a.kind === 'f' ? a.name + ' ' + t('(foundation)') : a.id + ' ' + a.name} · ${t('level {l}', { l: a.level == null ? '?' : fmtLevel(a.level) })}`).join('\n');
   return [h('span', { class: 'tree-xs', title: tip },
     ...show.map(a => h('span', { class: 'tree-x ' + (a.kind === 'f' ? 'fnd ' : '') + lvClass(a.level ?? 0), style: a.kind === 'f' ? {} : { '--br': `var(--r${a.bi % 6})` }, text: a.id })),
     xs.length > show.length ? h('span', { class: 'tree-x more', text: '+' + (xs.length - show.length) }) : null)];
@@ -498,20 +499,20 @@ function openFoundation(id) {
   const lv = n.level;
   const fNotes = (appRef?.topic?.notes?.items || []).filter(x => x.skill === f.id && x.status === 'open');
   const go = f.topic
-    ? h('button', { class: 'btn btn-primary', text: 'Open topic', title: `Go to the “${f.topic}” topic`, onclick: () => { location.hash = '#/' + f.topic; } })
-    : h('button', { class: 'btn btn-primary writes', text: 'Learn this as a topic', title: 'Start a new topic for this foundation', onclick: () => { location.hash = '#/new?goal=' + encodeURIComponent(f.name || f.id); } });
+    ? h('button', { class: 'btn btn-primary', text: t('Open topic'), title: t('Go to the “{topic}” topic', { topic: f.topic }), onclick: () => { location.hash = '#/' + f.topic; } })
+    : h('button', { class: 'btn btn-primary writes', text: t('Learn this as a topic'), title: t('Start a new topic for this foundation'), onclick: () => { location.hash = '#/new?goal=' + encodeURIComponent(f.name || f.id); } });
   const pop = h('div', { class: 'tree-pop', style: { left: (n.x + NW + 12) * z + 'px', top: Math.max(0, n.y * z - 6) + 'px' }, onclick: ev => ev.stopPropagation() },
     h('div', { class: 'tree-pop-h' },
-      h('span', { class: 'tree-pop-k', text: 'Foundation · outside this topic' }),
+      h('span', { class: 'tree-pop-k', text: t('Foundation · outside this topic') }),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'icon-btn', title: 'Close  Esc', text: '×', onclick: () => { closePop(); selected = null; markSel(null); hot(null); } })),
+      h('button', { class: 'icon-btn', title: t('Close  Esc'), text: '×', onclick: () => { closePop(); selected = null; markSel(null); hot(null); } })),
     h('div', { class: 'tree-pop-b' },
       h('div', { class: 'tree-pop-name', text: f.name || f.id }),
       h('div', { class: 'tree-pop-lv' },
         lv == null ? h('span', { class: 'lv l0', text: '?' }) : lvChip(lv),
-        h('span', { text: lv == null ? 'level not estimated yet' : `estimated ${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` })),
-      f.why ? h('p', { class: 'tree-pop-why', text: f.why }) : h('p', { class: 'tree-pop-why muted', text: 'No note yet on why this topic builds on it.' }),
-      n.deps.length ? h('div', { class: 'tree-pop-deps' }, h('span', { class: 'muted small', text: 'Needed by' }),
+        h('span', { text: lv == null ? t('level not estimated yet') : `${t('estimated {l} / 5', { l: fmtLevel(lv) })} · ${LEVEL_NAMES[Math.round(lv)]}` })),
+      f.why ? h('p', { class: 'tree-pop-why', text: f.why }) : h('p', { class: 'tree-pop-why muted', text: t('No note yet on why this topic builds on it.') }),
+      n.deps.length ? h('div', { class: 'tree-pop-deps' }, h('span', { class: 'muted small', text: t('Needed by') }),
         ...n.deps.slice().sort(cmpId).map(d => { const s = ui.G.nodes.get(d); return h('button', { class: 'chip chip-btn ' + lvClass(s.level), title: s.name, onclick: () => selectSkill(d) }, h('b', { text: d }), ' ', s.name.length > 26 ? s.name.slice(0, 25) + '…' : s.name); })) : null,
       fNotes.length ? h('div', { class: 'notes-list tree-pop-notes' }, ...fNotes.map(noteRow)) : null,
       h('div', { class: 'tree-pop-act' }, go)));

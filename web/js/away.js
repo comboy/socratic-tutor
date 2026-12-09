@@ -8,6 +8,7 @@
 // opens in the dock (joblog.js): the learner asked to see that something is happening, or that it
 // is stuck, and what it works on (2026-12-03).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
+import { t, tn, ts } from './i18n.js';
 import { icon } from './icons.js';
 import { app, go, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
 import { openDock } from './panels.js';
@@ -16,9 +17,9 @@ import { onLogChange, parseLine } from './joblog.js';
 let pop = null, st = null, note = '', loadErr = '', ticker = null;   // (loadErr: why the jobs could not be read, shown instead of 'Loading…')
 // what's waiting, shown before going away (the session sees more: app/jobs.js snapshot())
 const WAITING = [
-  [c => c.feedback, n => `open feedback item${n > 1 ? 's' : ''}`],
-  [c => c.sessionsSinceReview, n => `session${n > 1 ? 's' : ''} since the last review`],
-  [c => c.focusTermsWithoutPage, n => `focus term${n > 1 ? 's' : ''} without a wiki page`],
+  [c => c.feedback, n => tn(n, 'open feedback item', 'open feedback items')],
+  [c => c.sessionsSinceReview, n => tn(n, 'session since the last review', 'sessions since the last review')],
+  [c => c.focusTermsWithoutPage, n => tn(n, 'focus term without a wiki page', 'focus terms without a wiki page')],
 ];
 const seen = () => store.get('reportsSeen', '');
 const unseen = () => (st?.reports || []).filter(r => r.file > seen());
@@ -36,27 +37,27 @@ export function onJobLog(m) {
   if (st?.running && m.id === curLog()) { st.tail = m; showLive(); }
   onLogChange(m);
 }
-function ago(t) {
-  const s = Math.max(0, Math.round((Date.now() - Date.parse(t)) / 1000));
-  return s < 5 ? 'just now' : s < 60 ? `${s} s ago` : s < 3600 ? `${Math.floor(s / 60)} min ago` : `${Math.floor(s / 3600)} h ${Math.floor(s % 3600 / 60)} min ago`;
+function ago(at) {
+  const s = Math.max(0, Math.round((Date.now() - Date.parse(at)) / 1000));
+  return s < 5 ? t('just now') : s < 60 ? t('{s} s ago', { s }) : s < 3600 ? t('{m} min ago', { m: Math.floor(s / 60) }) : t('{h} h {m} min ago', { h: Math.floor(s / 3600), m: Math.floor(s % 3600 / 60) });
 }
 // the newest line of the running job's progress log, and its age (a line that stops changing for long is how a stuck run shows)
 function liveNode() {
   return h('div', { class: 'away-live', id: 'awayLive' },
     h('div', { class: 'away-live-l' }, h('span', { class: 'away-live-role' }), h('span', { class: 'away-live-t' })),
     h('div', { class: 'away-live-f' }, h('span', { class: 'away-age pop-hint' }), h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small', id: 'awayLog', title: 'The whole progress log of this run, following new lines', onclick: () => { const id = curLog(); if (id) { close(); openDock('joblog', id); } } }, 'Full log')));
+      h('button', { class: 'btn btn-small', id: 'awayLog', title: t('The whole progress log of this run, following new lines'), onclick: () => { const id = curLog(); if (id) { close(); openDock('joblog', id); } } }, t('Full log'))));
 }
 function showLive() {
   const el = pop?.querySelector('#awayLive');
   if (!el) return;
-  const t = st?.tail, p = t?.line ? parseLine(t.line) : null;
+  const tl = st?.tail, p = tl?.line ? parseLine(tl.line) : null;
   el.querySelector('.away-live-role').textContent = el.querySelector('.away-live-role').title = p?.role || '';
   el.querySelector('.away-live-role').hidden = !p?.role;
   const tx = el.querySelector('.away-live-t');
-  tx.textContent = p ? p.text : 'Nothing logged yet.';
-  tx.title = p ? t.line : '';
-  el.querySelector('.away-age').textContent = t?.at ? (p?.time ? `${p.time.slice(0, 5)} · ` : '') + ago(t.at) : '';
+  tx.textContent = p ? p.text : t('Nothing logged yet.');
+  tx.title = p ? tl.line : '';
+  el.querySelector('.away-age').textContent = tl?.at ? (p?.time ? `${p.time.slice(0, 5)} · ` : '') + ago(tl.at) : '';
 }
 // The button's mark: what waits for the learner (decisions, things only they can fix: waiting.js)
 // in amber, which wins; else the number of reports not read yet.
@@ -66,9 +67,9 @@ export function renderAwayBtn() {
   b.classList.toggle('running', !!st?.running);
   b.querySelector('.badge-n')?.remove();
   const n = unseen().length, w = waitingCount();
-  const wait = w ? `${w === 1 ? 'One thing waits' : w + ' things wait'} for you (a decision, or something only you can fix): click to see. ` : '';
-  if (st?.running) b.title = wait + `Background job running: ${st.current?.name || 'starting'}${st.queue?.length ? ', then ' + st.queue.join(', ') : ''}`;
-  else b.title = wait + (n ? `${n} new report${n > 1 ? 's' : ''} from background jobs` : "I'm going away: agents decide what's worth doing meanwhile (your feedback, reviews, wiki pages…)");
+  const wait = w ? tn(w, 'One thing waits for you (a decision, or something only you can fix): click to see.', '{n} things wait for you (a decision, or something only you can fix): click to see.') + ' ' : '';
+  if (st?.running) b.title = wait + t('Background job running: {name}', { name: st.current?.name || t('starting') }) + (st.queue?.length ? t(', then {jobs}', { jobs: st.queue.join(', ') }) : '');
+  else b.title = wait + (n ? tn(n, '{n} new report from background jobs', '{n} new reports from background jobs') : t("I'm going away: agents decide what's worth doing meanwhile (your feedback, reviews, wiki pages…)"));
   if (w) b.append(h('span', { class: 'badge-n warn', id: 'waitMark', text: String(w) }));
   else if (n && !st?.running) b.append(h('span', { class: 'badge-n', text: String(n) }));
 }
@@ -105,62 +106,62 @@ async function post(url, body) {
 
 function fill() {
   if (!pop) return;
-  const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? 'Working while you’re away' : 'While you’re away' }), h('span', { class: 'spacer' }),
-    h('button', { class: 'icon-btn', title: 'Close  Esc', onclick: close }, icon('close')));
-  if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, loadErr ? h('div', { class: 'pop-note pop-warn', text: loadErr }) : h('p', { class: 'pop-hint', text: 'Loading…' }))); return; }
+  const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? t('Working while you’re away') : t('While you’re away') }), h('span', { class: 'spacer' }),
+    h('button', { class: 'icon-btn', title: t('Close  Esc'), onclick: close }, icon('close')));
+  if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, loadErr ? h('div', { class: 'pop-note pop-warn', text: ts(loadErr) }) : h('p', { class: 'pop-hint', text: t('Loading…') }))); return; }
   const body = h('div', { class: 'pop-b' });
   // what waits for them (also what they put off): a line that leads to the page
   const w = waitingCount(), any = waitingAny();
   if (any && app.view !== 'waiting' && app.topic) body.append(h('button', { class: 'away-wt' + (w ? ' has' : ''), id: 'awayWaiting', onclick: () => { close(); go('waiting'); } },
-    h('span', { class: 'away-count', text: String(w || any) }), h('span', { text: w ? `${w === 1 ? 'thing waits' : 'things wait'} for you: a decision or a fix` : 'put off for now' }), h('span', { class: 'spacer' }), h('span', { class: 'muted', text: 'Open ›' })));
+    h('span', { class: 'away-count', text: String(w || any) }), h('span', { text: w ? tn(w, 'thing waits for you: a decision or a fix', 'things wait for you: a decision or a fix') : t('put off for now') }), h('span', { class: 'spacer' }), h('span', { class: 'muted', text: t('Open ›') })));
   let foot = null;
-  const title = name => st.available.find(j => j.name === name)?.title || name;
+  const title = name => ts(st.available.find(j => j.name === name)?.title) || name;
   // what each kind of run is doing, in a line (the two that look at the whole; a guide run directly has its title)
-  const doing = { maintain: 'Looking at what cost you time since the last run and at what’s waiting; doing the small things, handing larger work to helper agents, reviewing and testing it all.',
-    open: 'An open look, about once a week: your goals and real conversations read end to end, and what would teach better. No work list this time.' };
+  const doing = { maintain: t('Looking at what cost you time since the last run and at what’s waiting; doing the small things, handing larger work to helper agents, reviewing and testing it all.'),
+    open: t('An open look, about once a week: your goals and real conversations read end to end, and what would teach better. No work list this time.') };
   if (st.running) {
     const cur = st.current;
     body.append(h('div', { class: 'away-run' }, h('span', { class: 'dots' }, h('i'), h('i'), h('i')),
-      h('div', {}, h('b', { text: cur ? title(cur.name) : 'Starting…' }),
-        h('div', { class: 'pop-hint', text: (cur ? `since ${fmtTime(cur.startedAt)}` : '') + (st.queue?.length ? ` · then ${st.queue.map(title).join(', ')}` : '') }))));
+      h('div', {}, h('b', { text: cur ? title(cur.name) : t('Starting…') }),
+        h('div', { class: 'pop-hint', text: (cur ? t('since {time}', { time: fmtTime(cur.startedAt) }) : '') + (st.queue?.length ? t(' · then {jobs}', { jobs: st.queue.map(title).join(', ') }) : '') }))));
     if (cur?.log) body.append(liveNode());
     if (cur && doing[cur.name]) body.append(h('p', { class: 'pop-hint away-doing', text: doing[cur.name] }));
-    body.append(h('p', { class: 'pop-hint', text: 'You can keep learning meanwhile. New features appear after a reload, which happens by itself when you’re idle.' }));
+    body.append(h('p', { class: 'pop-hint', text: t('You can keep learning meanwhile. New features appear after a reload, which happens by itself when you’re idle.') }));
     foot = h('div', { class: 'pop-f' }, h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small btn-quiet', onclick: async () => { try { st = await post('/api/jobs/stop'); } catch (e) { note = e.message; } fill(); renderAwayBtn(); } }, 'Stop'));
+      h('button', { class: 'btn btn-small btn-quiet', onclick: async () => { try { st = await post('/api/jobs/stop'); } catch (e) { note = ts(e.message); } fill(); renderAwayBtn(); } }, t('Stop')));
   } else {
     const waiting = WAITING.map(([n, label]) => [n(st.counts) || 0, label]).filter(([n]) => n);
     const goBtn = h('button', { class: 'btn btn-primary btn-small', id: 'awayGo', onclick: async () => {
       goBtn.disabled = true;
       try { st = await post('/api/away', {}); note = ''; }
-      catch (e) { note = 'Could not start: ' + e.message; }
+      catch (e) { note = t('Could not start: {error}', { error: ts(e.message) }); }
       fill(); renderAwayBtn();
-    } }, icon('away'), 'I’m going away');
-    body.append(h('p', { class: 'pop-desc' }, 'Step away and the agents (', h('code', { text: st.agent }), ') take it from here: one session looks at what cost you time lately and at what’s waiting, decides what’s worth doing, does it with helper agents where it’s big, and leaves a report here.'),
-      st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: 'This time it starts with the open look (about once a week): your goals and real conversations, read end to end, and what would teach better. Then the usual maintenance, which clears the queue.' }) : '',
-      h('div', { class: 'pop-sec away-waiting' }, h('div', { class: 'pop-label', text: 'Waiting' }),
+    } }, icon('away'), t('I’m going away'));
+    body.append(h('p', { class: 'pop-desc' }, t('Step away and the agents ('), h('code', { text: st.agent }), t(') take it from here: one session looks at what cost you time lately and at what’s waiting, decides what’s worth doing, does it with helper agents where it’s big, and leaves a report here.')),
+      st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: t('This time it starts with the open look (about once a week): your goals and real conversations, read end to end, and what would teach better. Then the usual maintenance, which clears the queue.') }) : '',
+      h('div', { class: 'pop-sec away-waiting' }, h('div', { class: 'pop-label', text: t('Waiting') }),
         waiting.length ? h('div', {}, ...waiting.map(([n, label]) => h('div', { class: 'away-wait' }, h('span', { class: 'away-count', text: String(n) }), h('span', { text: label(n) }))))
-          : h('div', { class: 'pop-hint', text: 'Nothing obvious; they may still tidy up or find something.' })),
-      h('p', { class: 'pop-hint', text: 'Code changes are tested and committed; your data is committed to its own repo. Restarts are fine while you’re away.' }));
-    foot = h('div', { class: 'pop-f' }, h('span', { class: 'pop-hint', text: 'Uses your agent’s quota.' }), h('span', { class: 'spacer' }), goBtn);
+          : h('div', { class: 'pop-hint', text: t('Nothing obvious; they may still tidy up or find something.') })),
+      h('p', { class: 'pop-hint', text: t('Code changes are tested and committed; your data is committed to its own repo. Restarts are fine while you’re away.') }));
+    foot = h('div', { class: 'pop-f' }, h('span', { class: 'pop-hint', text: t('Uses your agent’s quota.') }), h('span', { class: 'spacer' }), goBtn);
   }
   if (note) body.append(h('div', { class: 'pop-note pop-warn', text: note }));
   const reps = st.reports || [];
   if (reps.length) {
     const s0 = seen();
-    body.append(h('div', { class: 'pop-label away-rep-h' }, h('span', { text: 'Reports' }), h('span', { class: 'spacer' }),
-      unseen().length ? h('button', { class: 'linkish small', text: 'Mark all read', onclick: () => { store.set('reportsSeen', reps[0].file); fill(); renderAwayBtn(); } }) : null),
+    body.append(h('div', { class: 'pop-label away-rep-h' }, h('span', { text: t('Reports') }), h('span', { class: 'spacer' }),
+      unseen().length ? h('button', { class: 'linkish small', text: t('Mark all read'), onclick: () => { store.set('reportsSeen', reps[0].file); fill(); renderAwayBtn(); } }) : null),
       h('div', { class: 'away-reps' }, ...reps.slice(0, 8).map((r, i) => {
         const b = h('button', { class: 'away-rep' + (r.file > s0 ? ' new' : ''), onclick: () => {
           if (r.file > seen()) store.set('reportsSeen', r.file);
           close(); renderAwayBtn(); openDock('report', r.file);
-        } }, r.file > s0 ? h('span', { class: 'badge badge-best', text: 'new' }) : h('span', { class: 'muted small', text: fmtDate(r.at) }), h('span', { class: 'away-rep-t', text: r.title, title: r.title }));
+        } }, r.file > s0 ? h('span', { class: 'badge badge-best', text: t('new|report') }) : h('span', { class: 'muted small', text: fmtDate(r.at) }), h('span', { class: 'away-rep-t', text: r.title, title: r.title }));
         // the last run's progress log, next to its report (what it did, step by step)
-        return i === 0 && r.log ? h('div', { class: 'away-rep-row' }, b, h('button', { class: 'away-rep-log', id: 'awayLastLog', title: 'The progress log of this run, step by step', onclick: () => { close(); openDock('joblog', r.log); } }, 'Log')) : b;
+        return i === 0 && r.log ? h('div', { class: 'away-rep-row' }, b, h('button', { class: 'away-rep-log', id: 'awayLastLog', title: t('The progress log of this run, step by step'), onclick: () => { close(); openDock('joblog', r.log); } }, t('Log|joblog'))) : b;
       })));
   }
   const hist = (st.history || []).filter(x => x.exit !== 0).slice(0, 3);
-  if (hist.length) body.append(h('div', { class: 'pop-hint' }, ...hist.map(x => h('div', { text: `${x.name}: ${x.exit === 'stopped' ? 'stopped' : 'exit ' + x.exit} at ${fmtTime(x.endedAt)}` }))));
+  if (hist.length) body.append(h('div', { class: 'pop-hint' }, ...hist.map(x => h('div', { text: t('{name}: {how} at {time}', { name: x.name, how: x.exit === 'stopped' ? t('stopped') : t('exit {code}', { code: x.exit }), time: fmtTime(x.endedAt) }) }))));
   pop.replaceChildren(head, body, foot || '');
   showLive();
 }
