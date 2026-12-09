@@ -212,12 +212,19 @@ function staleNoteRefs(slug) {
   const theirs = others.length ? new RegExp(`\\b(?:${others.join('|')})(?:'s?)?(?:\\s+notes?)?[\\s:]*$`, 'i') : null;
   // What follows the id says it is closed: in English or, since the bookkeeping is written in the
   // learner's language, in Polish ("n15 zamknięta", not "do zamknięcia"); and a wrapped line may put the word on the next one.
-  const saysClosed = /^[\s,;:)]*(?:[\p{L}\d]+\s+){0,2}(closed|done|resolved|fixed|zamkni\u0119t[aeyo]|zrobion[aeyo]|rozwi\u0105zan[aeyo])(?![\p{L}\d])/iu;
+  // Not after a word that says it isn't yet ("n4 to be closed", "not done", "nie zamknięta", "ma być
+  // zamknięta"): that is the stale mention itself. A mention that says closed hides every mention of
+  // that id, so a wrong "closed" here silences the warning altogether.
+  const saysClosed = /^[\s,;:)]*(?:(?!(?:not|never|be|nie|by\u0107|b\u0119dzie|zostanie)\s)[\p{L}\d]+\s+){0,2}(closed|done|resolved|fixed|zamkni\u0119t[aeyo]|zrobion[aeyo]|rozwi\u0105zan[aeyo])(?![\p{L}\d])/iu;
+  // The next line continues this one only if it isn't an item, a heading or a label of its own:
+  // in "Otwarte: n4, n7" over "Zamknięte: n1–n3", "Zamknięte" is about n1–n3, not n4 and n7.
+  const continues = ln => !/^\s*(?:$|[-*+>#|]|\d+[.)]\s)/.test(ln) && !/^\s*[\p{L}\d]+(?:\s+[\p{L}\d]+)?\s*:/u.test(ln);
   const lines = prog.split('\n');
   lines.forEach((ln, i) => {
+    const next = continues(lines[i + 1] || '') ? ' ' + lines[i + 1] : '';
     for (const m of ln.matchAll(/(?<![\w.\/-])(n\d+)(?![\w-])/g)) {
       if (theirs && theirs.test(ln.slice(0, m.index))) continue;
-      if (saysClosed.test(ln.slice(m.index + m[1].length) + ' ' + (lines[i + 1] || ''))) said.add(m[1]);
+      if (saysClosed.test(ln.slice(m.index + m[1].length) + next)) said.add(m[1]);
       else refs.push({ id: m[1], line: i + 1, text: ln.trim() });
     }
   });

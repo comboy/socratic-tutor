@@ -826,6 +826,9 @@ async function main() {
       assert(!/mentions n4/.test(learn('check', 'demo')), 'said closed in Polish, or on the next line');
       fs.writeFileSync(f, orig + '- Następne: n4 do zamknięcia.\n');
       assert(/mentions n4, closed/.test(learn('check', 'demo')), '"do zamknięcia" (still to close) is not "closed"');
+      // not yet closed, in either language; and a next line that is a label of its own isn't about this one's ids
+      for (const s of ['- n4 to be closed after the answer.\n', '- n4 nie została zamknięta.\n', 'Otwarte: n4, n7\nZamknięte: n1\n', '- Open: n4\n- n2 closed\n'])
+        { fs.writeFileSync(f, orig + s); assert(/mentions n4, closed/.test(learn('check', 'demo')), 'not flagged: ' + JSON.stringify(s)); }
     } finally { fs.writeFileSync(f, orig); }
     assert(!/Possibly stale/.test(learn('resume', 'demo')), 'clean progress.md: no warning');
   });
