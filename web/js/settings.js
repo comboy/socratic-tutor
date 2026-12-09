@@ -5,3 +5,4 @@
 export const LANG = 'en';
 export const dict = {};
 export const LANGUAGES = null;  // { code: name } while the language may still be chosen (no topic yet)
+export const AUDIENCE = null;  // 'child' (config.json "audience"): the UI asks less and explains itself more simply

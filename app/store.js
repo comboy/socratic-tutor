@@ -21,7 +21,9 @@ const FEEDBACK = path.join(ROOT, 'feedback.md');    // meta feedback queue for t
 const CONFIG = path.join(ROOT, 'config.json');      // optional: agent choice, learner folder etc.
 const STATE = path.join(ROOT, 'state');             // runtime only, gitignored
 const INBOX = path.join(STATE, 'inbox');
-const PORT = Number(process.env.LEARN_PORT || 4747);
+// LEARN_PORT, or config.json "port" (a second learner on the same machine gets a port of their own
+// without anyone having to remember an environment variable).
+const PORT = Number(process.env.LEARN_PORT || (() => { try { return JSON.parse(fs.readFileSync(CONFIG, 'utf8')).port; } catch { return 0; } })() || 4747);
 // Where the server listens: 127.0.0.1 (this machine only) unless asked otherwise, by `--host` on
 // bin/learn (it sets LEARN_HOST for everything it starts) or config.json "host". Anything else
 // needs the access token (app/access.js; docs/setup.md, "Running on a server").
@@ -138,6 +140,10 @@ const LANGUAGES = { en: 'English', pl: 'Polski' };   // what the new-topic page 
 const LANGUAGE_NAMES = { en: 'English', pl: 'Polish' }; // as the agents' brief names them
 function language() { const l = String(config().language || '').trim(); return l && l.toLowerCase() !== 'en' ? l : null; }
 function uiLanguage() { const l = (language() || '').toLowerCase(); return /^[a-z]{2,3}$/.test(l) && fs.existsSync(path.join(CODE, 'web', 'i18n', l + '.js')) ? l : null; }
+// config.json "audience": "child" makes the tutors and jobs follow docs/young-learner.md and the UI
+// ask less on the new-topic page: a setting rather than a fork, so one code base serves an adult and
+// a child, and the learning data moves between them.
+function audience() { return config().audience === 'child' ? 'child' : null; }
 // May the language still be chosen? Only while there is no topic yet.
 function languageOpen() { return !listTopics().length; }
 // Store the choice (an LANGUAGES code), keeping the rest of config.json. -> the code
@@ -155,9 +161,10 @@ function setLanguage(code) {
 }
 // What every agent that writes for the learner must know before anything else; '' for English.
 function learnerBrief() {
-  const l = language(); if (!l) return '';
+  const child = audience() === 'child' ? 'YOUNG LEARNER: the learner is a child. Read docs/young-learner.md before you write anything for them; where it differs from docs/method.md or docs/bootstrap.md, it wins. Their age and what they know are in the learner profile.' : '';
+  const l = language(); if (!l) return child;
   const name = Object.hasOwn(LANGUAGE_NAMES, l.toLowerCase()) ? LANGUAGE_NAMES[l.toLowerCase()] : l;
-  return `LANGUAGE: the learner reads ${name} only. Everything they can see is written in it, in natural, correct ${name}, not translated-sounding: messages, questions, titles of topics, skills, threads and map boxes, glossary terms and their pages, wiki pages, labels inside drawings and visuals, cheat sheets, and also what the app shows them of your bookkeeping: notes, progress.md, the profile and knowledge.md (the Notebook shows them), job reports, needs-you lines and ask-learner questions. Keep in English only what code or other tools read by its exact words: the headings the templates and commands look for ("## Resume here", "## In my own words (authoritative)" and the like), commands, docs and commit messages. The buttons they press reach you in English ("just tell me", "example"); answer in their language. The glossary's automatic links know English plurals only: give a term the inflected forms the text will use as aliases (\`term add --aliases\`), or it is linked in one form and plain in the others.`;
+  return [`LANGUAGE: the learner reads ${name} only. Everything they can see is written in it, in natural, correct ${name}, not translated-sounding: messages, questions, titles of topics, skills, threads and map boxes, glossary terms and their pages, wiki pages, labels inside drawings and visuals, cheat sheets, and also what the app shows them of your bookkeeping: notes, progress.md, the profile and knowledge.md (the Notebook shows them), job reports, needs-you lines and ask-learner questions. Keep in English only what code or other tools read by its exact words: the headings the templates and commands look for ("## Resume here", "## In my own words (authoritative)" and the like), commands, docs and commit messages. The buttons they press reach you in English ("just tell me", "example"); answer in their language. The glossary's automatic links know English plurals only: give a term the inflected forms the text will use as aliases (\`term add --aliases\`), or it is linked in one form and plain in the others.`, child].filter(Boolean).join('\n');
 }
 
 const PROFILE_TEMPLATE = `# Learner profile
@@ -1062,7 +1069,7 @@ module.exports = {
   RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, CHOICE,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
-  LANGUAGES, language, uiLanguage, languageOpen, setLanguage, learnerBrief,
+  LANGUAGES, language, uiLanguage, languageOpen, setLanguage, learnerBrief, audience,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,

@@ -517,7 +517,9 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   "tutorPermissionMode": "auto",
   "jobPermissionMode": "auto",
   "learner": "../learner",
-  "language": "pl"
+  "language": "pl",
+  "audience": "child",
+  "port": 4747
 }
 ```
 
@@ -532,6 +534,13 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `resume`, the tutor's first prompt and every job prompt carry). Not the same as `nativeLanguage` below, which labels glossary terms for a learner
   taught in English. UI strings are English in the code and looked up by `t()` (`web/js/i18n.js`):
   a new string without a dictionary entry shows in English, so add the entry with the string.
+
+- `audience`: `"child"` when the learner is a child: tutors and jobs follow
+  `docs/young-learner.md`, `resume` stops asking for two threads, the new-topic page asks one
+  question instead of three, and only the button sends an answer. Who the child is belongs in
+  `learner/profile.md`.
+- `port`: the server's port (default 4747; `LEARN_PORT` overrides it), so two learners on one
+  machine each have their own without remembering an environment variable.
 
 - `learner`: where `learner/` (profile, knowledge, pills) lives, relative to the data home's real
   location or absolute. Default: `learner/` inside the data home. Set it when the learner folder is

@@ -85,6 +85,7 @@ function settingsJs({ choose = false } = {}) {
   return `${lang ? `import d from '../i18n/${lang}.js';\n` : ''}export const LANG = ${JSON.stringify(lang || 'en')};
 export const dict = ${lang ? 'd' : '{}'};
 export const LANGUAGES = ${JSON.stringify(choose ? S.LANGUAGES : null)};
+export const AUDIENCE = ${JSON.stringify(S.audience())};
 `;
 }
 

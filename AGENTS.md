@@ -45,6 +45,8 @@ in order, improving the app, deciding what to do next) is the agents' job, done 
   `bin/learn resume / wait / post`), `docs/method.md` (how to teach), `docs/bootstrap.md` (new
   topics), `docs/formats.md` (file formats and the markdown the UI renders, read on demand).
   When config.json sets `"language"`, everything the learner reads is in it (`app/store.js`, `learnerBrief`).
+  When the learner is a child (`config.json` `"audience": "child"`; `resume` says so):
+  `docs/young-learner.md` first.
 - **Background job** (`bin/learn away` or the UI's "I'm going away" button, run headless): one
   maintenance session (`docs/jobs/maintain.md`) looks at the whole system and what's waiting,
   does small things itself and hands larger work to subagents briefed with the other guides
@@ -109,6 +111,13 @@ What the setup depends on, and why:
   easy to read and to revert. When the data repo has a remote, `commit` pushes it in the
   background (a private backup the learner asked for) and the away run pushes at its end; a
   failure becomes one needs-you item. `bin/learn push` does it now.
+- **This clone is an experiment kept apart on purpose** (the owner, 2026-11-28): a version for a
+  child, on the local branch `young-learner`. Commit here, but do not push it and do not merge it
+  into `main` until the owner says so; the push rule below is for `main`. The changes are settings
+  (`audience`, `port` in config.json) with the old behaviour as the default, so that the branch
+  can be merged later and the learner's `data/` moved as it is. The language (`language`) went to
+  `main` on 2026-12-09; the branch was rebuilt on that main (the version before is kept as the
+  local branch `young-learner-before-i18n`).
 - Push this repo after you commit to it (`git push`), when the clone has a remote it can push
   to: the owner reads the project on the remote and expects it to be current, and has had to ask
   more than once (2026-11-28, when 57 commits sat local for two days). Check that the push went

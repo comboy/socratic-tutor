@@ -327,7 +327,10 @@ commands.resume = () => {
   const last = [...J].reverse().find(e => e.kind !== 'session' && e.kind !== 'tag');
   const gapMs = last ? Date.now() - Date.parse(last.ts) : null;
   let advice;
-  if (!meta.skills?.length) advice = 'NEW TOPIC: no skill tree yet. Follow docs/bootstrap.md (sketch the diagnostic questions, then first reply fast: two threads, question 1 in a, question 2 in b; then write the tree).';
+  const child = S.audience() === 'child';
+  if (!meta.skills?.length) advice = child
+    ? 'NEW TOPIC: no skill tree yet. Follow docs/bootstrap.md as docs/young-learner.md reads it (a quick, warm first reply with one light question, in one thread; then write the tree while they answer).'
+    : 'NEW TOPIC: no skill tree yet. Follow docs/bootstrap.md (sketch the diagnostic questions, then first reply fast: two threads, question 1 in a, question 2 in b; then write the tree).';
   else if (gapMs == null) advice = 'No messages yet: introduce the plan briefly and ask the first question.';
   else {
     const size = gapMs < 8 * 3600e3 ? 'hours: no refresher, re-ask the pending question if it got lost'
@@ -391,7 +394,8 @@ commands.resume = () => {
   else {
     // Two threads are the default (the learner asked, 2026-11-25); only their own "One thread" turns them off.
     const lastSwitch = J.filter(e => e.role === 'user' && /^two threads: (on|off)/.test(e.text || '')).pop();
-    if (!lastSwitch || /^two threads: on/.test(lastSwitch.text))
+    // (a child: one thread unless they asked for two, docs/young-learner.md)
+    if (S.audience() === 'child' ? lastSwitch && /^two threads: on/.test(lastSwitch.text) : !lastSwitch || /^two threads: on/.test(lastSwitch.text))
       sec('Two threads: on by default, not open yet', 'Open them with your first reply (`bin/learn track open "a" "b"`, docs/method.md "Two threads"), unless the topic has too little material for a second thread yet.');
   }
   for (const t of tracks.open ? ['a', 'b'] : [null]) {

@@ -79,4 +79,18 @@ export default {
   'New topic': 'Nowy temat',
   'A tutor that teaches you anything, up to research level: it explains, checks your understanding, and keeps a map of what you know. Everything stays in files on this computer.': 'Nauczyciel, który nauczy cię wszystkiego, aż do poziomu badań naukowych: tłumaczy, sprawdza, co rozumiesz, i prowadzi mapę tego, co już wiesz. Wszystko zostaje w plikach na tym komputerze.',
   'What happens next': 'Co będzie dalej',
+  // ---- newtopic.js, child mode (config.json "audience": "child", young-learner branch)
+  'How does a computer work?': 'Jak działa komputer?',
+  'Why do planes stay in the air?': 'Dlaczego samolot nie spada?',
+  'Where does electricity come from?': 'Skąd się bierze prąd?',
+  'How do volcanoes work?': 'Jak działa wulkan?',
+  'Why is the sky blue?': 'Dlaczego niebo jest niebieskie?',
+  'write it your own way; a question is fine too': 'napisz po swojemu; może to być też pytanie',
+  'First we talk. ': 'Najpierw rozmowa. ',
+  'The tutor asks you a few questions to find out what you already know. There are no wrong answers here; "I don\'t know" is a good answer too.': 'Nauczyciel zada ci kilka pytań, żeby się dowiedzieć, co już wiesz. Tu nie ma złych odpowiedzi; „nie wiem” to też dobra odpowiedź.',
+  'Then we find out how it works. ': 'Potem odkrywamy, jak to działa. ',
+  'Step by step, with pictures. Now and then the tutor asks you something, to see if it explained things well.': 'Krok po kroku, z obrazkami. Co jakiś czas nauczyciel o coś zapyta, żeby sprawdzić, czy dobrze wytłumaczył.',
+  'You can always ask. ': 'Zawsze możesz pytać. ',
+  'Anything you wonder about, any time: click "Ask" and write.': 'O wszystko, co cię ciekawi, w każdej chwili: kliknij „Zapytaj” i napisz.',
+  'Here you can find out how anything works. Write what you are curious about, and the tutor will explain it and talk it through with you.': 'Tutaj możesz się dowiedzieć, jak działa wszystko, co cię ciekawi. Napisz, o co chodzi, a nauczyciel ci to wytłumaczy i o tym z tobą porozmawia.',
 };

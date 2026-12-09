@@ -15,8 +15,9 @@
 //
 // A word that needs two translations depending on where it stands gets a context after '|' in the
 // key, dropped when there is no entry: t('Answer|tab') and t('Answer|noun').
-import { LANG, dict, LANGUAGES } from './settings.js';
-export { LANG, LANGUAGES };
+import { LANG, dict, LANGUAGES, AUDIENCE } from './settings.js';
+export { LANG, LANGUAGES, AUDIENCE };
+export const CHILD = AUDIENCE === 'child';
 
 const fill = (s, vars) => vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
 const plain = key => { const i = key.lastIndexOf('|'); return i > 0 && !/\s/.test(key.slice(i + 1)) ? key.slice(0, i) : key; };
@@ -51,3 +52,4 @@ if (LANG !== 'en') {
     for (const n of el.childNodes) if (n.nodeType === 3 && n.nodeValue.trim()) n.nodeValue = n.nodeValue.replace(n.nodeValue.trim(), t(n.nodeValue.trim()));
   }
 }
+if (CHILD) document.documentElement.dataset.audience = 'child';
