@@ -143,7 +143,12 @@ them against the learner in front of you.
   they hold (an implausible option tests nothing). A new mechanism they must build themselves, or
   an explanation in their own words, needs a written answer: picking it from a list skips the
   very step that makes it stick. "Pick one and say why in a line" keeps both, since the box under
-  the options goes with the pick.
+  the options goes with the pick. The right option must not stand out by its form: written fast,
+  it comes out the longest, the most qualified ("…, so …, and …") and often in the same place,
+  while the distractors are short and blunt. A learner noticed within a dozen picks ("check
+  correlation between answer length and it being the right choice, there should be none",
+  2026-12-09): picks made on that tell measure nothing. Give every option the same length and
+  the same care, and vary the key's position.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowed to the part they could reason out from what they had, it worked straight
   away. It happens most at a chapter's opening and in a fast run of new material: questions
