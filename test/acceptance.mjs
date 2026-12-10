@@ -7051,6 +7051,9 @@ async function main() {
       const tag = lastTutor('cells');
       assert(tag.kind === 'tag' && tag.tag === 'remark' && tag.ids[0] === a.id, 'the entry: ' + JSON.stringify(tag));
       await page.shot('question-reopened');
+      // the remark is no answer to grade: post --grade before a real answer is refused (it would close the question again)
+      const early = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--force', '--grade', 'correct'], { env: ENV, input: 'Still open.', encoding: 'utf8' });
+      assert(early.status !== 0 && /is a remark/.test(early.stderr) && /REOPEN-ME/.test(learn('pending', 'cells')), 'a grade before a real answer: ' + early.stderr);
       // answered for real, graded: refused; a later answer past a closed one: refused
       await api('/api/send', { topic: 'cells', kind: 'answer', text: 'Proteins. FAKE-NEVER', replyTo: q });
       post('Right.', '--grade', 'correct');
