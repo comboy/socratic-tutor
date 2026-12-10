@@ -4213,6 +4213,50 @@ async function main() {
       await page.front().catch(() => {});
     }
   });
+
+  await test('the Notebook leads somewhere by real links too (#231): its tabs, Progress\'s rows and buttons, the sessions and their Earlier/Later, a skill\'s name; a plain click goes as before, Ctrl+click opens a new tab', async () => {
+    let opened = [];
+    try {
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/notebook/progress`, 1200);
+      await page.waitFor(`document.querySelector('.notebook .ov-grid .ov-row')`, { timeout: 5000 });
+      const a = `const a = e => e ? e.tagName + ' ' + e.getAttribute('href') : null;`;
+      const pr = await page.eval(`(() => { ${a} const btn = re => a([...document.querySelectorAll('.notebook .ov-grid .btn')].find(b => re.test(b.textContent)));
+        return { tab: a(document.querySelector('.notebook .tabs [data-tab="sessions"]')), skill: a(document.querySelector('.notebook .ov-grid .ov-row:has(.sid)')),
+          tree: btn(/Skill tree/), you: btn(/Open .You/), day: a([...document.querySelectorAll('.notebook .ov-grid .ov-row')].find(r => r.querySelector('.ov-date'))),
+          found: [...document.querySelectorAll('.notebook .ov-grid .ov-row')].map(a).find(x => /\\/tree\\//.test(x || '')), buttons: document.querySelectorAll('.notebook .ov-grid button.ov-row').length }; })()`);
+      assert(pr.tab === 'A #/demo/notebook/sessions' && /^A #\/demo\/wiki\/skill\/[\d.]+$/.test(pr.skill) && pr.tree === 'A #/demo/tree' && pr.you === 'A #/demo/notebook/you'
+        && /^A #\/demo\/notebook\/session\/\d{4}-\d\d-\d\d$/.test(pr.day) && /^A #\/demo\/tree\/./.test(pr.found) && pr.buttons === 0, 'Progress: ' + JSON.stringify(pr));
+      // a plain click on a skill row: the skill in the side panel, the address unchanged (as before)
+      await page.eval(`document.querySelector('.notebook .ov-grid .ov-row:has(.sid)').id = 'zz-nbsk'`);
+      await page.click('#zz-nbsk', 600);
+      assert(await page.eval(`location.hash === '#/demo/notebook/progress' && document.querySelector('#dock .crumb b')?.textContent === 'Skill'`), 'a plain click on a skill row: ' + await page.eval(`location.hash + ' ' + document.querySelector('#dock .crumb b')?.textContent`));
+      // Ctrl+click on a recent day: a new tab at that day, this one where it was
+      await page.eval(`[...document.querySelectorAll('.notebook .ov-grid .ov-row')].find(r => r.querySelector('.ov-date')).id = 'zz-nbday'`);
+      const before = await page.tabs(), at = await page.center('#zz-nbday');
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await page.tabs()).length > before.length, 'a tab opened by Ctrl+click', 5000);
+      opened = (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+      await page.front();
+      assert(opened.length === 1 && opened[0].url.endsWith(pr.day.slice(2)) && await page.eval(`location.hash === '#/demo/notebook/progress'`), 'Ctrl+click on a day: ' + JSON.stringify(opened));
+      // the sessions: each a link to its day; a plain click opens it here; All sessions and the day's neighbours are links
+      await page.click('.notebook .tabs [data-tab="sessions"]', 700);
+      const ss = await page.eval(`(() => { ${a} const s = [...document.querySelectorAll('.sess')]; return { n: s.length, all: s.every(x => x.tagName === 'A' && /^#\\/demo\\/notebook\\/session\\//.test(x.getAttribute('href'))) }; })()`);
+      assert(ss.n >= 2 && ss.all && await page.eval(`location.hash === '#/demo/notebook/sessions'`), 'sessions: ' + JSON.stringify(ss));
+      await page.eval(`document.querySelectorAll('.sess')[1].id = 'zz-sess'`);
+      const target = await page.eval(`document.getElementById('zz-sess').getAttribute('href')`);
+      await page.click('#zz-sess', 700);
+      assert(await page.eval(`location.hash`) === target, 'a plain click on a session opens it: ' + await page.eval('location.hash'));
+      const sd = await page.eval(`(() => { ${a} const b = re => a([...document.querySelectorAll('.notebook .actions .btn')].find(x => re.test(x.textContent))); return { all: b(/All sessions/), earlier: b(/Earlier day/), later: b(/Later day/) }; })()`);
+      assert(sd.all === 'A #/demo/notebook/sessions' && /^A #\/demo\/notebook\/session\/\d{4}-/.test(sd.earlier || sd.later), 'a session\'s buttons: ' + JSON.stringify(sd));
+      // the skills: a skill's name leads to its wiki page
+      await page.click('.notebook .tabs [data-tab="skills"]', 700);
+      assert(await page.eval(`(() => { const n = document.querySelector('.sheet .wsk .gl-name'); return n.tagName === 'A' && /^#\\/demo\\/wiki\\/skill\\//.test(n.getAttribute('href')); })()`), 'a skill\'s name is a link');
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      await page.front().catch(() => {});
+    }
+  });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
