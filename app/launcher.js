@@ -183,12 +183,15 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     // ---- handoff: let the tutor's last tool call return, stop it, start a fresh one
     const h = r.handoff;
     // "Fresh tutor" (idle): wait until the tutor is between replies, so no reply or bookkeeping of
-    // its is cut: listening again, and (when its activity can be read) quiet for 20 s, since a
-    // tutor re-arms `wait` right after posting and does its bookkeeping after that. At most two
+    // its is cut: listening again, and (when its activity can be read) quiet for 20 s with its
+    // transcript's last line its own (not a tool's result it is still answering: writing a term
+    // page is one silent block of up to a minute), or quiet for 90 s whatever the last line. A
+    // tutor re-arms `wait` right after posting and does its bookkeeping after that. At most three
     // minutes: a tutor that never gets there is stuck. A message it picks up meanwhile is
-    // answered by it, or requeued below.
-    if (h.idle) for (const until = Date.now() + 120e3; Date.now() < until && run.child.exitCode == null;) {
-      const quiet = (() => { const t = T.lastActivity(id); return t == null || Date.now() - t > (Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3); })();
+    // answered by it, or requeued below. (The 2026-12-10 review: 20 s of quiet alone cut term pages.)
+    const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
+    if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null;) {
+      const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
       if (quiet && T.listeners().some(l => l.session === id)) break;
       await sleep(500);
     }

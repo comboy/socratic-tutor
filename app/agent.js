@@ -88,6 +88,7 @@ const claude = {
   env: () => ({ ENABLE_CLAUDEAI_MCP_SERVERS: S.config().agentMcp ? undefined : 'false', CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   contextTokens,
   lastActivity,
+  answering,
   // the model a session runs: the one its transcript reports, else the one it was started with
   modelOf: sess => contextTokens(sess?.id)?.model || sess?.model || null,
 };
@@ -351,6 +352,26 @@ function lastActivity(id) {
   return t;
 }
 
+// Is the model answering something right now? The transcript's last line says, when it can be
+// read: a user line (a tool's result, a message, a background task's notice) is what the model is
+// answering, so it is at work however long it has been silent (a long term page is written as one
+// block, 20-60 s with no line). -> true / false, or null when unknown (no transcript, another CLI)
+function answering(id) {
+  const f = findTranscript(id);
+  if (!f) return null;
+  try {
+    const fd = fs.openSync(f, 'r'), size = fs.fstatSync(fd).size, n = Math.min(size, 256e3), buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, size - n); fs.closeSync(fd);
+    const lines = buf.toString('utf8').split('\n').filter(l => l.trim());
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let d; try { d = JSON.parse(lines[i]); } catch { continue; }
+      if (d.type === 'user') return true;
+      if (d.type === 'assistant') return false;
+    }
+  } catch {}
+  return null;
+}
+
 // What a session has used so far, summed over its transcript (and its subagents' transcripts):
 // { turns, input, cacheWrite, cacheRead, output, subagents: { n, turns, input, … } }, or null when
 // there's no transcript. One API call is written as several lines (one per content block) carrying
@@ -416,4 +437,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, PRESETS };
+module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, PRESETS };
