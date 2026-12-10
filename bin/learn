@@ -1127,6 +1127,8 @@ commands.post = async () => {
     } else {
       target = S.lastEntry(e => e.topic === topic && e.role === 'user' && e.kind === 'answer' && inTrack(e), [topic]);
       if (!target) die('no answer to grade' + (track ? ` in thread ${track}` : '') + ' (an answer sent from the Ask box or in the other thread: name it with --grade-of <its id>)');
+      // (read raw, a remark reopened with `question reopen` is still an answer there: graded, it closed the question again, #233)
+      if (J.find(e => e.id === target.id)?.remark) die(`not posted: no answer to grade${track ? ` in thread ${track}` : ''}: the latest, ${target.id}, is a remark (\`question reopen\`), and its question waits for a real answer. To grade another message: --grade-of <id>`);
       const prior = J.filter(e => e.kind === 'grade' && e.target === target.id).pop();
       // graded already, and the learner has written since: the grade is most likely meant for one
       // of those messages. (Graded already and nothing since: the tutor is correcting its verdict.)
