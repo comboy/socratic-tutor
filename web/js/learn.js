@@ -236,7 +236,7 @@ function wireChoices(root, boxQ = null) {
       h('span', { class: 'choice-more' },
         toggle('choice-unsure', unsures.has(qid), t('Not sure'), t('Send the pick marked “not sure”: the tutor sees it')),
         own ? null : toggle('choice-idk', idk, t('I don’t know'), t('Say you don’t know: recorded as a skip, not a wrong answer, and the right option is shown'))),
-      boxq ? null : h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then Send.') : t('Tap one, then Send.') })));
+      boxq ? null : h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then Send.') : (matchMedia('(pointer: coarse)').matches ? t('Tap one, then Send.') : t('Pick one, then Send.')) })));
   }
 }
 function choicesChanged() {
@@ -1704,6 +1704,10 @@ function phoneBar() {
     else if (lesson) compact = true;
     else if (working && tutorBusy()) return null;
   } else if (awaitingReply(J)?.text?.startsWith('phone:') || (working && tutorBusy())) return null;
+  // (one thread, answered from the phone within the hour: they are doing the lesson's questions here,
+  // and "your lesson's question waits for the desk" over the question they just took up read as a
+  // popup in the middle of their questions, #225; the offer stays, in one row)
+  else if (working && (app.d.pending || app.d.queue.length)) compact = true;
   const ask = async (text, ev) => {
     // (once: a double tap sent two asks; the bar goes when the ask is in)
     if (phoneAsking) return;

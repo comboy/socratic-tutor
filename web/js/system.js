@@ -149,8 +149,9 @@ function newsTab(body) {
   changelog().then(md => {
     store.set('newsSeen', newsHash);
     tabMark();
-    // (the file's own title would repeat the panel's)
-    box.replaceChildren(md.trim() ? rich(md.replace(/^# .*\n+/, ''), 'wiki-md news-md', { terms: false }) : h('div', { class: 'muted', text: t('This version of the app has no changelog.') }));
+    // (the file's own title and its opening lines, written for someone reading it in the repo, would
+    // repeat the panel's header: the page opens on the newest week)
+    box.replaceChildren(md.trim() ? rich(md.replace(/^# .*\n+/, '').replace(/^(?!## )[^]*?\n(?=## )/, ''), 'wiki-md news-md', { terms: false }) : h('div', { class: 'muted', text: t('This version of the app has no changelog.') }));
   }, e => box.replaceChildren(h('div', { class: 'pop-warn', text: t('Could not read the changelog: {error}', { error: ts(e.message) }) })));
 }
 

@@ -1196,6 +1196,8 @@ async function main() {
     assert(!/answerKey/.test(seen.html + seen.held + got), 'the key reached the browser');
     let c = await cardState(T);
     assert(c.cards === 'a+live b+live c+live' && !c.multi && c.send === 'Send', JSON.stringify(c));
+    // (a mouse picks, a finger taps: the hint says it as the screen is used)
+    assert(await page.eval(`document.querySelector('${T} .choice-hint')?.textContent`) === 'Pick one, then Send.', 'the hint on the desk');
     assert(await page.eval(`document.querySelector('${T} .choice[data-c="b"] .choice-t .katex') && document.querySelector('${T} .choice[data-c="a"] .choice-l').textContent === 'a'`), 'option text rendered (maths) with its letter');
     // a phone's width (the phone layout, the side panels closed as it narrowed): every card whole,
     // the width of its question and a finger's height, Send too
@@ -4092,6 +4094,21 @@ async function main() {
       await page.front().catch(() => {});
     }
   });
+  // The sidebar's reviews stopped at eight, and the count with them: with months of a topic, what
+  // was due past the eighth was nowhere (docs/design.md, "No list is cut without saying so")
+  await test('Due for review: past eight, the count is all of them and a last row shows the rest', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const r = await page.eval(`(async () => { const m = await import('/js/app.js'), notes = m.app.topic.notes, was = notes?.items;
+      const items = Array.from({ length: 12 }, (_, i) => ({ id: 'zz' + i, kind: 'review', status: 'open', skill: '1.1', text: 'Re-test ' + i }));
+      m.app.topic.notes = { ...(notes || {}), items: [...(was || []), ...items] }; m.renderLeft();
+      const look = () => ({ count: document.querySelector('#left .group:has(.review-list) .count')?.textContent, rows: document.querySelectorAll('#left .review-list .rv').length, more: document.querySelector('#dueMore')?.textContent || '' });
+      const before = look(); document.querySelector('#dueMore').click(); const all = look();
+      document.querySelector('#dueMore').click(); const back = look();
+      m.app.topic.notes = notes; m.renderLeft(); return { before, all, back }; })()`);
+    const n = Number(r.before.count);
+    assert(n > 12 && r.before.rows === 8 && r.before.more === `Show all ${n}`, 'eight shown, all counted: ' + JSON.stringify(r));
+    assert(r.all.rows === n && r.all.more === 'Show fewer' && r.back.rows === 8, 'the row shows them all, and folds back: ' + JSON.stringify(r));
+  });
   await test('the rest of what leads to a place is a link too (#206, #212): the top bar\'s views, the wiki\'s and the notebook\'s tabs, the sidebar\'s skills and reviews, search results, a message\'s skill chips and number, the Questions page\'s message links, the tree\'s and the map\'s nodes; Ctrl or ⌘ (a Mac) with a click is the browser\'s (a new tab), a plain click does what it did, and each looks as it did', async () => {
     let opened = [];
     const newTabs = async before => (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
@@ -5413,9 +5430,9 @@ async function main() {
     await page.nav(`${BASE}/#/demo/system/keys`, 900);
     await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
     await page.click('#tellTab-news');
-    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
+    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), first: b.firstElementChild?.tagName, items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
     const weeks = [...fs.readFileSync(path.join(CODE, 'CHANGELOG.md'), 'utf8').matchAll(/^## (.+)$/gm)].map(m => m[1]);
-    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on, 'the changelog as a page: ' + JSON.stringify({ r, weeks }));
+    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on && r.first === 'H2', 'the changelog as a page, opening on the newest week (its intro repeated the panel\'s header): ' + JSON.stringify({ r, weeks }));
     assert(!await dot(), 'opened: the dot goes');
     await page.shot('system-whats-new');
     // seen stays seen; a changed file (another hash than the one kept) brings the dot back
@@ -7889,6 +7906,13 @@ async function main() {
       // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
       const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
+      // the search: its results, without the keyboard line (arrows, Enter, Tab, Esc: nothing to a finger)
+      await page.tap('#searchBtn', 400);
+      await page.type('softmax'); await sleep(300);
+      const sr = await page.eval(`({ rows: document.querySelectorAll('.search-box .sr-row, .search-box [class*="sr-"]').length, hint: getComputedStyle(document.querySelector('.search-hint')).display })`);
+      assert(sr.rows > 0 && sr.hint === 'none', 'the search on a phone: ' + JSON.stringify(sr));
+      await page.shot('phone-search');
+      await page.key('Escape'); await sleep(300);
       // the skills sidebar: over the screen, closed by its own button
       await page.tap('#leftToggle', 400);
       s = await state();
@@ -8052,6 +8076,36 @@ async function main() {
     assert(!back.via, 'a message from the computer has no via: ' + JSON.stringify(back));
     assert(/── BACK AT THE COMPUTER ──/.test(await waited(back.id)), 'wait says they are back');
     assert(!/ON THE PHONE/.test(learn('resume', 'demo')), 'resume no longer says phone');
+  });
+  // One thread, the lesson's questions answered on the phone: the full "waits for the desk" bar came
+  // back over each next question, in the middle of their work (#225, "popup re review vs reading even
+  // though we were already doing questions"). A visit just begun still says it in full.
+  await test('phone, one thread: the lesson question answered from the phone, the next one comes with the asks as a compact row, not the "waits for the desk" bar', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    await tutorOnDemo();
+    const dq = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force', '--expect', 'anything'], { env: ENV, input: 'At the desk.\n\n:::question\nThe one-thread lesson question?\n:::', encoding: 'utf8' });
+    assert(dq.status === 0, dq.stderr);
+    const q = journal().filter(e => e.role === 'tutor').at(-1);
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      // (the earlier tests' phone sends are not an hour old: the visit counts as begun only when the last send was from the desk)
+      if (journal().filter(e => e.role === 'user' && !e.imported).at(-1)?.via === 'phone') {
+        await api('/api/send', { topic: 'demo', kind: 'ask', text: 'From the desk, before the phone.' });
+        await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /before the phone/.test(e.text || ''))), 'the reply to the desk');
+      }
+      const pend = await page.eval(`import('/js/app.js').then(m => m.app.d.pending?.id)`);
+      await page.waitFor(`/waits for the desk/.test(document.querySelector('#phoneBar:not(.compact)')?.innerText || '')`, { timeout: 5000 });
+      await api('/api/send', { topic: 'demo', kind: 'answer', text: 'my phone answer', replyTo: pend || q.id, via: 'phone' });
+      await page.waitFor(`import('/js/app.js').then(m => { const p = m.app.d.pending; return !!p && p.id !== ${JSON.stringify(pend || q.id)} && /Fake follow-up/.test(p.text); })`, { timeout: 15000 });
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact #phoneReviews') && !/waits for the desk/.test(document.querySelector('#composer').innerText)`, { timeout: 5000 });
+      await page.shot('phone-one-thread-working');
+    } finally {
+      await page.size(1400, 900);
+      // (back at the desk, as the test before left it: the tests after begin a phone visit of their own)
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Back at the desk after the one-thread phone.' });
+      await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /one-thread phone/.test(e.text || ''))), 'the reply at the desk');
+    }
   });
   // The phone bar where it used to be missing: after a review the app graded from its key (no reply
   // comes to it, so the phone waited on one forever), and above b's own lesson question (b is a

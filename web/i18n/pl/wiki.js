@@ -77,7 +77,7 @@ export default {
   'ready': 'można zacząć',
   'Skill tree': 'Drzewo umiejętności',
   'The tutor’s picture of you': 'Co nauczyciel o tobie wie',
-  '{n} reviews due. ': n3('{n} powtórka czeka. ', '{n} powtórki czekają. ', '{n} powtórek czeka. '),
+  '{n} re-tests due. ': n3('{n} do sprawdzenia już teraz. ', '{n} do sprawdzenia już teraz. ', '{n} do sprawdzenia już teraz. '),
   'The tutor slips these in; you can also ask: ': 'Nauczyciel sam wplata je w lekcję; możesz też poprosić: ',
   'Quiz me': 'Przepytaj mnie',
   '{n} re-tests': n3('{n} do sprawdzenia', '{n} do sprawdzenia', '{n} do sprawdzenia'),

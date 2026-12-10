@@ -247,6 +247,7 @@ export default {
   'Send': 'Wyślij',
   'Pick all that apply, then Send.': 'Wybierz wszystkie pasujące, potem Wyślij.',
   'Tap one, then Send.': 'Wybierz jedną, potem Wyślij.',
+  'Pick one, then Send.': 'Wybierz jedną, potem Wyślij.',
   'Not sure': 'Nie mam pewności',
   'I don’t know': 'Nie wiem',
   'Send: I don’t know': 'Wyślij: nie wiem',

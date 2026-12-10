@@ -263,6 +263,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .focus-tag { font-size: 9.5px; font-weight: 800; color: var(--accent); text-transform: uppercase; letter-spacing: .05em; border: 1px solid var(--accent-line); border-radius: 3px; padding: 0 3px; }
 .legend-row { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 8px 12px 10px; font-size: 11px; color: var(--muted); }
 .review-list { display: flex; flex-direction: column; }
+.rv-more { align-self: stretch; text-align: left; padding: 6px 12px; }
 .rv { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line-soft); }
 .rv:last-child { border-bottom: 0; }
 .rv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-align: left; }

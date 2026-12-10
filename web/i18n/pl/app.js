@@ -49,6 +49,8 @@ export default {
   'tutor’s note · {skill}': 'notatka nauczyciela · {skill}',
   'checked {when}': 'sprawdzane {when}',
   'not checked in the web UI yet': 'jeszcze niesprawdzane w aplikacji',
+  'Show all {n}': 'Pokaż wszystkie ({n})',
+  'Show fewer': 'Pokaż mniej',
   'Nothing due. Skills at level 2+ appear here after a couple of days without a check.': 'Nie ma nic do powtórki. Umiejętności od poziomu 2 pojawiają się tutaj po paru dniach bez sprawdzenia.',
 
   // ---- tutor.js

@@ -251,7 +251,7 @@ function progress(el) {
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), t('Skill tree'))))));
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
   if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), t('The tutor’s picture of you')], h('div', { class: 'ov-list' },
-    due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} review due. ', '{n} reviews due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
+    due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} re-test due. ', '{n} re-tests due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
       h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), t('Quiz me'))) : null,
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: noteCount(k, c) }))) : h('div', { class: 'empty-row', text: t('No open notes.') }),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
@@ -261,7 +261,8 @@ function progress(el) {
     const heads = [...new Set(es.filter(e => e.role === 'tutor' && e.kind === 'message').flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 3);
     const sk = [...new Set(es.flatMap(e => e._skills || []))].slice(0, 6);
     return h('button', { class: 'ov-row', onclick: () => go('notebook', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
-      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.join(', ') || tn(es.length, '{n} entries', '{n} entries') }));
+      // (no headings that day: the skills it was about, by name; a bare "1, 4.2" said nothing)
+      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.map(id => { const s = skillById(m, id); return s ? `${id} ${s.name}` : id; }).join(' · ') || tn(es.length, '{n} entries', '{n} entries') }));
   }), !days.length ? h('div', { class: 'empty-row', text: t('No sessions yet.') }) : null,
     allDays.length > days.length ? allRow(t('All {n} days of sessions', { n: allDays.length }), ['notebook', 'sessions'], 'sessions') : null)));
   if (m.foundations?.length) grid.append(group([icon('tree'), t('Foundations this topic builds on')], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
