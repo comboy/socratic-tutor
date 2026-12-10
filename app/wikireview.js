@@ -147,6 +147,25 @@ const blocksOf = text => String(text).split(/\n\s*\n/).map(b => b.trim()).filter
 const CHAPTER_LESSONS = 10;   // lessons on a top-level chapter's skills from which it is owed a chapter page of its own
 const BEHIND = 3;   // lessons on a chapter page's skills since it was written, from which it is said (one or two: the term pages carry it)
 const skillRefs = ln => [...ln.matchAll(/\bskills?[: ]\s*(\d+(?:\.\d+)*)/gi)].map(m => m[1]);
+// The skills a lesson is about: its own (post --skill, tags.json), or, for a reply posted without
+// one, those of the question the learner's message answered (the question's skills, the grade's
+// skill). Replies explaining a choice pick were often posted bare (physics placement, 2026-12-09:
+// the fog check never saw what they taught, #236); with the question to go by, about half of the
+// untagged lessons of each topic got their skill. What is left (a reply to a question with no
+// skill either, to a remark) is listed by the review: `untagged` below.
+function skillsOf(J, tags) {
+  const byId = new Map(J.map(e => [e.id, e])), graded = new Map();
+  for (const e of J) if (e.kind === 'grade' && e.target) graded.set(e.target, e);   // (the latest grade of an answer)
+  const own = e => [...(e.skills || []), ...(tags[e.id] || [])].map(String);
+  return e => {
+    const mine = own(e);
+    if (mine.length || !e.replyTo) return [...new Set(mine)];
+    const a = byId.get(e.replyTo);
+    if (!a || a.role !== 'user') return [];
+    const g = graded.get(a.id), q = byId.get(a.replyTo) || (g?.questionId && byId.get(g.questionId));
+    return [...new Set([...(q?.role === 'tutor' ? own(q) : []), ...(g?.skill ? [String(g.skill)] : [])])];
+  };
+}
 
 function reviewTopic(slug) {
   const meta = S.loadTopicMeta(slug);
@@ -155,10 +174,11 @@ function reviewTopic(slug) {
   const G = S.readGlossary(slug), J = S.readJournal(slug), metaIds = S.metaIds(J);
   const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
   const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !metaIds.has(e.id));
-  // per skill: the lessons tagged with it; per term: the lessons that mention it (the UI's matcher)
-  const bySkill = new Map(), byTerm = new Map(), timesNamed = new Map(), m = termMatcher(G);
+  // per skill: the lessons tagged with it (or with the question they answer: skillsOf); per term: the lessons that mention it (the UI's matcher)
+  const bySkill = new Map(), byTerm = new Map(), timesNamed = new Map(), m = termMatcher(G), sk = skillsOf(J, tags), lessonSkills = new Map();
   for (const e of lessons) {
-    for (const s of new Set([...(e.skills || []), ...(tags[e.id] || [])].map(String))) { if (!bySkill.has(s)) bySkill.set(s, []); bySkill.get(s).push(e); }
+    lessonSkills.set(e.id, sk(e));
+    for (const s of lessonSkills.get(e.id)) { if (!bySkill.has(s)) bySkill.set(s, []); bySkill.get(s).push(e); }
     const named = new Map(); for (const x of m.find(noCode(e.text))) named.set(x.entry.term, (named.get(x.entry.term) || 0) + 1);
     for (const [t, n] of named) { if (!byTerm.has(t)) byTerm.set(t, []); byTerm.get(t).push(e); timesNamed.set(`${e.id}\0${t}`, n); }
   }
@@ -168,6 +188,10 @@ function reviewTopic(slug) {
   const taughtIn = lessons.filter(teaches), kw = new Map(taughtIn.map(e => [e.id, keyWords(e.text)]));
   const common = new Set();
   if (taughtIn.length >= 30) { const df = new Map(); for (const ws of kw.values()) for (const w of ws) df.set(w, (df.get(w) || 0) + 1); for (const [w, n] of df) if (n > taughtIn.length / 2) common.add(w); }
+  const untagged = taughtIn.filter(e => !lessonSkills.get(e.id).length);
+  // (a word counts for those only if few lessons use it: "back", "make", "time" matched everywhere)
+  const dfw = new Map(); for (const ws of kw.values()) for (const w of ws) dfw.set(w, (dfw.get(w) || 0) + 1);
+  const rare = w => (dfw.get(w) || 0) <= Math.max(3, taughtIn.length * 0.03);
   const taught = id => { const s = skills.get(String(id)); return !!s && ((s.level || 0) > 0 || (bySkill.get(String(id)) || []).length > 0); };
   const since = (list, mtime) => (list || []).filter(e => e.ts > mtime);
   const check = linkChecker(slug);
@@ -220,6 +244,13 @@ function reviewTopic(slug) {
         else if (tp && tp !== d && tp.created > d.seen && !known.has(t)) f.push({ type: 'fog', key, weight: 1, text: `fog, line ${ln.line}, names "${t}", whose page (${tp.file}) was begun after this page was ${when} (${tp.created.slice(0, 10)}): taught since? "${quote}"` });
       }
       const ids = [...new Set(skillRefs(ln.text))].filter(id => skills.has(id));
+      const subject = keyWords(d.title);
+      const want = new Set([...keyWords(ln.text)].filter(w => !common.has(w) && !subject.has(w)));
+      // A lesson tagged with no skill, not even through the question it answers (skillsOf), is matched
+      // by its words alone: two in common, since no skill narrows it down (#236: replies explaining a
+      // placement pick lifted fog no check could see). There are few: about one lesson in twenty.
+      const loose = want.size >= 2 ? untagged.filter(e => e.ts > d.seen).map(e => [e, [...kw.get(e.id)].filter(w => want.has(w) && rare(w))]).filter(([, hit]) => hit.length >= 2) : [];
+      if (loose.length) f.push({ type: 'fog', key, weight: loose.length, text: `fog, line ${ln.line}: ${loose.length} lesson${loose.length > 1 ? 's' : ''} with no skill tag came since this page was ${when} and share${loose.length > 1 ? '' : 's'} words with it (${loose.slice(0, 3).map(([e, hit]) => `${e.id}: ${hit.slice(0, 4).join(', ')}`).join('; ')}${loose.length > 3 ? '; …' : ''}): "${quote}" Did they teach it?` });
       if (!ids.length) continue;
       // A lesson counts for a fog line when it taught something (not a review question) and shares a
       // word with the line: fog says "how X does Y (skill 4.1)", and a lesson on another corner of 4.1
@@ -228,8 +259,6 @@ function reviewTopic(slug) {
       // its own (only the skill's number, or only words of the page's title) is compared by the skill alone.
       const all = [...new Map(ids.flatMap(id => since(bySkill.get(id), d.seen)).map(e => [e.id, e])).values()].sort((a, b) => (a.ts < b.ts ? -1 : 1));
       const real = all.filter(teaches);
-      const subject = keyWords(d.title);
-      const want = new Set([...keyWords(ln.text)].filter(w => !common.has(w) && !subject.has(w)));
       // (two words in common when the line has three or more of its own: one alone was often a generic
       // word, "coat" of sugars for the coats of vesicles, and lifted every line that had it)
       const need = want.size >= 3 ? 2 : 1, shared = new Set();
@@ -253,7 +282,7 @@ function reviewTopic(slug) {
       // Taught again, not merely named: a lesson on the term's own skill (or one above or below it)
       // that names it twice or more. Every lesson that named it once flagged 152 of a topic's 244
       // pages, most of them a word in passing (wiki job, 2026-12-03). A term with no skill: named twice.
-      const own = (d.term.skills || []).map(String), onSkill = e => !own.length || [...(e.skills || []), ...(tags[e.id] || [])].map(String).some(s => own.some(k => s === k || s.startsWith(k + '.') || k.startsWith(s + '.')));
+      const own = (d.term.skills || []).map(String), onSkill = e => !own.length || lessonSkills.get(e.id).some(s => own.some(k => s === k || s.startsWith(k + '.') || k.startsWith(s + '.')));
       const after = since(byTerm.get(d.term.term), d.seen).filter(e => teaches(e) && timesNamed.get(`${e.id}\0${d.term.term}`) >= 2 && onSkill(e));
       if (after.length) f.push({ type: 'stale', n: after.length, text: `its term was taught again in ${after.length} lesson${after.length > 1 ? 's' : ''} since this page was ${d.read ? 'last read' : 'written'} (${after[0].id}${after.length > 1 ? ' … ' + after.at(-1).id : ''}; lessons on its skill that name it twice or more)` });
       if (!blocks && d.words >= STUB) f.push({ type: 'nofog', text: 'no fog block: where does what the learner knows about it end?' });
@@ -355,7 +384,7 @@ function reviewTopic(slug) {
 function debt(slug, ids, { J = null } = {}) {
   const meta = S.loadTopicMeta(slug);
   J ||= S.readJournal(slug);
-  const mi = S.metaIds(J), tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
+  const mi = S.metaIds(J), tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {}, sko = skillsOf(J, tags);
   const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text && !mi.has(e.id) && !e.meta);
   const pages = S.readPages(slug).filter(p => p.name !== LEAD), termPages = S.readTermPages(slug), G = S.readGlossary(slug), m = termMatcher(G);
   const out = [];
@@ -370,7 +399,7 @@ function debt(slug, ids, { J = null } = {}) {
       ...G.filter(g => g.skills.some(s => below.has(String(s)))).map(g => S.pageForTerm(g, termPages)).filter(Boolean).map(p => ({ file: `terms/${p.name}.md`, mtime: p.mtime })),
     ].sort((a, b) => (a.mtime < b.mtime ? 1 : -1));
     const newest = about[0] || null;
-    const since = lessons.filter(e => (!newest || e.ts > newest.mtime) && [...(e.skills || []), ...(tags[e.id] || [])].some(s => below.has(String(s))) && teaches(e));
+    const since = lessons.filter(e => (!newest || e.ts > newest.mtime) && sko(e).some(s => below.has(s)) && teaches(e));
     if (!since.length) { out.push({ id, name: sk.name, n: 0, first: null, newest, terms: [] }); continue; }
     const used = new Map();
     for (const e of since) for (const h of m.find(noCode(e.text))) if (!S.pageForTerm(h.entry, termPages)) used.set(h.entry.term, (used.get(h.entry.term) || 0) + 1);

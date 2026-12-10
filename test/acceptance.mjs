@@ -3639,6 +3639,39 @@ async function main() {
       assert(!/^Chapter \d/m.test(out), 'a page of its own: ' + out);
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
+  // Replies explaining a choice pick were posted with no skill (a placement, #236) and lifted fog no check
+  // could see: such a reply goes by the question it answers, and one with no skill to go by by its words.
+  await test('bin/learn wiki: a reply posted without a skill counts for the skill of the question it answers (or of its grade); one with no skill anywhere is matched to fog by its rarer words', async () => {
+    const T = path.join(HOME, 'topics/zz-untagged'), day0 = new Date('2026-02-01T12:00:00Z');
+    const long = 'told here at length in plain words so that it counts as a lesson that taught something, with a detail or two more about it for good measure';
+    const E = (n, o) => JSON.stringify({ id: `2026-02-02.${n}`, ts: `2026-02-02T10:${String(n).padStart(2, '0')}:00.000Z`, topic: 'zz-untagged', ...o });
+    const Q = (n, skills, text) => E(n, { role: 'tutor', kind: 'message', skills, question: true, answerKey: ['b'], text: `:::question\n${text}\n\n- [ ] one\n- [ ] two\n:::` });
+    try {
+      fs.mkdirSync(path.join(T, 'journal'), { recursive: true }); fs.mkdirSync(path.join(T, 'pages'));
+      fs.writeFileSync(path.join(T, 'topic.json'), JSON.stringify({ title: 'Water (synthetic)', target: 4, created: '2026-02-01', skills: [
+        { id: '1', name: 'Moving water', children: [{ id: '1.1', name: 'Pumps', level: 1 }, { id: '1.2', name: 'Valves', level: 1 }, { id: '1.3', name: 'Siphons', level: 0 }] }] }, null, 2));
+      fs.writeFileSync(path.join(T, 'journal', '2026-02-02.jsonl'), [
+        Q(1, ['1.1'], 'What lifts the water?'), E(2, { role: 'user', kind: 'answer', replyTo: '2026-02-02.1', choice: ['a'], text: 'a) one' }),
+        E(3, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.2', questionId: '2026-02-02.1', verdict: 'wrong', skill: '1.1', right: ['b'] }),
+        E(4, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.2', text: `The impeller flings water outward and the casing turns that speed into pressure, ${long}.` }),
+        Q(5, [], 'What stops the backflow?'), E(6, { role: 'user', kind: 'answer', replyTo: '2026-02-02.5', choice: ['a'], text: 'a) one' }),
+        E(7, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.6', questionId: '2026-02-02.5', verdict: 'wrong', skill: '1.2', right: ['b'] }),
+        E(8, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.6', text: `A flap hinged at its top closes under backflow and opens under forward flow, ${long}.` }),
+        Q(9, [], 'Why does the hose keep emptying the tank?'), E(10, { role: 'user', kind: 'answer', replyTo: '2026-02-02.9', choice: ['a'], text: 'a) one' }),
+        E(11, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.10', questionId: '2026-02-02.9', verdict: 'wrong', skill: null, right: ['b'] }),
+        E(12, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.10', text: `Over the crest, the longer outlet leg holds the heavier column, and its weight drags the siphon's water onward, ${long}.` }),
+      ].join('\n') + '\n');
+      const page = path.join(T, 'pages', 'water.md');
+      fs.writeFileSync(page, '# Water\n\nAbout [pumps](skill:1.1) and [valves](skill:1.2).\n\n:::fog\n- How the impeller and casing make pressure (skill 1.1).\n- Why a hinged flap closes under backflow (skill 1.2).\n'
+        + '- Why the outlet leg\'s column keeps the siphon going over the crest.\n- How the casing is cast.\n:::\n');
+      fs.utimesSync(page, day0, day0);
+      const out = learn('wiki', 'zz-untagged', '--all');
+      assert(/fog, line 6, names skill 1\.1, and 1 lesson on it came since this page was written \(2026-02-02\.4; in common with the line: [^)]*impeller/.test(out), 'by the question\'s skill:\n' + out);
+      assert(/fog, line 7, names skill 1\.2, and 1 lesson on it came since this page was written \(2026-02-02\.8;/.test(out), 'by the grade\'s skill:\n' + out);
+      assert(/fog, line 8: 1 lesson with no skill tag came since this page was written and shares words with it \(2026-02-02\.12: [^)]*crest/.test(out), 'no skill anywhere: by its words:\n' + out);
+      assert(!/fog, line 9/.test(out), 'one word in common ("casing") is not enough:\n' + out);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   await test('the cheat sheet\'s state: resume and bin/learn wiki say when it last changed; a skill that rises after that makes it BEHIND, said by level too', async () => {
     const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8'), old = new Date('2020-01-02T00:00:00Z');
     assert(/^Cheat sheet: empty/m.test(learn('wiki', 'cells')), 'an empty sheet (a title only) is said to be empty');
