@@ -110,7 +110,7 @@ async function main() {
     const out = await wait();
     if (/replaced by a newer one/.test(out)) { log({ event: 'stale-wait' }); await hang(); }
     const msgs = parse(out);
-    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER|GRADED BY THE APP/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files, of the "?" lines and of a pick the app graded
+    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER|GRADED BY THE APP|I DON'T KNOW/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files, of the "?" lines and of a pick the app graded
     const handoff = /── HANDOFF ──/.test(out);
     const sw = out.match(/── TOPIC SWITCH ──.*?handoff --topic (\S+)/s);
     if (sw) { log({ event: 'topic-switch', to: sw[1] }); run(['handoff', '--topic', sw[1], '--reason', 'topic switch']); await hang(); }

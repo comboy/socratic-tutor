@@ -144,7 +144,16 @@ html.phone .box-h .sub { display: none; }
    apart, size their own choices for a thumb under html.phone: ~44px, one per line if need be) */
 html.phone .callout-question .callout-body { padding: 4px 10px 10px; }
 /* its Send (several picked) a thumb's height too: html.phone .btn above would make it 36px */
-html.phone .choice-go .btn { min-height: 44px; }
+html.phone .choice-go .choice-send { min-height: 44px; }
+/* Send the whole width under the cards, a thumb's reach, the confirm of a pick (#215); "Not sure"
+   and "I don't know" on the line under it, a finger's height but smaller than an option */
+html.phone .choice-go .choice-send { flex: 1 1 100%; font-size: 16px; }
+html.phone .choice-go .choice-hint { display: none; }
+html.phone .choice-more { flex: 1 1 100%; }
+html.phone .choice-more .btn { flex: 1 1 0; min-height: 38px; font-size: 14px; }
+html.phone .box .choice-ask { padding: 8px 10px; font-size: 14px; }
+html.phone .choice-ask .ca-btns { flex: 1 1 100%; }
+html.phone .choice-ask .btn { flex: 1 1 0; min-height: 42px; font-size: 15px; }
 
 /* ---------- a prepared visual on the whole screen (web/viz/big.js): the same live picture over
    the screen, drawn at its own size (the column drew a 760-wide one at about 0.4, its labels at 5 to 8 px);

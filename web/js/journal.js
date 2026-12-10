@@ -173,6 +173,11 @@ export function questionText(md) {
 // learner asked for both, 2026-11-25: a corrected drawing reposted as a new message read as two
 // drawings). Only the tutor's messages are ever corrected. Mutates the entries of J; applying it
 // again (the server did, then the browser does on what it received) changes nothing.
+// A correction made before the learner ever saw the message (`unseen`: a review question held in
+// the queue, a held reply; bin/learn postCorrection) changes the text and nothing else: a
+// "corrected" mark and a "Replaced with …" note on a question they had never read told them
+// about a draft they never saw (#214). Its earlier text stays in `versions`, for the tutor's
+// `show --previous`; `fixed` holds the ids of such corrections, so applying again changes nothing.
 export function applyCorrections(J) {
   let byId = null;
   for (const c of J) {
@@ -181,13 +186,14 @@ export function applyCorrections(J) {
     const t = byId.get(c.target);
     if (!t || t.role !== 'tutor' || t.kind !== 'message') continue;
     const ids = t.corrected?.ids || [];
-    if (ids.includes(c.id)) continue;
+    if (ids.includes(c.id) || t.fixed?.includes(c.id)) continue;
     t.versions = [...(t.versions || []), { text: t.text, ts: t.corrected?.ts || t.ts }];
     t.text = c.newText;
     if (typeof c.question === 'boolean') t.question = c.question;
     if (c.expect) t.expect = c.expect;
     if (Array.isArray(c.answerKey)) t.answerKey = c.answerKey;   // (a choice question's key, post --corrects --key)
-    t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
+    if (c.unseen) t.fixed = [...(t.fixed || []), c.id];
+    else t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
   }
   return J;
 }

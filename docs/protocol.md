@@ -189,10 +189,18 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   queued review question (`--queue`) needs nothing when right (the app shows the next one held),
   a short why when wrong. Their
   why can change the verdict (right pick, wrong reason): `bin/learn grade <id> partial --note …`.
-  Without `--key` a pick is an answer like any, graded by you. `post` refuses a choice it can't
-  use (one option, an `[x]` in the text, a key naming no option, two keys for a pick-one
-  question); `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
-  with the options. `resume`, `pending` and `show` (stderr) print it.
+  Without `--key` a pick is an answer like any, graded by you. The app offers "I don't know" and
+  "Not sure" under every choice question, so don't write an "I don't know" option: "I don't know"
+  comes graded `skipped` (`wait` prints `"I DON'T KNOW"`; on a cold review of something taught,
+  `grade <id> wrong` keeps the forgetting in the stats), and "not sure" comes marked on the pick
+  (`MARKED "NOT SURE"`: a right pick may be a guess). Words the learner types on an open choice
+  question reach you as an `ask` when they said it was a remark, or a question about it before
+  picking: answer it, the question stays open. `post` refuses a choice it can't
+  use (one option, an `[x]` in the text, a key naming no option or the "I don't know" one, two
+  keys for a pick-one question) and warns when the keyed option is the longest or its letter keeps
+  coming back; `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
+  with the options (silently, while the question is still held in the queue). `resume`, `pending`
+  and `show` (stderr) print it.
 - `--track a|b`: with two threads open, the thread this message belongs to (required then). The
   reply link, the grade and the pending question are that thread's (a grade for a message from
   the other thread: `--grade-of`, above).

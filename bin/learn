@@ -804,7 +804,9 @@ commands.wait = async () => {
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
     // a pick of a choice question posted with --key: the server graded it as it arrived (store.js choiceGrade)
     const auto = m.kind === 'answer' ? extra(() => J.find(e => e.kind === 'grade' && e.target === m.id && e.by === 'key')) : null;
-    if (auto) bits.push(`(graded by the app from your --key: ${auto.verdict}; picked ${auto.note.replace(/^picked /, '').replace(/; the key is /, ', key ')})`);
+    if (auto) bits.push(`(graded by the app from your --key: ${auto.verdict}; ${auto.note.replace(/; the key is /, ', key ')})`);
+    else if (m.idk) bits.push('(said "I don\'t know" to a choice question with no --key: grade it skipped, or wrong on a cold review of something taught)');
+    else if (m.unsure) bits.push('(marked "not sure")');
     if (m.redelivered) bits.push('(DELIVERED AGAIN: you were given this message a while ago and it had no reply when this was printed. If you never saw it, answer it now and tell the learner it got lost on the way. If you saw it and left it, answer it now: a line is enough. If your reply went out in the meantime, or it is a button press that needs none, carry on)');
     // lines the learner began with ">" (journal.js splitToTutor): said to the tutor, under their
     // own heading, apart from the answer and from a quoted selection (which stays a ">" block)
@@ -829,7 +831,11 @@ commands.wait = async () => {
     // what is owed after it: a pick of a queued review question needs nothing (the app shows the
     // next one held); a pick of the lesson's own question waits for your next step like any answer
     // (session.js unanswered counts it unanswered until you post, so it is sent again if you don't)
-    if (auto) { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+    if (auto && auto.verdict === 'skipped') { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+      text += `── "I DON'T KNOW" (recorded by the app as skipped) ──\nThe learner said they don't know, and saw the right option${auto.right?.length > 1 ? 's' : ''} marked. Not a wrong answer: it measured nothing about a picture they hold. ${review
+        ? 'A queued review question: a line or two on the right option and why is what helps (the app shows the next one held).' : 'The lesson\'s own question: they wait on your next step: teach the piece they lacked, then on.'} On a cold review of something taught and forgotten, \`bin/learn grade ${m.id} wrong --note "…"\` keeps the forgetting in the stats (docs/method.md); on placement or what was just taught, leave it.\n`; }
+    else if (auto) { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+      if (auto.unsure) text += `── MARKED "NOT SURE" by the learner ──\nThey picked with a doubt: a right pick may be a guess, a wrong one a near miss. Worth a line on what they were unsure of; the grade from the key stands unless their why changes it.\n`;
       text += `── GRADED BY THE APP (your --key) ──\nThe learner saw "${auto.verdict}" the moment they sent it, with the right option${auto.right?.length > 1 ? 's' : ''} marked. Don't grade it again. ${review
         ? (auto.verdict === 'correct' ? 'A queued review question, picked right: no reply is needed (the app shows the next one held); write only if their why (any text after the pick) shows a gap.' : 'A queued review question, not right: a short reply on why the option they picked is tempting and where it goes wrong is what helps (a distractor is a misconception: note it if it is one they hold).')
         : `The lesson's own question: they wait on your next step, as after any answer (post it; ${auto.verdict === 'correct' ? 'a line on their why if it shows a gap, then on with the lesson' : 'start from why the option they picked is tempting and where it goes wrong: a distractor is a misconception, note it if it is one they hold'}).`} If their why changes the verdict (right pick, wrong reason): bin/learn grade ${m.id} partial --note "why".\n`; }
@@ -1068,6 +1074,11 @@ commands.post = async () => {
       for (const p of warn) console.error('warning: ' + p);
       const errs = probs.filter(p => !warn.includes(p));
       if (errs.length) die(`not posted: the choice question: ${errs.join('; ')}.`);
+      // what the options' form gives away of the key (#221, #213): posted anyway, the tutor told
+      const earlier = key ? S.readJournal(topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.answerKey?.length === 1).map(e => e.answerKey[0]) : [];
+      for (const w of S.CHOICE.choiceTells(text, key, earlier)) console.error('warning: ' + w + ' (posted anyway; `post --corrects <id> --note … --key …` rewrites it while it waits)');
+      const c = S.CHOICE.choiceOf(text);
+      if (c?.idk) console.error(`note: option ${c.idk} reads "${c.options.find(o => o.letter === c.idk).text}": the app offers its own "I don't know" under every choice question, so the option isn't needed (a pick of it is recorded as skipped, as the app's own is)`);
     }
   }
 
@@ -1255,6 +1266,7 @@ async function postCorrection(f, key = null) {
   if (question) {
     const probs = S.CHOICE.choiceProblems(text, key || target.answerKey || null).filter(p => !/more than one option list/.test(p));
     if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && target.answerKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
+    for (const w of S.CHOICE.choiceTells(text, key || target.answerKey || null)) console.error('warning: ' + w);
     // options reworded or reordered, the key kept: its letters may now name other words, and the
     // app would grade picks by them without a word (review of 2026-12-07). Say what they point at.
     if (!key && target.answerKey?.length) {
@@ -1267,9 +1279,13 @@ async function postCorrection(f, key = null) {
       }
     }
   }
-  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}) };
+  // not on the learner's screen yet (a review question held in the queue, a held reply): corrected
+  // without a word, since they never read what it replaces (#214; journal.js applyCorrections)
+  const unseen = S.queueState(S.readJournal(topic)).hidden.has(id);
+  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(unseen ? { unseen: true } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
-  console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  if (unseen) console.log(`corrected ${id} in place (${saved.id}) before the learner saw it (held, not on their screen yet): they will see only the new version, with no "corrected" mark; your note stays in the journal. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  else console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   vizReminder(text, id);
 }
 
