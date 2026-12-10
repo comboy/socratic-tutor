@@ -320,7 +320,7 @@ function renderTopicSel() {
 }
 // the name as the phone shows it: over the select, on two lines if it needs them (a select cuts its
 // text at its edge, and seven controls left the name ten letters at 390 px; phone.css)
-function topicName() { const s = $('#topicSel'); $('.topic-name').textContent = s.selectedOptions[0]?.text || ''; }
+function topicName() { const n = $('.topic-name'); if (n) n.textContent = $('#topicSel').selectedOptions[0]?.text || ''; }   // (n: an index.html from before it)
 export const THEMES = ['auto', 'light', 'dark'];
 export const getTheme = () => store.get('theme', 'auto');
 // the toolbar button cycles; System → Settings has the three as buttons
