@@ -40,20 +40,24 @@ function replyWaits(J, since = 0) {
     const by = qs.after.has(e.id) && tsOf.get(qs.after.get(e.id));
     return by && by > e.ts ? by : e.ts;
   };
-  const lesson = J.filter(e => !meta.has(e.id) && !e.imported && (e.role === 'user' ? ['answer', 'ask', 'action'].includes(e.kind) : e.kind === 'message'))
+  // the "fresh tutor" button waits on no message (app/session.js isFreshTutorAction): the learner often walks away after it
+  const waitsReply = e => ['answer', 'ask', 'action'].includes(e.kind) && !(e.kind === 'action' && String(e.text).startsWith('fresh tutor'));
+  const lesson = J.filter(e => !meta.has(e.id) && !e.imported && (e.role === 'user' ? waitsReply(e) : e.kind === 'message'))
     .map(e => ({ e, at: e.role === 'tutor' ? seenAt(e) : e.ts })).filter(x => x.at);
   // per thread, what was on screen when: entries that name their thread, by when they could be seen
   const seen = { a: [], b: [] };
   for (const x of lesson) if (x.e.track) seen[S.trackOf(x.e)]?.push(x);
   for (const k in seen) seen[k].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
   const lastBy = (list, ts) => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].at <= ts) lo = m + 1; else hi = m; } return list[lo - 1] || null; };
+  // a pick graded by the app from the question's key is answered as it arrives: the verdict is its reply
+  const keyGraded = new Map(J.filter(e => e.kind === 'grade' && e.by === 'key' && e.target).map(e => [e.target, e.ts]));
   const rows = [];
   lesson.forEach(({ e: u }, i) => {
     if (u.role !== 'user' || Date.parse(u.ts) < since) return;
     // the reply: the first tutor message of the thread posted after u, by when it could be seen
     // (an ordinary one is seen as posted, so nothing posted after it can come sooner)
     const t = S.trackOf(u);
-    let reply = null;
+    let reply = keyGraded.get(u.id) || null;
     for (let j = i + 1; j < lesson.length; j++) {
       const x = lesson[j];
       if (reply && x.e.ts >= reply) break;   // seen no sooner than posted: nothing later can come first
