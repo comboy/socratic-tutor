@@ -178,9 +178,25 @@ export function questionText(md) {
 // "corrected" mark and a "Replaced with …" note on a question they had never read told them
 // about a draft they never saw (#214). Its earlier text stays in `versions`, for the tutor's
 // `show --previous`; `fixed` holds the ids of such corrections, so applying again changes nothing.
+// An answer that was only a remark ("I already answered that"): the tutor reopens its question
+// (`bin/learn question reopen`, a { kind: "tag", tag: "remark", ids: [answer id] } entry) and from
+// then on it reads as what it was, a message of theirs that answers nothing: kind "ask", no
+// `replyTo` (it is in `remarkOn`), so the question is open again everywhere that reads the journal
+// (pendingQuestion, queueState, the box). It closed the question for good, and the learner could
+// only answer it again by hand (#233).
 export function applyCorrections(J) {
   let byId = null;
   for (const c of J) {
+    if (c.kind === 'tag' && c.tag === 'remark' && Array.isArray(c.ids)) {
+      byId ||= new Map(J.map(e => [e.id, e]));
+      for (const id of c.ids) {
+        const a = byId.get(id);
+        if (!a || a.role !== 'user' || a.kind !== 'answer') continue;
+        a.kind = 'ask'; a.remark = c.id;
+        if (a.replyTo) { a.remarkOn = a.replyTo; delete a.replyTo; }
+      }
+      continue;
+    }
     if (c.kind !== 'correction' || !c.target || typeof c.newText !== 'string') continue;
     byId ||= new Map(J.map(e => [e.id, e]));
     const t = byId.get(c.target);

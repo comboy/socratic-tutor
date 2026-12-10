@@ -166,6 +166,8 @@ bin/learn private [t] <id>… [--off]      mark learner messages about their own
                                          a shared view would leave them out; nothing changes on screen
 bin/learn question withdraw [t] <id> [--note "why"]   close an open question nobody will answer (passed over, no longer
                                          needed) without asking a new one; review questions held behind it come through
+bin/learn question reopen [t] <id> [--note "why"]     the learner's "answer" was only a remark ("I already answered that"):
+                                         it reads as a message of theirs from then on, and the question it closed is open again
 bin/learn level [t] <skill> <0-5> "reason"
 bin/learn focus [t] <skill>              set the current focus
 bin/learn round [t] [to <level> | next | off]   rounds: the topic in passes, every skill to a level, then deeper
@@ -2067,7 +2069,8 @@ commands.latency = () => {
 // message "withdrawn", pending/resume/wait stop offering it, and a held review question is let through.
 commands.question = async () => {
   const sub = argv[0];
-  if (sub !== 'withdraw') die('usage: question withdraw [--topic t] <msg-id> [--note "why"]');
+  if (sub === 'reopen') return questionReopen();
+  if (sub !== 'withdraw') die('usage: question withdraw|reopen [--topic t] <msg-id> [--note "why"]');
   const f = flags(argv.slice(1), { topic: 'string', note: 'string' });
   if (!f.topic) f.topic = (String(f._.find(x => /^[a-z0-9][a-z0-9-]*\/\d/.test(x)) || '').match(/^([a-z0-9-]+)\//) || [])[1];
   const topic = topicOf(f, true);
@@ -2087,6 +2090,45 @@ commands.question = async () => {
   console.log(shown ? `the next review question is on screen now: ${shown.id}` : 'Say so in your next message if the learner may still be thinking about it.');
 };
 const questionTextOf = e => S.questionText(e.text) || e.text || '';
+// `question reopen <id> [--note why]`: the learner's answer was only a remark ("I already answered
+// that", "see above"), and it closed the question: a { kind: "tag", tag: "remark", ids: [answer] }
+// entry makes it read as a message of theirs that answers nothing (journal.js applyCorrections), so
+// the question is open again, in the box too (#233). <id>: the question, or the answer.
+async function questionReopen() {
+  const usage = 'usage: question reopen [--topic t] <question-or-answer-id> [--note "why"]';
+  const f = flags(argv.slice(1), { topic: 'string', note: 'string' });
+  if (!f.topic) f.topic = (String(f._.find(x => /^[a-z0-9][a-z0-9-]*\/\d/.test(x)) || '').match(/^([a-z0-9-]+)\//) || [])[1];
+  const topic = topicOf(f, true);
+  const id = String(f._.find(x => /\d{4}-\d\d-\d\d\.\d+/.test(String(x))) || '').replace(/^(msg:|[a-z0-9-]+\/)/, '');
+  if (!id) die(usage);
+  const J = S.readJournal(topic), byId = new Map(J.map(e => [e.id, e])), e = byId.get(id);
+  if (!e) die(`no entry ${id} in ${topic}`);
+  const two = S.tracksState(J).open, meta = S.metaIds(J);
+  const isQ = x => x && x.role === 'tutor' && x.kind === 'message' && x.question;
+  const isAns = x => x && x.role === 'user' && x.kind === 'answer' && !x.imported && !meta.has(x.id);
+  // the question an answer closed: the one it names, or the thread's open one when it was sent
+  const closedBy = a => a.replyTo ? byId.get(a.replyTo) : S.pendingQuestion(J.slice(0, J.indexOf(a)), two ? S.trackOf(a) : null);
+  let q, a;
+  if (isQ(e)) {
+    q = e;
+    a = J.filter(x => isAns(x) && x.ts >= q.ts && x.replyTo === q.id).pop() || J.find(x => isAns(x) && x.ts >= q.ts && !x.replyTo && closedBy(x)?.id === q.id);
+    if (!a) die(`no answer of the learner's closed ${id}${S.pendingQuestion(J, two ? S.trackOf(q) : null)?.id === id ? ': it is open' : ''} (bin/learn pending lists the open ones)`);
+  } else if (isAns(e)) {
+    a = e; q = closedBy(a);
+    if (!isQ(q)) die(`${id} answers no question of yours`);
+  } else die(`${id} is neither a question of yours nor an answer of the learner's`);
+  if (S.withdrawn(J).has(q.id)) die(`${q.id} was withdrawn: ask it again as a new question if it is still wanted`);
+  const g = S.finalGrades(J).find(x => x.target === a.id);
+  if (g) die(`${a.id} is graded (${g.verdict}): it was taken as an answer. To change that: bin/learn grade ${a.id} <verdict> --note "why"; or ask the question again as a new one`);
+  const later = J.slice(J.indexOf(a) + 1).filter(x => isAns(x) && (!two || S.trackOf(x) === S.trackOf(a)));
+  if (later.length) die(`the learner has answered since in ${two ? 'thread ' + S.trackOf(a) : 'the lesson'} (${later.slice(-3).map(x => x.id).join(', ')}): reopened, ${q.id} would stand behind that. Ask it again as a new question where they are`);
+  const entries = [{ role: 'tutor', kind: 'tag', tag: 'remark', ids: [a.id], ...(f.note ? { note: f.note } : {}) }];
+  const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
+  const J2 = S.readJournal(topic), qs = S.queueState(J2);
+  const open = S.pendingQuestion(J2, two ? S.trackOf(q) : null)?.id === q.id || qs.open.some(x => x.id === q.id) || qs.held.some(x => x.id === q.id);
+  console.log(`reopened ${q.id} (${saved.id}): ${firstLine(questionTextOf(q), 80)}\n${a.id} now reads as a remark of theirs, not an answer: "${firstLine(a.text || '', 80)}"`);
+  console.log(open ? 'It is in the learner\'s answer box again. Your reply to the remark comes at once; say there that the question is still open.' : `note: ${q.id} is not open even so (another question of the thread stands after it): ask it again as a new question.`);
+}
 
 commands.pending = () => {
   const f = flags(argv, { topic: 'string' });

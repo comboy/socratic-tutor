@@ -803,7 +803,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   nothing says so to the learner (no `corrected`; its id goes in the target's `fixed`), since they
   never read what it replaces (#214). `readJournalFile` is the raw lines.
 - `tag`: `{"kind": "tag", "tag": "meta", "ids": ["2026-11-22.33", …]}` marks earlier entries
-  (`bin/learn meta`); `"off": true` takes the tag back. `{"role": "system", "kind": "tag", "tag":
+  (`bin/learn meta`); `"off": true` takes the tag back. `{"kind": "tag", "tag": "remark", "ids":
+  [answer id]}` (`bin/learn question reopen`): that answer was only a remark; it reads as an `ask`
+  from then on (`replyTo` moved to `remarkOn`, `journal.js applyCorrections`), and the question it
+  closed is open again (#233). `{"role": "system", "kind": "tag", "tag":
   "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
   tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the app was opened on the phone
   (the server appends it when the last send came from the computer); from there until a send from

@@ -6612,6 +6612,21 @@ async function main() {
     assert(r.stayOwn.join() === 'true,true', '"Stay here", a review shown in the same thread by the send: the reply waits behind it: ' + JSON.stringify(r));
     assert(r.stay.join() === 'false,false,true,true,true', '"Stay here": the reply to the answer and its grade come at once, a later message waits; without it both wait: ' + JSON.stringify(r));
   });
+  // #233: an answer that was only a remark, tagged as one by `question reopen`
+  await test('a remark-tagged answer reads as an ask, and its question is open again (#233)', async () => {
+    const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const out = {};"
+      // #233: an answer tagged as a remark: an ask, its question open again; the tag applied twice changes nothing
+      + " { const qa = q('a', { hold: undefined }), an = u('a', 'answer', qa.id, { text: 'I already answered that' }), tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] };"
+      + "   const before = S.pendingQuestion([T, qa, { ...an }], 'a'); const J = S.applyCorrections([T, qa, an, tg]); S.applyCorrections(J);"
+      + "   out.remark = [before, an.kind, an.replyTo || null, an.remarkOn === qa.id, S.pendingQuestion(J, 'a')?.id === qa.id, S.metaIds(J).has(tg.id)]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.remark.join() === ',ask,,true,true,true', 'a remark-tagged answer reads as an ask, its question open again: ' + JSON.stringify(r));
+  });
   // #240: the server read only the last two day files for the phone's state, the browser the whole journal
   await test('the phone\'s state on the server: day files are read back until one decides (#240)', async () => {
     // #240: the phone's note three day files back, two days of nothing since: the server reads back to it
@@ -6815,6 +6830,43 @@ async function main() {
         console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
       assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
     } finally { learn('track', 'cells', 'close'); }
+  });
+  // #233: "I already answered that" sent from the answer box closed the question, and nothing reopened it
+  await test('question reopen: an answer that was only a remark reads as one, and its question is back in the box; one still open, a graded answer, or one the learner answered past is refused', async () => {
+    const post = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--force', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const fail = (...a) => spawnSync(process.execPath, [BIN, 'question', 'reopen', ...a], { env: ENV, encoding: 'utf8' });
+    post('Reopen probe.\n\n:::question\nREOPEN-ME: what does a ribosome make?\n:::', '--expect', 'proteins');
+    const q = lastTutor('cells').id;
+    let reopened = false;
+    try {
+      const still = fail('cells', q);
+      assert(still.status !== 0 && /it is open/.test(still.stderr), 'an open question: ' + still.stderr);
+      const a = await api('/api/send', { topic: 'cells', kind: 'answer', text: 'I already answered that above. FAKE-NEVER', replyTo: q });
+      assert(!/REOPEN-ME/.test(learn('pending', 'cells')), 'the remark closed it');
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!/REOPEN-ME/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 4000 });
+      const out = learn('question', 'reopen', 'cells', a.id, '--note', 'a remark, not an answer');
+      reopened = true;
+      assert(new RegExp(`reopened ${q.replace('.', '\\.')}`).test(out) && /answer box again/.test(out), out);
+      assert(/REOPEN-ME/.test(learn('pending', 'cells')), 'pending: ' + learn('pending', 'cells'));
+      await page.waitFor(`/REOPEN-ME/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('[id="m-${q}"].pending-q')`, { timeout: 5000 });
+      const tag = lastTutor('cells');
+      assert(tag.kind === 'tag' && tag.tag === 'remark' && tag.ids[0] === a.id, 'the entry: ' + JSON.stringify(tag));
+      await page.shot('question-reopened');
+      // answered for real, graded: refused; a later answer past a closed one: refused
+      await api('/api/send', { topic: 'cells', kind: 'answer', text: 'Proteins. FAKE-NEVER', replyTo: q });
+      post('Right.', '--grade', 'correct');
+      reopened = false;
+      const graded = fail('cells', q);
+      assert(graded.status !== 0 && /graded/.test(graded.stderr), 'a graded answer: ' + graded.stderr);
+      post(':::question\nREOPEN-TWO: and where?\n:::', '--expect', 'ribosomes');
+      const q2 = lastTutor('cells').id;
+      const a2 = await api('/api/send', { topic: 'cells', kind: 'answer', text: 'see above FAKE-NEVER', replyTo: q2 });
+      post(':::question\nREOPEN-THREE: one more?\n:::', '--expect', 'anything');
+      await api('/api/send', { topic: 'cells', kind: 'answer', text: 'yes FAKE-NEVER', replyTo: lastTutor('cells').id });
+      const past = fail('cells', a2.id);
+      assert(past.status !== 0 && /answered since/.test(past.stderr), 'answered past: ' + past.stderr);
+    } finally { if (reopened) learn('question', 'withdraw', 'cells', q); }
   });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
     const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
