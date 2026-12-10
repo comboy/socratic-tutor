@@ -18,7 +18,15 @@
 // never sends to a browser (server.js forBrowser), like the rubric.
 
 export const TASK = /^ {0,3}[-*+] \[([ xX])\][ \t]+(\S.*?)\s*$/;
-export const MULTI = /\ball that apply\b/i;
+// (in the learner's language too: a Polish question says "zaznacz wszystkie poprawne"; with the
+// English words alone it stayed pick-one, and a second right option could not be picked, #225)
+export const MULTI = /\ball that apply\b|\bpick (?:all|every|each) (?:that|which|right|correct|true)\b|\bwszystkie,? (?:które|poprawne|prawidłowe|pasujące|właściwe|prawdziwe)/i;
+// An option that says the learner doesn't know (a tutor wrote one as the last option of 83 of 94
+// questions in an evening, 2026-12-09): a pick of it is no wrong answer but a skip (#224: graded
+// "wrong" from the key, regraded "skipped" by hand six times that evening). The app offers its own
+// "I don't know" under every choice question (learn.js), so the option is not needed; one written
+// anyway is read the same way.
+export const IDK = /^(?:i\s+(?:don'?t|don’t|do\s+not)\s+know|no\s+idea|nie\s+wiem|nie\s+mam\s+pojęcia)[\s.!…]*$/i;
 export const MAX_OPTIONS = 8;
 const LETTERS = 'abcdefgh';
 
@@ -52,7 +60,7 @@ export function choiceOf(md) {
   // "all that apply" in the question's own words (not in an option)
   const words = lines.filter(l => !TASK.test(l)).join('\n');
   return { options, multi: MULTI.test(words), marked: run.slice(0, MAX_OPTIONS).map((o, i) => (o.mark !== ' ' ? LETTERS[i] : null)).filter(Boolean),
-    count: run.length, runs: runs.length };
+    count: run.length, runs: runs.length, idk: options.find(o => IDK.test(o.text))?.letter || null };
 }
 
 // "b", "a,c", "a c", "A, C", "ac", and the way the options read ("b)", "a), c)", "(b)") ->
@@ -83,7 +91,30 @@ export function choiceProblems(md, key = null) {
     const bad = key.filter(l => !c.options.some(o => o.letter === l));
     if (bad.length) out.push(`--key names ${bad.join(', ')}, and the options are ${c.options.map(o => o.letter).join(', ')}`);
     if (!c.multi && key.length > 1) out.push(`--key names ${key.length} options, and the question asks for one: if several are right, say "(pick all that apply)" in the question, so the learner knows to pick more than one`);
+    if (c.idk && key.includes(c.idk)) out.push(`--key names ${c.idk}, which reads "${c.options.find(o => o.letter === c.idk).text}": a pick of it is recorded as a skip, never as right`);
   }
+  return out;
+}
+
+// What the options give away of the key by their form, for `post` to warn about (empty: nothing).
+// A learner on the phone saw it within a dozen picks: the right option was nearly always the
+// longest and usually b (physics 2026-12-09, #221; human-body 12-08, #213: 12 of 14 right in a row).
+// Written fast, the right option comes out the most careful and qualified one. keys: the keys of
+// the topic's earlier pick-one questions, oldest first. An "I don't know" option is left out of
+// both: it is short and last by design.
+export const LONGEST = 1.3, RUN = 4, WINDOW = 8, SAME = 6;
+export function choiceTells(md, key, keys = []) {
+  const c = choiceOf(md), out = [];
+  if (!c || !key || key.length !== 1) return out;
+  const opts = c.options.filter(o => o.letter !== c.idk), k = opts.find(o => o.letter === key[0]);
+  if (!k || opts.length < 2) return out;
+  const len = o => o.text.replace(/\s+/g, ' ').trim().length, others = opts.filter(o => o !== k);
+  const mean = others.reduce((a, o) => a + len(o), 0) / others.length;
+  if (others.every(o => len(o) < len(k)) && len(k) > LONGEST * mean)
+    out.push(`the keyed option ${k.letter} is the longest (${len(k)} characters; the others ${others.map(len).join(', ')}): a learner who notices picks by length, and the pick then measures nothing. Give the options the same length and care`);
+  const seq = [...keys, key[0]], run = seq.slice(-RUN), win = seq.slice(-WINDOW), n = win.filter(l => l === key[0]).length;
+  if (run.length === RUN && run.every(l => l === key[0])) out.push(`${key[0]} is the key of this question and of the ${RUN - 1} before it in this topic: vary the right option's place`);
+  else if (win.length === WINDOW && n >= SAME) out.push(`${key[0]} is the key of ${n} of the last ${WINDOW} choice questions in this topic: vary the right option's place`);
   return out;
 }
 
@@ -94,8 +125,10 @@ export function choiceText(c, letters) {
 }
 
 // The verdict of picks against a key: all of the right ones and nothing else is correct; some
-// right ones (and maybe a wrong one too) is partial; none of them is wrong
-export function choiceVerdict(picks, key) {
+// right ones (and maybe a wrong one too) is partial; none of them is wrong. A pick of the
+// question's own "I don't know" option (idk: its letter) is a skip.
+export function choiceVerdict(picks, key, idk = null) {
+  if (idk && picks.includes(idk)) return 'skipped';
   const p = new Set(picks), k = new Set(key);
   const hit = [...p].filter(x => k.has(x)).length;
   if (hit === k.size && p.size === k.size) return 'correct';

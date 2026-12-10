@@ -1060,17 +1060,30 @@ function choicePicks(J, qid, choice) {
 // read it as they read any (journal.js finalGrades); `by: "key"` says who applied it and `right`
 // which options were right, for the cards. Only the first grade of a question: a second pick sent
 // from a stale tab, or an answer the tutor graded already, gets none.
+// "I don't know" (the app's own, `idk`, or an option of the question that says it) is a skip, not
+// a wrong answer (#224), with the right options shown all the same; a pick marked "not sure"
+// (`unsure`, #217) keeps the key's verdict and says so, for the tutor and the stats.
 // -> the grade entry to append, or null
 function choiceGrade(J, answer) {
-  if (!answer || answer.role !== 'user' || answer.kind !== 'answer' || !answer.replyTo || !Array.isArray(answer.choice) || !answer.choice.length) return null;
+  if (!answer || answer.role !== 'user' || answer.kind !== 'answer' || !answer.replyTo) return null;
+  const idk = answer.idk === true && !answer.choice;
+  if (!idk && (!Array.isArray(answer.choice) || !answer.choice.length)) return null;
   const q = J.find(e => e.id === answer.replyTo);
   if (!q || q.role !== 'tutor' || q.kind !== 'message' || !q.question || !Array.isArray(q.answerKey) || !q.answerKey.length) return null;
-  const p = choicePicks(J, q.id, answer.choice);
-  if (!p || p.join() !== answer.choice.join()) return null;
+  const c = CHOICE.choiceOf(q.text);
+  if (!c) return null;
+  if (!idk) { const p = choicePicks(J, q.id, answer.choice); if (!p || p.join() !== answer.choice.join()) return null; }
   if (J.some(e => e.kind === 'grade' && (e.questionId === q.id || e.target === answer.id))) return null;
-  const verdict = CHOICE.choiceVerdict(answer.choice, q.answerKey);
+  const verdict = idk ? 'skipped' : CHOICE.choiceVerdict(answer.choice, q.answerKey, c.idk);
+  const said = idk || verdict === 'skipped' ? 'said "I don\'t know"' : `picked ${answer.choice.join(', ')}${answer.unsure ? ' (not sure)' : ''}`;
   return { role: 'tutor', kind: 'grade', by: 'key', target: answer.id, questionId: q.id, verdict, skill: q.skills?.[0] || null, right: q.answerKey.slice(),
-    note: `picked ${answer.choice.join(', ')}; the key is ${q.answerKey.join(', ')}`, ...(answer.track ? { track: answer.track } : {}) };
+    note: `${said}; the key is ${q.answerKey.join(', ')}`, ...(answer.unsure && verdict !== 'skipped' ? { unsure: true } : {}), ...(answer.track ? { track: answer.track } : {}) };
+}
+// An answer that says "I don't know" to a choice question (the app's own button, learn.js): kept
+// as `idk` when the question it answers is a choice question
+function choiceQuestion(J, qid) {
+  const q = qid && J.find(e => e.id === qid);
+  return !!(q && q.role === 'tutor' && q.kind === 'message' && q.question && CHOICE.choiceOf(q.text));
 }
 
 // ---------- rubrics stay with the tutor ----------
@@ -1114,7 +1127,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
 
 module.exports = {
   explainedElsewhere,
-  RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, CHOICE,
+  RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, choiceQuestion, CHOICE,
   QUESTIONS, questions, openQuestions, addQuestion, answerQuestion, doneQuestion, questionsBrief, isLater, laterUntil, LATER_DAYS,
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, sendKey, birthYear,

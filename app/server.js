@@ -337,15 +337,19 @@ const routes = {
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
     // a pick of a choice question's options (web/js/choice.js; the text says the same in words):
     // kept when it names options of the question it answers (store.js choicePicks)
-    const J = e.kind === 'answer' && e.replyTo && Array.isArray(b.choice) ? S.readJournal(b.topic) : null;
-    if (J) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
+    // "I don't know" from the app's own button under a choice question (`idk`, no picks), and a pick
+    // marked "not sure" (`unsure`): both said in the text too, for every reader of it (#217, #224)
+    const J = e.kind === 'answer' && e.replyTo && (Array.isArray(b.choice) || b.idk === true) ? S.readJournal(b.topic) : null;
+    if (J && Array.isArray(b.choice)) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
+    else if (J && b.idk === true && S.choiceQuestion(J, e.replyTo)) e.idk = true;
+    if (e.choice && b.unsure === true) e.unsure = true;
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
     // message is queued, so the tutor's `wait` already says so
     let graded = null;
-    if (saved.choice) try { const g = S.choiceGrade([...J, saved], saved); if (g) [graded] = S.appendJournal(b.topic, [g]); }
+    if (saved.choice || saved.idk) try { const g = S.choiceGrade([...J, saved], saved); if (g) [graded] = S.appendJournal(b.topic, [g]); }
     catch (err) { log(`send ${b.topic} ${saved.id}: grading the pick failed: ${err.message}`); }
     // the queued copy keeps the text as typed, with the answer beside it: a tutor whose `wait` was
     // started before this code existed prints `text`, and would otherwise never see the ">" lines
