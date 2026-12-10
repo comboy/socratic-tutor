@@ -4836,7 +4836,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1000);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 5`, { timeout: 3000 });
+    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 6`, { timeout: 3000 });
     await page.click('#tellTab-app');
     await page.waitFor(`document.activeElement?.id === 'feedbackBox' && /Save for the builder/.test(document.querySelector('#feedbackSave').textContent)`, { timeout: 3000 });
     await page.type('UI feedback from the box');
@@ -4990,6 +4990,31 @@ async function main() {
     const tab = await page.waitFor(`(() => { const t = document.querySelector('#tellTab-keys'); return t?.classList.contains('on') && { rows: document.querySelectorAll('.view.system .keys-row').length, tip: document.querySelector('#systemBtn').title }; })()`, { timeout: 3000 });
     assert(tab.rows === ov.rows && /keyboard shortcuts \(\?\)/.test(tab.tip), 'System → Shortcuts shows the same list: ' + JSON.stringify(tab));
     await page.shot('system-shortcuts');
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
+  await test('System → What’s new shows the app\'s CHANGELOG.md, newest week first; its tab has a dot until it is opened after the file changed', async () => {
+    if (!String(await page.eval('location.href').catch(() => '')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 300);   // (run alone: no page of the app yet)
+    const dot = () => page.eval(`!!document.querySelector('#tellTab-news .tab-dot')`);
+    await page.eval(`localStorage.removeItem('learn:newsSeen')`);
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
+    await page.click('#tellTab-news');
+    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
+    const weeks = [...fs.readFileSync(path.join(CODE, 'CHANGELOG.md'), 'utf8').matchAll(/^## (.+)$/gm)].map(m => m[1]);
+    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on, 'the changelog as a page: ' + JSON.stringify({ r, weeks }));
+    assert(!await dot(), 'opened: the dot goes');
+    await page.shot('system-whats-new');
+    // seen stays seen; a changed file (another hash than the one kept) brings the dot back
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news')`, { timeout: 3000 });
+    await sleep(500);
+    assert(!await dot(), 'no dot once seen');
+    await page.eval(`localStorage['learn:newsSeen'] = '"0"'`);
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
+    await page.click('#tellTab-news');
+    await page.waitFor(`!document.querySelector('#tellTab-news .tab-dot') && !!document.querySelector('#sysNews .wiki-md')`, { timeout: 4000 });
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
@@ -6928,7 +6953,7 @@ async function main() {
     assert(!refused.updated && refused.busy && /writing a reply|starting|on its way/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
     await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 30000 });   // (after the reply; a handoff first in a full run)
     await page.click('#updateBtn');
-    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('.tab-dot')`, { timeout: 15000 });
+    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('#tellTab-status .tab-dot')`, { timeout: 15000 });
     assert(head() === top, 'the checkout was not updated: ' + head());
     assert(await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`) === list, 'what came in');
     await page.waitFor(`/up to date with origin\\/main/.test(document.querySelector('#updateState')?.textContent || '')`, { timeout: 6000 });

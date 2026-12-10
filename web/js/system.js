@@ -1,5 +1,5 @@
 // The System page (the toolbar's gear button): everything about the tool rather than the
-// topic, in one place, as five tabs.
+// topic, in one place, as six tabs.
 //  - How to teach me, Change the app: the two writing tabs (tell.js), as they were when this was
 //    the "Tell" page. The button opens the tab used last, so the feedback box is where it was.
 //  - Settings: the few choices that are the learner's taste (one box or two, how two threads are
@@ -14,6 +14,9 @@
 //    used to list those here; they are on that page now, counted on the away button). Then, when the
 //    code repo's remote has a newer version (app/update.js), what changed and the button that
 //    updates; the gear and the tab carry a dot (no number: it is news, not a problem).
+//  - What's new: the app's CHANGELOG.md, what changed a week at a time in plain words (the learner
+//    asked for a skimmable changelog, #230, 2026-12-10, and reads the app, not the repo). Its tab
+//    has the same small dot until it is opened after the file changed (nothing on the gear: it can wait).
 import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
 import { icon } from './icons.js';
@@ -26,9 +29,9 @@ import { SHORTCUTS } from './keys.js';
 import { prefsChanged } from './learn.js';
 
 export const routeAlways = true;
-const TABS = [['instructions', t('How to teach me'), 'hole'], ['app', t('Change the app'), 'feedback'], ['settings', t('Settings'), 'sliders'], ['keys', t('Shortcuts'), 'keys'], ['status', t('Status'), 'pulse']];
-const TIPS = { instructions: t('Your instructions to every tutor'), app: t('Something awkward, missing or broken: tell the builder (or the tutor, now)'), settings: t('One box or two, how two threads are shown, term suggestions, theme'), keys: t('Every keyboard shortcut of the app (? shows this list anywhere)'), status: t('The tutor session and its light, tokens used, reply times, delivery, background jobs, the server') };
-const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, keys: keysTab, status: statusTab };
+const TABS = [['instructions', t('How to teach me'), 'hole'], ['app', t('Change the app'), 'feedback'], ['settings', t('Settings'), 'sliders'], ['keys', t('Shortcuts'), 'keys'], ['status', t('Status'), 'pulse'], ['news', t('What’s new'), 'news']];
+const TIPS = { instructions: t('Your instructions to every tutor'), app: t('Something awkward, missing or broken: tell the builder (or the tutor, now)'), settings: t('One box or two, how two threads are shown, term suggestions, theme'), keys: t('Every keyboard shortcut of the app (? shows this list anywhere)'), status: t('The tutor session and its light, tokens used, reply times, delivery, background jobs, the server'), news: t('What changed in the app, a week at a time') };
+const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, keys: keysTab, status: statusTab, news: newsTab };
 let tab = null, timer = null;
 
 export function render(center, _app, args) {
@@ -41,6 +44,7 @@ export function render(center, _app, args) {
       h('button', { class: 'tab' + (tab === id ? ' on' : ''), id: 'tellTab-' + id, title: TIPS[id], onclick: () => go('system', id) }, icon(ic), label)))),
     body));
   tabMark();
+  if (tab !== 'news') changelog().then(tabMark, () => {});
   leaveTab();
   clearInterval(timer); timer = null; statusEl = null; needsEl = null; updEl = null;
   FILL[tab](body);
@@ -51,10 +55,12 @@ export function onStatus() { if (statusEl) { if (data) drawStatus(); soon(); } i
 // what waits for the learner changed (an agent added something, one was answered)
 export function onWaiting() { drawNeeds(); }
 function tabMark() {
-  const el = $('#tellTab-status');
+  const el = $('#tellTab-status'), news = $('#tellTab-news');
   if (!el) return;
   el.querySelector('.tab-dot')?.remove();
   if (updateOffered()) el.append(h('span', { class: 'tab-dot', title: t('A newer version of the app is out') }));
+  news?.querySelector('.tab-dot')?.remove();
+  if (news && newsHash && newsHash !== store.get('newsSeen')) news.append(h('span', { class: 'tab-dot', title: t('Changed since you last looked') }));
 }
 // the version on offer changed (a check, an update, an agent's commit)
 export function onUpdate() { tabMark(); drawUpdate(); if (statusEl && data) drawStatus(); }
@@ -129,6 +135,23 @@ export function toggleShortcuts() {
       shortcutList()));
   document.body.append(keysOv);
   document.addEventListener('keydown', onKeysEsc, true);
+}
+
+// ---------------------------------------------------------------- what's new
+// CHANGELOG.md (GET /api/changelog), drawn as the wiki draws a page. Seen: a hash of the text, kept
+// in this browser, so any change to the file (a new week, a line added) brings the tab's dot back.
+let newsHash = null;
+const hashOf = s => { let x = 0; for (let i = 0; i < s.length; i++) x = (x * 31 + s.charCodeAt(i)) | 0; return String(x); };
+const changelog = () => getJSON('/api/changelog').then(r => { newsHash = hashOf(r.md || ''); return r.md || ''; });
+function newsTab(body) {
+  const box = h('div', { class: 'sheet-pad', id: 'sysNews' }, h('div', { class: 'sys-loading muted', text: t('Reading…') }));
+  body.replaceChildren(page(panel(t('What’s new'), t('what changed in the app, newest first'), box)));
+  changelog().then(md => {
+    store.set('newsSeen', newsHash);
+    tabMark();
+    // (the file's own title would repeat the panel's)
+    box.replaceChildren(md.trim() ? rich(md.replace(/^# .*\n+/, ''), 'wiki-md news-md', { terms: false }) : h('div', { class: 'muted', text: t('This version of the app has no changelog.') }));
+  }, e => box.replaceChildren(h('div', { class: 'pop-warn', text: t('Could not read the changelog: {error}', { error: ts(e.message) }) })));
 }
 
 // ---------------------------------------------------------------- waiting on you

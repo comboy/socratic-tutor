@@ -196,6 +196,8 @@ const routes = {
   'GET /api/learner': () => learnerPayload(),
   // every course's glossary (app/payloads.js)
   'GET /api/glossaries': () => P.glossaries(),
+  // System → What's new: the app's CHANGELOG.md
+  'GET /api/changelog': () => P.changelog(),
   // the System page's numbers: tutor session, tokens, reply times, delivery, jobs, this server
   'GET /api/system': (_req, url) => Y.system({ topic: url.searchParams.get('topic'), status: publicStatus(), clients: clients.size, pendingRestart }),
   // New topic from the browser: scaffold it, journal the learner's request as a START message and

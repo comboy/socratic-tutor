@@ -119,12 +119,14 @@ a minimalist "modern web" page.
   the reply went on to answer is deleted like any text. Quotation marks, not `>`: that already
   means "said to the tutor" (below).
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
-  System (the toolbar's gear, `web/js/system.js`), in five tabs. "Change the app" saves a
+  System (the toolbar's gear, `web/js/system.js`), in six tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
   taste (one box or two, how two threads are shown, term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
-  its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
+  its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). "What's new" is
+  `CHANGELOG.md`, a few plain lines a week (the learner asked for a skimmable changelog,
+  2026-12-10), its tab dotted until opened after it changed; quiet, it can wait. A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.
   The gear replaced a speech bubble when the page became more than the feedback box (2026-11-28).
