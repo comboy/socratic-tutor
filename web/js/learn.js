@@ -6,6 +6,8 @@ import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
 import { app, send, revealHeld, go, goBack } from './app.js';
+import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
+import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
 import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal } from './journal.js';
 import { handoff } from './tutor.js';
@@ -565,7 +567,7 @@ function drawThread(keep = false, around = null) {
   thread.replaceChildren();
   if (shownFrom > 0) thread.append(h('div', { class: 'earlier' },
     h('button', { class: 'btn', onclick: showEarlier }, icon('up'), tn(Math.min(PAGE, shownFrom), 'Show {n} earlier messages', 'Show {n} earlier messages')),
-    h('button', { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/notebook/sessions`; } }, icon('sessions'), t('Browse all sessions'))));
+    navLink(hrefTo('notebook', 'sessions'), { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/notebook/sessions`; } }, icon('sessions'), t('Browse all sessions'))));
   let prevDate = shownFrom > 0 ? J[shownFrom - 1].ts.slice(0, 10) : null;
   for (const e of J.slice(shownFrom, shownTo ?? J.length)) prevDate = appendEntry(e, prevDate);
   if (!J.length) thread.append(h('div', { class: 'empty' }, t('Nothing here yet. Write below to start: the tutor replies here.')));
@@ -635,7 +637,7 @@ function appendEntry(e, prevDate) {
     const s = skillById(app.topic.meta, e.skill);
     thread.append(h('div', { class: 'sysline', id: 'm-' + e.id },
       h('span', { class: 'lvchange ' + (e.to > e.from ? 'up' : 'down') }, icon(e.to > e.from ? 'up' : 'down')),
-      h('button', { class: 'linkish', text: `${e.skill} ${s?.name || ''}`, onclick: () => openDock('skill', e.skill) }),
+      navLink(hrefTo('wiki', 'skill', e.skill), { class: 'linkish', text: `${e.skill} ${s?.name || ''}`, onclick: () => openDock('skill', e.skill) }),
       h('span', { class: 'lv ' + lvClass(e.from), text: e.from }), '→', h('span', { class: 'lv ' + lvClass(e.to), text: e.to }),
       e.reason ? h('span', { class: 'muted', text: e.reason }) : null));
     return day;
@@ -713,14 +715,14 @@ export function messageNode(e, opts = {}) {
     const s = skillById(app.topic.meta, sid);
     // about a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
     const fd = s ? null : (app.topic.meta.foundations || []).find(x => x.id === sid);
-    if (fd) { head.append(h('button', { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: t('Foundation (outside this topic): {name}', { name: fd.name || sid }), onclick: () => go('tree', sid) })); continue; }
-    head.append(h('button', { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? t('{name} (open skill)', { name: s.name }) : '', onclick: () => openDock('skill', sid) }));
+    if (fd) { head.append(navLink(hrefTo('tree', sid), { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: t('Foundation (outside this topic): {name}', { name: fd.name || sid }), onclick: () => go('tree', sid) })); continue; }
+    head.append(navLink(hrefTo('wiki', 'skill', sid), { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? t('{name} (open skill)', { name: s.name }) : '', onclick: () => openDock('skill', sid) }));
   }
   const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
   if (ctx) head.append(ctx.handle);
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts, text: compact ? shortId(e.id) : fmtTime(e.ts) }));
-  if (!compact) head.append(h('button', { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
+  if (!compact) head.append(navLink(hrefTo('learn', 'm', e.id), { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
   if (appTalk && !compact) head.append(h('button', { class: 'icon-btn meta-fold' + (folded ? '' : ' open'), title: folded ? t('Show the whole message') : t('Fold it away'), onclick: fold }, icon('chev')));
   if (tutor && !folded && (!compact || pinnable)) {
     const pinned = isPinned(e.id);
@@ -734,7 +736,7 @@ export function messageNode(e, opts = {}) {
   if (ctx?.open) art.append(ctx.block());
   if (e.quote && !tutor) {
     const q = app.d.byId.get(e.quote);
-    if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
+    if (q) art.append(navLink(hrefTo('learn', 'm', q.id), { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
   }
   if (corr) {
     const when = ts => `${ts.slice(0, 10) === e.ts.slice(0, 10) ? '' : fmtDate(ts.slice(0, 10)) + ', '}${fmtTime(ts)}`;

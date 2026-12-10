@@ -118,10 +118,10 @@ code { font-family: var(--mono); font-size: .9em; }
 .input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 textarea.input { resize: none; font: 14.5px/1.5 var(--sans); min-height: 64px; }
 .seg { display: inline-flex; border: 1px solid var(--btn-line); border-radius: 7px; background: var(--well); padding: 2px; gap: 2px; }
-.seg button { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
-.seg button:hover { color: var(--fg); background: var(--hover); }
-.seg button.on { background: var(--btn); color: var(--fg-strong); box-shadow: var(--shadow); font-weight: 600; }
-.seg button.on .ico { color: var(--accent); }
+.seg button, .seg > a { display: inline-flex; align-items: center; gap: 6px; height: 24px; padding: 0 11px; border: 0; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; font-size: 13px; }
+.seg button:hover, .seg > a:hover { color: var(--fg); background: var(--hover); }
+.seg button.on, .seg > a.on { background: var(--btn); color: var(--fg-strong); box-shadow: var(--shadow); font-weight: 600; }
+.seg button.on .ico, .seg > a.on .ico { color: var(--accent); }
 
 /* mastery level chip — the main colour signal of the app (red → amber → green → teal) */
 .lv { display: inline-grid; place-items: center; min-width: 20px; height: 18px; padding: 0 4px; border-radius: 4px; font: 700 11px/1 var(--mono); color: var(--lv-text); background: var(--lvc); flex: none; }
@@ -157,8 +157,8 @@ textarea.input { resize: none; font: 14.5px/1.5 var(--sans); min-height: 64px; }
 .topic-pick select { max-width: 240px; height: 28px; font: 600 13px var(--sans); color: var(--fg); padding: 0 10px; border: 1px solid var(--btn-line); border-radius: 6px; background: var(--btn); box-shadow: var(--shadow); cursor: pointer; }
 .views .count { color: var(--faint); font-size: 11px; font-weight: 600; margin-left: -2px; }
 /* six views: where the bar gets tight the words stay (they say more than the icons), then the app's name goes */
-@media (max-width: 1250px) { .views button { padding: 0 8px; } .views button .ico { display: none; } }
-@media (max-width: 1000px) { .toolbar { gap: 7px; } .app-mark { display: none; } .topic-pick select { max-width: 150px; } .views button { padding: 0 6px; } }
+@media (max-width: 1250px) { .views a { padding: 0 8px; } .views a .ico { display: none; } }
+@media (max-width: 1000px) { .toolbar { gap: 7px; } .app-mark { display: none; } .topic-pick select { max-width: 150px; } .views a { padding: 0 6px; } }
 .search-field { display: flex; align-items: center; gap: 8px; width: 250px; height: 28px; padding: 0 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--well); color: var(--faint); cursor: text; }
 .search-field span { flex: 1; text-align: left; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .toolbar > * { flex-shrink: 0; } .toolbar .search-field { flex-shrink: 1; min-width: 34px; }
@@ -242,7 +242,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .prog-name { margin-left: auto; font-size: 12px; font-weight: 600; color: var(--lvc); }
 .prog-sub { margin-top: 8px; font-size: 12px; color: var(--muted); display: flex; justify-content: space-between; }
 .tree { padding: 2px 0 6px; }
-.trow { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; align-items: center; column-gap: 5px; height: 28px; padding: 0 8px 0 2px; cursor: pointer; border-left: 3px solid transparent; }
+.trow { display: grid; grid-template-columns: 14px auto minmax(0, 1fr) auto; align-items: center; column-gap: 5px; height: 28px; padding: 0 8px 0 2px; cursor: pointer; border-left: 3px solid transparent; text-align: left; }
 .trow:hover { background: var(--hover); }
 .trow.sel { background: var(--sel); }
 .trow.focus { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent-soft) 55%, transparent); }
@@ -265,7 +265,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .review-list { display: flex; flex-direction: column; }
 .rv { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 1px 8px; align-items: center; padding: 6px 12px; border-bottom: 1px solid var(--line-soft); }
 .rv:last-child { border-bottom: 0; }
-.rv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; }
+.rv-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; cursor: pointer; text-align: left; }
 .rv-name:hover { color: var(--accent); }
 .rv-age { grid-column: 2; font-size: 11px; color: var(--faint); }
 .rv .btn { grid-row: span 2; grid-column: 3; grid-row-start: 1; }

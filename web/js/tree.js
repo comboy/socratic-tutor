@@ -4,7 +4,7 @@
 // branch packed to fit the window, links across branches as chips and on hover. Until the learner
 // picks one, the layout that shows the whole tree bigger wins. Prerequisites are soft: the tree
 // shows readiness, it never locks. Without any `needs` in topic.json it is always "Branches".
-import { h, store, phoneLayout, flatSkills, levelOf, lvChip, lvClass, levelScale, fmtLevel, LEVEL_NAMES } from './util.js';
+import { h, store, phoneLayout, flatSkills, levelOf, lvChip, lvClass, levelScale, fmtLevel, LEVEL_NAMES, navLink } from './util.js';
 import { openDock, noteRow } from './panels.js';
 import { t, tn } from './i18n.js';
 /* global d3 */
@@ -392,7 +392,7 @@ function draw(center, app, keep = false) {
     if (!isF && n.state === 'early') marks.push(h('span', { class: 'tree-mark early', title: weakTip }, warnIcon(), String(n.weak.length)));
     else if (!isF && n.state === 'ready' && lv <= 1 && n.needs.length) marks.push(h('span', { class: 'tree-mark ready', text: t('ready'), title: t('Every prerequisite is at level 2+: a good next step') }));
     if (isF && n.f.topic) marks.push(h('span', { class: 'tree-mark topic', text: t('topic'), title: t('Has its own topic: {topic}', { topic: n.f.topic }) }));
-    const el = h('button', {
+    const el = navLink(nodeHref(n.id), {
       class: cls, 'data-id': n.id, title,
       style: { left: n.x + 'px', top: n.y + 'px', width: NW + 'px', height: NH + 'px', ...(isF ? {} : { '--br': `var(--r${n.bi % 6})` }) },
       onclick: ev => { ev.stopPropagation(); isF ? openFoundation(n.id) : selectSkill(n.id); },
@@ -477,6 +477,8 @@ function applyBranch() {
 }
 function markSel(id) { for (const n of ui.G.nodes.values()) n.el.classList.toggle('sel', n.id === id); }
 
+// the tree at a node, the address a node and a chip leading to one are links to (a new tab: #206)
+const nodeHref = id => `#/${appRef.topic.slug}/tree/${encodeURIComponent(id)}`;
 function selectSkill(id) {
   closePop();
   selected = id;
@@ -499,7 +501,7 @@ function openFoundation(id) {
   const lv = n.level;
   const fNotes = (appRef?.topic?.notes?.items || []).filter(x => x.skill === f.id && x.status === 'open');
   const go = f.topic
-    ? h('button', { class: 'btn btn-primary', text: t('Open topic'), title: t('Go to the “{topic}” topic', { topic: f.topic }), onclick: () => { location.hash = '#/' + f.topic; } })
+    ? navLink('#/' + encodeURIComponent(f.topic), { class: 'btn btn-primary', text: t('Open topic'), title: t('Go to the “{topic}” topic', { topic: f.topic }), onclick: () => { location.hash = '#/' + f.topic; } })
     : h('button', { class: 'btn btn-primary writes', text: t('Learn this as a topic'), title: t('Start a new topic for this foundation'), onclick: () => { location.hash = '#/new?goal=' + encodeURIComponent(f.name || f.id); } });
   const pop = h('div', { class: 'tree-pop', style: { left: (n.x + NW + 12) * z + 'px', top: Math.max(0, n.y * z - 6) + 'px' }, onclick: ev => ev.stopPropagation() },
     h('div', { class: 'tree-pop-h' },
@@ -513,7 +515,7 @@ function openFoundation(id) {
         h('span', { text: lv == null ? t('level not estimated yet') : `${t('estimated {l} / 5', { l: fmtLevel(lv) })} · ${LEVEL_NAMES[Math.round(lv)]}` })),
       f.why ? h('p', { class: 'tree-pop-why', text: f.why }) : h('p', { class: 'tree-pop-why muted', text: t('No note yet on why this topic builds on it.') }),
       n.deps.length ? h('div', { class: 'tree-pop-deps' }, h('span', { class: 'muted small', text: t('Needed by') }),
-        ...n.deps.slice().sort(cmpId).map(d => { const s = ui.G.nodes.get(d); return h('button', { class: 'chip chip-btn ' + lvClass(s.level), title: s.name, onclick: () => selectSkill(d) }, h('b', { text: d }), ' ', s.name.length > 26 ? s.name.slice(0, 25) + '…' : s.name); })) : null,
+        ...n.deps.slice().sort(cmpId).map(d => { const s = ui.G.nodes.get(d); return navLink(nodeHref(d), { class: 'chip chip-btn ' + lvClass(s.level), title: s.name, onclick: () => selectSkill(d) }, h('b', { text: d }), ' ', s.name.length > 26 ? s.name.slice(0, 25) + '…' : s.name); })) : null,
       fNotes.length ? h('div', { class: 'notes-list tree-pop-notes' }, ...fNotes.map(noteRow)) : null,
       h('div', { class: 'tree-pop-act' }, go)));
   ui.sizer.append(pop);
