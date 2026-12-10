@@ -456,12 +456,15 @@ const routes = {
   // And the journal says so, when it doesn't yet (its last send came from the computer): from
   // here on only thread b's questions hold b's reviews and replies back, as the phone shows b
   // alone (a { kind: "tag", tag: "phone" } entry; web/js/journal.js queueState, #220). A send from
-  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.)
+  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.
+  // { mark: false }: only the telling. The app tells when the phone comes to the front but notes
+  // the phone only at the first touch or key there: a glance at a phone woken in a pocket released
+  // b's held replies into the desk's view, where they stayed, #239.)
   'POST /api/phone-open': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
     let marked = false;
-    if (!S.onPhoneIn(b.topic)) {
+    if (b.mark !== false && !S.onPhoneIn(b.topic)) {
       primeSeen(b.topic);
       const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'phone' }]);
       announce(b.topic, saved);

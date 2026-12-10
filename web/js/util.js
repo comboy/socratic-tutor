@@ -2,7 +2,7 @@
 import { t, tn, LOCALE } from './i18n.js';
 export { h } from '../viz/core.js';
 import { h } from '../viz/core.js';
-import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn, finalGrades } from './journal.js';
+import { metaIds, pendingQuestion, tracksState, applyCorrections, queueState, trackOf, withdrawn, finalGrades, phoneHere } from './journal.js';
 
 export const $ = (s, r = document) => r.querySelector(s);
 // the key that sends and saves with Enter, as this keyboard calls it (both work everywhere)
@@ -111,7 +111,10 @@ export function derive(topic) {
   // _meta: app talk ("About the app", --meta replies, tagged entries, the tags themselves): shown
   // dimmed in the thread, left out of the learning record (wiki, sessions, stats, term mentions)
   const meta = metaIds(J);
-  const qs = queueState(J, meta);
+  // on a phone: what it holds back and shows is the phone's, whatever the journal says yet (journal.js phoneHere)
+  const Jq = onPhone() ? phoneHere(J) : J;
+  if (Jq !== J) meta.add(Jq.at(-1).id);
+  const qs = queueState(Jq, meta);
   for (const e of J) {
     // a review question prepared ahead, or a reply the app holds until the learner's next send, not
     // shown yet: every view that lists messages (the conversation, search, sessions, skill and term
@@ -130,9 +133,9 @@ export function derive(topic) {
   // (a grade held with its reply shows with it)
   const grades = new Map(finalGrades(qs.hidden.size ? J.filter(e => !qs.hidden.has(e.id)) : J).map(g => [g.target, g]));
   // the open question; with two threads open, each thread's own (journal.js)
-  const pending = pendingQuestion(J, null, meta);
+  const pending = pendingQuestion(Jq, null, meta);
   const tracks = tracksState(J);
-  const pendingBy = tracks.open ? { a: pendingQuestion(J, 'a', meta), b: pendingQuestion(J, 'b', meta) } : null;
+  const pendingBy = tracks.open ? { a: pendingQuestion(Jq, 'a', meta), b: pendingQuestion(Jq, 'b', meta) } : null;
   // review questions prepared ahead (journal.js queueState): `queue` are the ones on screen and
   // open (one per thread at most), `qs.hidden` the ones the learner has not been shown, `qs.after`
   // where a revealed one stands in the conversation

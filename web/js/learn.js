@@ -9,7 +9,7 @@ import { app, send, revealHeld, go, goBack } from './app.js';
 import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
 import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, PHONE_HERE } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -1013,7 +1013,8 @@ export function onEntries(fresh) {
   }
   // a review question these entries released (the learner's answer to the one before, usually):
   // it appears now, right after what released it. No reload, no wait: that is what the queue is for.
-  const freshIds = new Set(fresh.map(e => e.id)), released = [];
+  // (on a phone, what its own note of itself releases comes with whatever arrives: journal.js phoneHere)
+  const freshIds = new Set([...fresh.map(e => e.id), PHONE_HERE]), released = [];
   for (const [qid, by] of app.d.qs.after) {
     const q = app.d.byId.get(qid), i = freshIds.has(by) ? J.indexOf(q) : -1;
     if (i < 0 || thread.querySelector(`[id="m-${CSS.escape(qid)}"]`)) continue;
@@ -1025,7 +1026,7 @@ export function onEntries(fresh) {
     released.push(q);
   }
   // a grade held with its reply: its mark on the learner's answer comes with it
-  for (const [id, by] of app.d.qs.after) { const g = freshIds.has(by) && app.d.byId.get(id); if (g?.kind === 'grade') redrawEntry(g.target); }
+  for (const [id, by] of app.d.qs.after) { const g = freshIds.has(by) && app.d.byId.get(id); if (g?.kind === 'grade' && (by !== PHONE_HERE || fresh.some(e => e.id === id))) redrawEntry(g.target); }
   if (win) { const b = thread.querySelector(':scope > .later > button'); if (b) b.lastChild.textContent = laterText(J); }
   markPending();
   drawTyping();

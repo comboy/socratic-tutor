@@ -6612,6 +6612,22 @@ async function main() {
     assert(r.stayOwn.join() === 'true,true', '"Stay here", a review shown in the same thread by the send: the reply waits behind it: ' + JSON.stringify(r));
     assert(r.stay.join() === 'false,false,true,true,true', '"Stay here": the reply to the answer and its grade come at once, a later message waits; without it both wait: ' + JSON.stringify(r));
   });
+  // #239: the phone is noted in the journal only at its first touch (a glance released b's held replies
+  // at the desk), but the phone shows b as if noted from the start
+  await test('held replies: the phone shows b as if noted before the journal says so, what that releases at the end; noted, nothing is added (#239)', async () => {
+    const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const out = {};"
+      // #239: at the desk, a's question holding b's reply back: the phone's own view shows it, at the end; the journal's does not; with the journal's note nothing is added
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('b', 'answer', qb.id), r = m('b', { replyTo: an.id, ts: '2026-01-01T03:00:00.000Z' }), J = [T, qa, qb, an, r], P = Jm.phoneHere(J);"
+      + "   const sp = S.queueState(P), ord = S.shownOrder(J, sp).map(e => e.id); const tagged = [...J, { id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'phone' }];"
+      + "   out.here = [S.queueState(J).hidden.has(r.id), P.length === J.length + 1, sp.hidden.has(r.id), ord.at(-1) === r.id, ord.length === J.length, Jm.phoneHere(tagged) === tagged]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.here.join() === 'true,true,false,true,true,true', 'the phone\'s own view: the held reply shows, at the end; the journal\'s view holds it: ' + JSON.stringify(r));
+  });
   // #233: an answer that was only a remark, tagged as one by `question reopen`
   await test('a remark-tagged answer reads as an ask, and its question is open again (#233)', async () => {
     const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
@@ -7824,12 +7840,19 @@ async function main() {
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
-      // (only the app's note that the phone is in hand, for what it holds back: journal.js queueState, #220)
+      // nothing in the journal for a phone that only came to the front (a glance at it in a pocket, #239)
+      assert(journal().length === j0, 'opening is not noted: ' + JSON.stringify(journal().slice(j0)));
+      // its first touch: only the app's note that the phone is in hand, for what it holds back (journal.js queueState, #220)
+      await page.tap('#threadScroll', 300);
+      await until(() => journal().length > j0, 'the phone noted at its first touch');
+      await sleep(300);
       const added = journal().slice(j0);
       assert(added.length === 1 && added[0].kind === 'tag' && added[0].tag === 'phone' && added[0].role === 'system', 'nothing in the conversation: ' + JSON.stringify(added));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
-      // a reload, the app back from the background: not again (the app's own hour, and the server's)
+      // a reload, the app back from the background, a touch: not again (the app's own hour, and the server's; the journal has the phone)
       await page.nav(`${BASE}/#/demo/learn`, 1500);
+      await page.tap('#threadScroll', 300);
+      await sleep(500);
       assert(opened().length === n0 + 1 && journal().length === j0 + 1, 'told once, noted once: ' + opened().length + ' ' + JSON.stringify(journal().slice(j0)));
       const again = await api('/api/phone-open', { topic: 'demo' });
       assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
@@ -8212,11 +8235,17 @@ async function main() {
       const out = post(':::question\nHeld review: better wording?\n:::', '--corrects', rq.id, '--note', 'Replaced with a clearer one', '--expect', 'anything');
       assert(!/error/i.test(out), out);
       await page.waitFor(`import('/js/app.js').then(m => m.app.d.qs.held.some(e => e.id === '${rq.id}'))`, { timeout: 5000 });
-      // the phone: the note goes in the journal, the review comes, the asks are a row above it
+      // the phone: the review comes at once, the asks a row above it; the note goes in the journal at
+      // the phone's first touch, not before (a glance at a phone in a pocket, #239)
+      const j0 = journal().length;
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
       await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
-      assert(journal().some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal');
+      assert(!journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'not noted before a touch: ' + JSON.stringify(journal().slice(j0)));
+      await page.tap('#threadScroll', 300);
+      await until(() => journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal at its first touch');
+      await sleep(300);
+      assert(await page.eval(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelectorAll('[id="m-${rq.id}"]').length === 1`), 'the review stays, drawn once, when the note comes');
       const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected, .prev-version'), text: n.innerText } : null; })()`);
       assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
       // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up

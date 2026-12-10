@@ -808,8 +808,9 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   from then on (`replyTo` moved to `remarkOn`, `journal.js applyCorrections`), and the question it
   closed is open again (#233). `{"role": "system", "kind": "tag", "tag":
   "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
-  tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the app was opened on the phone
-  (the server appends it when the last send came from the computer); from there until a send from
+  tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the phone in the learner's hand
+  (the server appends it at the phone's first touch or key when the last send came from the
+  computer; the phone shows b as if it were there from the start, `journal.js phoneHere`, #239); from there until a send from
   the computer, or `{"role": "system", "kind": "tag", "tag": "desk"}` (the first key or click at
   the computer after it), only thread b's questions hold replies and reviews back (`journal.js
   queueState`).

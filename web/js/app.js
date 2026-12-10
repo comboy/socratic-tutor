@@ -555,17 +555,27 @@ addEventListener('popstate', e => {
 // listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
 // a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
 // at the next return to the front; anything else waits for the hour.
-// Within the hour it still goes when the journal has them at the computer (a send from there came
-// since): the server notes the phone in the journal, so b's reviews are no longer held behind a's
-// desk question the phone doesn't show (journal.js queueState, #220).
 function phoneOpened() {
   if (RO || !onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
   const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
-  const tell = Date.now() - store.get(k, 0) >= 3600e3, mark = !onPhoneNow(app.topic.journal);
-  if (!tell && !mark) return;
-  postJSON('/api/phone-open', { topic: slug, ...(tell ? {} : { mark: true }) }, { tries: 1 }).then(r => { if (tell && !r?.retry) store.set(k, Date.now()); }).catch(() => {});
+  if (Date.now() - store.get(k, 0) < 3600e3) return;
+  postJSON('/api/phone-open', { topic: slug, mark: false }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
+// In the phone's hand: its first touch or key, while the journal has the learner at the computer
+// (a send from there came since), notes the phone there (server.js /api/phone-open, { mark: true }),
+// so b's reviews and replies are no longer held behind a's desk question the phone doesn't show
+// (journal.js queueState, #220). Not when it merely comes to the front: a phone woken in a pocket,
+// glanced at, released b's held replies into the desk's view, where they stayed (#239). The phone
+// itself shows b as noted from the start (util.js derive), so nothing waits for that touch.
+const phoneSaid = new Map();   // topic -> when its note was last asked for
+function inPhoneHand() {
+  if (RO || !onPhone() || !app.topic || document.hidden || Date.now() - (phoneSaid.get(app.topic.slug) || 0) < 30e3 || /[?&]static\b/.test(location.search)) return;
+  if (onPhoneNow(app.topic.journal)) return;
+  phoneSaid.set(app.topic.slug, Date.now());
+  postJSON('/api/phone-open', { topic: app.topic.slug, mark: true }, { tries: 1 }).catch(() => {});
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, inPhoneHand, { passive: true, capture: true });
 // Back at the computer: the first key or click there, while the journal has them on the phone,
 // says so (a { kind: "tag", tag: "desk" } entry), so a's question holds b back again before their
 // first send from here. Otherwise a phone merely woken in a pocket left b's grades landing while

@@ -300,8 +300,9 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    question, left at the desk, is not on the screen the learner has in hand: it held b's
 //    queued reviews and the replies to the phone's own asks back, and the phone's "Review
 //    questions" did nothing anyone could see (physics 12-09, #220). On the phone from their last
-//    send that came from it (via "phone"), or from the app's note that the phone was opened
-//    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open), until a send from the
+//    send that came from it (via "phone"), or from the app's note that the phone is in hand
+//    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open, at the phone's first touch
+//    or key: a glance released b's held replies at the desk, #239; phoneHere), until a send from the
 //    computer or their first key or click there ({ kind: "tag", tag: "desk" }, /api/desk).
 // One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
 // A correction (`post --corrects`) of a message the learner has not been shown yet (held, or
@@ -491,15 +492,27 @@ export function queueState(J, meta = metaIds(J)) {
 }
 // The journal in the order the learner saw it: what the app holds left out, what it showed later
 // right after the entry that showed it (queueState). -> a new array, or J itself when nothing moved
+// (what an entry not in J released, the phone's own note of itself (phoneHere), comes at the end)
 export function shownOrder(J, qs = queueState(J)) {
   const { hidden, after } = qs;
   if (!hidden.size && !after.size) return J;
   const byId = new Map(J.map(e => [e.id, e])), later = new Map();
   for (const [id, by] of after) (later.get(by) || later.set(by, []).get(by)).push(byId.get(id));
   const out = [];
-  const put = e => { out.push(e); for (const x of later.get(e.id) || []) put(x); };
+  const put = e => { if (!e) return; out.push(e); for (const x of later.get(e.id) || []) put(x); };
   for (const e of J) if (!hidden.has(e.id) && !after.has(e.id)) put(e);
+  for (const [by, xs] of later) if (!byId.has(by)) for (const x of xs) put(x);
   return out;
+}
+// The phone in the learner's hand, as that phone shows it: the journal notes the phone only at
+// its first touch or key (web/js/app.js inPhoneHand; a glance at a phone woken in a pocket released
+// b's held replies at the desk, #239), but the phone itself shows b as if noted already, so what is
+// ready there is on screen the moment they look. -> J with such a note at its end, when the
+// journal has them at the computer (util.js derive; what it releases stands at the end: shownOrder)
+export const PHONE_HERE = '_phone-here';
+export function phoneHere(J) {
+  if (onPhoneNow(J) || !J.some(e => e.queue || e.hold)) return J;
+  return [...J, { id: PHONE_HERE, ts: new Date().toISOString(), role: 'system', kind: 'tag', tag: 'phone' }];
 }
 // The review question an answer most likely answers when it names none: the one on the learner's
 // screen in its thread when it was sent, the thread having no question of its own open then (so
