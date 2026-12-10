@@ -2458,6 +2458,10 @@ async function main() {
     // a lesson exchange after the hand-over notes were last written
     const pre = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'one more before the fresh tutor' });
     await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === pre.id), 'the reply before');
+    // (that reply can take the fake tutor past the test's context threshold, 30k a turn against 150k,
+    // and an automatic handoff follows it: let it finish, or it is the session this test counts)
+    await sleep(4000);
+    await until(async () => (await api('/api/status')).phase === 'listening', 'listening before the fresh tutor', 30000);
     const prog = path.join(HOME, 'topics/demo/progress.md'), hourAgo = new Date(Date.now() - 3600e3);
     fs.utimesSync(prog, hourAgo, hourAgo);
     const before = sessions().length, n0 = journal().length;
@@ -2492,6 +2496,11 @@ async function main() {
     await tutorOnDemo();
     const id = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
     const find = d => { if (!fs.existsSync(d)) return null; for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { const f = find(p); if (f) return f; } else if (n.name === id + '.jsonl') return p; } return null; };
+    // (a session just started, as after the test before, has written no transcript yet: one exchange makes it)
+    if (!find(path.join(HOME, 'claude'))) {
+      const m = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'one exchange so the new tutor has a transcript' });
+      await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === m.id), 'its reply', 20000);
+    }
     const tr = await until(() => find(path.join(HOME, 'claude')), 'the fake tutor\'s transcript', 10000);
     // the old tutor at work: a subagent's transcript written to every 300 ms (app/agent.js lastActivity)
     const sub = path.join(tr.replace(/\.jsonl$/, ''), 'subagents'), busy = path.join(sub, 'zz-busy.jsonl');
