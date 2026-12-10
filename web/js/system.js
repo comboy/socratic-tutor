@@ -291,7 +291,7 @@ function lightBox() {
       h('b', { text: `${phase} · ${L.head}` }),
       ...(hl.reasons.length ? hl.reasons.map(r => h('div', { class: 'sys-reason', text: ts(r.text) }))
         : [h('div', { class: 'sys-reason muted', text: s.launcher ? t('Nothing suggests restarting the tutor.') : t('No tutor started by bin/learn is running, so there is nothing to restart from here.') })])),
-    s.launcher && hl.level !== 'ok' ? h('button', { class: 'btn btn-primary', id: 'sysFresh', disabled: s.phase === 'handoff', title: t('The tutor saves its notes, then a new session continues where it left off'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')) : null);
+    s.launcher && hl.level !== 'ok' ? h('button', { class: 'btn btn-primary', id: 'sysFresh', disabled: s.phase === 'handoff', title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')) : null);
 }
 function tutorPanel(d) {
   const tu = d.tutor, s = tu.session, lim = tu.limits, u = s?.usage;
@@ -311,9 +311,11 @@ function tutorPanel(d) {
       : tu.meter ? t('none yet') : NOT(),
       t('Summed over the session’s transcript. “Re-read from cache” is the conversation being read again with every step: by far the largest number, and the cheapest kind of token.')));
     // the model it reports, next to the one config.json asks for ("model": app/agent.js modelFor)
-    if (c?.model || s.asked) rows.push(kv(t('Model'), [
-      h('span', { id: 'sysModel', class: s.modelDiffers ? 'sys-bad' : null, text: c?.model || t('not reported yet') }),
-      h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? t(' · config.json asks for “{model}”: this session runs another model. A fresh tutor starts with the one asked for.', { model: s.asked }) : t(' · as asked (“{model}”)', { model: s.asked })) : t(' · Claude Code’s default (set "model" in config.json to choose)') }),
+    // (s.runs: an agent other than Claude reports nothing; the model it was given, or its own config's default)
+    if (c?.model || s.asked || s.runs) rows.push(kv(t('Model'), [
+      h('span', { id: 'sysModel', class: s.modelDiffers ? 'sys-bad' : null, text: c?.model || s.runs || t('not reported yet') }),
+      h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? t(' · config.json asks for “{model}”: this session runs another model. A fresh tutor starts with the one asked for.', { model: s.asked }) : t(' · as asked (“{model}”)', { model: s.asked }))
+        : tu.agent === 'claude' ? t(' · Claude Code’s default (set "model" in config.json to choose)') : t(' · the agent’s own default (set "tutorModel" in config.json to choose)') }),
       h('span', { class: 'muted', text: t(' · agent {agent}', { agent: tu.agent }) })]));
     if (s.guideChangedAt) rows.push(kv(t('Teaching guide'), t('changed {when}, after this session started: it still follows the older text. A fresh tutor reads the new one.', { when: when(s.guideChangedAt) })));
   }

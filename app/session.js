@@ -125,9 +125,11 @@ function newsSince(sessionId, topic) {
 }
 
 // ---------- context size (Claude Code only; null for other agents) ----------
-function contextTokens(id) { return require('./agent').agent().contextTokens(id); }
+// (the agent this session was started with: `--agent` or config.json at the time, app/agent.js sessionAgent)
+const agentOf = id => { const s = readSession(), Ag = require('./agent'); return s?.id === id ? Ag.sessionAgent(s) : Ag.agent('tutor'); };
+function contextTokens(id) { return agentOf(id).contextTokens(id); }
 // When the agent last did anything (ms), or null when it can't be told (an agent without a transcript).
-function lastActivity(id) { const a = require('./agent').agent(); return a.lastActivity ? a.lastActivity(id) : null; }
+function lastActivity(id) { const a = agentOf(id); return a.lastActivity ? a.lastActivity(id) : null; }
 
 // ---------- messages the old tutor never answered ----------
 // Learner messages a tutor picked up (they're out of the inbox) but never answered, because it was

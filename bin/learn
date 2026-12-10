@@ -113,6 +113,8 @@ commands.help = () => {
   console.log(`bin/learn [topic] [-c] [--no-open] [--host ip] [-- agent args]   web UI + idle tutor + browser; the only
                                          command the learner needs (already running? it just opens the browser).
                                          -c continues the last agent session instead of a fresh one
+                                         --agent claude|codex|gemini [--model m]: the tutor's agent and model for this run
+                                         (config.json "tutorAgent" / "tutorModel" keep it; the background jobs keep theirs)
                                          --host 0.0.0.0 (all addresses) or one IP: reachable from other machines, with an
                                          access token (bin/learn status prints the link; docs/setup.md, "Running on a server")
 bin/learn ask-learner "what changes, your recommendation and why" [--item n]   a decision for the learner: on their
@@ -270,7 +272,10 @@ commands.readonly = () => { try { require('../app/readonly').cli(argv); } catch 
 // `bin/learn` is the only command the learner needs, and running it again is harmless: if the
 // tutor is already running it just opens the browser.
 commands.start = async () => {
-  const f = flags(argv, { c: 'bool', continue: 'bool', 'no-open': 'bool' });
+  const f = flags(argv, { c: 'bool', continue: 'bool', 'no-open': 'bool', agent: 'string', model: 'string' });
+  // --agent / --model: the tutor's CLI and model for this run (app/agent.js; config.json "tutorAgent" /
+  // "tutorModel" keep it). The background jobs keep theirs.
+  if (f.agent) try { require('../app/agent').agent('tutor', f.agent); } catch (e) { die(e.message); }
   // one launcher per data home, also while the first is still starting (session.json is written
   // only once the tutor runs, seconds later): two would start two tutors answering everything twice
   const lock = path.join(S.STATE, 'launcher.lock');
@@ -296,12 +301,13 @@ commands.start = async () => {
     const open = !f['no-open'] && !(st?.clients > 0) && !ping?.open;
     console.log(`learn is already running (tutor launcher pid ${T.readSession().launcherPid}): ${url}${st?.clients > 0 && !f['no-open'] ? '  (already open in your browser)' : ''}`);
     if (ping?.open) for (const l of require('../app/access').remoteLines(ping.host)) console.log('learn: ' + l);
+    if (f.agent || f.model) console.log(`learn: --agent / --model apply to a tutor this command starts; the running one (${T.readSession()?.agent || '?'}) stays. Stop it (Ctrl+C in its terminal) and run this again.`);
     if (open) C.openBrowser(url);
     return;
   }
-  if (!await require('../app/doctor').ready()) process.exit(1);
+  if (!await require('../app/doctor').ready({ agentName: f.agent || null })) process.exit(1);
   await require('../app/launcher').start({
-    topic: f._[0] || null, resume: !!(f.c || f.continue), open: !f['no-open'], claudeArgs: f['--'] || [],
+    topic: f._[0] || null, resume: !!(f.c || f.continue), open: !f['no-open'], claudeArgs: f['--'] || [], agentName: f.agent || null, modelName: f.model || null,
   });
 };
 
@@ -309,7 +315,7 @@ commands.start = async () => {
 // progress.md's "Resume here" is read at every tutor start, and tutors add to it by default: it grew
 // into a 9-16 KB log of dated updates. `resume` says so past RH_MAX, and so does `commit` when it
 // commits a progress.md (a tutor in a session that runs all day never sees resume again).
-const RH_MAX = 6000;
+const RH_MAX = 6000, RH_BEHIND = 24;
 const resumeHere = prog => { const rh = prog.match(/^## Resume here[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m); return (rh ? rh[1] : prog).replace(/\s+$/, ''); };
 const resumeHereLong = text => (text.length > RH_MAX ? `Long: ${Math.round(text.length / 1000)} KB, read at every tutor start. When you next update it, rewrite it as one current picture (fold the dated updates in, drop what's done; history is in log.md), under ~4 KB.` : null);
 commands.resume = () => {
@@ -372,7 +378,15 @@ commands.resume = () => {
   const prog = S.readText(path.join(dir, 'progress.md'), '');
   const stale = require('../app/check').staleNoteRefs(slug);
   const rhText = resumeHere(prog), rhLong = resumeHereLong(rhText);
-  sec('Resume here (progress.md)', rhText + (rhLong ? `\n\n⚠ ${rhLong}` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
+  // Older than the lesson: the tutor before was replaced without writing its hand-over notes (the
+  // learner's "Fresh tutor" doesn't ask it to: one more turn on a cold context, #208; a restart, a
+  // crash). What it knew is in the messages since, so they are shown below (up to RH_BEHIND),
+  // instead of the usual few.
+  let rhBehind = 0, rhAt = 0;
+  try { rhAt = fs.statSync(path.join(dir, 'progress.md')).mtimeMs; } catch {}
+  if (rhAt) rhBehind = J.filter(e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'grade'].includes(e.kind) && !e.imported && (!appTalk.has(e.id) || S.noteOnly(e)) && Date.parse(e.ts) > rhAt).length;
+  const behindNote = rhBehind ? `\n\n⚠ Last written ${new Date(rhAt).toISOString().slice(0, 16).replace('T', ' ')} UTC (${ago(Date.now() - rhAt)}); ${rhBehind} lesson entr${rhBehind > 1 ? 'ies' : 'y'} came after it, the last ${Math.min(Math.max(rhBehind, 6), RH_BEHIND)} under "Last … journal entries" below (\`bin/learn recent ${Math.min(rhBehind + 10, 60)}\` for more). Read them as part of this, and bring it up to date once you have replied to what is waiting.` : '';
+  sec('Resume here (progress.md)', rhText + behindNote + (rhLong ? `\n\n⚠ ${rhLong}` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
     stale.map(r => `  ${r.id} closed ${r.closed || '?'}${r.outcome ? ': ' + r.outcome.slice(0, 120) : ''}  (line ${r.line})`).join('\n') : ''));
 
   const tree = [];
@@ -560,7 +574,7 @@ commands.resume = () => {
   if (dq) out.push(`(${dq} decision(s) or fix(es) wait for the learner on the app's "Waiting on you" page, behind the away button: theirs to answer there, not yours to ask)`);
 
   // the lesson only: app talk (META messages, replies posted with --meta, tagged entries) is left out
-  const n = Number(f.messages) || 6;
+  const n = Number(f.messages) || Math.min(Math.max(rhBehind, 6), RH_BEHIND);   // (rhBehind: "Resume here" is older than these, above)
   const shown = e => (['message', 'answer', 'ask', 'action', 'start', 'meta'].includes(e.kind) || e.kind === 'grade');
   // (a message that was only an instruction to the tutor is no lesson entry, but a tutor taking
   // over must not miss what the learner asked for two messages ago: it is shown, marked)
@@ -1136,6 +1150,8 @@ commands.post = async () => {
   // no --force: there is no case for it). A grade's own question is answered: its feedback may restate it.
   { const g = entries.find(e => e.kind === 'grade'), why = S.rubricIn(S.readJournal(topic), [text, g?.note].filter(Boolean).join('\n\n'), { extra: [f.expect], except: g?.questionId ? [g.questionId] : [] }); if (why) die(why); }
 
+  // which agent and model wrote it (the tutor session's; app/agent.js author): with several models tutoring, part of the record
+  { let by = null; try { by = require('../app/agent').author(); } catch {} if (by) for (const e of entries) Object.assign(e, by); }
   // (read before the message is in it: which visuals the learner has been shown is asked below)
   const shownBefore = text && /visual/.test(text) ? S.readJournal(topic) : null;
   const saved = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
@@ -2336,7 +2352,7 @@ if (['--help', '-h', 'help'].includes(argv[0])) { argv.shift(); cmd = 'help'; }
 else if (argv[0] && !argv[0].startsWith('-')) {
   if (commands[argv[0]]) cmd = argv.shift();
   else if (!S.listTopics().includes(argv[0])) die(`unknown command or topic "${argv[0]}"; try bin/learn help`);
-} else if (argv[0] && !['-c', '--continue', '--no-open', '--'].includes(argv[0])) die(`unknown option "${argv[0]}"; try bin/learn help`);
+} else if (argv[0] && !['-c', '--continue', '--no-open', '--'].includes(argv[0]) && !/^--(agent|model)(=|$)/.test(argv[0])) die(`unknown option "${argv[0]}"; try bin/learn help`);
 // sync and async commands alike: an error is a one-line message, not a stack trace
 // A command whose promise never settles (it awaits something that will never answer, and nothing
 // else keeps node running) would end here with exit code 0 and no output, which reads as "done,

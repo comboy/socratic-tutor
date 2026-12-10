@@ -264,7 +264,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
   const now = Date.now(), today = S.localDate(), midnight = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), weekAgo = now - 7 * 86400e3;
   const cfg = S.config();
   const sess = T.readSession(), live = T.launcherAlive(sess);
-  const A = require('./agent').agent();
+  const A = live ? require('./agent').sessionAgent(sess) : require('./agent').agent('tutor');
   let usage = null;
   try { usage = live && A.usage ? A.usage(sess.id) : null; } catch {}
   if (usage?.partial) warmUsage(A, sess.id);
@@ -338,7 +338,8 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       phase: status.phase || 'offline', launcher: !!status.launcher, health: status.health || null, context: status.context || null,
       agent: A.name, meter: !!A.usage,
       // asked: the model config.json asks for (app/agent.js modelFor), set when this session started
-      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null,
+      // runs: the model of an agent without a transcript to report it (codex: asked for, or its config's default)
+      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null, runs: A.sessions ? null : (() => { try { return A.modelOf?.(sess) || null; } catch { return null; } })(),
         modelDiffers: !!(sess.model && status.context?.model && !require('./agent').modelMatches(sess.model, status.context.model)),
         guideChangedAt: (g => g && g > sess.startedAt ? g : null)(guideChanged()) } : null,
       limits: { handoffTokens: T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },
