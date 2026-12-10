@@ -8253,6 +8253,11 @@ async function main() {
         return { quick: !q || getComputedStyle(q).display === 'none', h: Math.round(s.height), w: Math.round(s.width), fw: Math.round(f.getBoundingClientRect().width), right: Math.round(innerWidth - s.right) }; })()`);
       const b1 = await box();
       assert(b1.quick && b1.h >= 46 && b1.w >= b1.fw * 0.5 && b1.right <= 24, 'the box on a phone: ' + JSON.stringify(b1));
+      // its header on one row at 390 px (Answer/Ask, the thread tabs, the threads' info, Hide question, hide the box), every control a thumb can hit (#234)
+      const head = await page.eval(`(() => { const hb = document.querySelector('#composer .box-h'), r = hb.getBoundingClientRect();
+        const kids = [...hb.querySelectorAll('.mode-seg button, .track-tab, .track-info, .hideq, .hide-composer')].filter(x => x.offsetParent).map(x => { const b = x.getBoundingClientRect(); return { c: x.className.split(' ')[0], top: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), right: Math.round(b.right) }; });
+        return { h: Math.round(r.height), w: Math.round(r.width), kids }; })()`);
+      assert(head.kids.length >= 6 && new Set(head.kids.map(k => Math.round(k.top / 8))).size === 1 && head.h <= 52 && head.kids.every(k => k.right <= head.w + 12 && k.h >= 30 && k.w >= 30), 'the box header on one row: ' + JSON.stringify(head));
       await page.shot('phone-opened-review');
       await page.tap('#answerBox', 300);
       await page.phone(390, 420, 390, 844); await sleep(400);

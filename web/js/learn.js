@@ -1540,7 +1540,9 @@ function drawComposer(keepFocus) {
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
       pend && (mode !== 'answer' || qCollapsed || phoneChoice) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
-      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', text: qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } }) : null,
+      // (on a phone its eye alone, so the header is one row at 390 px: phone.css, #234)
+      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
+        icon(qCollapsed ? 'eye' : 'eyeoff'), h('span', { class: 'hq-label', text: qCollapsed ? t('Show question') : t('Hide question') })) : null,
       h('button', { class: 'icon-btn hide-composer', id: 'hideComposer', title: t('Hide the input in the corner, for reading  (Esc · a / q bring it back)'), onclick: hideComposer }, icon('chevd'))),
     // the question is shown only while answering it: an Ask is about something else, and the
     // question text would take the room its writer needs (it stays one click away: Go to question)

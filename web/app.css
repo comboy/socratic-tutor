@@ -451,6 +451,8 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .mode-seg button.on .ico { color: inherit; }
 .box-h .hide-composer { flex: none; margin-left: 2px; color: var(--muted); }
 .box-h .btn-tiny { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.box-h .hideq .ico { display: none; }   /* (the phone's: phone.css) */
+.box-h .hideq .hq-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the thread tabs give way first: the other thread's title, then both titles, then the words of the state */
 @container (max-width: 660px) { .box-h .track-tab:not(.on) .track-title { display: none; } .box-h .track-tab.on { max-width: 190px; } }
 @container (max-width: 560px) { .box-h .track-title, .box-h .track-tab:not(.on) .track-st-t { display: none; } .box-h .track-tab, .box-h .tracks-bar, .box-h .track-tabs { flex-shrink: 0; } }
