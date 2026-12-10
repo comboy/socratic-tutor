@@ -94,6 +94,22 @@ list stays short enough to remember.
   being called by one name.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
+- **Below the textbook summary, check before you post.** Three independent fact-checks of one
+  topic's lessons (~850 claims over four days, 2026-12) found five errors that would mislead and
+  none in the core picture (loops, directions, what each organ does). All five sat one level
+  deeper: which messenger works which receptor, how fast one nerve acts compared with another,
+  which signal runs which part of a gland. Three came from reasoning onward from the lesson's own
+  simplification into a case it doesn't cover: one synapse drawn for every drug, so a drug was
+  placed at a synapse where it doesn't act. Numbers in side answers drifted too (a share flipped,
+  a threshold a step high), seldom enough to mislead. The learner who asked for this wants solid
+  intuitions about mechanisms and loops, not exact figures, and trusts the standard layer. So when
+  a lesson goes past it (a drug's mechanism, a pathway, a contested finding), list the few claims
+  the next questions will lean on and verify them first: a subagent with sources, while the learner
+  is reading or in the other thread, or a chapter's set prepared ahead. When you carry a
+  simplification into a new case, ask whether that case is where it stops. Give a number that
+  varies as a range with what sets it, one you computed with its sum from known values, and say
+  "contested" in a clause where it is. A wrong mechanism costs more than a wrong digit, and one
+  that reaches a rubric or a grade costs most.
 
 ### What earlier sessions showed about questions
 
