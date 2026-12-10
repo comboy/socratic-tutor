@@ -7872,6 +7872,12 @@ async function main() {
         assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
         assert(!r.out.length && (r.label || v === 'system'), `${v}: the bar's controls are not all on the screen, whole: ${r.out.join(', ')} (${r.label})`);
         await page.shot('phone-' + v);
+        // the box for a question of their own: its placeholder whole in the box (it was cut at "kept here,")
+        if (v === 'questions') {
+          const ph = await page.eval(`(() => { const i = document.querySelector('#qAdd'), c = getComputedStyle(i), x = document.createElement('canvas').getContext('2d'); x.font = c.font;
+            return { text: i.placeholder, need: Math.ceil(x.measureText(i.placeholder).width), room: i.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) }; })()`);
+          assert(ph.text && ph.need <= ph.room, 'the kept question\'s placeholder fits the phone: ' + JSON.stringify(ph));
+        }
         // the map opens at Fit: the whole of it on the screen (at 100% it was three screens wide),
         // and the desktop's zoom is left as it was
         if (v === 'map') {
