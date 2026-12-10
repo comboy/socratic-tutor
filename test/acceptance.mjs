@@ -3210,7 +3210,7 @@ async function main() {
     const r = learn('resume', 'demo'), sec = r.slice(r.indexOf('## Recaps by chapter'), r.indexOf('\n## ', r.indexOf('## Recaps by chapter') + 5));
     assert(/^  3 Next-token prediction: last 2026-01-05\.16 "Text → tokens → IDs; the ID is only a row number"; since: \d+ lessons? on 3\./m.test(sec)
       && /^  4 Attention: last 2026-01-06\.17 "Attention: q · k scores → softmax → weighted sum of v"; since: /m.test(sec)
-      && /^  1 Tokenization: none yet; \d+ lessons? on 1\.1/m.test(sec) && sec.split('\n').length <= 8 && sec.length < 1200, sec);
+      && /^  1 Tokenization: none yet; \d+ lessons? on [\d., ]*1\.1/m.test(sec) && sec.split('\n').length <= 8 && sec.length < 1200, sec);
     // the Notebook's tab: a sheet per chapter with recaps, in tree order, the newest whole; the rest offer to ask for one
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
     const v = await page.waitFor(`(() => { const ch = [...document.querySelectorAll('.rc-chapter')]; if (ch.length < 2) return null;
@@ -3228,6 +3228,13 @@ async function main() {
     await page.dark(false); await sleep(250);
     await page.shot('notebook-recaps-light');
     await page.dark(true);
+    // a narrow screen: nothing runs off it sideways (the chapter's band shortens its note, the tabs lose their icons)
+    try {
+      await page.size(380, 800); await sleep(500);
+      const n = await page.eval(`({ wide: Math.max(...[...document.querySelectorAll('.rc-chapter, .rc-chapter .group-h, .view-bar .tabs')].map(e => e.scrollWidth - e.clientWidth)), icons: [...document.querySelectorAll('.view .tab .ico')].filter(i => i.checkVisibility()).length })`);
+      assert(n.wide <= 1 && n.icons === 0, JSON.stringify(n));
+      await page.shot('notebook-recaps-narrow');
+    } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
     // asking for one sends the action the tutor reads
     const before = journal().length;

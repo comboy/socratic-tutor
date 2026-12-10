@@ -1337,7 +1337,7 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 /* Notebook → Recaps (#210): a chapter per sheet, its newest recap whole, older ones folded under a
    one-line head (date, title, a link to the lesson it was in) */
 .rc-chapter .group-h .rc-chname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg); }
-.rc-chapter .group-h .btn { text-transform: none; letter-spacing: 0; }
+.rc-chapter .group-h .btn, .rc-row .btn { flex: none; } .rc-chapter .group-h > .ico, .rc-chapter .group-h .sid, .rc-chapter .group-h .count { flex: none; }
 .rc-item { border-bottom: 1px solid var(--line-soft); } .rc-item:last-child { border-bottom: 0; }
 .rc-head { display: flex; align-items: baseline; gap: 10px; padding: 7px 16px; min-width: 0; }
 details.rc-item > summary.rc-head { cursor: pointer; list-style: none; } details.rc-item > summary.rc-head::-webkit-details-marker { display: none; }

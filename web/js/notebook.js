@@ -160,7 +160,7 @@ function recaps(el) {
   for (const c of done) {
     const since = c.since.n ? tn(c.since.n, '{n} lesson since the last recap', '{n} lessons since the last recap') : t('nothing taught since the last recap');
     el.append(sheet({ class: 'rc-chapter' }, group([icon('notes'), h('span', { class: 'sid', text: c.id }), h('span', { class: 'rc-chname', text: c.name, title: c.name }), h('span', { class: 'count', text: String(c.recaps.length) }), h('span', { class: 'spacer' }),
-      h('span', { class: 'group-note', text: since }), c.since.n ? askBtn(c) : null]),
+      h('span', { class: 'group-note one-line', text: since, title: since }), c.since.n ? askBtn(c) : null]),
     ...c.recaps.map((r, i) => item(r, i === 0))));
   }
   if (!chapters.length) el.append(sheet(h('div', { class: 'empty-row', text: t('No lessons yet: recaps appear here as the tutor gives them.') })));
