@@ -261,7 +261,8 @@ function progress(el) {
     const heads = [...new Set(es.filter(e => e.role === 'tutor' && e.kind === 'message').flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 3);
     const sk = [...new Set(es.flatMap(e => e._skills || []))].slice(0, 6);
     return h('button', { class: 'ov-row', onclick: () => go('notebook', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
-      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.join(', ') || tn(es.length, '{n} entries', '{n} entries') }));
+      // (no headings that day: the skills it was about, by name; a bare "1, 4.2" said nothing)
+      h('span', { class: 'ov-name', text: heads.join(' · ') || sk.map(id => { const s = skillById(m, id); return s ? `${id} ${s.name}` : id; }).join(' · ') || tn(es.length, '{n} entries', '{n} entries') }));
   }), !days.length ? h('div', { class: 'empty-row', text: t('No sessions yet.') }) : null,
     allDays.length > days.length ? allRow(t('All {n} days of sessions', { n: allDays.length }), ['notebook', 'sessions'], 'sessions') : null)));
   if (m.foundations?.length) grid.append(group([icon('tree'), t('Foundations this topic builds on')], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
