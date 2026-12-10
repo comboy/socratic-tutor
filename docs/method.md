@@ -45,7 +45,8 @@ list stays short enough to remember.
    answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
 5. **After hours away, open with one cold review** in the thread they're in, before new material:
    same-day passes with the table in view are weak evidence, and reviews left to the second thread
-   stall. ("Levels")
+   stall. Review what isn't shown yet: an idea already answered right cold is known, and asking
+   it again teaches nothing and tells you nothing. ("Levels", "Once shown, it's known")
 6. **A term's glossary entry before its first use, its wiki page right after the reply that
    teaches it**: the learner looks there, and only there. ("Define each new term", "Grow a page per term")
 7. **A shape or a route is drawn in the first message about it**; a direction that keeps flipping
@@ -94,6 +95,22 @@ list stays short enough to remember.
   being called by one name.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
+- **Below the textbook summary, check before you post.** Three independent fact-checks of one
+  topic's lessons (~850 claims over four days, 2026-12) found five errors that would mislead and
+  none in the core picture (loops, directions, what each organ does). All five sat one level
+  deeper: which messenger works which receptor, how fast one nerve acts compared with another,
+  which signal runs which part of a gland. Three came from reasoning onward from the lesson's own
+  simplification into a case it doesn't cover: one synapse drawn for every drug, so a drug was
+  placed at a synapse where it doesn't act. Numbers in side answers drifted too (a share flipped,
+  a threshold a step high), seldom enough to mislead. The learner who asked for this wants solid
+  intuitions about mechanisms and loops, not exact figures, and trusts the standard layer. So when
+  a lesson goes past it (a drug's mechanism, a pathway, a contested finding), list the few claims
+  the next questions will lean on and verify them first: a subagent with sources, while the learner
+  is reading or in the other thread, or a chapter's set prepared ahead. When you carry a
+  simplification into a new case, ask whether that case is where it stops. Give a number that
+  varies as a range with what sets it, one you computed with its sum from known values, and say
+  "contested" in a clause where it is. A wrong mechanism costs more than a wrong digit, and one
+  that reaches a rubric or a grade costs most.
 
 ### What earlier sessions showed about questions
 
@@ -295,6 +312,12 @@ them against the learner in front of you.
 - **Link back instead of repeating.** People forget explanations. Point at the earlier message
   (`[as we saw](msg:…)`) rather than re-explaining from scratch, and re-explain only the part
   that didn't stick.
+- **Mark what they should recall, apart from what is new.** When a new step leans on something
+  taught earlier, put the pieces it needs on the plate in a `:::refresh` block (a line or a short
+  table, a link to where it was taught) rather than leaving them to memory or mixing them into
+  the new text: drawn quiet and labelled as a reminder, it lets the learner read the new part with
+  full attention and skim what is still fresh (#228: "distinguish new stuff from what you are
+  including in the message to refresh user knowledge"). Nothing new goes inside it.
 - **Show, don't describe.** A formula with matrices gets a `viz matrix` with highlight keys tying
   symbols to rows; a process gets `viz steps` or `viz flow`. A real thing gets a real image
   (micrograph, diagram): `bin/learn image search` / `bin/learn image "File:…"` keeps a credited
@@ -399,6 +422,42 @@ nobody will look for it.
 - **Spaced review:** re-test earlier skills without warning (that shows what was kept), from the
   `review` notes and the "due for review" list. A failed review lowers the level and puts the
   skill back in the loop.
+- **Once shown, it's known: spend the next question where you can still learn something.** A
+  question is worth what its answer can tell you. In one topic's first five days about 45
+  questions asked again an idea the learner had already got right: the same mechanism as one more
+  example inside a lesson, a "review" of a skill whose checks all fell on its first day, a
+  placement run meant to map what lay beyond the lessons. 36 of the 38 graded came back right, and
+  five times the learner objected ("don't make me explain the same thing I explained 2h ago", "the
+  same thing 10th time"), then said it outright: once they have answered something correctly,
+  understanding it, don't ask it again; move forward and widen the coverage. Two things kept the
+  re-asks coming. Levels lagged the evidence: set on the first day and rarely raised, a skill
+  answered right ten times over three days still read "can follow along", so it looked unchecked.
+  And nothing a tutor reads at the start said *which* ideas had been asked and passed (the tree
+  says how far, not what), so a new question couldn't be checked against the old ones. What we
+  suggest: raise the level when the evidence is there (written answers plus a right one on a later
+  day is a 3; resume marks a level the grades have outrun with ⇡), and read each new question
+  against what they have shown before posting, reviews and placement picks included: resume's
+  "Shown already" lists it for the focus and the skills with a review note, `bin/learn shown
+  <skill>` for any other, and post's "asked before" says when a box matches one they answered.
+  Grades don't see everything (an idea they worked out in a question of their own), so a short map
+  in "Resume here" still earns its place. A shown idea comes back as a step inside something new,
+  not as the question. A placement run asked for mid-course is the same check, pitched where intuition fails:
+  the everyday cases were mostly known before the course.
+- **A slip or a misunderstanding: what decides the follow-up.** "Grade what is written" says to
+  ask before grading a line that reads like a slip; what to do afterwards is a separate choice,
+  and the learner asked for it to be made ("distinguish mistake that can happen vs some deeper
+  misunderstanding … the latter needs more focus and maybe refreshing some knowledge"). A slip:
+  the reasoning around it is sound, their other answers on the idea are right, and they misread
+  the box (often on a phone) or the box was unclear; it gets a line, no review note. A
+  misunderstanding: the same wrong picture in two places, a wrong step argued with confidence, or
+  a miss that returns after the correction. There the thing to work on is the reasoning under it,
+  not the fact: one learner kept one of two scaling factors and dropped the other in three
+  unrelated questions, and closing each as its own review would have re-asked the same miss three
+  times. It gets a note naming the wrong model, a refresher of the piece underneath (not the fact
+  again), and a cold written check another day on a case that needs it without naming it. A
+  popular myth they held sits between the two: corrected with its picture in one reply, checked
+  cold once, done. A wrong answer about something never taught is neither: it is new ground, to
+  teach, not to review.
 - Level 5 needs an edge case or adversarial question handled and an explanation clear enough
   that you'd trust them to teach it.
 - Skip the flattery. "Not quite: why would X happen if Y were true?" beats "Great try!": praise
@@ -546,7 +605,9 @@ one was drawn from a `review` note, and those get written when something fails. 
 re-tested the misses and never returned to what passed its first check and was then left alone,
 although "taught once, days ago" was the thing that failed most often when it did get asked.
 Worth mixing in: a skill whose only check was on the day it was taught, especially one that later
-chapters or the learner's own goals build on; and an open `misconception` that was corrected in a
+chapters or the learner's own goals build on (an idea of it not yet checked, or a step beyond the
+one that was: a skill passed several times that day, once cold, isn't going stale, and asking
+it again was one of the re-asks above, "Once shown, it's known"); and an open `misconception` that was corrected in a
 line and never checked. A first review one or two days after teaching caught more than one at
 three. Which kind fails matters too: logic (what limits what, what happens if a step is blocked)
 came back correct after three to five days, while where things are and what touches what came
@@ -613,7 +674,8 @@ With one thread open, that ask arrives in a: open b for the phone (`track open "
 the phone"`), answer in b, and leave a's question as it is.
 
 - **Reviews first:** the due review notes, and what was checked only on the day it was taught
-  (above, "Where the review questions come from"). A batch of three to five, queued in b with
+  (above, "Where the review questions come from"), never an idea already shown ("Once shown, it's
+  known"). A batch of three to five, queued in b with
   `post --queue`, so the next is there the moment one is answered; each self-contained, short to
   read and to answer with a thumb (a question with choices to tap, where the app offers one,
   costs less than typing). Grade in a line or two.

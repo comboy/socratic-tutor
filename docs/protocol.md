@@ -188,10 +188,18 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   queued review question (`--queue`) needs nothing when right (the app shows the next one held),
   a short why when wrong. Their
   why can change the verdict (right pick, wrong reason): `bin/learn grade <id> partial --note …`.
-  Without `--key` a pick is an answer like any, graded by you. `post` refuses a choice it can't
-  use (one option, an `[x]` in the text, a key naming no option, two keys for a pick-one
-  question); `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
-  with the options. `resume`, `pending` and `show` (stderr) print it.
+  Without `--key` a pick is an answer like any, graded by you. The app offers "I don't know" and
+  "Not sure" under every choice question, so don't write an "I don't know" option: "I don't know"
+  comes graded `skipped` (`wait` prints `"I DON'T KNOW"`; on a cold review of something taught,
+  `grade <id> wrong` keeps the forgetting in the stats), and "not sure" comes marked on the pick
+  (`MARKED "NOT SURE"`: a right pick may be a guess). Words the learner types on an open choice
+  question reach you as an `ask` when they said it was a remark, or a question about it before
+  picking: answer it, the question stays open. `post` refuses a choice it can't
+  use (one option, an `[x]` in the text, a key naming no option or the "I don't know" one, two
+  keys for a pick-one question) and warns when the keyed option is the longest or its letter keeps
+  coming back; `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
+  with the options (silently, while the question is still held in the queue). `resume`, `pending`
+  and `show` (stderr) print it.
 - `--track a|b`: with two threads open, the thread this message belongs to (required then). The
   reply link, the grade and the pending question are that thread's (a grade for a message from
   the other thread: `--grade-of`, above).
@@ -216,7 +224,11 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   held. `resume` and `pending` list held replies, and a held question isn't the pending one until
   it is shown. `--now`: not held, for the rare message that must reach them while they work (a
   correction of the question they are answering; `post --corrects` is better when it fits).
-  One thread: nothing is held.
+  One thread: nothing is held. On the phone (from the app's note that it opened, or a message
+  sent from it, until a key, click or message at the computer) only thread b's questions count,
+  since the phone shows b alone: a's desk question holds nothing back in b, and the reply to
+  their answer in b comes at once (#220). A correction (`--corrects`) of a message still held is silent: the
+  learner never sees the first wording.
 - `--queue --expect "…"`: a review question prepared ahead, for the second thread (`--track b`
   is implied; two threads must be open). The app holds it: the learner sees one queued question
   at a time, in the order posted, only when the thread has no other open question, and (like a
@@ -286,7 +298,7 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   skill that way).
 
 Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`):
-`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::private` callouts ·
+`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::refresh Title` / `:::private` callouts ·
 `$…$` and `$$…$$` KaTeX with `\k{key}{tex}` highlight keys · `{{text|key}}` linked highlighting
 (everything sharing a key lights up together, so connect prose ↔ formula ↔ matrix rows) ·
 `[text](msg:2026-11-13.42)` (`msg:<topic>/<id>` for another topic's), `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·

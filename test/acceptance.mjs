@@ -452,7 +452,39 @@ async function main() {
     assert(/ask one cold review in the thread they are in, self-contained: the oldest due is n1 \[4\.3\]/.test(r), 'the oldest due review named: ' + r.split('\n')[2]);
     // skills checked on one day only and never since, oldest first; one with an open review note is not repeated here
     const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
-    assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n/.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('6.1 ') && !/^  4\.3 /m.test(stale), 'going stale: ' + stale);
+    // (6.1, one check but level 3, isn't: shown is known, #228); each carries what was asked
+    assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n      asked: 01-05\.2 /.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('4.2 ') && !/^  (4\.3|6\.1) /m.test(stale), 'going stale: ' + stale);
+    assert(/^      asked: 01-06\.14 \(skipped\) /m.test(stale), 'a miss is marked: ' + stale);
+  });
+  await test('resume: what the learner has shown (#228): a level behind the grades is flagged in the tree, the focus skills list their right answers, a skill whose one day was all right is not "going stale"; `shown` lists any skill', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-shown-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[349], LEARN_SESSION: '' };
+    const run = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8' });
+    try {
+      // 3.2: right in writing on two days (2026-01-05.10, 2026-01-06.2), its level put back to 2; the focus on its chapter
+      const tf = path.join(copy, 'topics/demo/topic.json'), meta = JSON.parse(fs.readFileSync(tf, 'utf8'));
+      const walk = (ss, fn) => { for (const s of ss || []) { fn(s); walk(s.children, fn); } };
+      walk(meta.skills, s => { if (s.id === '3.2') s.level = 2; });
+      meta.focus = '3';
+      fs.writeFileSync(tf, JSON.stringify(meta, null, 2));
+      // 1.1: a second check on its one day, right too
+      fs.appendFileSync(path.join(copy, 'topics/demo/journal/2026-01-05.jsonl'), [
+        { id: '2026-01-05.90', ts: '2026-01-05T12:00:00.000Z', role: 'tutor', kind: 'message', text: ':::question\nInto how many tokens is "unbelievable" likely split?\n:::', question: true, skills: ['1.1'], expect: 'Two or three subword pieces' },
+        { id: '2026-01-05.91', ts: '2026-01-05T12:01:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-05.90', text: 'two or three pieces' },
+        { id: '2026-01-05.92', ts: '2026-01-05T12:02:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-05.91', questionId: '2026-01-05.90', verdict: 'correct', skill: '1.1', note: 'subwords' },
+      ].map(e => JSON.stringify({ ...e, topic: 'demo' })).join('\n') + '\n');
+      const r = run('resume', 'demo');
+      assert(/^    3\.2  Softmax & temperature  2 .*⇡3: 2 right on 2 days$/m.test(r) && /^  ⇡n: the grades support level n .*bin\/learn level demo 3\.2/m.test(r), 'the level nudge: ' + r.slice(r.indexOf('## Skill tree'), r.indexOf('## Skill tree') + 1500));
+      assert(!/⇡\d/.test(r.split('\n').filter(l => /^    (6\.2|4\.1|1\.1) /.test(l)).join('\n')), 'no nudge where the level already matches or the last grade was a miss');
+      const shown = (r.match(/## Shown already[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
+      assert(/^  3\.2 Softmax & temperature: 01-05\.10 .* · 01-06\.2 /m.test(shown) && !/^  3\.1 /m.test(shown), 'shown already: ' + shown);
+      const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
+      assert(!/^  1\.1 /m.test(stale) && /^  4\.2 /m.test(stale), 'two right on its one day: not going stale: ' + stale);
+      const s = run('shown', 'demo', '4');
+      assert(/^4\.1 Q\/K\/V & dot-product scores \(level 2; 1 right of 3 graded, on 1 day\)\n  2026-01-06\.5 wrong: /m.test(s) && /^  2026-01-06\.10 right: /m.test(s) && /^4\.2 Multi-head attention/m.test(s), s);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('the data repo is pushed to its remote: in the background after bin/learn commit, and by bin/learn push; a failed push is one needs-you item, closed by itself when a push works again', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-push-')), home = path.join(dir, 'home'), bare = path.join(dir, 'remote.git');
@@ -1135,7 +1167,7 @@ async function main() {
   const cardState = sel => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el && { live: el.classList.contains('live'), answered: el.classList.contains('answered'), multi: el.classList.contains('multi'),
     cards: [...el.querySelectorAll('.choice')].map(b => b.dataset.c + (b.classList.contains('on') ? '+on' : '') + (b.classList.contains('picked') ? '+picked' : '') + (b.classList.contains('right') ? '+right' : '') + (b.classList.contains('wrong') ? '+wrong' : '') + (b.disabled ? '' : '+live')).join(' '),
     send: el.querySelector('.choice-send')?.textContent || null }; })()`);
-  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px), one tap picks, a second sends "b) …" with the why from the box; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
+  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px; on the phone only in the message), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     const before = journal().length;
     // refused: a key naming no option, an "[x]" in the text, one option, two keys for a pick-one question, a key with no question
@@ -1173,6 +1205,8 @@ async function main() {
       const fit = await page.eval(`(() => { const w = document.querySelector('${T}').getBoundingClientRect(); return [...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), full: b.classList.contains('choice-send') || Math.abs(r.width - w.width) < 1 }; }); })()`);
       assert(await page.eval(`document.documentElement.classList.contains('phone') && document.body.classList.contains('left-closed') && !document.body.classList.contains('dock-open')`), 'the phone layout, the panels closed');
       assert(fit.every(x => x.h >= 44 && x.l >= 0 && x.r <= 380 && x.full), 'cards at 380 px: ' + JSON.stringify(fit));
+      // the box doesn't repeat a choice question on the phone (#225): the cards stand whole above it
+      await page.waitFor(`!document.querySelector('#composer .box-q') && !document.querySelector('#composer .hideq') && document.querySelector('#composer .goq')`, { timeout: 3000 });
       await page.shot('choice-narrow');
     } finally { await page.size(1400, 900); await sleep(300); }
     // one tap picks (both copies say so, and the box's Send), another card moves the pick
@@ -1183,9 +1217,16 @@ async function main() {
     assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b' && box.cards === c.cards, JSON.stringify({ c, box }));
     assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && /softmax/.test(document.querySelector('#composer .pick-chip').textContent)`), 'the box says the pick');
     await page.shot('choice-picked');
-    // a line of why in the box, then the second tap on the same card sends both
+    // a line of why in the box; a second tap on the same card sends nothing (#215: a slip of the
+    // thumb sent a wrong answer); Send asks whether the words go with b, and its button sends both
     await page.click('#answerBox'); await page.type('it normalises the scores');
     await tap(`${T} .choice[data-c="b"]`);
+    await sleep(300);
+    assert(!journal().some(e => e.role === 'user' && e.replyTo === q.id) && (await cardState(T)).cards === 'a+live b+on+live c+live', 'a second tap on the picked card sent it');
+    await tap(`${T} .choice-send`);
+    await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')?.textContent === 'Send b' && document.querySelector('#composer .choice-ask .ca-remark')?.textContent === 'Ask first'`);
+    assert(!journal().some(e => e.role === 'user' && e.replyTo === q.id), 'sent before the learner said how');
+    await page.click('#composer .choice-ask .ca-answer');
     const a = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q.id), 'the answer');
     assert(a.text === 'b) softmax, with $e^x$\n\nit normalises the scores' && JSON.stringify(a.choice) === '["b"]', JSON.stringify(a));
     const g = journal().find(e => e.kind === 'grade' && e.target === a.id);
@@ -1229,19 +1270,37 @@ async function main() {
     assert(r2.status === 0 && /choice: 2 options \(a, b, pick one\), no --key/.test(r2.stdout), r2.stdout);
     const q2 = journal().at(-1), T2 = `[id="m-${q2.id}"] .choices`;
     await page.waitFor(`document.querySelectorAll('${T2}.live .choice').length === 2`);
-    await tap(`${T2} .choice[data-c="a"]`); await tap(`${T2} .choice[data-c="a"]`);
+    await tap(`${T2} .choice[data-c="a"]`); await tap(`${T2} .choice-send`);
     const a2 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q2.id), 'the answer');
     assert(a2.text === 'a) the cache' && JSON.stringify(a2.choice) === '["a"]', JSON.stringify(a2));
     const g2 = await until(() => journal().find(e => e.kind === 'grade' && e.target === a2.id), 'the tutor\'s grade');
     assert(!g2.by && !g2.right, 'graded by the tutor: ' + JSON.stringify(g2));
     await page.waitFor(`document.querySelector('${T2}.answered .choice.picked[data-c="a"]')`);
     assert(!(await cardState(T2)).cards.includes('right'), 'no key: right or wrong is not drawn');
-    // a free answer, nothing picked: an ordinary answer, no grade from the key
+    // words, nothing picked: Send asks whether they are the answer (#222: a remark about the question
+    // before closed the next one twice in an evening). "No, a remark" sends them as an ask and the
+    // question stays open; "Yes, my answer" sends an ordinary answer, no grade from the key
+    const q3r = choicePost(':::question\nWhich layer?\n- [ ] the first\n- [ ] the last\n:::', '--key', 'b');
+    await page.waitFor(`document.querySelectorAll('[id="m-${journal().at(-1).id}"] .choices.live .choice').length === 2`);
+    await page.click('#answerBox'); await page.type('about the one before: why was it the cache');
+    await page.key('Enter', { meta: true });
+    await page.waitFor(`/Which layer\\?/.test(document.querySelector('#composer .choice-ask')?.textContent || '')`);
+    await page.key('Enter', { meta: true });   // (again: still asks, never the answer by itself)
+    await sleep(300);
+    assert(q3r.status === 0 && !journal().some(e => e.role === 'user' && e.text?.includes('why was it the cache')), 'sent before the learner said how');
+    await page.click('#composer .choice-ask .ca-remark');
+    const rm = await until(() => journal().find(e => e.role === 'user' && e.text?.includes('why was it the cache')), 'the remark');
+    assert(rm.kind === 'ask' && !rm.replyTo, 'a remark: ' + JSON.stringify(rm));
+    assert(await page.eval(`!document.querySelector('#composer .choice-ask') && document.querySelector('#answerBox').value === ''`), 'the box after a remark');
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === rm.id), 'the tutor\'s reply to the remark');
+    // (the fake tutor's reply asks a question of its own: the choice question again, to answer in words)
     choicePost(':::question\nWhich layer?\n- [ ] the first\n- [ ] the last\n:::', '--key', 'b');
     const q3 = journal().at(-1);
     await page.waitFor(`document.querySelectorAll('[id="m-${q3.id}"] .choices.live .choice').length === 2`);
     await page.click('#answerBox'); await page.type('neither, it depends on the depth');
     await page.key('Enter', { meta: true });
+    await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')`);
+    await page.click('#composer .choice-ask .ca-answer');
     const a3 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q3.id), 'the free answer');
     assert(a3.text === 'neither, it depends on the depth' && !a3.choice, JSON.stringify(a3));
     await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a3.id), 'the tutor\'s reply');
@@ -1295,11 +1354,109 @@ async function main() {
       await tap(`${B} .choice[data-c="a"]`);
       await page.click('#answerBox'); await page.type('? and when is it not');
       await page.key('Enter', { meta: true });
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')?.textContent === 'Send a'`);
+      await page.click('#composer .choice-ask .ca-answer');
       const a6 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q6.id), 'the answer');
       assert(a6.kind === 'answer' && a6.text === 'a) first\n\n? and when is it not' && JSON.stringify(a6.choice) === '["a"]', JSON.stringify(a6));
       assert(journal().some(e => e.kind === 'grade' && e.target === a6.id && e.by === 'key' && e.verdict === 'correct'), 'graded from the key');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a6.id), 'the tutor\'s reply');
     } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
+  await test('choice question: "I don\'t know" is a skip with the right option shown, "Not sure" goes with the pick to the tutor, a tutor\'s own "I don\'t know" option is read the same; post warns when the key is the longest option or keeps its letter', async () => {
+    if (!(await page.eval('location.hash')).startsWith('#/demo/learn')) await page.nav(`${BASE}/#/demo/learn`, 900);
+    // post: what the options' form gives away (#221, #213), warned and posted; the key on "I don't know" refused
+    const long = choicePost(':::question\nWhich one?\n- [ ] red\n- [ ] the blue one, since it scatters most and so fills the sky\n- [ ] green\n:::', '--key', 'b');
+    assert(long.status === 0 && /warning: the keyed option b is the longest/.test(long.stderr), long.stderr);
+    let r4;
+    for (let i = 0; i < 4; i++) r4 = choicePost(`:::question\nSame place ${i}?\n- [ ] one${i}\n- [ ] two${i}\n- [ ] six${i}\n:::`, '--key', 'b');
+    assert(r4.status === 0 && /warning: b is the key of this question and of the 3 before it/.test(r4.stderr) && !/longest/.test(r4.stderr), r4.stderr);
+    const own = choicePost(':::question\nOwn escape?\n- [ ] yes\n- [ ] no\n- [ ] I don\'t know\n:::', '--key', 'c');
+    assert(own.status !== 0 && /--key names c, which reads "I don't know": a pick of it is recorded as a skip/.test(own.stderr), own.stderr);
+    const ok = choicePost(':::question\nOwn escape?\n- [ ] yes\n- [ ] no\n- [ ] I don\'t know\n:::', '--key', 'a');
+    assert(ok.status === 0 && /note: option c reads "I don't know": the app offers its own/.test(ok.stderr), ok.stderr);
+    const qo = journal().at(-1), TO = `[id="m-${qo.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${TO}.live .choice').length === 3`);
+    // a tutor's own "I don't know" option: drawn apart, no second one from the app; picked, a skip
+    assert(await page.eval(`document.querySelector('${TO} .choice[data-c="c"]').classList.contains('idk') && !document.querySelector('${TO} .choice-idk') && !!document.querySelector('${TO} .choice-unsure')`), 'own idk option');
+    await tap(`${TO} .choice[data-c="c"]`); await tap(`${TO} .choice-send`);
+    const ao = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qo.id), 'the pick of the own option');
+    const go = await until(() => journal().find(e => e.kind === 'grade' && e.target === ao.id), 'its grade');
+    assert(go.by === 'key' && go.verdict === 'skipped' && /said "I don't know"; the key is a/.test(go.note), JSON.stringify(go));
+    await page.waitFor(`document.querySelector('${TO}.answered .choice.picked.idk[data-c="c"]') && document.querySelector('${TO} .choice.right[data-c="a"]') && !document.querySelector('${TO} .choice.wrong')`);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ao.id), 'the tutor\'s reply');
+    // the app's own "I don't know": picked, then sent with Send; a skip, the right option shown
+    choicePost(':::question\nWhich colour is the sky?\n- [ ] red\n- [ ] blue\n- [ ] green\n:::', '--key', 'b');
+    const qi = journal().at(-1), TI = `[id="m-${qi.id}"] .choices`;
+    await page.waitFor(`document.querySelector('${TI}.live .choice-idk')`);
+    await tap(`${TI} .choice[data-c="a"]`); await tap(`${TI} .choice-idk`);
+    let c = await cardState(TI);
+    assert(c.cards === 'a+live b+live c+live' && c.send === 'Send: I don’t know', 'I don\'t know takes the pick back: ' + JSON.stringify(c));
+    await page.shot('choice-idk');
+    await tap(`${TI} .choice-send`);
+    const ai = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qi.id), 'the answer');
+    assert(ai.kind === 'answer' && ai.idk === true && !ai.choice && ai.text === 'I don’t know', JSON.stringify(ai));
+    const gi = await until(() => journal().find(e => e.kind === 'grade' && e.target === ai.id), 'its grade');
+    assert(gi.by === 'key' && gi.verdict === 'skipped' && JSON.stringify(gi.right) === '["b"]', JSON.stringify(gi));
+    await page.waitFor(`document.querySelector('${TI}.answered .choice.right[data-c="b"]') && /I don’t know/.test(document.querySelector('${TI} .choice-said')?.textContent || '')`);
+    const wi = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${ai.id}`)), 'what wait printed');
+    assert(/"I DON'T KNOW" \(recorded by the app as skipped\)/.test(wi.out) && !/GRADED BY THE APP/.test(wi.out), wi.out);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ai.id), 'the tutor\'s reply');
+    // "Not sure", marked before the pick: sent with it, in the words and as a flag; the key's verdict stands
+    choicePost(':::question\nWhich is warmer?\n- [ ] the sun\n- [ ] the moon\n:::', '--key', 'a');
+    const qu = journal().at(-1), TU = `[id="m-${qu.id}"] .choices`;
+    await page.waitFor(`document.querySelector('${TU}.live .choice-unsure')`);
+    await tap(`${TU} .choice-unsure`); await tap(`${TU} .choice[data-c="a"]`);
+    assert(await page.eval(`document.querySelector('${TU} .choice-unsure').getAttribute('aria-pressed') === 'true'`), 'not sure stays marked');
+    await tap(`${TU} .choice-send`);
+    const au = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qu.id), 'the answer');
+    assert(au.unsure === true && JSON.stringify(au.choice) === '["a"]' && au.text === 'a) the sun\n\n(not sure)', JSON.stringify(au));
+    const gu = await until(() => journal().find(e => e.kind === 'grade' && e.target === au.id), 'its grade');
+    assert(gu.verdict === 'correct' && gu.unsure === true && /picked a \(not sure\)/.test(gu.note), JSON.stringify(gu));
+    const wu = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${au.id}`)), 'what wait printed');
+    assert(/picked a \(not sure\), key a/.test(wu.out) && /MARKED "NOT SURE"/.test(wu.out), wu.out);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === au.id), 'the tutor\'s reply');
+    // the server keeps "I don't know" only for a choice question, "not sure" only with a pick
+    const s1 = await api('/api/send', { topic: 'demo', kind: 'answer', text: 'I don’t know', replyTo: journal().filter(e => e.question && !/- \[ \]/.test(e.text)).at(-1).id, idk: true, unsure: true });
+    assert(!s1.idk && !s1.unsure, JSON.stringify(s1));
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === s1.id), 'the tutor\'s reply');
+  });
+  // On the phone, words typed on an open choice question: "answer or remark?" before anything is
+  // sent (#222), and a pick with a question in the words can wait for the answer (#223)
+  await test('choice question on the phone: Send asks "your answer, or a remark?" for words with no pick, "ask first?" for words with a pick; the remark leaves the question open', async () => {
+    if (!(await page.eval('location.hash')).startsWith('#/demo/learn')) await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.size(380, 800); await sleep(400);
+    try {
+      choicePost(':::question\nBy what factor does the pull change at half the distance?\n- [ ] about 2 times\n- [ ] about 4 times\n- [ ] about 8 times\n:::', '--key', 'b');
+      const q = journal().at(-1), T = `[id="m-${q.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T}.live .choice').length === 3 && !document.querySelector('#composer .box-q')`);
+      await page.click('#answerBox'); await page.type('the paint one: I read the black plate as bare metal');
+      await page.click('#composer .send-btn');
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-remark')`);
+      const fit = await page.eval(`[...document.querySelectorAll('#composer .choice-ask .btn')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right) }; })`);
+      assert(fit.length === 2 && fit.every(x => x.h >= 42 && x.l >= 0 && x.r <= 380), 'the two answers, a thumb\'s size: ' + JSON.stringify(fit));
+      await page.shot('choice-ask-phone');
+      await page.click('#composer .send-btn');   // (Send again: still asks)
+      await sleep(300);
+      assert(!journal().some(e => e.role === 'user' && /bare metal/.test(e.text || '')), 'Send again sent it');
+      await page.click('#composer .choice-ask .ca-remark');
+      const rm = await until(() => journal().find(e => e.role === 'user' && /bare metal/.test(e.text || '')), 'the remark');
+      assert(rm.kind === 'ask' && !rm.replyTo, JSON.stringify(rm));
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === rm.id), 'the tutor\'s reply');
+      // a pick and a question in the words: "Ask first" sends the words alone, nothing graded
+      choicePost(':::question\nAnd at a third of the distance?\n- [ ] about 3 times\n- [ ] about 9 times\n- [ ] about 27 times\n:::', '--key', 'b');
+      const q2 = journal().at(-1), T2 = `[id="m-${q2.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T2}.live .choice').length === 3`);
+      await tap(`${T2} .choice[data-c="b"]`);
+      await page.click("#answerBox"); await page.type("clarify please: does the mass change too");
+      await tap(`${T2} .choice-send`);
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-remark')?.textContent === 'Ask first'`);
+      await page.shot('choice-ask-first-phone');
+      await page.click('#composer .choice-ask .ca-remark');
+      const ask = await until(() => journal().find(e => e.role === 'user' && /does the mass change/.test(e.text || '')), 'the ask');
+      assert(ask.kind === 'ask' && !ask.choice && !journal().some(e => e.role === 'user' && e.replyTo === q2.id), JSON.stringify(ask));
+      assert(!journal().some(e => e.kind === 'grade' && e.questionId === q2.id), 'graded before the clarification');
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ask.id), 'the tutor\'s reply');
+    } finally { await page.size(1400, 900); await sleep(300); }
   });
   await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
     const code = "const S = require('./app/store'); const T = require('./app/session'); let i = 0; const ts = () => new Date(Date.now() - 600e3 + 1000 * i++).toISOString();"
@@ -2090,6 +2247,8 @@ async function main() {
     const r2 = await answer('ctx two');
     const folded = await ctxOf(r2.reply.id);
     assert(folded.handle === `re: Fake follow-up question after ${r1.sent.id}?` && !folded.open, 'adjacent: folded to a handle: ' + JSON.stringify(folded));
+    // (settled first: a handoff divider or a late message arriving moves the conversation under a click)
+    await page.eval(`document.querySelector('[id="m-${r2.reply.id}"] .re-handle').scrollIntoView({ block: 'center' })`); await sleep(300);
     await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
     const opened = await ctxOf(r2.reply.id);
     assert(opened.open && /^Question Fake follow-up question after/.test(opened.rows[0]) && /^You said ✓ Correct ctx two$/.test(opened.rows[1]), 'opened by hand: ' + JSON.stringify(opened));
@@ -2830,7 +2989,7 @@ async function main() {
       const b = idOf(learn('note', 'question', '--topic', 'demo', '--needs', '1.1,1.2,1.3', '--short', 'merges of the most frequent pairs, see [BPE](term:BPE)', '--answer', '2026-01-05.5', '--remark', 'the full story is chapter 1', 'How is the vocabulary chosen in the first place?'));
       const c = idOf(learn('note', 'question', '--topic', 'demo', '--ref', '2026-01-06.15', '--by', '2026-01-06.17', '--short', 'no: each head has its own pattern', 'Are more heads just faster?'));
       await page.nav(`${BASE}/#/demo/wiki/questions`, 900);
-      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.views button.on')?.dataset.view === 'questions'`, { timeout: 4000 });
+      await page.waitFor(`document.querySelectorAll('.q-card').length === 3 && document.querySelector('.views a.on')?.dataset.view === 'questions'`, { timeout: 4000 });
       const card = id => `document.querySelector('.q-card[data-id="${id}"]')`;
       const A = await page.eval(`(() => { const c = ${card(a)}; return { cls: c.className, sec: c.closest('.q-sec')?.querySelector('.gl-letter').textContent, text: c.innerText, pips: c.querySelectorAll('.q-pips i').length, on: c.querySelectorAll('.q-pips i.on').length, blocks: [...c.querySelectorAll('.q-block')].map(x => x.querySelector('.lv').textContent + (x.classList.contains('met') ? '+' : '-')).join(' ') }; })()`);
       assert(/qs-waiting/.test(A.cls) && /^Waiting for building blocks/.test(A.sec) && /1 of 2 building blocks in place/.test(A.text) && A.pips === 2 && A.on === 1 && A.blocks === '2+ 1-' && /asked Jan 5/.test(A.text), JSON.stringify(A));
@@ -3011,16 +3170,16 @@ async function main() {
   });
   await test('Questions in the top bar: a button like the other views, with the count of kept questions still open; 6 opens it; the old wiki link leads there; the bar fits a narrow window', async () => {
     const nf = path.join(HOME, 'topics/demo/notes.json'), notes0 = fs.readFileSync(nf, 'utf8');
-    const btn = `document.querySelector('.views button[data-view="questions"]')`;
+    const btn = `document.querySelector('.views a[data-view="questions"]')`;
     try {
       await page.nav(`${BASE}/#/demo/learn`, 900);
       assert(await page.eval(`!!${btn} && !${btn}.querySelector('.count')`), 'the button is there, with no count while nothing is kept');
       learn('note', 'question', '--topic', 'demo', '--needs', '1.1', 'Why does only the gap between two logits matter?');
       await page.waitFor(`${btn}.querySelector('.count')?.textContent === '1'`, { timeout: 5000 });
       await page.eval(`${btn}.click()`);
-      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1 && !document.querySelector('.views button[data-view="wiki"]').classList.contains('on')`, { timeout: 4000 });
-      await page.eval(`document.querySelector('.views button[data-view="notebook"]').click()`);
-      await page.waitFor(`/^#\\/demo\\/notebook/.test(location.hash) && document.querySelector('.views button[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
+      await page.waitFor(`location.hash === '#/demo/questions' && ${btn}.classList.contains('on') && document.querySelectorAll('.q-card').length === 1 && !document.querySelector('.views a[data-view="wiki"]').classList.contains('on')`, { timeout: 4000 });
+      await page.eval(`document.querySelector('.views a[data-view="notebook"]').click()`);
+      await page.waitFor(`/^#\\/demo\\/notebook/.test(location.hash) && document.querySelector('.views a[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
       await page.eval(`document.activeElement?.blur()`);
       await page.key('6');
       await page.waitFor(`location.hash === '#/demo/questions' && document.querySelectorAll('.q-card').length === 1`, { timeout: 3000 });
@@ -3032,7 +3191,7 @@ async function main() {
       // a narrow window: every control of the bar is inside it, nothing is clipped or wraps
       for (const w of [1100, 900]) {
         await page.size(w, 800); await sleep(300);
-        const bar = await page.eval(`(() => { const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views button')].some(b => b.offsetHeight > 30) }; })()`);
+        const bar = await page.eval(`(() => { const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views a')].some(b => b.offsetHeight > 30) }; })()`);
         await page.shot('toolbar-' + w);
         assert(!bar.over && !bar.out.length && bar.h <= 48 && !bar.wrap, `the bar at ${w}px: ` + JSON.stringify(bar));
       }
@@ -3230,7 +3389,7 @@ async function main() {
     await page.waitFor(`location.hash === '#/demo/learn' && document.querySelector('#dock .title-block .sid')`, { timeout: 3000 });
     // the Notebook: old addresses lead there; 5 opens it on the tab used last
     await page.nav(`${BASE}/#/demo/wiki/cheatsheet`, 900);
-    await page.waitFor(`location.hash === '#/demo/notebook/cheatsheet' && document.querySelector('.view .tab.on')?.textContent === 'Cheat sheet' && document.querySelector('.views button[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
+    await page.waitFor(`location.hash === '#/demo/notebook/cheatsheet' && document.querySelector('.view .tab.on')?.textContent === 'Cheat sheet' && document.querySelector('.views a[data-view="notebook"]').classList.contains('on')`, { timeout: 3000 });
     await page.nav(`${BASE}/#/demo/wiki/session/2026-01-06`, 900);
     await page.waitFor(`location.hash === '#/demo/notebook/session/2026-01-06' && document.querySelector('.view .tab.on')?.textContent === 'Sessions' && document.querySelectorAll('.reader .msg').length > 5`, { timeout: 3000 });
     await page.nav(`${BASE}/#/demo/notebook/you`, 900);
@@ -3238,9 +3397,73 @@ async function main() {
     await page.eval(`document.activeElement?.blur()`);
     await page.key('5');
     await page.waitFor(`location.hash === '#/demo/notebook' && document.querySelector('.view .tab.on')?.textContent === 'You'`, { timeout: 3000 });
-    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
+    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Recaps|Progress|Skills|Sessions|You|Books|Tutor notes', 'notebook tabs');
     await page.shot('notebook');
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('recaps (#210): the :::recap blocks of a topic by chapter, titled, with what was taught since; the Notebook lists them (newest open, older folded, chapters with none offer to ask) and resume says it per chapter in one line each', async () => {
+    // the reader (web/js/recaps.js): own title, else the first line in plain words; a nested block and a fence stay in the body
+    const code = "import('./web/js/recaps.js').then(R => { const b = R.recapBlocks(['x', ':::recap The pump so far', 'body [s](skill:4.2)', ':::note', 'n', ':::', '```', ':::', '```', 'end', ':::', '', ':::recap', '**Kept short** (a note)', ':::', ':::recap', '- [first](msg:1) item {{q|q}}', ':::'].join('\\n'));"
+      + " const J = [{ id: 'a', ts: '1', role: 'tutor', kind: 'message', text: 'lesson', skills: ['1.1'] }, { id: 'b', ts: '2', role: 'tutor', kind: 'message', text: ':::recap One\\nx\\n:::', skills: ['1.2'] }, { id: 'c', ts: '3', role: 'tutor', kind: 'message', text: 'more', skills: ['1.3'] }, { id: 'd', ts: '4', role: 'tutor', kind: 'message', text: 'app talk :::recap', skills: ['2.1'], meta: true }, { id: 'e', ts: '5', role: 'tutor', kind: 'message', text: 'on 2', skills: ['2.1'] }];"
+      + " const S = [{ id: '1', name: 'One', children: [{ id: '1.1' }, { id: '1.2' }, { id: '1.3' }] }, { id: '2', name: 'Two', children: [{ id: '2.1' }] }, { id: '3', name: 'Three' }];"
+      + " const c = R.recapsByChapter(J, S, { skip: e => e.meta }).chapters.map(c => ({ id: c.id, n: c.recaps.length, lessons: c.lessons, since: c.since }));"
+      + " process.stdout.write(JSON.stringify({ b: b.map(x => [x.title, x.links.join(), /:::note[\\s\\S]*```[\\s\\S]*end$/.test(x.body)]), c })); })";
+    const u = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: CODE, encoding: 'utf8' }));
+    assert(JSON.stringify(u.b) === JSON.stringify([['The pump so far', '4.2', true], ['Kept short', '', false], ['first item q', '', false]]), 'blocks: ' + JSON.stringify(u.b));
+    assert(JSON.stringify(u.c) === JSON.stringify([{ id: '1', n: 1, lessons: 3, since: { n: 1, skills: ['1.3'] } }, { id: '2', n: 0, lessons: 1, since: { n: 1, skills: ['2.1'] } }]), 'chapters: ' + JSON.stringify(u.c));
+    // resume: one line per chapter taught
+    const r = learn('resume', 'demo'), sec = r.slice(r.indexOf('## Recaps by chapter'), r.indexOf('\n## ', r.indexOf('## Recaps by chapter') + 5));
+    assert(/^  3 Next-token prediction: last 2026-01-05\.16 "Text → tokens → IDs; the ID is only a row number"; since: \d+ lessons? on 3\./m.test(sec)
+      && /^  4 Attention: last 2026-01-06\.17 "Attention: q · k scores → softmax → weighted sum of v"; since: /m.test(sec)
+      && /^  1 Tokenization: none yet; \d+ lessons? on [\d., ]*1\.1/m.test(sec) && sec.split('\n').length <= 8 && sec.length < 1200, sec);
+    // the Notebook's tab: a sheet per chapter with recaps, in tree order, the newest whole; the rest offer to ask for one
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    const v = await page.waitFor(`(() => { const ch = [...document.querySelectorAll('.rc-chapter')]; if (ch.length < 2) return null;
+      return { ch: ch.map(c => c.querySelector('.group-h .sid').textContent), open: ch.map(c => !!c.querySelector('.rc-open .rc-body .md li')), title: ch[1].querySelector('.rc-title').textContent,
+        link: ch[0].querySelector('a.rc-from')?.getAttribute('href'), none: [...document.querySelectorAll('.rc-none .rc-row .sid')].map(x => x.textContent), ask: !!document.querySelector('.rc-none .rc-row .btn.writes') }; })()`, { timeout: 4000 });
+    assert(v.ch.join() === '3,4' && v.open.every(Boolean) && v.title === '' && /#\/demo\/learn\/m\/2026-01-05\.16$/.test(v.link) && v.none.includes('1') && v.ask, JSON.stringify(v));   // (shown whole and untitled: its first line is the title)
+    await page.shot('notebook-recaps');
+    // a newer one with a title of its own: first, whole, titled; the older one folds under its first line
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.1'], { env: ENV, stdio: 'pipe', input: ':::recap\n- The membrane is **two layers** of lipid.\n:::', encoding: 'utf8' });
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.2'], { env: ENV, stdio: 'pipe', input: 'Where we are.\n\n:::recap Cell structure so far\n| part | does |\n|---|---|\n| membrane | keeps the inside in |\n:::', encoding: 'utf8' });
+    await page.nav(`${BASE}/#/cells/notebook/recaps`, 1200);
+    const w = await page.waitFor(`(() => { const c = document.querySelector('.rc-chapter'), it = c && [...c.querySelectorAll('.rc-item')]; if (!it || it.length < 2) return null;
+      return { titles: it.map(x => x.querySelector('.rc-title').textContent), open: it[0].matches('.rc-open') && !!it[0].querySelector('table'), folded: it[1].matches('details') && !it[1].open, since: c.querySelector('.group-h .group-note').textContent, ask: !!c.querySelector('.group-h .btn') }; })()`, { timeout: 4000 });
+    assert(w.titles.join('|') === 'Cell structure so far|The membrane is two layers of lipid' && w.open && w.folded && w.since === 'nothing taught since the last recap' && !w.ask, JSON.stringify(w));
+    await page.dark(false); await sleep(250);
+    await page.shot('notebook-recaps-light');
+    await page.dark(true);
+    // a narrow screen: nothing runs off it sideways (the chapter's band shortens its note, the tabs lose their icons)
+    try {
+      await page.size(380, 800); await sleep(500);
+      const n = await page.eval(`({ wide: Math.max(...[...document.querySelectorAll('.rc-chapter, .rc-chapter .group-h, .view-bar .tabs')].map(e => e.scrollWidth - e.clientWidth)), icons: [...document.querySelectorAll('.view .tab .ico')].filter(i => i.checkVisibility()).length })`);
+      assert(n.wide <= 1 && n.icons === 0, JSON.stringify(n));
+      await page.shot('notebook-recaps-narrow');
+    } finally { await page.size(1400, 900); await sleep(300); }
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    // asking for one sends the action the tutor reads
+    const before = journal().length;
+    await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
+    const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
+    assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
+    const f = path.join(HOME, 'learner', 'reading.md');
+    fs.rmSync(f, { force: true });
+    try {
+      await page.nav(`${BASE}/#/demo/notebook/reading`, 1200);
+      assert(await page.waitFor(`/No reading list yet/.test(document.querySelector('.view-body')?.innerText || '')`, { timeout: 4000 }), 'empty state');
+      const today = new Date().toISOString().slice(0, 10);
+      fs.writeFileSync(f, ['# Reading', '', 'Picked for a synthetic learner.', '', '## Beyond your topics', '- **A Made-up Atlas**, A. Writer (2001) · added 2020-01-01', '', '  Why you: an old entry.', '',
+        '## How LLMs work (demo)', `- **Invented Machines**, B. Author (2019) · added ${today}`, '', '  Why you: it deepens the attention chapter.', ''].join('\n'));
+      const v = await page.waitFor(`(() => { const md = document.querySelector('.reading-md'); if (!md) return null;
+        return { heads: [...md.querySelectorAll('h2')].map(x => x.textContent), lead: /Picked for a synthetic learner/.test(md.querySelector('p')?.textContent || ''), news: [...md.querySelectorAll('li.rd-new')].map(li => li.querySelector('strong')?.textContent), at: document.querySelector('.cs-at')?.textContent,
+          added: [...md.querySelectorAll('.rd-added')].map(x => x.textContent.trim()), why: [...md.querySelectorAll('li > p')].filter(p => /^Why you/.test(p.textContent)).length }; })()`, { timeout: 5000 });
+      assert(v.heads.join('|') === 'How LLMs work (demo)|Beyond your topics' && v.lead && v.news.join() === 'Invented Machines' && /updated/.test(v.at || '') && v.added.join('|') === `· added ${today}|· added 2020-01-01` && v.why === 2, JSON.stringify(v));
+      await page.shot('notebook-books');
+    } finally { fs.rmSync(f, { force: true }); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
@@ -3869,6 +4092,127 @@ async function main() {
       await page.front().catch(() => {});
     }
   });
+  await test('the rest of what leads to a place is a link too (#206, #212): the top bar\'s views, the wiki\'s and the notebook\'s tabs, the sidebar\'s skills and reviews, search results, a message\'s skill chips and number, the Questions page\'s message links, the tree\'s and the map\'s nodes; Ctrl or ⌘ (a Mac) with a click is the browser\'s (a new tab), a plain click does what it did, and each looks as it did', async () => {
+    let opened = [];
+    const newTabs = async before => (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+    // a real Ctrl+click (CDP modifiers: 2) on it: the addresses of the tabs it opened
+    const ctrlClick = async sel => {
+      const before = await page.tabs(), at = await page.center(sel);
+      if (!at) throw new Error('nothing to click: ' + sel);
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await newTabs(before)).length, 'a tab opened by Ctrl+click on ' + sel, 5000);
+      const n = await newTabs(before); opened.push(...n); await page.front();
+      return n.map(t => t.url.replace(/^[^#]*/, '')).join(' ');
+    };
+    // ⌘+click (a Mac; Chrome on Linux has no new tab for it): the app leaves it to the browser,
+    // nothing of its own (the default not prevented, the address and the side panel as they were)
+    const metaLeft = sel => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), h0 = location.hash, d0 = document.querySelector('#dock .crumb')?.textContent;
+      let seen = null; const spy = ev => { seen = ev.defaultPrevented; ev.preventDefault(); }; window.addEventListener('click', spy);
+      e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); window.removeEventListener('click', spy);
+      return seen === false && location.hash === h0 && document.querySelector('#dock .crumb')?.textContent === d0; })()`);
+    // a link, with its address, that looks as the button it was: no underline, not the browser's link blue
+    const link = sel => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'none'; const c = getComputedStyle(e);
+      return e.tagName.toUpperCase() + ' ' + e.getAttribute('href') + (c.textDecorationLine !== 'none' ? ' UNDERLINED' : '') + (c.color === 'rgb(0, 0, 238)' ? ' BLUE' : ''); })()`);
+    const crumb = () => page.eval(`(document.querySelector('#dock .crumb b')?.textContent || '') + ' | ' + (document.querySelector('#dock .title-block h2')?.textContent || '') + ' | ' + location.hash`);
+    try {
+      // the top bar: each view a link to this topic's; a plain click goes there; Ctrl and ⌘ are the browser's (#212: "click on wiki with cmd")
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn`, 1200);
+      await page.waitFor(`document.querySelector('.views a.on')?.dataset.view === 'learn'`, { timeout: 5000 });
+      for (const v of ['learn', 'map', 'tree', 'wiki', 'notebook', 'questions']) assert(await link(`.views a[data-view="${v}"]`) === `A #/demo/${v}`, `the top bar's ${v}: ` + await link(`.views a[data-view="${v}"]`));
+      const bar = await page.eval(`(() => { const r = e => e.getBoundingClientRect(), a = document.querySelector('.views a[data-view="wiki"]'), on = document.querySelector('.views a.on'), c = getComputedStyle(a);
+        return { h: r(a).height, inRow: Math.abs(r(a).top - r(on).top) < 1, weight: getComputedStyle(on).fontWeight, ico: !!a.querySelector('.ico') }; })()`);
+      assert(bar.h === 24 && bar.inRow && +bar.weight >= 600 && bar.ico, 'the top bar looks as it did: ' + JSON.stringify(bar));
+      assert(await ctrlClick('.views a[data-view="wiki"]') === '#/demo/wiki', 'Ctrl+click on Wiki: a new tab on the wiki');
+      assert(await page.eval(`location.hash === '#/demo/learn' && document.querySelector('.views a.on').dataset.view === 'learn'`), 'Ctrl+click leaves this tab where it was');
+      assert(await metaLeft('.views a[data-view="wiki"]'), '⌘+click on Wiki is the browser\'s');
+      await page.click('.views a[data-view="wiki"]', 700);
+      assert(await page.eval(`location.hash === '#/demo/wiki' && document.querySelector('.views a.on').dataset.view === 'wiki' && document.body.dataset.view === 'wiki'`), 'a plain click on Wiki opens it here');
+      // the wiki's tabs, and a skill chip in a page row (a link inside the row's link: Ctrl+click opens the chip's)
+      for (const [i, tab] of ['home', 'pages', 'glossary'].entries()) assert(await link(`.view .tabs a.tab:nth-child(${i + 1})`) === `A #/demo/wiki/${tab}`, 'a wiki tab: ' + await link(`.view .tabs a.tab:nth-child(${i + 1})`));
+      assert(await ctrlClick('.view .tabs a.tab:nth-child(3)') === '#/demo/wiki/glossary', 'Ctrl+click on the Glossary tab');
+      await page.click('.view .tabs a.tab:nth-child(2)', 700);
+      assert(await page.eval(`location.hash === '#/demo/wiki/pages' && document.querySelector('.view .tabs a.tab.on')?.textContent === 'Pages'`), 'a plain click on a wiki tab');
+      const psk = await page.eval(`(() => { const c = document.querySelector('.page-list:not(.term-pages) .page-row .chip-skill'); c.id = 'zz-psk'; c.scrollIntoView({ block: 'center' }); return c.textContent; })()`);
+      assert(await link('#zz-psk') === `A #/demo/wiki/skill/${psk}`, 'a skill chip in a page row: ' + await link('#zz-psk'));
+      assert(await ctrlClick('#zz-psk') === `#/demo/wiki/skill/${psk}` && await page.eval(`location.hash === '#/demo/wiki/pages'`), 'Ctrl+click on a skill chip in a page row: the chip\'s address, not the row\'s');
+      await page.click('#zz-psk', 700);
+      assert(await page.eval(`location.hash`) === `#/demo/wiki/skill/${psk}`, 'a plain click on that chip: the skill\'s page');
+      // the notebook's tabs
+      await page.eval(`location.hash = '#/demo/notebook/cheatsheet'`); await sleep(700);
+      assert(await link('.view .tabs a.tab.on') === 'A #/demo/notebook/cheatsheet', 'a notebook tab: ' + await link('.view .tabs a.tab.on'));
+      // the left sidebar: a skill row leads to its wiki page (a plain click: the side panel, as before); its fold button only folds
+      await page.eval(`location.hash = '#/demo/learn'`); await sleep(900);
+      // (the sidebar is drawn again on a click: the row found by its skill)
+      const rowId = await page.eval(`document.querySelector('#left .trow.child .sid').textContent`), row = `#left .trow[href="#/demo/wiki/skill/${rowId}"]`;
+      assert(await link(row) === `A #/demo/wiki/skill/${rowId}`, 'a sidebar row: ' + await link(row));
+      assert(await page.eval(`(() => { const r = document.querySelector(${JSON.stringify(row)}), n = r.querySelector('.name'); return getComputedStyle(r).textAlign === 'left' && n.getBoundingClientRect().left - r.querySelector('.sid').getBoundingClientRect().right < 12; })()`), 'a sidebar row\'s name is where it was, next to its number');
+      await page.click(row, 600);
+      assert((await crumb()).endsWith(`| #/demo/learn`) && (await crumb()).includes(rowId), 'a plain click on a sidebar row: the skill in the side panel, the address unchanged: ' + await crumb());
+      assert(await ctrlClick(row) === `#/demo/wiki/skill/${rowId}`, 'Ctrl+click on a sidebar row');
+      const rows0 = await page.eval(`document.querySelectorAll('#left .trow').length`);
+      await page.click('#left .trow.parent .tw', 500);
+      assert(await page.eval(`document.querySelectorAll('#left .trow').length`) < rows0 && await page.eval(`location.hash`) === '#/demo/learn', 'the fold button in a row folds it and goes nowhere');
+      await page.click('#left .trow.parent .tw', 500);
+      const rv = await page.eval(`(() => { const r = document.querySelector('#left .rv-name'); return r && r.tagName === 'A' ? r.getAttribute('href') : r && r.tagName; })()`);
+      assert(/^#\/demo\/wiki\/skill\/\d/.test(rv), 'a "Due for review" entry: ' + rv);
+      // a message's head: its skill chip and its number (a fixture message tagged 1.1)
+      await page.eval(`location.hash = '#/demo/learn/m/2026-01-05.3'`);
+      await page.waitFor(`document.querySelector('[id="m-2026-01-05.3"] .msg-head .chip-skill')`, { timeout: 5000 });
+      const hc = await link('[id="m-2026-01-05.3"] .msg-head .chip-skill'), mid = await link('[id="m-2026-01-05.3"] .msg-head .msg-id');
+      assert(hc === 'A #/demo/wiki/skill/1.1' && mid === 'A #/demo/learn/m/2026-01-05.3', 'a message\'s head: ' + JSON.stringify({ hc, mid }));
+      await page.eval(`document.querySelector('[id="m-2026-01-05.3"] .msg-head .chip-skill').id = 'zz-hc'`);
+      assert(await metaLeft('#zz-hc'), '⌘+click on a skill chip is the browser\'s');
+      // search: each result a link to where it leads; a plain click as before; Shift stays the app's (the side panel)
+      await page.eval(`document.querySelector('#searchBtn').click()`);
+      await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
+      await page.eval(`(() => { const i = document.querySelector('.search-input'); i.value = 'token'; i.dispatchEvent(new Event('input')); })()`);
+      await page.waitFor(`document.querySelectorAll('.sr').length > 2`, { timeout: 3000 });
+      const srs = await page.eval(`[...document.querySelectorAll('.sr')].map(r => r.dataset.type + ' ' + r.tagName + ' ' + r.getAttribute('href'))`);
+      const want = { term: /^#\/demo\/wiki\/term\//, skill: /^#\/demo\/wiki\/skill\//, page: /^#\/demo\/wiki\/page\//, node: /^#\/demo\/map\//, msg: /^#\/demo\/learn\/m\// };
+      assert(srs.every(s => { const [type, tag, href] = s.split(' '); return tag === 'A' && want[type].test(href); }), 'search results: ' + srs.join(', '));
+      await page.eval(`document.querySelector('.sr[data-type="term"]').id = 'zz-sr'`);
+      const sr = await page.eval(`document.querySelector('#zz-sr').dataset.id`);
+      assert(await ctrlClick('#zz-sr') === `#/demo/wiki/term/${encodeURIComponent(sr)}` && await page.eval(`!!document.querySelector('.search-input')`), 'Ctrl+click on a result: a new tab, the search left open');
+      await page.eval(`document.querySelector('.sr[data-type="msg"]').id = 'zz-srm'`);
+      const srm = await page.eval(`document.querySelector('#zz-srm').dataset.id`);
+      const hs = await page.eval('location.hash');
+      await page.eval(`document.querySelector('#zz-srm').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }))`); await sleep(500);
+      assert(await page.eval(`!document.querySelector('.search-input') && document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '${hs}'`), 'Shift+click on a message result: the side panel, as before: ' + await crumb() + ' ' + srm);
+      // the Questions page: a reply's link
+      await page.eval(`location.hash = '#/demo/questions'`); await sleep(900);
+      const aq = await link('.aq-reply');
+      assert(/^A #\/demo\/learn\/m\/2026-/.test(aq), 'a reply on the Questions page: ' + aq);
+      await page.click('.aq-reply', 600);
+      assert(await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/questions'`), 'a plain click on it: the message in the side panel');
+      // the tree: a node leads to the tree at it (a foundation too)
+      await page.eval(`location.hash = '#/demo/tree'`); await sleep(1000);
+      await page.waitFor(`document.querySelector('.tree-node[data-id="1.1"]')`, { timeout: 4000 });
+      const tn = await link('.tree-node[data-id="1.1"]'), tf = await link('.tree-node[data-id="linalg"]');
+      assert(tn === 'A #/demo/tree/1.1' && tf === 'A #/demo/tree/linalg', 'tree nodes: ' + JSON.stringify({ tn, tf }));
+      assert(await page.eval(`getComputedStyle(document.querySelector('.tree-node[data-id="1.1"]')).display === 'flex'`), 'a tree node is laid out as it was');
+      assert(await ctrlClick('.tree-node[data-id="1.1"]') === '#/demo/tree/1.1', 'Ctrl+click on a tree node');
+      await page.click('.tree-node[data-id="1.1"]', 600);
+      assert(await page.eval(`document.querySelector('.tree-node.sel')?.dataset.id === '1.1' && location.hash === '#/demo/tree/1.1'`) && (await crumb()).includes('1.1'), 'a plain click on a tree node selects it: ' + await crumb());
+      // the map: a node is an SVG link to the map at it; a plain click and Enter select it here
+      await page.eval(`location.hash = '#/demo/map'`); await sleep(1000);
+      await page.waitFor(`document.querySelector('.map-node[data-node="tok"]')`, { timeout: 4000 });
+      assert(await link('.map-node[data-node="tok"]') === 'A #/demo/map/tok', 'a map node: ' + await link('.map-node[data-node="tok"]'));
+      assert(await ctrlClick('.map-node[data-node="tok"] .map-box') === '#/demo/map/tok' && await page.eval(`location.hash === '#/demo/map'`), 'Ctrl+click on a map node: a new tab, this one as it was');
+      await page.click('.map-node[data-node="tok"] .map-box', 600);
+      assert(await page.eval(`location.hash === '#/demo/map/tok' && document.querySelector('.map-node.sel')?.dataset.node === 'tok' && document.querySelector('#dock .crumb b')?.textContent === 'Concept map node'`), 'a plain click on a map node selects it: ' + await crumb());
+      await page.eval(`document.querySelector('.map-node[data-node="special"]').focus()`);
+      await page.key('Enter'); await sleep(500);
+      assert(await page.eval(`location.hash === '#/demo/map/special' && document.querySelector('.map-node.sel')?.dataset.node === 'special'`), 'Enter on a focused map node selects it: ' + await crumb());
+      // another topic: the top bar's links follow it
+      await page.eval(`location.hash = '#/cells/learn'`); await sleep(1000);
+      assert(await link('.views a[data-view="wiki"]') === 'A #/cells/wiki', 'the top bar in another topic: ' + await link('.views a[data-view="wiki"]'));
+      await page.shot('links-206');
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      await page.front().catch(() => {});
+    }
+  });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });
@@ -3938,12 +4282,22 @@ async function main() {
       // the fixture's 2026-01-08.8, answered and graded correct: "What goes wrong if the learning rate is far too large? And far too small?"
       let out = post('Back to training.\n\n:::question\nWhat goes wrong when the learning rate is much too large, and when it is much too small?\n:::', '--expect', 'diverges / crawls');
       const id = (out.match(/posted message (\S+)/) || [])[1];
-      assert(new RegExp(`^asked before: this question box is close to 2026-01-08\\.8 \\(2026-01-08\\), which the learner answered in \\S+: "What goes wrong.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      assert(new RegExp(`^asked before: the learner already answered this question: 2026-01-08\\.8 \\(2026-01-08, right in \\S+\\): "What goes wrong.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
       // 2026-01-06.5 was answered wrong: coming back to it is spaced review, not a repeat
       out = post('Back to attention.\n\n:::question\nWhy would q and k come from two different matrices, rather than scoring x_bank · x_river directly?\n:::', '--expect', 'asymmetry');
       assert(!/^asked before:/m.test(out), 'a question they got wrong: ' + out);
       out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
+      // a review prepared ahead (--queue) and a choice with its key are read too (#228: a queued batch
+      // of tapped choices re-asked ideas answered right days before, and the check had left them out)
+      assert(run(['track', 'demo', 'open', 'Lesson', 'Reviews']).status === 0);
+      const q = (text, ...a) => { const r = run(['post', '--topic', 'demo', '--queue', ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      out = q(':::question\nWhat happens when the learning rate is far too large?\n- [ ] training is slow but it gets there\n- [ ] each step overshoots the minimum, so the loss bounces or blows up\n- [ ] the weights stop changing\n:::', '--key', 'b', '--skill', '6.2');
+      const qid = (out.match(/posted message (\S+)/) || [])[1];
+      assert(new RegExp(`^asked before: .*2026-01-08\\.8 \\(2026-01-08, right in .*question withdraw ${qid.replace('.', '\\.')}`, 'm').test(out), 'a queued choice question on an idea answered right: ' + out);
+      // the same skill, another idea: not a repeat
+      out = q(':::question\nWhy does training usually shuffle the data into a new order at every pass?\n- [ ] so that no run of similar examples pulls the weights one way for many steps\n- [ ] to make each pass faster\n- [ ] so the loss is computed on fewer examples\n:::', '--key', 'a', '--skill', '6.2');
+      assert(!/^asked before:/m.test(out), 'a new idea on the same skill: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
@@ -4883,7 +5237,7 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 1000);
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.click('#systemBtn');
-    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 5`, { timeout: 3000 });
+    await page.waitFor(`location.hash === '#/demo/system/instructions' && document.activeElement?.id === 'instrBox' && document.querySelector('#systemBtn.on') && document.querySelectorAll('.view.system .tab').length === 6`, { timeout: 3000 });
     await page.click('#tellTab-app');
     await page.waitFor(`document.activeElement?.id === 'feedbackBox' && /Save for the builder/.test(document.querySelector('#feedbackSave').textContent)`, { timeout: 3000 });
     await page.type('UI feedback from the box');
@@ -5040,6 +5394,31 @@ async function main() {
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
+  await test('System → What’s new shows the app\'s CHANGELOG.md, newest week first; its tab has a dot until it is opened after the file changed', async () => {
+    if (!String(await page.eval('location.href').catch(() => '')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 300);   // (run alone: no page of the app yet)
+    const dot = () => page.eval(`!!document.querySelector('#tellTab-news .tab-dot')`);
+    await page.eval(`localStorage.removeItem('learn:newsSeen')`);
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
+    await page.click('#tellTab-news');
+    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
+    const weeks = [...fs.readFileSync(path.join(CODE, 'CHANGELOG.md'), 'utf8').matchAll(/^## (.+)$/gm)].map(m => m[1]);
+    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on, 'the changelog as a page: ' + JSON.stringify({ r, weeks }));
+    assert(!await dot(), 'opened: the dot goes');
+    await page.shot('system-whats-new');
+    // seen stays seen; a changed file (another hash than the one kept) brings the dot back
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news')`, { timeout: 3000 });
+    await sleep(500);
+    assert(!await dot(), 'no dot once seen');
+    await page.eval(`localStorage['learn:newsSeen'] = '"0"'`);
+    await page.nav(`${BASE}/#/demo/system/keys`, 900);
+    await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
+    await page.click('#tellTab-news');
+    await page.waitFor(`!document.querySelector('#tellTab-news .tab-dot') && !!document.querySelector('#sysNews .wiki-md')`, { timeout: 4000 });
+    await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+  });
   await test('formulas: keyed parts are coloured without hovering; tables are centred', async () => {
     // (a formula of its own: the thread draws the latest 60 entries, and the fixture's formulas
     // scroll out of that as earlier tests add messages)
@@ -5106,6 +5485,21 @@ async function main() {
     assert(r.labels.join('|') === 'Aside|A number' && r.smaller && r.dimmed && !r.raw, JSON.stringify(r));
     await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
     await page.shot('aside');
+  });
+  await test('refresh callout: a reminder of what was learned, labelled so and drawn quieter than the new text, with its title when given', async () => {
+    post('cells', ['New today: how the pump sets the resting voltage.', '', ':::refresh The membrane', 'The bilayer keeps ions out unless a channel lets them through ([taught here](msg:demo/2026-01-05.5)).', ':::', '', ':::refresh', 'Potassium is high inside.', ':::', '', 'Now the new part: the pump trades three for two.'].join('\n'));
+    const id = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"] .msg-body'), a = m && [...m.querySelectorAll('.callout-refresh')]; if (!a || a.length < 2) return null;
+      const l = a[0].querySelector('.callout-label');
+      return { label: l.querySelector('.refresh-label')?.textContent, title: l.querySelector('.refresh-title')?.textContent, note: l.querySelector('.refresh-note')?.textContent, untitled: !a[1].querySelector('.refresh-title'),
+        quieter: getComputedStyle(a[0].querySelector('.callout-body')).color !== getComputedStyle(m.querySelector(':scope > p')).color, link: !!a[0].querySelector('a[href*="2026-01-05.5"]'), raw: /:::/.test(m.textContent) }; })()`, { timeout: 5000 });
+    assert(r.label === 'Reminder' && r.title === 'The membrane' && r.note === 'learned earlier' && r.untitled && r.quieter && r.link && !r.raw, JSON.stringify(r));
+    await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
+    await page.shot('refresh');
+    await page.dark(false); await sleep(250);
+    await page.shot('refresh-light');
+    await page.dark(true);
   });
   await test('nitty-gritty: folded, its fold names what is inside and that nothing is to be remembered; not counted in a reply\'s length, folded first when shortened', async () => {
     const steps = Array.from({ length: 60 }, (_, i) => `step${i}`).join(' ');
@@ -5728,6 +6122,9 @@ async function main() {
       assert(r1.status === 0 && r2.status === 0 && /review queue, thread b: 2 waiting; this one is held/.test(r2.stdout), r1.stderr + r2.stderr + r2.stdout);
       const [q1, q2] = jl().filter(e => e.queue);
       assert(q1.track === 'b' && q2.queue === true, 'queued in thread b: ' + JSON.stringify(q1));
+      // corrected while held, never on the learner's screen: no "corrected" mark when it is shown (#214)
+      const fix = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--corrects', q2.id, '--note', 'Replaced with a clearer one'], { env: ENV, input: Q('Queued-two').replace('intro.', 'intro, reworded.'), encoding: 'utf8' });
+      assert(fix.status === 0 && /before the learner saw it/.test(fix.stdout) && jl().at(-1).unseen === true, fix.stderr + fix.stdout);
       const pend = learn('pending', 'cells');
       assert(pend.includes(pa.id) && pend.includes(pb.id) && (pend.match(/review queue, thread b: held/g) || []).length === 2 && pend.includes('rubric two'), 'pending lists each thread\'s question and what the queue holds: ' + pend);
       assert(/Review queue: 0 on the learner's screen, 2 held/.test(learn('resume', 'cells')), 'resume says what is shown and what is held');
@@ -5845,6 +6242,7 @@ async function main() {
       u = await ui();
       // (the feedback on queued one was shown as posted: a's question, the only other one open, had been passed over twice by then, journal.js IGNORED)
       assert(u.ids.slice(-2).join() === [ansB2.id, q2.id].join() && u.tags.join() === 'Review,Review question' && u.box.includes('Queued-two QUESTION') && !u.thread.includes('Queued-three'), 'released by the answer, shown after it: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
+      assert(await page.eval(`(() => { const m = document.querySelector('[id="m-${q2.id}"]'); return /intro, reworded/.test(m.innerText) && !m.querySelector('.badge-corrected, .corrected-line'); })()`), 'the question corrected while held reads as posted, unmarked');
       // a reload (or another device) shows the same conversation in the same order
       const order = u.ids.slice(-12).join();
       await open();
@@ -6144,6 +6542,42 @@ async function main() {
     assert(r.once === true && r.reveal === true && r.twice === false, 'held behind b\'s question passed over once; "Show it now" shows it there; passed over twice it holds nothing: ' + JSON.stringify(r));
     assert(r.withdrawn[0] === true && r.withdrawn[1] === null, 'a withdrawn held question is shown at the send, and not open: ' + JSON.stringify(r));
     assert(r.legacy[0] === true && r.legacy[1] === 1, 'a queued question without hold goes as before; with hold it waits for a send: ' + JSON.stringify(r));
+  });
+  // The phone shows b alone, and a's desk question held b's reviews and replies back there (#220,
+  // physics 12-09: "mobile button didnt work"); a correction of a question never shown showed
+  // "Corrected" the first time it appeared (#214)
+  await test('held replies on the phone (journal.js queueState): from the phone\'s note or its sends, only b\'s questions hold b back; a\'s desk question no longer does, until a send from the computer; corrections made while a question was held are not the learner\'s to see', async () => {
+    const code = "const S = require('./app/store'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const tag = () => ({ id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'phone' });"
+      + " const st = J => S.queueState(J); const ids = a => a.map(e => e.id).join(); const out = {};"
+      // the phone opened while a's desk question is open: b's review, held behind it, comes at the note
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), p = tag(); const s = st([T, qa, rq, p]); out.opened = [st([T, qa, rq]).held.length, ids(s.open) === rq.id, s.after.get(rq.id) === p.id, s.phone]; }"
+      // #220: the phone's ask in b with a's question open: the reviews queued for it are on screen one at a time; an answer brings the next; its grade waits behind that one (b's own)
+      + " { const qa = q('a', { hold: undefined }), ask = u('b', 'action', null, { via: 'phone', text: 'phone: review questions' }), r1 = q('b', { queue: true }), r2 = q('b', { queue: true }), an = u('b', 'answer', r1.id, { via: 'phone' }),"
+      + "   g = { id: id(), ts: '2026-01-01T01:00:00.000Z', role: 'tutor', kind: 'grade', track: 'b', target: an.id, questionId: r1.id, verdict: 'correct', hold: true }, gm = m('b', { ts: g.ts, replyTo: an.id });"
+      + "   const J = [T, qa, ask, r1, r2], s1 = st(J), s2 = st([...J, an, g, gm]); const desk = st([T, qa, { ...ask, via: undefined }, r1, r2]);"
+      + "   out.ask = [ids(s1.open) === r1.id, s1.held.length, ids(s2.open) === r2.id, s2.hidden.has(gm.id), desk.open.length, desk.held.length]; }"
+      // #211 on the phone: the reply to their answer that closed b's question is not held by a's question; at the desk it is (the box goes to the other thread's question)
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('b', 'answer', qb.id), r = m('b', { replyTo: an.id, ts: '2026-01-01T02:00:00.000Z' });"
+      + "   out.reply = [st([T, qa, qb, { ...an, via: 'phone' }, r]).hidden.has(r.id), st([T, qa, qb, an, r]).hidden.has(r.id)]; }"
+      // back at the desk: a send from the computer ends it, and a's question holds b's review back again
+      + " { const qa = q('a', { hold: undefined }), p = tag(), ask = u('a', 'ask'), r = m('a', { replyTo: ask.id }), qa2 = q('a'), rq = q('b', { queue: true }); const J = [T, qa, p, ask, r, qa2, rq];"
+      + "   out.desk = [S.onPhoneNow([T, qa, p]), S.onPhoneNow(J), ids(st(J).held) === rq.id, ids(st([T, qa, p, { ...ask, via: 'phone' }, r, qa2, rq]).open) === rq.id]; }"
+      // a key or click at the computer before any send there: the desk's note ends it too
+      + " { const qa = q('a', { hold: undefined }), p = tag(), d = { id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'desk' }, rq = q('b', { queue: true }); out.deskTag = [S.onPhoneNow([T, qa, p, d]), ids(st([T, qa, p, d, rq]).held) === rq.id]; }"
+      // #214: corrected while held, then once more after it was shown: only the second is theirs
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), c = () => ({ id: id(), ts: ts(), role: 'tutor', kind: 'correction', target: rq.id, newText: 'x', note: 'Replaced with x' }); const c1 = c(), p = tag(), c2 = c();"
+      + "   out.unseen = [st([T, qa, rq, c1]).unseen.get(rq.id), st([T, qa, rq, c1, p, c2]).unseen.get(rq.id), st([T, qa, rq, tag(), c()]).unseen.get(rq.id) || 0]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.opened.join() === '1,true,true,true', 'opened on the phone: b\'s review held behind a\'s desk question comes at the note: ' + JSON.stringify(r));
+    assert(r.ask.join() === 'true,1,true,true,0,2', 'the phone\'s ask: its reviews come one at a time though a\'s question is open (at the desk they wait); a grade waits behind b\'s next review: ' + JSON.stringify(r));
+    assert(r.reply.join() === 'false,true', 'on the phone the reply to their answer comes at once; at the desk it waits for their next send: ' + JSON.stringify(r));
+    assert(r.desk.join() === 'true,false,true,true' && r.deskTag.join() === 'false,true', 'a send from the computer, or the desk\'s note, ends the phone: ' + JSON.stringify(r));
+    assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
   });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');
@@ -6975,7 +7409,7 @@ async function main() {
     assert(!refused.updated && refused.busy && /writing a reply|starting|on its way/.test(refused.why) && head() !== top, 'updated mid-reply: ' + JSON.stringify(refused));
     await page.waitFor(`document.querySelector('#updateBtn') && !document.querySelector('#updateBtn').disabled`, { timeout: 30000 });   // (after the reply; a handoff first in a full run)
     await page.click('#updateBtn');
-    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('.tab-dot')`, { timeout: 15000 });
+    await page.waitFor(`/The app was updated/.test(document.querySelector('#sysUpdate')?.textContent || '') && !document.querySelector('#updateMark') && !document.querySelector('#tellTab-status .tab-dot')`, { timeout: 15000 });
     assert(head() === top, 'the checkout was not updated: ' + head());
     assert(await page.eval(`[...document.querySelectorAll('#sysUpdate .upd-s')].map(x => x.textContent).join(' | ')`) === list, 'what came in');
     await page.waitFor(`/up to date with origin\\/main/.test(document.querySelector('#updateState')?.textContent || '')`, { timeout: 6000 });
@@ -7088,7 +7522,7 @@ async function main() {
       await page.waitFor(`document.querySelector('.page-md')?.innerText.includes('layer by layer')`);
       await page.nav(`${SUB}#/demo/map`, 1200);
       await page.waitFor(`document.querySelectorAll('.map-node').length > 3`);
-      await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true }))`); await sleep(400);
+      await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`); await sleep(400);
       await noWrite('map, a node open');
       await page.nav(`${SUB}#/demo/questions`, 900); await noWrite('questions');
       await page.nav(`${SUB}#/demo/notebook/you`, 900);
@@ -7276,7 +7710,7 @@ async function main() {
     // the desktop, a narrow window included: nothing
     await page.size(390, 844);
     await page.nav(`${BASE}/#/demo/learn`, 1500);
-    assert(opened().length === n0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
+    assert(opened().length === n0 && journal().length === j0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 300);
@@ -7285,11 +7719,13 @@ async function main() {
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
-      assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
+      // (only the app's note that the phone is in hand, for what it holds back: journal.js queueState, #220)
+      const added = journal().slice(j0);
+      assert(added.length === 1 && added[0].kind === 'tag' && added[0].tag === 'phone' && added[0].role === 'system', 'nothing in the conversation: ' + JSON.stringify(added));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
       // a reload, the app back from the background: not again (the app's own hour, and the server's)
       await page.nav(`${BASE}/#/demo/learn`, 1500);
-      assert(opened().length === n0 + 1, 'told once: ' + opened().length);
+      assert(opened().length === n0 + 1 && journal().length === j0 + 1, 'told once, noted once: ' + opened().length + ' ' + JSON.stringify(journal().slice(j0)));
       const again = await api('/api/phone-open', { topic: 'demo' });
       assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
     } finally {
@@ -7395,9 +7831,9 @@ async function main() {
       for (const v of ['learn', 'map', 'tree', 'wiki', 'notebook', 'questions', 'system']) {
         await page.nav(`${BASE}/#/demo/${v}`, 900);
         const r = await page.eval(`(() => {
-          const bar = [...document.querySelectorAll('.toolbar > *, .views button')].filter(e => e.offsetParent && e.getBoundingClientRect().width);
+          const bar = [...document.querySelectorAll('.toolbar > *, .views a')].filter(e => e.offsetParent && e.getBoundingClientRect().width);
           return { w: innerWidth, sw: document.documentElement.scrollWidth, out: bar.filter(e => { const b = e.getBoundingClientRect(); return b.left < -0.5 || b.right > innerWidth + 0.5 || b.width < 30; }).map(e => e.id || e.className),
-            label: document.querySelector('.views button.on')?.innerText.trim() };
+            label: document.querySelector('.views a.on')?.innerText.trim() };
         })()`);
         // (innerWidth stays 390: a page wider than the screen makes a phone zoom out to show it all)
         assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
@@ -7422,7 +7858,7 @@ async function main() {
           } finally { fs.writeFileSync(mp, mj); }
           await page.waitFor(`!/redrawn/.test(document.querySelector('.view-bar h1').textContent)`, { timeout: 5000 });
           const z1 = await zoomed();
-          await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true }))`); await sleep(400);
+          await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`); await sleep(400);
           const card = await page.eval(`document.body.classList.contains('dock-open') && !!history.state?.overlay`);
           await page.eval(`history.back()`); await sleep(600);
           const z2 = await zoomed();
@@ -7620,10 +8056,19 @@ async function main() {
       for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
       // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
       const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
-      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      // (a choice question on the phone: its cards in the conversation, not repeated in the box, #225;
+      // nothing sent from the phone yet: a visit just begun, so the asks are there as a compact row, #218)
+      await page.waitFor(`document.querySelector('[id="m-${q.id}"] .choices.live') && !document.querySelector('#composer .box-q') && !!document.querySelector('#phoneBar.compact')`);
       await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
       await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
-      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
+      // (the tutor read it and has nothing more: the bar, saying so)
+      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews') && /Nothing more is waiting here/.test(document.querySelector('#phoneBar').innerText)`, { timeout: 8000 });
+      // while the tutor is at work after a phone answer (the batch ran dry between two reviews), no bar: it came up mid-flow (#225); back when it is done
+      const busy = await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'), s0 = app.status, r = [];
+        app.status = { ...s0, phase: 'thinking' }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = { ...s0, phase: 'listening', inbox: ['demo/x'] }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = s0; L.onStatus(); r.push(!!document.querySelector('#phoneBar')); return r.join(); })()`);
+      assert(busy === 'false,false,true', 'the bar while the tutor works on the phone\'s answer: ' + busy);
       // b's own lesson question: it stays in the box, the asks a compact row above it
       postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
       await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
@@ -7642,6 +8087,69 @@ async function main() {
     } finally {
       await page.size(1400, 900);
     }
+  });
+  // The phone opened with a review queued in b for the desk, held behind a's desk question: the
+  // phone showed nothing and offered nothing until the learner sent something (#218, #220); the
+  // review had been corrected while held, and said "Corrected" on its first showing (#214). And
+  // the box on a phone: no row of small buttons, a big Send (#216, #219); a popover that fits (#225).
+  await test('phone: opened with a review held behind the desk\'s question, it shows in b at once, the asks a row above it, with no "Corrected" for what was changed before it was shown; the box has a big Send and no small buttons; the status popover fits a short screen', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    learn('track', '--topic', 'demo', 'open', 'Main thread', 'Reviews');
+    const post = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return r.stdout; };
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id), ...m.app.d.qs.held.map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
+      // at the desk: a's question on screen, a review queued in b and held behind it, then corrected
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'At the desk again. FAKE-NEVER', track: 'a' });
+      post('The desk step.\n\n:::question\nThe desk question for later?\n:::', '--track', 'a', '--force', '--expect', 'anything');
+      post(':::question\nHeld review: first wording?\n:::', '--track', 'b', '--queue', '--expect', 'anything');
+      const rq = journal().filter(e => e.role === 'tutor' && e.queue).at(-1);
+      const out = post(':::question\nHeld review: better wording?\n:::', '--corrects', rq.id, '--note', 'Replaced with a clearer one', '--expect', 'anything');
+      assert(!/error/i.test(out), out);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.d.qs.held.some(e => e.id === '${rq.id}'))`, { timeout: 5000 });
+      // the phone: the note goes in the journal, the review comes, the asks are a row above it
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
+      assert(journal().some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal');
+      const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected, .prev-version'), text: n.innerText } : null; })()`);
+      assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
+      // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up
+      const box = () => page.eval(`(() => { const f = document.querySelector('#composer .box-f'), s = f.querySelector('.send-btn').getBoundingClientRect(), q = f.querySelector('.quick');
+        return { quick: !q || getComputedStyle(q).display === 'none', h: Math.round(s.height), w: Math.round(s.width), fw: Math.round(f.getBoundingClientRect().width), right: Math.round(innerWidth - s.right) }; })()`);
+      const b1 = await box();
+      assert(b1.quick && b1.h >= 46 && b1.w >= b1.fw * 0.5 && b1.right <= 24, 'the box on a phone: ' + JSON.stringify(b1));
+      await page.shot('phone-opened-review');
+      await page.tap('#answerBox', 300);
+      await page.phone(390, 420, 390, 844); await sleep(400);
+      const b2 = { ...(await box()), bar: await page.eval(`getComputedStyle(document.querySelector('#phoneBar')).display`) };
+      assert(b2.quick && b2.h >= 44 && b2.bar === 'none', 'with the keyboard up (the asks out of the way while writing): ' + JSON.stringify(b2));
+      await page.shot('phone-opened-review-typing');
+      // the tutor's status popover on that short screen: inside it, scrolling within itself
+      await page.eval(`document.activeElement?.blur()`); await sleep(200);
+      await page.tap('#status', 300);
+      const pop = await page.eval(`(() => { const p = document.querySelector('.popover'); if (!p) return null; const b = p.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight, scrolls: getComputedStyle(p).overflowY }; })()`);
+      await page.shot('phone-status-short');
+      await page.key('Escape');
+      assert(pop && pop.top >= 0 && pop.bottom <= pop.h && pop.scrolls === 'auto', 'the popover fits a short phone screen: ' + JSON.stringify(pop));
+      // the input hidden for reading: the asks in the corner, inside the screen
+      await page.phone(390, 844); await sleep(300);
+      await page.tap('#hideComposer', 400);
+      const corner = await page.eval(`(() => { const b = document.querySelector('#phoneBar')?.getBoundingClientRect(), r = [...document.querySelectorAll('.corner-row > *')].map(x => x.getBoundingClientRect()); return b ? { left: Math.round(Math.min(b.left, ...r.map(x => x.left))), right: Math.round(Math.max(b.right, ...r.map(x => x.right))), w: innerWidth } : null; })()`);
+      await page.shot('phone-opened-corner');
+      await page.tap('.corner-answer', 400);
+      assert(corner && corner.left >= 0 && corner.right <= corner.w, 'the asks in the corner fit: ' + JSON.stringify(corner));
+    } finally {
+      await page.size(1400, 900);
+    }
+    // back at the computer: its first key says so, before any send, once
+    const n0 = journal().length;
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    assert(journal().length === n0, 'opening the desk says nothing');
+    await page.key('Shift'); await page.key('Shift');
+    await until(() => journal().slice(n0).some(e => e.kind === 'tag' && e.tag === 'desk'), 'the desk noted');
+    await sleep(500);
+    assert(journal().slice(n0).length === 1, 'noted once: ' + JSON.stringify(journal().slice(n0)));
   });
 
   // A prepared visual on a phone (#194): its note was squeezed beside a long tag to a word or two a line, and

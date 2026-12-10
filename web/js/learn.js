@@ -6,6 +6,8 @@ import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
 import { icon } from './icons.js';
 import { app, send, revealHeld, go, goBack } from './app.js';
+import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
+import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
 import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal } from './journal.js';
 import { handoff } from './tutor.js';
@@ -158,23 +160,37 @@ function markPending() {
 
 // ---------------------------------------------------------------- choice questions
 // A question whose options are a list (choice.js; md.js draws them as cards) is answered by a pick.
-// One tap picks (single choice: a second tap on the same card sends; pick-several: Send), never
-// a send on the first touch: a tap that lands while scrolling on a phone would otherwise be a
-// graded answer, and with the tutor's key the grade is written the moment it arrives. Between the
-// taps there is room for a line of why in the answer box, sent with the pick. The pick goes as an
-// ordinary answer, "b) the option's words", with `choice` beside it, so the tutor, threads, held
-// replies and the review queue read it as any answer; with the tutor's key (`post --key`) the
-// server grades it at once (app/store.js choiceGrade) and the cards say right and wrong.
-// A free answer typed in the box with nothing picked is sent as before: a choice never traps.
+// A tap picks (pick-several: ticks), and Send sends: never a send on a touch of a card. A tap that
+// lands while scrolling on a phone would otherwise be a graded answer, and with the tutor's key the
+// grade is written the moment it arrives. A second tap on the picked card used to send it, and on
+// the phone a slip of the thumb sent a wrong answer that way (#215, human-body 12-08.148; the
+// learner: "only separate button instead of double tap"): the confirm is the Send button, under
+// the list and in the box, two steps as the learner chose (decision 8, 2026-12-07).
+// Beside Send: "Not sure" (sent with the pick, the tutor sees it: #217) and "I don't know", which
+// is a skip, not a wrong answer (#224; the app's own, unless the tutor wrote such an option).
+// What is written in the answer box goes with the pick as the why. The pick goes as an ordinary
+// answer, "b) the option's words", with `choice` beside it, so the tutor, threads, held replies and
+// the review queue read it as any answer; with the tutor's key (`post --key`) the server grades it
+// at once (app/store.js choiceGrade) and the cards say right and wrong.
+// Words typed in the box on an open choice question ask first whether they are the answer
+// (sendIt, choiceAsk): a remark about the question before went in as the answer to the next one
+// twice in an evening, and a pick sent with "clarify please…" was graded before the clarification
+// came (#222, #223). A choice never traps: an answer in words is one tap more.
 const picks = new Map();   // question id -> the letters picked, not sent yet
-// the learner's last answer by picking, per question (null: none)
+const idks = new Set();    // questions whose "I don't know" is picked, not sent yet
+const unsures = new Set(); // questions whose pick is marked "not sure"
+// the learner's last answer by picking (or "I don't know"), per question (null: none)
 function choiceAnswer(qid) {
   const d = app.d;
-  if (!d._choiceAns) { d._choiceAns = new Map(); for (const e of app.topic.journal) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && Array.isArray(e.choice)) d._choiceAns.set(e.replyTo, e); }
+  if (!d._choiceAns) { d._choiceAns = new Map(); for (const e of app.topic.journal) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && (Array.isArray(e.choice) || e.idk)) d._choiceAns.set(e.replyTo, e); }
   return d._choiceAns.get(qid) || null;
 }
 // the open question a pick goes to: one the box can answer now, not withdrawn, not answered by a pick
 const pickable = qid => !RO && boxQs().some(q => q.id === qid) && !app.d.withdrawn?.has(qid) && !choiceAnswer(qid);
+const unpick = qid => { picks.delete(qid); idks.delete(qid); unsures.delete(qid); };
+// (a phone: a press on Send and its neighbours leaves the focus in the answer box, as the box's
+// Send does, so the keyboard doesn't drop and move the button away between the press and the click)
+const keepKeys = { onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); }, onpointerdown: ev => { if (phoneLayout()) ev.preventDefault(); } };
 // Draw the state of every option list under root: live (the open question, in the conversation or
 // above the box), answered (the picks, and right/wrong when the app graded them), or inert.
 // (boxQ: root is the question above the answer box, for that question)
@@ -185,60 +201,87 @@ function wireChoices(root, boxQ = null) {
     const q = qid && app.d.byId.get(qid);
     if (!q) continue;
     const a = choiceAnswer(qid), g = a && app.d.grades.get(a.id), key = Array.isArray(g?.right) ? g.right : null;
+    const own = choiceOf(q.text)?.idk || null;   // (an option of the question's own that says "I don't know")
     // (the side panel's copy is never live: only the conversation's, with its id, and the box's)
     const live = !a && (!!boxq || !!art?.id) && pickable(qid);
-    const mine = picks.get(qid) || [];
+    const mine = picks.get(qid) || [], idk = live && idks.has(qid);
     el.classList.toggle('live', live);
     el.classList.toggle('answered', !!a);
     el.dataset.q = qid;
     for (const b of el.querySelectorAll('.choice')) {
-      const c = b.dataset.c, picked = !!a && a.choice.includes(c);
+      const c = b.dataset.c, picked = !!a && (a.choice || []).includes(c), dunno = c === own;
       b.disabled = !live;
+      b.classList.toggle('idk', dunno);
       b.classList.toggle('on', live && mine.includes(c));
       b.setAttribute('aria-pressed', String(live ? mine.includes(c) : picked));
       b.classList.toggle('picked', picked);
       b.classList.toggle('right', !!key && key.includes(c));
-      b.classList.toggle('wrong', !!key && picked && !key.includes(c));
+      b.classList.toggle('wrong', !!key && picked && !dunno && !key.includes(c));
       b.querySelector('.choice-mark')?.remove();
-      const mark = picked ? (key ? (key.includes(c) ? t('✓ your pick') : t('✗ your pick')) : t('your pick')) : key?.includes(c) ? t('✓ right') : '';
+      const mark = picked ? (key && !dunno ? (key.includes(c) ? t('✓ your pick') : t('✗ your pick')) : t('your pick')) : key?.includes(c) ? t('✓ right') : '';
       if (mark) b.append(h('span', { class: 'choice-mark', text: mark }));
     }
     el.querySelector(':scope > .choice-go')?.remove();
-    // Send under the list in the conversation (above the box, the box's own Send does it)
-    if (live && !boxq) {
-      const multi = el.classList.contains('multi');
-      el.append(h('div', { class: 'choice-go' },
-        h('button', { class: 'btn btn-primary choice-send', disabled: !mine.length, title: t('Send your pick as your answer, with what is in the answer box as your why') },
-          mine.length ? t('Send {pick}', { pick: mine.join(', ') }) : t('Send')),
-        h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then send. A line of why can go in the answer box.') : t('Tap one, then tap it again or Send. A line of why can go in the answer box.') })));
-    }
+    el.querySelector(':scope > .choice-said')?.remove();
+    // answered "I don't know" with the app's own button: said under the list, where a pick would show
+    if (a?.idk) el.append(h('div', { class: 'choice-said', text: t('You said: I don’t know') }));
+    if (!live) continue;
+    // under the list: Send (in the conversation; above the box, the box's own Send does it), "Not
+    // sure" for a pick, and "I don't know" (unless an option says it)
+    const multi = el.classList.contains('multi'), letters = mine.length > 0 && !idk;
+    const toggle = (cls, on, label, title) => h('button', { type: 'button', class: `btn btn-small ${cls}` + (on ? ' on' : ''), 'aria-pressed': String(on), title, ...keepKeys }, label);
+    el.append(h('div', { class: 'choice-go' },
+      boxq ? null : h('button', { type: 'button', class: 'btn btn-primary choice-send', disabled: !letters && !idk, title: t('Send your pick as your answer, with what is in the answer box as your why'), ...keepKeys },
+        idk ? t('Send: I don’t know') : letters ? t('Send {pick}', { pick: mine.join(', ') }) : t('Send')),
+      h('span', { class: 'choice-more' },
+        toggle('choice-unsure', unsures.has(qid), t('Not sure'), t('Send the pick marked “not sure”: the tutor sees it')),
+        own ? null : toggle('choice-idk', idk, t('I don’t know'), t('Say you don’t know: recorded as a skip, not a wrong answer, and the right option is shown'))),
+      boxq ? null : h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then Send.') : t('Tap one, then Send.') })));
   }
 }
 function choicesChanged() {
   wireChoices(thread);
   drawComposer(true);   // (the box's copy of the list, its Send label, its hint and the pick line say the pick)
 }
-// a tap on an option or on Send, wherever the list is drawn
+// (a phone, the answer box focused: a press on an option leaves the focus there too, keepKeys. The
+// focus leaving brought the views' row back above the conversation, which moved the card down under
+// the finger between the press and the click, and the click went to no option at all)
+for (const type of ['mousedown', 'pointerdown']) document.addEventListener(type, ev => { if (phoneLayout() && ev.target.closest?.('.choices.live .choice')) ev.preventDefault(); });
+// a tap on an option, on Send, "Not sure" or "I don't know", wherever the list is drawn
 document.addEventListener('click', ev => {
-  const b = ev.target.closest?.('.choices.live .choice, .choices.live .choice-send');
+  const b = ev.target.closest?.('.choices.live .choice, .choices.live .choice-send, .choices.live .choice-unsure, .choices.live .choice-idk');
   if (!b || b.disabled) return;
   const el = b.closest('.choices'), qid = el.dataset.q;
   if (!qid || !pickable(qid)) return;
   ev.preventDefault();
   if (b.classList.contains('choice-send')) { sendChoice(qid); return; }
-  const c = b.dataset.c, mine = picks.get(qid) || [];
-  if (!el.classList.contains('multi') && mine.length === 1 && mine[0] === c) { sendChoice(qid); return; }
-  picks.set(qid, el.classList.contains('multi') ? (mine.includes(c) ? mine.filter(x => x !== c) : [...mine, c].sort()) : [c]);
-  if (!picks.get(qid).length) picks.delete(qid);
+  if (b.classList.contains('choice-unsure')) {
+    // (marked before a pick, it waits for one)
+    if (unsures.has(qid)) unsures.delete(qid); else { unsures.add(qid); idks.delete(qid); }
+  } else if (b.classList.contains('choice-idk')) {
+    if (idks.has(qid)) idks.delete(qid); else { idks.add(qid); picks.delete(qid); unsures.delete(qid); }
+  } else {
+    // a pick; a second tap on the picked card leaves it picked (it used to send: #215)
+    const c = b.dataset.c, mine = picks.get(qid) || [];
+    idks.delete(qid);
+    picks.set(qid, el.classList.contains('multi') ? (mine.includes(c) ? mine.filter(x => x !== c) : [...mine, c].sort()) : [c]);
+    if (!picks.get(qid).length) picks.delete(qid);
+  }
   // the box answers the question picked in (the learner's own act, as "Answer this")
   if (curPending()?.id !== qid && boxQs().some(q => q.id === qid)) pickQuestion(qid, false);
   choicesChanged();
 });
-// the pick as an answer: { text, choice } for the question, or null when nothing is picked
+// The pick as an answer: { text, extra, label } for the question, or null when nothing is picked.
+// extra goes with the text to the server: { choice } (and unsure), or { idk }.
 function pickedAnswer(qid) {
-  const q = app.d.byId.get(qid), mine = picks.get(qid);
-  const c = q && mine?.length ? choiceOf(q.text) : null;
-  return c ? { text: choiceText(c, mine), choice: mine.slice() } : null;
+  const q = app.d.byId.get(qid);
+  if (!q) return null;
+  if (idks.has(qid)) return { text: t('I don’t know'), extra: { idk: true }, label: t('I don’t know') };
+  const mine = picks.get(qid), c = mine?.length ? choiceOf(q.text) : null;
+  if (!c) return null;
+  const unsure = unsures.has(qid);
+  // (the doubt in the words too, so every reader of the text sees it: wait, show, the conversation)
+  return { text: choiceText(c, mine) + (unsure ? '\n\n' + t('(not sure)') : ''), extra: { choice: mine.slice(), ...(unsure ? { unsure: true } : {}) }, label: mine.join(', ') };
 }
 // Send a pick: through the answer box when it shows this question (what is written there goes
 // with it, as the why, and the files attached); else on its own (a hidden box's draft stays put)
@@ -247,7 +290,7 @@ async function sendChoice(qid) {
   if (ta?._c && curPending()?.id === qid) { await ta._c.send(); return; }
   const p = pickedAnswer(qid);
   if (!p) return;
-  if (await doSend('answer', p.text, { replyTo: qid, choice: p.choice }, null, 'choice')) { picks.delete(qid); choicesChanged(); }
+  if (await doSend('answer', p.text, { replyTo: qid, ...p.extra }, null, 'choice')) { unpick(qid); choicesChanged(); }
 }
 // "Answer this" on a message: its question is open and it isn't the one in the box
 function offersAnswerThis(id) { return id !== curPending()?.id && boxQs().some(q => q.id === id); }
@@ -359,7 +402,10 @@ function toggleTracksPop(anchor) {
   const r = anchor.getBoundingClientRect(), w = tpop.offsetWidth;
   tpop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
   // above the button when it sits low on the page (it does: the input is at the bottom)
-  if (r.top > innerHeight / 2) tpop.style.bottom = innerHeight - r.top + 6 + 'px'; else tpop.style.top = r.bottom + 6 + 'px';
+  // (and no taller than the room it has there: on a phone with the keyboard up it ran off the top)
+  if (r.top > innerHeight / 2) { tpop.style.bottom = innerHeight - r.top + 6 + 'px'; tpop.style.maxHeight = Math.max(120, r.top - 14) + 'px'; }
+  else { tpop.style.top = r.bottom + 6 + 'px'; tpop.style.maxHeight = Math.max(120, innerHeight - r.bottom - 14) + 'px'; }
+  tpop.style.overflowY = 'auto';
   document.addEventListener('mousedown', outsideTracksPop, true);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tpop) closeTracksPop(); });
@@ -562,7 +608,7 @@ function drawThread(keep = false, around = null) {
   thread.replaceChildren();
   if (shownFrom > 0) thread.append(h('div', { class: 'earlier' },
     h('button', { class: 'btn', onclick: showEarlier }, icon('up'), tn(Math.min(PAGE, shownFrom), 'Show {n} earlier messages', 'Show {n} earlier messages')),
-    h('button', { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/notebook/sessions`; } }, icon('sessions'), t('Browse all sessions'))));
+    navLink(hrefTo('notebook', 'sessions'), { class: 'btn', onclick: () => { location.hash = `#/${app.topic.slug}/notebook/sessions`; } }, icon('sessions'), t('Browse all sessions'))));
   let prevDate = shownFrom > 0 ? J[shownFrom - 1].ts.slice(0, 10) : null;
   for (const e of J.slice(shownFrom, shownTo ?? J.length)) prevDate = appendEntry(e, prevDate);
   if (!J.length) thread.append(h('div', { class: 'empty' }, t('Nothing here yet. Write below to start: the tutor replies here.')));
@@ -636,7 +682,7 @@ function appendEntry(e, prevDate) {
     const s = skillById(app.topic.meta, e.skill);
     thread.append(h('div', { class: 'sysline', id: 'm-' + e.id },
       h('span', { class: 'lvchange ' + (e.to > e.from ? 'up' : 'down') }, icon(e.to > e.from ? 'up' : 'down')),
-      h('button', { class: 'linkish', text: `${e.skill} ${s?.name || ''}`, onclick: () => openDock('skill', e.skill) }),
+      navLink(hrefTo('wiki', 'skill', e.skill), { class: 'linkish', text: `${e.skill} ${s?.name || ''}`, onclick: () => openDock('skill', e.skill) }),
       h('span', { class: 'lv ' + lvClass(e.from), text: e.from }), '→', h('span', { class: 'lv ' + lvClass(e.to), text: e.to }),
       e.reason ? h('span', { class: 'muted', text: e.reason }) : null));
     return day;
@@ -669,7 +715,8 @@ export function messageNode(e, opts = {}) {
   const { compact = false, pinnable = false } = opts;
   const tutor = e.role === 'tutor';
   const note = noteOnly(e), appTalk = e._meta && !note;
-  const nV = e.versions?.length || 0;
+  // (the versions the learner saw: corrections made while it was held are not theirs to see, #214)
+  const vers = (e.versions || []).slice(e._unseen || 0), nV = vers.length, corr = nV ? e.corrected : null;
   const vi = nV && shownVersion.has(e.id) ? Math.min(shownVersion.get(e.id), nV - 1) : -1;   // -1: the current text
   const showVersion = i => { if (i < 0 || i >= nV) shownVersion.delete(e.id); else shownVersion.set(e.id, i); art.replaceWith(messageNode(e, opts)); if (!compact) takeAnchor(); };
   const folded = appTalk && !compact && !openMeta.has(e.id);
@@ -708,19 +755,19 @@ export function messageNode(e, opts = {}) {
   const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
   if (wd) art.classList.add('q-withdrawn');
   if (wd) head.append(h('span', { class: 'badge badge-withdrawn', title: t('The tutor withdrew this question at {time}: it no longer waits for an answer', { time: fmtTime(wd.ts) }) + (wd.note ? '. ' + wd.note : ''), text: t('withdrawn') }));
-  if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(e.corrected.ts) }) + (e.corrected.note ? ': ' + e.corrected.note : ''), text: t('corrected') }));
+  if (corr) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(corr.ts) }) + (corr.note ? ': ' + corr.note : ''), text: t('corrected') }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
     const s = skillById(app.topic.meta, sid);
     // about a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
     const fd = s ? null : (app.topic.meta.foundations || []).find(x => x.id === sid);
-    if (fd) { head.append(h('button', { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: t('Foundation (outside this topic): {name}', { name: fd.name || sid }), onclick: () => go('tree', sid) })); continue; }
-    head.append(h('button', { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? t('{name} (open skill)', { name: s.name }) : '', onclick: () => openDock('skill', sid) }));
+    if (fd) { head.append(navLink(hrefTo('tree', sid), { class: 'chip chip-skill chip-found ' + lvClass(fd.level ?? 0), text: fd.name || sid, title: t('Foundation (outside this topic): {name}', { name: fd.name || sid }), onclick: () => go('tree', sid) })); continue; }
+    head.append(navLink(hrefTo('wiki', 'skill', sid), { class: 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0), text: sid, title: s ? t('{name} (open skill)', { name: s.name }) : '', onclick: () => openDock('skill', sid) }));
   }
   const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
   if (ctx) head.append(ctx.handle);
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts + (authorOf(e) ? '\n' + t('Written by {who}', { who: authorOf(e) }) : ''), text: compact ? shortId(e.id) : fmtTime(e.ts) }));
-  if (!compact) head.append(h('button', { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
+  if (!compact) head.append(navLink(hrefTo('learn', 'm', e.id), { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
   if (appTalk && !compact) head.append(h('button', { class: 'icon-btn meta-fold' + (folded ? '' : ' open'), title: folded ? t('Show the whole message') : t('Fold it away'), onclick: fold }, icon('chev')));
   if (tutor && !folded && (!compact || pinnable)) {
     const pinned = isPinned(e.id);
@@ -734,16 +781,16 @@ export function messageNode(e, opts = {}) {
   if (ctx?.open) art.append(ctx.block());
   if (e.quote && !tutor) {
     const q = app.d.byId.get(e.quote);
-    if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
+    if (q) art.append(navLink(hrefTo('learn', 'm', q.id), { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
   }
-  if (e.corrected) {
+  if (corr) {
     const when = ts => `${ts.slice(0, 10) === e.ts.slice(0, 10) ? '' : fmtDate(ts.slice(0, 10)) + ', '}${fmtTime(ts)}`;
     art.classList.toggle('showing-prev', vi >= 0);
     art.append(vi < 0
-      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(e.corrected.ts) }) }), e.corrected.note ? h('span', { class: 'corrected-note', text: e.corrected.note }) : null,
+      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(corr.ts) }) }), corr.note ? h('span', { class: 'corrected-note', text: corr.note }) : null,
         h('button', { class: 'btn btn-tiny prev-version', title: t('Show what this message said before the correction'), onclick: () => showVersion(nV - 1) }, nV > 1 ? t('Earlier versions ({n})', { n: nV }) : t('Earlier version')))
       : h('div', { class: 'corrected-line prev' }, h('b', { text: nV > 1 ? t('Earlier version {i} of {n}', { i: vi + 1, n: nV }) : t('Earlier version') }),
-        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(e.versions[vi].ts) }) + (e.corrected.note ? ': ' + e.corrected.note : '') }),
+        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(vers[vi].ts) }) + (corr.note ? ': ' + corr.note : '') }),
         vi > 0 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi - 1) }, t('Older')) : null,
         vi < nV - 1 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi + 1) }, t('Newer')) : null,
         h('button', { class: 'btn btn-tiny btn-primary cur-version', onclick: () => showVersion(-1) }, t('Back to the corrected one'))));
@@ -751,7 +798,7 @@ export function messageNode(e, opts = {}) {
   if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
-    const src = (vi >= 0 ? e.versions[vi].text : e.text) || '';
+    const src = (vi >= 0 ? vers[vi].text : e.text) || '';
     // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
     // violet where it stands in the message (journal.js splitToTutor)
     const own = ownAsks(e, src);
@@ -1037,7 +1084,7 @@ function retag(ids) {
     redrawEntry(id);
   }
 }
-export function onStatus() { if (thread) { drawTyping(); if (curTrack()) drawTrackBar(); } }
+export function onStatus() { if (thread) { drawTyping(); if (curTrack()) drawTrackBar(); refreshPhoneBar(); } }
 // "Delivering…" turns into "not picked up yet" without a status change to trigger it
 setInterval(() => { if (thread?.isConnected && (thread.querySelector('.typing') || curTrack())) { drawTyping(); if (curTrack()) drawTrackBar(); } }, 5000);
 // Topic files changed (the tutor's bookkeeping): update what the conversation shows of them, in
@@ -1216,6 +1263,7 @@ const TWO_ON = 'two threads: on (open a second, closely related thread, so I can
 // the whole height; a, q or the corner buttons bring it back.
 export const oneBox = () => pref().one;
 let mode = store.get('composerMode', 'answer'), seenPend;
+let choiceAsking = null;   // { key, q, text }: the box asked whether these words answer this choice question (sendIt)
 function setMode(m) { mode = m; if (!oneBox()) store.set('composerMode', m); }
 // what the empty box says, drawn faint on its backdrop: the learner took the old placeholder's
 // "> …" line for text already typed (#152), so its lines about markup are fainter and smaller
@@ -1224,8 +1272,8 @@ function boxHint(pend, one) {
     t('> a line that starts with > is a note to the tutor, not part of your question')];
   // a pick waits to be sent: the box is for its why
   const p = pend && pickedAnswer(pend.id);
-  if (p) return [t('A line of why here goes with your pick ({pick}), or just send.', { pick: p.choice.join(', ') }), t('To write your own answer instead, take the pick back (× above)')];
-  if (pend && choiceOf(pend.text)) return [pickable(pend.id) ? t('Pick an option above, or write your own answer here.') : t('Your answer to the question above.'),
+  if (p) return [t('A line of why here goes with your pick ({pick}), or just send.', { pick: p.label }), t('To write your own answer instead, take the pick back (× above)')];
+  if (pend && choiceOf(pend.text)) return [pickable(pend.id) ? t('Pick an option above. Words written here, a remark or your own answer: Send asks which.') : t('Your answer to the question above.'),
     t('> a line that starts with > is a note to the tutor, not part of your answer')];
   if (!one) return [pend ? t('Type your answer. Thinking out loud is fine.') : t('No open question right now. You can still reply to the tutor here.'), t('> a line that starts with > is a note to the tutor, not part of your answer')];
   return [pend ? t('Your answer to the question above. Thinking out loud is fine.') : t('No open question right now: write to the tutor here.'),
@@ -1273,6 +1321,11 @@ function hideComposer() {
   drawComposer();
   document.activeElement?.blur?.();
 }
+// the box is drawn for the layout when a choice question is open (phoneChoice): drawn again then when the window crosses the phone's
+// width (app.js layoutChanged sets html.phone)
+let drawnPhone = phoneLayout();
+new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && choiceOf(curPending()?.text || '')) drawComposer(true); } })
+  .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 function drawComposer(keepFocus) {
   if (!composer) return;
   if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
@@ -1346,7 +1399,7 @@ function drawComposer(keepFocus) {
     subEl.textContent = mode === 'ask' ? (pend && !wd ? t('the question stays open') : '') : wd ? t('goes to the withdrawn question')
       : k === 'ask' ? (pend ? t('the tutor answers it; the question stays open') : t('the tutor answers it')) : k === 'note' ? (pend ? t('the question stays open') : '')
         : pend ? t('closes the question; the tutor grades it') : '';
-    sendLabel.textContent = mode === 'ask' || k === 'ask' ? t('Ask ') : pk ? t('Send {pick} ', { pick: pk.choice.join(', ') }) : pend && k === 'answer' ? t('Send answer ') : t('Send ');
+    sendLabel.textContent = mode === 'ask' || k === 'ask' ? t('Ask ') : pk ? (pk.extra.idk ? t('Send: I don’t know ') : t('Send {pick} ', { pick: pk.label })) : pend && k === 'answer' ? t('Send answer ') : t('Send ');
     sendLabel.parentNode?.classList.toggle('btn-ask', mode === 'ask' || k === 'ask');
     sendLabel.parentNode?.classList.toggle('btn-primary', mode !== 'ask' && k !== 'ask');
   };
@@ -1390,7 +1443,12 @@ function drawComposer(keepFocus) {
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
-  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
+  // On the phone a choice question isn't repeated above the box: its cards stand whole in the
+  // conversation right above, with their Send, and the copy here was cut to a fifth of the screen,
+  // so the learner kept hiding it to reach the cards ("I fight with trying to hide questions
+  // scrolling to choices which don't always fit", #225). "Go to question" brings them into view.
+  const phoneChoice = !!(pend && mode === 'answer' && phoneLayout() && choiceOf(pend.text));
+  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) && !phoneChoice ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
   if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
   const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
@@ -1404,7 +1462,9 @@ function drawComposer(keepFocus) {
   // the first character pins the answer to the question the box shows now (curPending)
   const pin = () => pinAnswer(ta.value, pend);
   requestAnimationFrame(() => { fit(); tint(); });
-  const sendIt = async () => {
+  // how: what the learner said to "answer or remark?" (choiceAsk): 'answer', 'remark', or not asked yet
+  const sendIt = async (how = null) => {
+    if (typeof how !== 'string') how = null;   // (the Send button's click event)
     if (sending) return;
     // (an upload still going: the box waits read-only, and the text is read once it is done, so
     // nothing typed meanwhile is sent half or wiped by the send)
@@ -1416,7 +1476,16 @@ function drawComposer(keepFocus) {
     if (mode === 'answer') {
       // a pick waiting (wireChoices): it is the answer, and what is written goes with it as the why
       const p = pend && pickedAnswer(pend.id);
-      if (p) { if (await doSend('answer', text ? `${p.text}\n\n${text}` : p.text, { replyTo: pend.id, choice: p.choice, ...withFiles }, ta, key)) { picks.delete(pend.id); choicesChanged(); } return; }
+      // Words on an open choice question (more than ">" lines to the tutor): ask first whether they
+      // are the answer (#222, #223). Asked again until a button says, so a second press of Send is
+      // never the answer by itself.
+      // (no pick and only "?" lines: a question of theirs, sent as one and leaving the question open anyway)
+      const sp = splitToTutor(text), words = p ? !!(sp.answer || sp.asks.length) : !!sp.answer;
+      if (words && !how && pend && !wd && pickable(pend.id) && choiceOf(pend.text)) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
+      choiceAsking = null;
+      // a remark: sent as a question of theirs, the question stays open (and the pick, not sent, stays)
+      if (how === 'remark') { await doSend('ask', text, withFiles, ta, key); return; }
+      if (p) { if (await doSend('answer', text ? `${p.text}\n\n${text}` : p.text, { replyTo: pend.id, ...p.extra, ...withFiles }, ta, key)) { unpick(pend.id); choicesChanged(); } return; }
       if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key);
       return;
     }
@@ -1443,7 +1512,20 @@ function drawComposer(keepFocus) {
   const unhint = () => { if (composer.querySelector('.send-hint')) { composer.querySelector('.send-hint').remove(); composer.querySelector('.send-btn')?.classList.remove('hinted'); } };
   // (send: what a choice card's Send and the key use; the key alone is turned into the hint, textBox)
   ta._c = { tint, parts, send: sendIt, hint: sendHint,
-    input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); } } };
+    input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); }
+      if (choiceAsking) { choiceAsking = null; composer.querySelector('.choice-ask')?.remove(); } } };
+  // "Answer or remark?" (sendIt): the words as they were when Send was pressed, for this question
+  const asking = mode === 'answer' && pend && choiceAsking?.key === key && choiceAsking.q === pend.id && choiceAsking.text === ta.value.trim() ? choiceAsking : null;
+  if (!asking) choiceAsking = null;
+  const askPick = asking && pickedAnswer(pend.id);   // (its buttons keep the keyboard up on a phone: keepKeys)
+  const askRow = asking ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Answer or remark?') },
+    h('div', { class: 'ca-text' }, askPick
+      ? h('b', { text: askPick.extra.idk ? t('Send “I don’t know” with these words?') : t('Send {pick} with these words as your why?', { pick: askPick.label }) })
+      : h('b', { text: t('Are these words your answer to “{q}”?', { q: plain((questionText(pend.text) || pend.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), 70) }) }),
+      h('span', { text: askPick ? t(' Or ask first: the words go to the tutor, your pick waits and the question stays open.') : t(' Or a remark: the words go to the tutor and the question stays open for a pick.') })),
+    h('div', { class: 'ca-btns' },
+      h('button', { type: 'button', class: 'btn btn-primary ca-answer', onclick: () => sendIt('answer'), ...keepKeys }, askPick ? (askPick.extra.idk ? t('Send: I don’t know') : t('Send {pick}', { pick: askPick.label })) : t('Yes, my answer')),
+      h('button', { type: 'button', class: 'btn btn-ask ca-remark', onclick: () => sendIt('remark'), ...keepKeys }, askPick ? t('Ask first') : t('No, a remark')))) : null;
   const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
   const regions = [
@@ -1456,8 +1538,8 @@ function drawComposer(keepFocus) {
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
-      pend && (mode !== 'answer' || qCollapsed) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
-      pend && mode === 'answer' ? h('button', { class: 'btn btn-tiny hideq', text: qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } }) : null,
+      pend && (mode !== 'answer' || qCollapsed || phoneChoice) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
+      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', text: qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } }) : null,
       h('button', { class: 'icon-btn hide-composer', id: 'hideComposer', title: t('Hide the input in the corner, for reading  (Esc · a / q bring it back)'), onclick: hideComposer }, icon('chevd'))),
     // the question is shown only while answering it: an Ask is about something else, and the
     // question text would take the room its writer needs (it stays one click away: Go to question)
@@ -1466,13 +1548,13 @@ function drawComposer(keepFocus) {
       h('span', { class: 'badge badge-withdrawn', text: t('withdrawn') }),
       h('span', { class: 'qw-text', text: t('The tutor withdrew this question after you began your answer{note}. Sent, it still goes to this question.', { note: wd.note ? ` (${wd.note})` : '' }) }),
       qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: t('Your text stays; it then answers the question that is open now'), onclick: () => pickQuestion(curOpen(qs).id, false) }, t('Answer the open question instead')) : null) : null,
-    pend && mode === 'answer' && !qCollapsed ? h('div', { class: 'box-q', 'data-q': pend.id },
+    pend && mode === 'answer' && !qCollapsed && !phoneChoice ? h('div', { class: 'box-q', 'data-q': pend.id },
       h('button', { class: 'q-jump', id: 'qJump', title: t('Scroll the conversation back to the message that asked this'), onclick: () => revealQuestion(pend.id) }, icon('up'),
         mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null, h('span', { text: t('in the conversation') })),
       qBody) : null,
     // the pick that goes with this answer, and the way to take it back (to write one's own instead)
     picked ? h('div', { class: 'quote-chip pick-chip' }, h('span', { class: 'muted small', text: t('Your pick:') }), h('span', { class: 'quote-text', text: plain(picked.text.replace(/\n\n/g, ' · '), 160) }),
-      h('button', { class: 'icon-btn', id: 'pickClear', title: t('Take the pick back (to write your own answer instead)'), onclick: () => { picks.delete(pend.id); choicesChanged(); } }, icon('close'))) : null,
+      h('button', { class: 'icon-btn', id: 'pickClear', title: t('Take the pick back (to write your own answer instead)'), onclick: () => { unpick(pend.id); choicesChanged(); } }, icon('close'))) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: t('About {id}:', { id: shortId(quote.id) }) }), h('span', { class: 'quote-text', text: t('“{text}”', { text: plain(quote.text, 140) }) }),
       h('button', { class: 'icon-btn', title: t('Remove quote'), onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
@@ -1501,14 +1583,14 @@ function drawComposer(keepFocus) {
     // undo history and whatever is being composed in it
     old.className = `box box-${mode}`;
     for (const c of [...old.children]) if (c !== wrap) c.remove();
-    wrap.before(...regions); wrap.after(foot);
+    wrap.before(...regions); wrap.after(...[askRow, foot].filter(Boolean));
     const inner = old.parentNode, wb = welcomeBack();
     for (const c of [...inner.children]) if (c !== old) c.remove();
     if (wb) inner.prepend(wb);
     for (const c of [...composer.children]) if (c !== g && c !== inner) c.remove();
   } else {
     for (const c of [...composer.children]) if (c !== g) c.remove();
-    composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), h('div', { class: `box box-${mode}` }, ...regions, wrap, foot)));
+    composer.append(h('div', { class: 'composer-inner' }, welcomeBack(), h('div', { class: `box box-${mode}` }, ...regions, wrap, ...[askRow, foot].filter(Boolean))));
   }
   att.wire(composer.querySelector(':scope > .composer-inner > .box'));   // (once per box: it is kept across redraws)
   what();
@@ -1555,7 +1637,8 @@ function cornerButtons(pend) {
 function welcomeBack() {
   if (phoneLine()) return phoneBar();   // (a recap is the desk lesson's; the phone has its own line)
   const J = app.topic.journal;
-  const last = [...J].reverse().find(e => e.kind !== 'session' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
+  // (bookkeeping is no session: the desk's own "back at the computer" note came with their first key, #220)
+  const last = [...J].reverse().find(e => e.kind !== 'session' && e.kind !== 'tag' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
   if (!last) return null;
   const gap = Date.now() - Date.parse(last.ts);
   const key = 'welcomeBack:' + app.topic.slug;
@@ -1577,27 +1660,50 @@ function welcomeBack() {
 }
 // The phone, with nothing waiting in its line: ask the tutor for reviews or for something to read.
 // The tutor is told they are on the phone (via, app.js send) and prepares a batch, which the
-// learner said they can wait for. Shown while thread b has no question open and nothing asked
-// there is still unanswered; with one thread open, always: its open question is the desk lesson's
-// (the box can still answer it). Sent in b when it is open, never as a reply to a's question.
+// learner said they can wait for. Sent in b when it is open, never as a reply to a's question.
+// When it shows (the learner, hb 12-08.152 and #225: it came "only after I've sent something",
+// and then popped up "even though we were already doing questions"):
+//  - a visit just begun (nothing sent from the phone in the last hour): always, so the choice is
+//    there as the phone opens. Above what b already has on screen (its own lesson question, or a
+//    review queued for the desk) as a compact row: they may want something else on the phone;
+//  - while they work on the phone: only when b has nothing for them and the tutor is not
+//    preparing anything (a batch that ran dry for a moment between two reviews is not the end of
+//    it: the dots say the tutor is at work), or above b's own lesson question, as before;
+//  - never while what they asked for is being prepared, nor after a pick the app graded from the
+//    key while the tutor is still reading it (no reply follows such a pick: the tutor is told none
+//    is needed, so the bar must not wait for one).
+// With one thread open its open question is the desk lesson's (the box can still answer it).
 export const PHONE_ASKS = {
   reviews: 'phone: review questions, a few prepared ahead, one at a time (I am on the phone and can wait; the lesson at the desk stays where it is)',
   reading: 'phone: something to read, short, off the main line, nothing later lessons depend on (I am on the phone and can wait)',
 };
+const SEND_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+// working on the phone now: their last send came from it, within the hour (as app/server.js tells the tutor)
+function phoneVisit(J) {
+  for (let i = J.length - 1; i >= 0; i--) {
+    const e = J[i];
+    if (e.role === 'user' && !e.imported && SEND_KINDS.includes(e.kind)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
+  }
+  return false;
+}
+// the tutor is at work on this topic: a message of theirs taken or in its queue
+function tutorBusy() {
+  const s = app.status || {};
+  return !s.offline && (['thinking', 'starting', 'handoff'].includes(s.phase) || (s.inbox || []).some(id => id.startsWith(app.topic.slug + '/')));
+}
 function phoneBar() {
-  const J = app.topic.journal, open = !!app.d.tracks?.open;
+  const J = app.topic.journal, open = !!app.d.tracks?.open, working = phoneVisit(J);
+  let compact = false;
   if (open) {
     // waiting on the tutor in b, unless what waits is a pick the app graded from the question's
-    // key: the tutor is told no reply is needed then, and the bar would never come back
+    // key, which no reply follows (then only while the tutor is still at it, below)
     const w = awaitingReply(J, 'b');
     if (w && !(app.d.grades.get(w.id)?.by === 'key' && app.d.byId.get(w.replyTo)?.queue)) return null;
-    // reviews on the screen (or held, shown one at a time): nothing to ask for
-    const p = app.d.pendingBy.b;
-    if (p?.queue || (!p && app.d.queueBy.b?.length)) return null;
-  } else if (awaitingReply(J)?.text?.startsWith('phone:')) return null;
-  // b's own lesson question open (b is a second lesson line by default): it stays, and the two
-  // asks are a compact row above it, so the learner can still choose reviews or reading
-  const lesson = open && !!app.d.pendingBy.b;
+    const lesson = app.d.pendingBy.b, review = app.d.queueBy.b?.[0];
+    if (review) { if (working) return null; compact = true; }   // (reviews flowing on the phone: nothing to ask for)
+    else if (lesson) compact = true;
+    else if (working && tutorBusy()) return null;
+  } else if (awaitingReply(J)?.text?.startsWith('phone:') || (working && tutorBusy())) return null;
   const ask = async (text, ev) => {
     // (once: a double tap sent two asks; the bar goes when the ask is in)
     if (phoneAsking) return;
@@ -1610,14 +1716,25 @@ function phoneBar() {
     drawComposer(true);
   };
   const buttons = [
-    h('button', { class: 'btn btn-small' + (lesson ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), lesson ? t('Reviews') : t('Review questions')),
-    h('button', { class: 'btn btn-small', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), lesson ? t('Reading') : t('Something to read'))];
-  if (lesson) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
+    h('button', { class: 'btn btn-small' + (compact ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), compact ? t('Reviews') : t('Review questions')),
+    h('button', { class: 'btn btn-small', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), compact ? t('Reading') : t('Something to read'))];
+  if (compact) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
     h('div', { class: 'wb-text', text: t('Or instead, on the phone:') }), ...buttons);
   return h('div', { class: 'welcome-back phone-bar', id: 'phoneBar' },
     icon('quiz'),
-    h('div', { class: 'wb-text' }, h('b', { text: t('On the phone. ') }), open ? t('Nothing is waiting here yet.') : t('Your lesson’s question waits for the desk.'), t(' The tutor can prepare a few things to do here; it takes a minute.')),
+    h('div', { class: 'wb-text' }, h('b', { text: t('On the phone. ') }), !open ? t('Your lesson’s question waits for the desk.') : working ? t('Nothing more is waiting here.') : t('Nothing is waiting here yet.'), t(' The tutor can prepare a few things to do here; it takes a minute.')),
     ...buttons);
+}
+// The bar follows the tutor's state too (tutorBusy), which changes without an entry: the one due
+// goes in place of the one shown, the box and what is typed in it untouched.
+function refreshPhoneBar() {
+  if (!composer || !phoneLine() || !app.topic) return;
+  const was = composer.querySelector('#phoneBar'), now = phoneBar();
+  const sig = n => (n ? n.className + '|' + n.textContent : '');
+  if (sig(was) === sig(now)) return;
+  if (was && now) was.replaceWith(now);
+  else if (was) was.remove();
+  else composer.querySelector(':scope > .composer-inner, .composer-corner')?.prepend(now);
 }
 let phoneAsking = false;
 // Drag the composer's top edge to make it taller; double-click returns to automatic size.

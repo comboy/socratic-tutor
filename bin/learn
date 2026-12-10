@@ -190,6 +190,8 @@ bin/learn feedback "remark"              a note for the builder about the app or
 bin/learn feedback [--all] [--full] · feedback show <n> · feedback done <n> "what changed (commit)"   the queue by number
                                          (#n: the item on line n of feedback.md); whoever finishes an item ticks it with done
 bin/learn pending [t] · recent [n] [--topic t] [--full|--raw] · msgs [t] --skill id · status · grep [-i|--case] <regex> [--topic t]
+bin/learn shown [t] [skill…]             per skill, each graded question and what its answer turns on: what the learner
+                                         has shown, to check reviews against before posting them (all skills if none named)
 bin/learn show [--topic t] <id> [--raw] [--previous] · show <topic>/<id>   a message in the reading view (drawings folded to a line); --raw: its exact source (for post --corrects). Ids repeat across topics
                                          (msgs and grep leave out app talk; --all includes it)
 bin/learn image [t] <Commons file/URL | file --author a --license l> · image search "words" · image list [t]
@@ -380,15 +382,20 @@ commands.resume = () => {
   // learner's "Fresh tutor" doesn't ask it to: one more turn on a cold context, #208; a restart, a
   // crash). What it knew is in the messages since, so they are shown below (up to RH_BEHIND),
   // instead of the usual few.
-  let behind = 0, rhAt = 0;
+  let rhBehind = 0, rhAt = 0;
   try { rhAt = fs.statSync(path.join(dir, 'progress.md')).mtimeMs; } catch {}
-  if (rhAt) behind = J.filter(e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'grade'].includes(e.kind) && !e.imported && (!appTalk.has(e.id) || S.noteOnly(e)) && Date.parse(e.ts) > rhAt).length;
-  const behindNote = behind ? `\n\n⚠ Last written ${new Date(rhAt).toISOString().slice(0, 16).replace('T', ' ')} UTC (${ago(Date.now() - rhAt)}); ${behind} lesson entr${behind > 1 ? 'ies' : 'y'} came after it, the last ${Math.min(Math.max(behind, 6), RH_BEHIND)} under "Last … journal entries" below (\`bin/learn recent ${Math.min(behind + 10, 60)}\` for more). Read them as part of this, and bring it up to date once you have replied to what is waiting.` : '';
+  if (rhAt) rhBehind = J.filter(e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'grade'].includes(e.kind) && !e.imported && (!appTalk.has(e.id) || S.noteOnly(e)) && Date.parse(e.ts) > rhAt).length;
+  const behindNote = rhBehind ? `\n\n⚠ Last written ${new Date(rhAt).toISOString().slice(0, 16).replace('T', ' ')} UTC (${ago(Date.now() - rhAt)}); ${rhBehind} lesson entr${rhBehind > 1 ? 'ies' : 'y'} came after it, the last ${Math.min(Math.max(rhBehind, 6), RH_BEHIND)} under "Last … journal entries" below (\`bin/learn recent ${Math.min(rhBehind + 10, 60)}\` for more). Read them as part of this, and bring it up to date once you have replied to what is waiting.` : '';
   sec('Resume here (progress.md)', rhText + behindNote + (rhLong ? `\n\n⚠ ${rhLong}` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
     stale.map(r => `  ${r.id} closed ${r.closed || '?'}${r.outcome ? ': ' + r.outcome.slice(0, 120) : ''}  (line ${r.line})`).join('\n') : ''));
 
   const tree = [];
   const notes = S.readNotes(slug);
+  // the grades per skill (app/check.js skillEvidence): for the level nudge in the tree, and for
+  // what has been shown already, below (#228: levels lagged the evidence, and nothing here said
+  // which ideas had been asked and passed, so reviews re-asked them)
+  const EV = require('../app/check').skillEvidence(J), byId = new Map(J.map(e => [e.id, e]));
+  const behind = [];
   for (const fd of meta.foundations || []) {
     const open = notes.items.filter(n => n.status === 'open' && n.skill === fd.id).length;
     tree.push(`  @${fd.id}  ${fd.name}  ${fd.level ?? '?'}${fd.topic ? `  (topic ${fd.topic})` : ''}  [foundation]${open ? `  (${open} note${open > 1 ? 's' : ''})` : ''}`);
@@ -397,10 +404,19 @@ commands.resume = () => {
     const kids = s.children?.length;
     const lv = kids ? (s.children.reduce((a, c) => a + (c.level || 0), 0) / s.children.length).toFixed(1) : String(s.level ?? 0);
     const open = notes.items.filter(n => n.status === 'open' && n.skill === String(s.id)).length;
-    tree.push(`${parent ? '    ' : '  '}${s.id}  ${s.name}  ${lv}${s.needs?.length ? `  needs ${s.needs.join(',')}` : ''}${open ? `  (${open} note${open > 1 ? 's' : ''})` : ''}${meta.focus === s.id ? '   ◀ FOCUS' : ''}`);
+    // (not while a misconception on it is open: the right answers may sit beside the wrong model)
+    const up = !kids && !notes.items.some(n => n.status === 'open' && n.kind === 'misconception' && String(n.skill) === String(s.id)) && require('../app/check').levelBehind(EV.get(String(s.id)), s.level);
+    if (up) behind.push(s.id);
+    tree.push(`${parent ? '    ' : '  '}${s.id}  ${s.name}  ${lv}${s.needs?.length ? `  needs ${s.needs.join(',')}` : ''}${open ? `  (${open} note${open > 1 ? 's' : ''})` : ''}${up ? `  ⇡${up.to}: ${up.right} right on ${up.days} day${up.days > 1 ? 's' : ''}${up.written < up.right ? `, ${up.written} written` : ''}` : ''}${meta.focus === s.id ? '   ◀ FOCUS' : ''}`);
   });
+  if (behind.length) tree.push(`  ⇡n: the grades support level n (written answers plus a right one on a later day is a 3; docs/method.md "Once shown, it's known"). A level that lags makes a skill look unchecked, and it gets asked again: raise it (\`bin/learn level ${slug} ${behind[0]} <n> "why"\`), or set the same level with the reason it stays, which quiets this until the next right answer.`);
   const round = S.roundState(meta);
   sec(`Skill tree (target ${meta.target}${round ? `; ${S.roundLine(round)}` : ''}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n') + (round ? '\n' + roundSummary(meta) : ''));
+  // Recaps by chapter, from the :::recap blocks in the journal (web/js/recaps.js; the Notebook's
+  // Recaps tab lists them): the learner asked for the whole picture of a system each time a piece
+  // completes it (#210), and nothing else tells a tutor when the last one was. One line a chapter.
+  try { sec('Recaps by chapter: the learner\'s complete pictures (`:::recap <Title>`, docs/formats.md). When a step completes a piece of a system, give the whole system so far in one, what isn\'t covered yet named as such',
+    recapLines(slug, meta, J, appTalk)); } catch (e) { sec('Recaps by chapter', `(could not be listed: ${e.message})`); }
 
   const tracks = S.tracksState(J);
   if (tracks.open) sec('Two threads are open (experiment against latency: docs/method.md "Two threads")',
@@ -449,21 +465,39 @@ commands.resume = () => {
   // notes, and those exist only where something went wrong; a skill that passed its first check never
   // comes back until a later chapter trips on it (seen: a chapter taught once and untouched for three
   // days while twelve reviews went elsewhere). The journal has what is needed: grades per skill, dated.
+  // Not a skill whose one day had several checks, all right, nor one at level 3 or more: shown is
+  // known, and bringing those back re-asked what the learner had answered (#228: the space station's
+  // weightlessness came back a fourth time after three right answers). Each listed skill carries
+  // what was asked, so the question that brings it back is a new one.
+  const C = require('../app/check'), staleIds = new Set();
   {
-    const days = new Map();   // skill -> Map(local date -> number of grades)
-    for (const e of S.finalGrades(J)) if (e.skill) { const d = S.localDate(new Date(e.ts)), m = days.get(String(e.skill)) || days.set(String(e.skill), new Map()).get(String(e.skill)); m.set(d, (m.get(d) || 0) + 1); }
     const noted = new Set(open.filter(n => n.kind === 'review' && n.skill).map(n => String(n.skill)));
     const ago = d => Math.round((Date.parse(today) - Date.parse(d)) / 86400e3);
     const stale = [];
     S.walkSkills(meta.skills, sk => {
-      const m = days.get(String(sk.id));
-      if (!m || m.size !== 1 || sk.children?.length || noted.has(String(sk.id))) return;
-      const [d, n] = [...m][0];
-      if (ago(d) >= 2) stale.push({ sk, d, n });
+      const ev = EV.get(String(sk.id)), days = new Set((ev?.grades || []).map(g => g.day));
+      if (days.size !== 1 || sk.children?.length || noted.has(String(sk.id)) || (sk.level || 0) >= 3) return;
+      if (ev.grades.length >= 2 && ev.grades.every(g => g.verdict === 'correct')) return;
+      const [d] = days;
+      if (ago(d) >= 2) stale.push({ sk, d, n: ev.grades.length, ev });
     });
     stale.sort((x, y) => (x.d < y.d ? -1 : x.d > y.d ? 1 : 0));
-    sec('Going stale: checked on one day only, never since (oldest first; no review note asks for them, so nothing else brings them back. Worth a question from a new angle when one fits)',
-      stale.slice(0, 8).map(x => `  ${x.sk.id} ${x.sk.name}: ${x.n} check${x.n > 1 ? 's' : ''} on ${x.d} (${ago(x.d)} days ago), level ${x.sk.level ?? 0}`).join('\n') + (stale.length > 8 ? `\n  … and ${stale.length - 8} more` : ''));
+    for (const x of stale.slice(0, 8)) staleIds.add(String(x.sk.id));
+    sec('Going stale: checked on one day only, never since (oldest first; no review note asks for them, so nothing else brings them back. Worth a question from a new angle when one fits: "asked" is what they already had)',
+      stale.slice(0, 8).map(x => `  ${x.sk.id} ${x.sk.name}: ${x.n} check${x.n > 1 ? 's' : ''} on ${x.d} (${ago(x.d)} days ago), level ${x.sk.level ?? 0}` +
+        (x.n ? `\n      asked: ${C.shownLine(x.ev, J, { byId, all: true, max: 4 })}` : '')).join('\n') + (stale.length > 8 ? `\n  … and ${stale.length - 8} more` : ''));
+  }
+  // What the focus and the skills with a review note have shown already, from the right answers:
+  // the map docs/method.md "Once shown, it's known" asks for, kept by the journal instead of by hand
+  {
+    const want = [];
+    const add = id => { id = String(id); if (!want.includes(id) && !staleIds.has(id) && EV.get(id)?.right.length) want.push(id); };
+    const focus = meta.focus && S.findSkill(meta, meta.focus);
+    if (focus) S.walkSkills([focus], s => { if (!s.children?.length) add(s.id); });
+    for (const n of open.filter(n => n.kind === 'review' && n.skill).sort((a, b) => ((a.due || '9') < (b.due || '9') ? -1 : 1))) add(n.skill);
+    const name = id => { const s = S.findSkill(meta, id); return s ? s.name : ''; };
+    sec(`Shown already: what the right answers showed, by skill, newest last (the focus and the skills with a review note; any other: \`bin/learn shown ${slug} <skill>\`). Once shown, it's known (docs/method.md): an idea here comes back only as a step inside something new, reviews included`,
+      want.slice(0, 6).map(id => `  ${id} ${name(id)}: ${C.shownLine(EV.get(id), J, { byId })}`).join('\n') + (want.length > 6 ? `\n  (+${want.length - 6} more skills: ${want.slice(6).join(', ')})` : ''));
   }
   sec('Notes: open misconceptions', byKind('misconception'));
   sec('Notes: suspected holes (probe when relevant, not urgent)', byKind('hole'));
@@ -540,7 +574,7 @@ commands.resume = () => {
   if (dq) out.push(`(${dq} decision(s) or fix(es) wait for the learner on the app's "Waiting on you" page, behind the away button: theirs to answer there, not yours to ask)`);
 
   // the lesson only: app talk (META messages, replies posted with --meta, tagged entries) is left out
-  const n = Number(f.messages) || Math.min(Math.max(behind, 6), RH_BEHIND);   // (behind: "Resume here" is older than these, above)
+  const n = Number(f.messages) || Math.min(Math.max(rhBehind, 6), RH_BEHIND);   // (rhBehind: "Resume here" is older than these, above)
   const shown = e => (['message', 'answer', 'ask', 'action', 'start', 'meta'].includes(e.kind) || e.kind === 'grade');
   // (a message that was only an instruction to the tutor is no lesson entry, but a tutor taking
   // over must not miss what the learner asked for two messages ago: it is shown, marked)
@@ -784,7 +818,9 @@ commands.wait = async () => {
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
     // a pick of a choice question posted with --key: the server graded it as it arrived (store.js choiceGrade)
     const auto = m.kind === 'answer' ? extra(() => J.find(e => e.kind === 'grade' && e.target === m.id && e.by === 'key')) : null;
-    if (auto) bits.push(`(graded by the app from your --key: ${auto.verdict}; picked ${auto.note.replace(/^picked /, '').replace(/; the key is /, ', key ')})`);
+    if (auto) bits.push(`(graded by the app from your --key: ${auto.verdict}; ${auto.note.replace(/; the key is /, ', key ')})`);
+    else if (m.idk) bits.push('(said "I don\'t know" to a choice question with no --key: grade it skipped, or wrong on a cold review of something taught)');
+    else if (m.unsure) bits.push('(marked "not sure")');
     if (m.redelivered) bits.push('(DELIVERED AGAIN: you were given this message a while ago and it had no reply when this was printed. If you never saw it, answer it now and tell the learner it got lost on the way. If you saw it and left it, answer it now: a line is enough. If your reply went out in the meantime, or it is a button press that needs none, carry on)');
     // lines the learner began with ">" (journal.js splitToTutor): said to the tutor, under their
     // own heading, apart from the answer and from a quoted selection (which stays a ">" block)
@@ -809,7 +845,11 @@ commands.wait = async () => {
     // what is owed after it: a pick of a queued review question needs nothing (the app shows the
     // next one held); a pick of the lesson's own question waits for your next step like any answer
     // (session.js unanswered counts it unanswered until you post, so it is sent again if you don't)
-    if (auto) { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+    if (auto && auto.verdict === 'skipped') { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+      text += `── "I DON'T KNOW" (recorded by the app as skipped) ──\nThe learner said they don't know, and saw the right option${auto.right?.length > 1 ? 's' : ''} marked. Not a wrong answer: it measured nothing about a picture they hold. ${review
+        ? 'A queued review question: a line or two on the right option and why is what helps (the app shows the next one held).' : 'The lesson\'s own question: they wait on your next step: teach the piece they lacked, then on.'} On a cold review of something taught and forgotten, \`bin/learn grade ${m.id} wrong --note "…"\` keeps the forgetting in the stats (docs/method.md); on placement or what was just taught, leave it.\n`; }
+    else if (auto) { const review = !!extra(() => J.find(e => e.id === auto.questionId)?.queue);
+      if (auto.unsure) text += `── MARKED "NOT SURE" by the learner ──\nThey picked with a doubt: a right pick may be a guess, a wrong one a near miss. Worth a line on what they were unsure of; the grade from the key stands unless their why changes it.\n`;
       text += `── GRADED BY THE APP (your --key) ──\nThe learner saw "${auto.verdict}" the moment they sent it, with the right option${auto.right?.length > 1 ? 's' : ''} marked. Don't grade it again. ${review
         ? (auto.verdict === 'correct' ? 'A queued review question, picked right: no reply is needed (the app shows the next one held); write only if their why (any text after the pick) shows a gap.' : 'A queued review question, not right: a short reply on why the option they picked is tempting and where it goes wrong is what helps (a distractor is a misconception: note it if it is one they hold).')
         : `The lesson's own question: they wait on your next step, as after any answer (post it; ${auto.verdict === 'correct' ? 'a line on their why if it shows a gap, then on with the lesson' : 'start from why the option they picked is tempting and where it goes wrong: a distractor is a misconception, note it if it is one they hold'}).`} If their why changes the verdict (right pick, wrong reason): bin/learn grade ${m.id} partial --note "why".\n`; }
@@ -1048,6 +1088,11 @@ commands.post = async () => {
       for (const p of warn) console.error('warning: ' + p);
       const errs = probs.filter(p => !warn.includes(p));
       if (errs.length) die(`not posted: the choice question: ${errs.join('; ')}.`);
+      // what the options' form gives away of the key (#221, #213): posted anyway, the tutor told
+      const earlier = key ? S.readJournal(topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.answerKey?.length === 1).map(e => e.answerKey[0]) : [];
+      for (const w of S.CHOICE.choiceTells(text, key, earlier)) console.error('warning: ' + w + ' (posted anyway; `post --corrects <id> --note … --key …` rewrites it while it waits)');
+      const c = S.CHOICE.choiceOf(text);
+      if (c?.idk) console.error(`note: option ${c.idk} reads "${c.options.find(o => o.letter === c.idk).text}": the app offers its own "I don't know" under every choice question, so the option isn't needed (a pick of it is recorded as skipped, as the app's own is)`);
     }
   }
 
@@ -1115,8 +1160,11 @@ commands.post = async () => {
   { const m = saved.find(e => e.kind === 'message' && e.question); const c = m && !m.answerKey && S.CHOICE.choiceOf(m.text);
     if (c) console.log(`choice: ${c.options.length} options (${c.options.map(o => o.letter).join(', ')}${c.multi ? ', pick all that apply' : ', pick one'}), no --key: the learner's pick waits for your grade. When the right option is plain, post the next one with --key <letters>: the app then marks the pick right or wrong the moment it is sent.`); }
   if (f.queue) {
-    const qs = S.queueState(S.readJournal(topic)), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
+    const J = S.readJournal(topic), qs = S.queueState(J), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
     console.log(`review queue, thread ${track}: ${n} waiting; this one is ${qs.open.some(e => e.id === mine?.id) ? 'on the learner\'s screen now (nothing else was open)' : 'held: the learner sees it at their next send once the questions before it in this thread are answered'} (one at a time, in the order posted; each answer arrives with replying-to=<its question>)`);
+    // on the phone, b's own question is the one thing that holds its reviews back (journal.js queueState, #220)
+    const own = qs.phone && track === 'b' && !qs.open.some(e => e.id === mine?.id) && S.pendingQuestion(J, 'b');
+    if (own) console.log(`on the phone: the reviews wait behind thread b's own question ${own.id}, unanswered. If it is a step for the desk, \`bin/learn question withdraw ${own.id} --note "for the desk"\` lets them through (docs/method.md "Teaching to the phone").`);
   } else if (saved.some(e => e.hold)) console.log(heldNote(topic, saved));
   // a reminder for the bookkeeping step: bold phrases (new terms, usually) not in the glossary yet
   if (text && !f.meta) {
@@ -1140,7 +1188,8 @@ function heldNote(topic, saved) {
   const J = S.readJournal(topic), qs = S.queueState(J), m = saved.find(e => e.kind === 'message') || saved[0];
   const to = m.replyTo && J.find(e => e.id === m.replyTo && e.role === 'user');
   if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : to && ['ask', 'action'].includes(to.kind) ? `it replies to their ${to.kind === 'ask' ? 'question' : 'button'} ${to.id}, which they wait on, or continues your message just before` : 'they had no question open, or it continues your message just before'})`;
-  const open = [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
+  // (on the phone only b's questions are on their screen: journal.js queueState)
+  const open = [qs.phone ? null : S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open.filter(q => !qs.phone || S.trackOf(q) === 'b')].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
   return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)`;
 }
 
@@ -1171,7 +1220,11 @@ function postNudges(topic, text, msg, question) {
   if (unexpl.length) out.push(`untaught: the question box leans on ${unexpl.map(x => `"${x.term}"`).join(', ')}, which no lesson has explained (never given in bold, no page; used in ${unexpl.map(x => x.n).join(', ')} lesson message${unexpl.length === 1 && unexpl[0].n === 1 ? '' : 's'}): the learner has only seen ${unexpl.length > 1 ? 'them' : 'it'} in passing, and the card says "mentioned, not explained yet". If the answer needs ${unexpl.length > 1 ? 'them' : 'it'}, explain ${unexpl.length > 1 ? 'each' : 'it'} above the box in a line, the term in bold: \`bin/learn post --corrects ${id} --note "…"\`.`);
   // a question box the learner already answered hours or days ago (app/check.js repeatedQuestion)
   const rep = question && C.repeatedQuestion(topic, msg, { J });
-  if (rep) { const box = rep.text.replace(/\s+/g, ' ').trim(); out.push(`asked before: this question box is close to ${rep.id} (${rep.ts.slice(0, 10)}), which the learner answered in ${rep.answer}: "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (shared: ${rep.shared.slice(0, 8).join(', ')}). Asked again, it reads as a test of what they already showed. Unless it's a deliberate review, replace it with a new angle before they answer: \`bin/learn post --corrects ${id} --note "…"\`.`); }
+  if (rep) {
+    const box = rep.text.replace(/\s+/g, ' ').trim(), said = v => (v === 'correct' ? 'right' : 'answered, no grade');
+    const also = rep.others.length ? `; also in ${rep.others.slice(-4).map(o => `${o.id} (${said(o.verdict)})`).join(', ')}${rep.others.length > 4 ? ` and ${rep.others.length - 4} more` : ''}` : '';
+    out.push(`asked before: the learner already answered this ${rep.how === 'idea' ? 'idea' : 'question'}: ${rep.id} (${rep.ts.slice(0, 10)}, ${said(rep.verdict)} in ${rep.answer}): "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (shared: ${rep.shared.slice(0, 8).join(', ')})${also}. Once shown, it's known (docs/method.md): asked again, even as a review, it tests what they showed and teaches nothing. Ask what they haven't shown yet (another idea of the skill, or this one as a step inside something new): \`bin/learn post --corrects ${id} --note "…"\`${msg.queue ? `, or \`bin/learn question withdraw ${id} --note "…"\`` : ''}.`);
+  }
   // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
   const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });
   if (ng) out.push(`no grade: ${ng.ungraded.length} of the last ${ng.of} questions the learner answered here (${ng.hours} h) closed without a grade (${ng.ungraded.join(', ')}), each a round trip that taught nothing new. Before they answer this box: which fact does its answer turn on, and was it given in this lesson or before? If not, give it above the box: \`bin/learn post --corrects ${id} --note "…"\` (docs/method.md, "Ask only for what can be deduced").`);
@@ -1229,6 +1282,7 @@ async function postCorrection(f, key = null) {
   if (question) {
     const probs = S.CHOICE.choiceProblems(text, key || target.answerKey || null).filter(p => !/more than one option list/.test(p));
     if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && target.answerKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
+    for (const w of S.CHOICE.choiceTells(text, key || target.answerKey || null)) console.error('warning: ' + w);
     // options reworded or reordered, the key kept: its letters may now name other words, and the
     // app would grade picks by them without a word (review of 2026-12-07). Say what they point at.
     if (!key && target.answerKey?.length) {
@@ -1241,9 +1295,13 @@ async function postCorrection(f, key = null) {
       }
     }
   }
-  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}) };
+  // not on the learner's screen yet (a review question held in the queue, a held reply): corrected
+  // without a word, since they never read what it replaces (#214; journal.js applyCorrections)
+  const unseen = S.queueState(S.readJournal(topic)).hidden.has(id);
+  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(unseen ? { unseen: true } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
-  console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  if (unseen) console.log(`corrected ${id} in place (${saved.id}) before the learner saw it (held, not on their screen yet): they will see only the new version, with no "corrected" mark; your note stays in the journal. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  else console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   vizReminder(text, id);
 }
 
@@ -1337,6 +1395,17 @@ commands.focus = () => {
   if (r && !r.done && !sk.children?.length && (Number(sk.level) || 0) >= r.level)
     console.log(`note: ${sk.id} is at ${sk.level}, already at round ${r.n}'s level (${r.level}), while ${r.below.length} skill(s) are still below it (${belowList(r, 6)}): fine if the learner asked for it; otherwise the round comes first.`);
 };
+
+// resume's recap lines (web/js/recaps.js): per chapter taught, the last recap and what came since.
+// "lessons": the tutor's lesson messages tagged with the chapter's skills (tags.json included, as the UI counts them).
+function recapLines(slug, meta, J, appTalk) {
+  const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
+  const { chapters } = require('../web/js/recaps.js').recapsByChapter(J, meta.skills, { skillsOf: e => [...(e.skills || []), ...(tags[e.id] || [])], skip: e => appTalk.has(e.id) });
+  const list = xs => xs.length > 6 ? `${xs.slice(0, 6).join(', ')} +${xs.length - 6}` : xs.join(', ');
+  return chapters.map(c => `  ${c.id} ${c.name}: ${c.last
+    ? `last ${c.last.id}${c.last.title ? ` "${firstLine(c.last.title, 80)}"` : ''}${c.recaps.length > 1 ? ` (${c.recaps.length} in all)` : ''}; since: ${c.since.n ? `${c.since.n} lesson${c.since.n > 1 ? 's' : ''} on ${list(c.since.skills)}` : 'nothing'}`
+    : `none yet; ${c.lessons} lesson${c.lessons > 1 ? 's' : ''} on ${list(c.since.skills)}`}`).join('\n');
+}
 
 // Rounds (web/js/rounds.js, docs/protocol.md "Rounds"): the topic in passes, every skill to a level
 // before any goes deeper; the last round's level is the target.
@@ -2035,6 +2104,29 @@ commands.pending = () => {
   const p = S.pendingQuestion(J);
   if (!p) { console.log('(no pending question)'); return; }
   console.log(one(p));
+};
+
+// `shown [t] [skill…]`: per skill, every graded question with what its answer turns on, the right
+// ones first in mind: what the learner has shown, to check a review batch against before posting
+// it (#228; docs/method.md "Once shown, it's known"). resume lists the focus and the review-note
+// skills; this is the rest. A parent skill stands for its children.
+commands.shown = () => {
+  const f = flags(argv, { topic: 'string' });
+  const topic = topicOf(f, true), meta = S.loadTopicMeta(topic), J = S.readJournal(topic);
+  const C = require('../app/check'), EV = C.skillEvidence(J), byId = new Map(J.map(e => [e.id, e]));
+  const want = [];
+  for (const id of f._) { const s = S.findSkill(meta, id); if (!s) die(`no skill ${id} in ${topic}`); S.walkSkills([s], x => { if (!x.children?.length) want.push(x); }); }
+  if (!f._.length) S.walkSkills(meta.skills, x => { if (!x.children?.length && EV.get(String(x.id))?.grades.length) want.push(x); });
+  for (const s of want) {
+    const ev = EV.get(String(s.id));
+    console.log(`${s.id} ${s.name} (level ${s.level ?? 0}${ev ? `; ${ev.right.length} right of ${ev.grades.length} graded, on ${ev.rightDays.size} day${ev.rightDays.size === 1 ? '' : 's'}` : '; nothing graded yet'})`);
+    const seen = new Set();
+    for (const x of ev?.grades || []) {
+      if (!x.qid || seen.has(x.qid) || !byId.get(x.qid)) continue;
+      seen.add(x.qid);
+      console.log(`  ${x.qid} ${x.verdict === 'correct' ? 'right' : x.verdict}${x.written ? '' : ' (tapped)'}: ${C.questionGist(byId.get(x.qid), 110)}`);
+    }
+  }
 };
 
 commands.msgs = () => {

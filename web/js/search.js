@@ -17,12 +17,12 @@
 // matched together with its reply; forms of a word and typos match, ranked below the words as
 // typed (find.js); and picking a message shows it in the conversation, where the reply follows
 // it (Shift+Enter keeps the old way, the side panel).
-import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime } from './util.js';
+import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime, navLink } from './util.js';
 import { t } from './i18n.js';
 import { plain } from './md.js';
 import { pageForTerm, abbreviates } from './terms.js';
 import { icon } from './icons.js';
-import { app, go } from './app.js';
+import { app, go, hrefTo } from './app.js';
 import { openDock } from './panels.js';
 import { trackOf } from './journal.js';
 import { replyIndex } from './asked.js';
@@ -119,14 +119,18 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
   };
   const LBL = { term: t('term|search'), skill: t('skill|search'), node: t('map|search'), page: t('page|search') };
   const KIND = { tutor: t('tutor|search'), ask: t('ask|search'), you: t('you|search') };
+  // a result is a link to where it leads (Ctrl/⌘ or the middle button: a new tab, #206); Shift stays
+  // the app's: the result in the side panel
+  const HREF = { term: id => hrefTo('wiki', 'term', id), skill: id => hrefTo('wiki', 'skill', id), page: id => hrefTo('wiki', 'page', id), node: id => hrefTo('map', id), msg: id => hrefTo('learn', 'm', id) };
   const row = (it, i) => {
-    const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, onclick: ev => pick(it, ev.shiftKey) };
-    if (it.type !== 'msg') return h('button', attrs, h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
+    const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, shift: true, onclick: ev => pick(it, ev.shiftKey) };
+    const a = (...kids) => navLink(HREF[it.type](it.id), attrs, ...kids);
+    if (it.type !== 'msg') return a(h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
     const d = it.d, e = d.e, kind = e.role === 'tutor' ? 'tutor' : e.kind === 'ask' ? 'ask' : 'you';
     const own = it.F.empty ? { text: plainOf(e).slice(0, 170) + (plainOf(e).length > 170 ? '…' : ''), marks: [] } : excerpt(plainOf(e), it.F.needles(d.low));
     // the reply: around what was found in it when the match needed it, else how it begins
     const rep = !d.reply ? null : it.inReply ? excerpt(plainOf(d.reply), it.F.needles(d.replyLow), 150) : { text: firstLine(d.reply).slice(0, 150), marks: [] };
-    return h('button', attrs,
+    return a(
       h('span', { class: 'sr-type t-msg t-' + kind, text: KIND[kind] }),
       h('span', { class: 'sr-title sr-who' }, who(d), it.tier && it.tier < 3 ? h('span', { class: 'sr-loose', title: t('Not every word as you typed it: other forms of a word, a likely typo, or most of the words'), text: t('similar|search') }) : null),
       marked('sr-sub', own),

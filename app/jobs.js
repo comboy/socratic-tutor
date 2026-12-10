@@ -167,6 +167,8 @@ function snapshot({ needs = true } = {}) {
   }
   out.push('', '## Each kind of work: when it was last done (as a job of its own, or by a maintenance run: `bin/learn away did`)');
   for (const j of available()) { const r = lastRun(j.name); out.push(`- ${j.name}: ${r ? `${ago(r.endedAt)}${r.via ? ` (by ${r.via}: ${r.what || ''})` : ''}${r.report ? ` (reports/${r.report})` : ''}` : 'never'}`); }
+  // the learner's reading list is these runs' to keep (docs/jobs/maintain.md, #209)
+  { let at = null; try { at = fs.statSync(path.join(S.LEARNER, 'reading.md')).mtime.toISOString(); } catch {} out.push(`- reading list (learner/reading.md, the Notebook's Books tab): ${at ? `last changed ${ago(at)}` : 'none yet: write one (docs/formats.md)'}`); }
   const failed = st.history.filter(h => h.exit !== 0).slice(-3);
   if (failed.length) out.push(`- recent failures: ${failed.map(h => `${h.name} (${h.exit}, ${ago(h.endedAt)})`).join(', ')}`);
   // a run that looks cut short, unless that job has had a whole run since

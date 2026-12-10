@@ -1,0 +1,86 @@
+# What's new
+
+What changed in the app, a week at a time, newest first. Only what you would notice; the git
+history has the details.
+
+## 7–13 December 2026
+
+- **Your language.** Before the first topic the app asks which language you learn in (English or
+  Polish so far) and who is learning. The app, the tutor, the wiki and the notes then all use it.
+- **Child mode.** For a young learner the tutor follows rules written for children, and only the
+  Send button sends an answer, so a long story can't go out half-written. AltGr+Enter (how Polish
+  letters are typed on Windows) no longer sends anything, for anyone.
+- **A phone version.** On a phone: one column, side panels that cover the screen and close with
+  Back, and a short line of its own for reviews and reading. The tutor knows you're on the phone
+  and keeps new material for the desk.
+- **Choice questions.** Some questions now have options you tap. When the tutor gives the right
+  answer ahead, the app marks your pick at once. A tap only counts for the early levels of a skill;
+  higher levels still need written answers.
+- **Real links.** Terms, skills, messages and pages are links: open them in a new tab or copy the
+  address.
+- **A read-only copy.** `bin/learn readonly` writes your learning out as plain files you can put on
+  any web server to show someone. Private notes stay out.
+- **Smaller things.** Attach any kind of file, not just pictures and PDFs. Pictures in lessons keep
+  to a sensible size. An animation remembers the step where you left it.
+
+## 30 November – 6 December 2026
+
+- **One box, one conversation.** By default you just write: a line starting with `?` is your own
+  question, a line starting with `>` is a note to the tutor (tinted amber), the rest is your answer.
+  Both threads now read as one conversation in time order, each message marked A or B, and a
+  grade shows which answer it is about.
+- **Nothing moves while you work.** While you type, nothing jumps or changes under you. A reply in
+  the other thread waits until you send, instead of landing mid-thought (the answer to your own
+  question still comes at once). Review questions come one at a time. Back from the wiki or
+  another topic, you land on the paragraph you were reading.
+- **The wiki is your own encyclopedia.** Each topic has a main page built from what you have
+  covered, with what you haven't learned yet shown faded. The wiki now holds only articles; the
+  cheat sheet, progress, sessions and notes moved to a new Notebook view. Terms that were used but
+  never explained are marked as such.
+- **Your questions have a home.** A Questions view in the top bar (key `6`) keeps the questions you
+  asked for later, shows which ones you are now ready for, and lets you add your own.
+- **Finding things.** Search finds what you only half remember: other word forms, typos, and your
+  message together with the reply to it. Every keyboard shortcut is on one list (press `?`).
+  Select text and "Quote in my answer" to keep a thought while reading.
+- **Print and attach.** Any wiki page, the cheat sheet or a single picture prints cleanly on white
+  paper. Attach a photo or a PDF to an answer, or drop it on the conversation.
+- **Waiting on you.** Decisions only you can make, and things only you can fix, are on one page
+  behind the away button, each with a recommendation and Yes / No / Not now. When a newer version
+  of the app is out, a blue dot on the gear leads to "Update now".
+- **How the tutor teaches.** A topic is taught in rounds: every skill to a first level before any
+  goes deeper. Optional depth comes folded, so you can skip it. After a few hours away, a session
+  starts with one review question from memory. Grades open with what they grade, and questions
+  ask for one definite thing.
+
+## 23–29 November 2026
+
+- **The System page.** The gear button opens one page for everything about the tool: "How to
+  teach me" (your instructions to every tutor), "Change the app" (remarks for the builder),
+  Settings, and Status, where a coloured light says whether the tutor should be restarted.
+- **Two threads.** A second line of conversation, mostly for reviews, so there is something to do
+  while the tutor writes the next reply. A new topic starts with its placement questions in both.
+- **Messages can't get lost.** Every message you send is delivered, retried if needed, and a tutor
+  that goes quiet is replaced by itself. A message that is stuck says so.
+- **Prepared pictures.** Drawings and step-by-step animations are made ahead by a background job,
+  and every drawing is checked for cut-off or overlapping labels before you see it.
+- **Help while writing.** Glossary terms are suggested as you type, and Ctrl+Space finds a term by
+  what it means. Questions with parts (a), (b), (c) show which part you are answering.
+- **Corrections in place.** When the tutor gets something wrong it corrects the message itself,
+  marked as corrected, with the earlier version kept.
+- **Going away.** The "I'm going away" button lets agents improve the app and tidy your notes while
+  you're gone. A summary of what you know in a topic can be copied into any other chat.
+- **Other machines.** The app can be opened from another computer, with an access code you approve
+  in the terminal. `bin/learn` says what is missing (Node, git, the agent, a login) before it
+  starts.
+
+## 21–22 November 2026
+
+- **First version.** An AI agent tutors you in any topic, in a local web page: a skill tree with
+  levels, the conversation, and a glossary.
+- **The glossary everywhere.** Every use of a term shows its definition on hover, and each term
+  gets its own wiki page, written during the lessons.
+- **Pictures.** Lessons can show images (with credits, click to enlarge), and each topic keeps one
+  set of colours for its drawings.
+- **Your place is kept.** Only a new reply or your own message scrolls the conversation; a reply
+  opens at its beginning, not its end.
+- **Remarks about the app** are kept apart from the lesson and out of your notes.

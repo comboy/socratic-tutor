@@ -173,6 +173,11 @@ export function questionText(md) {
 // learner asked for both, 2026-11-25: a corrected drawing reposted as a new message read as two
 // drawings). Only the tutor's messages are ever corrected. Mutates the entries of J; applying it
 // again (the server did, then the browser does on what it received) changes nothing.
+// A correction made before the learner ever saw the message (`unseen`: a review question held in
+// the queue, a held reply; bin/learn postCorrection) changes the text and nothing else: a
+// "corrected" mark and a "Replaced with …" note on a question they had never read told them
+// about a draft they never saw (#214). Its earlier text stays in `versions`, for the tutor's
+// `show --previous`; `fixed` holds the ids of such corrections, so applying again changes nothing.
 export function applyCorrections(J) {
   let byId = null;
   for (const c of J) {
@@ -181,13 +186,14 @@ export function applyCorrections(J) {
     const t = byId.get(c.target);
     if (!t || t.role !== 'tutor' || t.kind !== 'message') continue;
     const ids = t.corrected?.ids || [];
-    if (ids.includes(c.id)) continue;
+    if (ids.includes(c.id) || t.fixed?.includes(c.id)) continue;
     t.versions = [...(t.versions || []), { text: t.text, ts: t.corrected?.ts || t.ts }];
     t.text = c.newText;
     if (typeof c.question === 'boolean') t.question = c.question;
     if (c.expect) t.expect = c.expect;
     if (Array.isArray(c.answerKey)) t.answerKey = c.answerKey;   // (a choice question's key, post --corrects --key)
-    t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
+    if (c.unseen) t.fixed = [...(t.fixed || []), c.id];
+    else t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
   }
   return J;
 }
@@ -272,20 +278,44 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //  - a queued question marked hold is revealed only at such a moment too (a send, nothing open),
 //    so a prepared question doesn't appear in b while they read a's; one without (posted before
 //    this) goes as it always went, the moment its thread had nothing open.
+//  - on the phone only thread b counts. The phone shows b alone (learn.js phoneLine), so a's
+//    question, left at the desk, is not on the screen the learner has in hand: it held b's
+//    queued reviews and the replies to the phone's own asks back, and the phone's "Review
+//    questions" did nothing anyone could see (physics 12-09, #220). On the phone from their last
+//    send that came from it (via "phone"), or from the app's note that the phone was opened
+//    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open), until a send from the
+//    computer or their first key or click there ({ kind: "tag", tag: "desk" }, /api/desk).
 // One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
+// A correction (`post --corrects`) of a message the learner has not been shown yet (held, or
+// queued) changes nothing they saw: `unseen` counts those, so the message shows no "Corrected"
+// line for them (#214: a held review question showed "Replaced with …" the first time it appeared).
 // -> { open: revealed queued questions not closed yet (at most one per thread), held: queued ones
 //      waiting their turn, oldest first, holding: held replies and grades not shown yet, in post
 //      order, hidden: Set of ids the learner has never been shown (held or dropped), after: Map id
 //      -> id of the entry that released it (it is shown right after that entry, not where it was
-//      posted; absent when it was shown where it was posted) }
+//      posted; absent when it was shown where it was posted), unseen: Map message id -> how many
+//      of its first corrections were made before the learner saw it, phone: on the phone now }
 export const IGNORED = 2;
 export const BURST_MS = 3 * 60e3;
 const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
 const isSend = e => e.role === 'user' && !e.imported && SENDS.includes(e.kind);
 export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
+export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
+const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';
+// On the phone now, as the journal says (queueState): the last of the learner's sends and the
+// app's notes that the phone was opened or the computer used again decides.
+export function onPhoneNow(J) {
+  for (let i = J.length - 1; i >= 0; i--) {
+    const e = J[i];
+    if (isPhoneTag(e)) return true;
+    if (isDeskTag(e)) return false;
+    if (isSend(e)) return e.via === 'phone';
+  }
+  return false;
+}
 export function queueState(J, meta = metaIds(J)) {
-  const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map() };
-  if (!J.some(e => e.queue || e.hold)) return out;
+  const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map(), unseen: new Map(), phone: false };
+  if (!J.some(e => e.queue || e.hold)) { out.phone = onPhoneNow(J); return out; }
   const { hidden, after } = out;
   const st = { a: { pending: null, lastQ: null, shown: null, held: [], past: 0 }, b: { pending: null, lastQ: null, shown: null, held: [], past: 0 } };
   const qById = new Map(), closedBy = new Map();   // questions seen so far; answer id -> the ordinary question it closed
@@ -302,7 +332,8 @@ export function queueState(J, meta = metaIds(J)) {
   let burst = { a: null, b: null };   // the tutor's last lesson message per thread since the learner's last send
   const decided = new Map();   // a message its grade decided for (they go together): id -> held
   const awaited = new Map();   // the learner's asks and buttons not replied to yet: id -> its thread
-  const onScreen = () => [st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean);
+  let phone = false;   // on the phone: only b's questions are on the screen they have in hand
+  const onScreen = () => (phone ? [st.b.pending, st.b.shown] : [st.a.pending, st.b.pending, st.a.shown, st.b.shown]).filter(Boolean);
   const blocking = () => onScreen().some(q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED);
   // a send of the learner: where they are now (what was on screen in that thread is behind them), then what is held comes
   const sent = (e, all) => { passedBy = new Set(onScreen().filter(q => trackOf(q) === trackOf(e))); burst = { a: null, b: null }; if (all) releaseAll(e); };
@@ -346,7 +377,7 @@ export function queueState(J, meta = metaIds(J)) {
     const e = J[i];
     if (e.kind === 'tracks') {
       const was = tracksOpen; tracksOpen = !!e.open;
-      if (!was && tracksOpen) before = new Set(onScreen());
+      if (!was && tracksOpen) before = new Set([st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean));
       // folded into one thread: held replies are shown there; the queue is dropped (never asked)
       if (was !== tracksOpen) {
         const h = holding; holding = []; burst = { a: null, b: null };
@@ -356,6 +387,12 @@ export function queueState(J, meta = metaIds(J)) {
       continue;
     }
     if (isReveal(e)) { if (tracksOpen) releaseAll(e); continue; }
+    // opened on the phone: a's question stays at the desk, and what it held in b comes now
+    if (isPhoneTag(e)) { phone = true; if (tracksOpen && !blocking()) releaseAll(e); continue; }
+    if (isDeskTag(e)) { phone = false; continue; }
+    if (isSend(e)) phone = e.via === 'phone';
+    // (a correction made while its message was still held: the learner never saw the first text)
+    if (e.kind === 'correction' && hidden.has(e.target)) out.unseen.set(e.target, (out.unseen.get(e.target) || 0) + 1);
     // (an instruction only, an app remark: a send all the same)
     if (meta.has(e.id)) { if (isSend(e)) sent(e, tracksOpen); continue; }
     const t = trackOf(e), s = st[t];
@@ -412,7 +449,7 @@ export function queueState(J, meta = metaIds(J)) {
     // nothing open on the learner's screen any more: what is held comes now
     if (tracksOpen && (holding.length || st.a.held.length || st.b.held.length) && !blocking()) releaseAll(e);
   }
-  out.holding = holding;
+  out.holding = holding; out.phone = phone;
   if (tracksOpen) for (const t of ['a', 'b']) {
     const s = st[t];
     // pendingQuestion has the last word on whether the thread's own question is open (it reads

@@ -6,11 +6,11 @@
 // it is in the tree right now, so "how far am I from understanding this" is computed, never typed.
 // Below: "Asked along the way", every question put in an Ask or inside an answer, derived from the
 // journal with a link to the tutor's reply. Nothing on this page is kept by hand (web/js/asked.js).
-import { h, lvChip, fmtDate, store } from './util.js';
+import { h, lvChip, fmtDate, store, navLink } from './util.js';
 import { t, tn, ts } from './i18n.js';
 import { md } from './md.js';
 import { icon } from './icons.js';
-import { app, go, postJSON } from './app.js';
+import { app, go, hrefTo, postJSON } from './app.js';
 import { group, openDock } from './panels.js';
 import { questions, askedAlong, noteRefs, READY_LEVEL } from './asked.js';
 import { finder, excerpt } from './find.js';
@@ -21,12 +21,12 @@ import { RO } from './readonly.js';
 const sheet = (...kids) => h('div', { class: 'sheet' }, ...kids);
 const inline = (text, cls = '') => h('span', { class: cls, html: md(String(text), { inline: true }) });
 const dayOf = id => String(id).split('.')[0];
-const msgBtn = (id, label, title) => h('button', { class: 'linkish small q-link', title: title || t('Open the message'), onclick: e => { e.stopPropagation(); openDock('msg', id); } }, label);
+const msgBtn = (id, label, title) => navLink(hrefTo('learn', 'm', id), { class: 'linkish small q-link', title: title || t('Open the message'), onclick: e => { e.stopPropagation(); openDock('msg', id); } }, label);
 
 // one building block: its level now, its name; the chain reads left to right, in the order to learn them
 function blockChip(b) {
   if (b.missing) return h('span', { class: 'chip missing', title: t('No longer in the skill tree'), text: b.id });
-  return h('button', { class: 'chip chip-btn q-block' + (b.met ? ' met' : '') + (b.foundation ? ' chip-found' : ''),
+  return navLink(b.foundation ? hrefTo('tree', b.id) : hrefTo('wiki', 'skill', b.id), { class: 'chip chip-btn q-block' + (b.met ? ' met' : '') + (b.foundation ? ' chip-found' : ''),
     title: t('{name}: level {l} of 5', { name: b.name, l: Number(b.level.toFixed(1)) }) + (b.met ? t(' (in place)') : t(' (in place from level {l})', { l: READY_LEVEL })) + (b.foundation ? t(' · a foundation from outside this topic') : ''),
     onclick: () => (b.foundation ? go('tree', b.id) : openDock('skill', b.id)) },
   lvChip(b.level), b.foundation ? null : h('span', { class: 'sid', text: b.id }), h('span', { class: 'q-block-name', text: b.name }), b.met ? icon('check') : null);
@@ -139,7 +139,7 @@ function along(el) {
         return h('div', { class: 'aq-found' }, t('{date} · in the reply: ', { date: fmtDate(r.day) }), ...kids, x.text.slice(at)); })() : null),
     h('span', { class: 'aq-meta' },
       ...r.skills.slice(0, 2).map(s => h('span', { class: 'chip', text: s })),
-      r.reply ? h('button', { class: 'btn btn-small aq-reply', title: t('Open the tutor’s reply'), onclick: () => openDock('msg', r.reply) }, icon('link'), t('reply|noun'))
+      r.reply ? navLink(hrefTo('learn', 'm', r.reply), { class: 'btn btn-small aq-reply', title: t('Open the tutor’s reply'), onclick: () => openDock('msg', r.reply) }, icon('link'), t('reply|noun'))
         : h('span', { class: 'muted small', text: t('no reply yet') })));
   const draw = () => {
     const F = filter.trim() ? finder(filter, texts) : null, words = F ? F.raw : [];

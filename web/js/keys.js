@@ -57,7 +57,7 @@ export const SHORTCUTS = [
   ] },
   { group: t('Lists and forms'), items: [
     { keys: ['Enter'], what: t('In a glossary filter: open the first match'), at: [['js/wiki.js', 'Enter'], ['js/panels.js', 'Enter']] },
-    { keys: ['Enter'], what: t('On a map node reached with Tab: open it'), at: [['js/map.js', 'Enter']] },
+    { keys: ['Enter'], what: t('On a map node reached with Tab: open it') },   // (a node is a link: Enter is the link's own, map.js)
     { keys: ['Enter'], what: t('Questions page, "a question of your own": keep it on the list'), at: [['js/questions.js', 'Enter']] },
     { keys: ['Mod+Enter'], what: t('Save or send what you wrote on the System page; start a new topic from its form'), at: [['js/util.js', 'Enter']] },
   ] },

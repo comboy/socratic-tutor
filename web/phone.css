@@ -29,10 +29,10 @@ html.phone.readonly #themeBtn { display: inline-grid; order: 2; }   /* (a read-o
 html.phone .ro-badge { order: 2; height: 34px; line-height: 32px; padding: 0 8px; }
 html.phone .ro-badge .ro-more { display: none; }
 html.phone .views { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 2px; }
-html.phone .views button { height: 40px; padding: 0 1px; flex-direction: column; justify-content: center; gap: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; }
-html.phone .views button .ico { display: inline-block; width: 16px; height: 16px; }
+html.phone .views a { height: 40px; padding: 0 1px; flex-direction: column; justify-content: center; gap: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; }
+html.phone .views a .ico { display: inline-block; width: 16px; height: 16px; }
 html.phone .views .count { margin: 0; font-size: 9.5px; position: absolute; transform: translate(14px, -9px); }
-html.phone .views button { position: relative; }
+html.phone .views a { position: relative; }
 /* writing on the phone, the keyboard takes half the screen: the views give their row to the text */
 html.phone body:has(#composer textarea:focus) .views { display: none; }
 
@@ -59,6 +59,10 @@ html.phone .md { font-size: 16px; line-height: 1.55; }
 html.phone .btn { min-height: 36px; }
 html.phone .btn-small, html.phone .btn-tiny { min-height: 32px; }
 html.phone .popover { width: auto !important; left: 8px !important; right: 8px !important; max-width: none; }
+/* and its height: the tutor's status popover ran past the bottom of a phone with the keyboard up,
+   unreadable and unscrollable (#225). It scrolls inside itself; one opened above a button low on
+   the screen (the threads' info) is given the room above it (learn.js toggleTracksPop). */
+html.phone .popover { max-height: calc(var(--app-h, 100vh) - 64px); overflow-y: auto; overscroll-behavior: contain; }
 
 /* ---------- the conversation: the width goes to the text */
 html.phone .thread { padding: 8px 8px 24px; }
@@ -77,17 +81,19 @@ html.phone .box-q .md { font-size: 15px; }
 html.phone .box-h { min-height: 38px; }
 html.phone .box-h .btn-tiny { height: 30px; }
 html.phone .box-h .hide-composer { width: 40px; height: 34px; }
-html.phone .box-f { flex-wrap: wrap; gap: 6px; padding: 6px; }
-html.phone .box-f .quick { flex: 1 1 100%; display: flex; flex-wrap: nowrap; gap: 3px; }
-html.phone .box-f .quick .btn { flex: 1 1 0; min-width: 0; max-width: 48px; height: 36px; padding: 0; justify-content: center; }
-html.phone .box-f .quick .sep { margin: 0 2px; }
-html.phone .box-f .quick .lbl { display: none; }
-html.phone .box-f .send-btn { height: 42px; padding: 0 18px; font-size: 15px; }
+/* The desk's row of small buttons (just tell me, an example, I'm lost, skip…) is not on the phone:
+   36px buttons without words, a row of them beside the text, were too small for a thumb, and the
+   learner can type the same in a line (#219, hb 12-08.152). Send is what is left, big and on the
+   thumb's side (#216), and it stays where it is whether the keyboard is up or not. */
+html.phone .box-f { flex-wrap: nowrap; gap: 8px; padding: 6px; }
+html.phone .box-f .quick { display: none; }
+html.phone .box-f .attach-btn { width: 44px; height: 44px; }
+html.phone .box-f .send-btn { height: 48px; min-width: min(58%, 280px); justify-content: center; padding: 0 20px; font-size: 16.5px; font-weight: 600; border-radius: 10px; }
 html.phone .box-f .send-btn kbd { display: none; }
-/* while writing, the keyboard is up: the text and Send, the buttons for the lesson come back after */
-html.phone .box:has(textarea:focus) .box-f .quick { display: none; }
 html.phone .composer.collapsed { right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); }
 html.phone .corner-btn { height: 42px; padding: 0 14px; font-size: 14.5px; }
+/* (the thread tabs and the two buttons were one row wider than the screen: its left end was off it) */
+html.phone .corner-row { flex-wrap: wrap; justify-content: flex-end; row-gap: 8px; }
 
 /* ---------- the views: no fixed widths wider than the screen */
 html.phone .view-body { padding-left: 10px; padding-right: 10px; }
@@ -109,18 +115,19 @@ html.phone .phone-bar .btn { min-height: 38px; }
 html.phone .phone-bar.compact { flex-wrap: nowrap; padding: 3px 8px; gap: 6px; margin-bottom: 6px; }
 html.phone .phone-bar.compact .wb-text { flex: 1 1 auto; font-size: 13px; color: var(--muted); }
 html.phone .phone-bar.compact .btn { min-height: 34px; flex-shrink: 0; }
+/* writing, they have chosen what to do: with the keyboard up the conversation had a few lines
+   left, and the asks took one of them (#225) */
+html.phone .composer:has(textarea:focus) .phone-bar { display: none; }
 html.phone .box-h .sub { display: none; }
 /* a phone on its side: the width is there, the height is not. The views join the controls' row,
    the box's buttons and Send share one, so the conversation keeps some of the screen */
 @media (min-width: 601px) {
   html.phone .topic-pick { flex: 0 1 160px; }
   html.phone .views { order: 1; flex: 1 1 auto; min-width: 0; display: flex; padding: 2px; }
-  html.phone .views button { flex: 1 1 0; flex-direction: row; height: 30px; font-size: 12.5px; padding: 0 4px; }
-  html.phone .views button .ico { display: none; }   /* (the words say more, as on a narrow desktop) */
+  html.phone .views a { flex: 1 1 0; flex-direction: row; height: 30px; font-size: 12.5px; padding: 0 4px; }
+  html.phone .views a .ico { display: none; }   /* (the words say more, as on a narrow desktop) */
   html.phone .views .count { position: static; transform: none; margin-left: -2px; font-size: 11px; }
   html.phone .box-q { max-height: 22vh; }
-  html.phone .box-f { flex-wrap: nowrap; }
-  html.phone .box-f .quick { flex: 1 1 auto; }
 }
 /* and short: what the box repeats from the conversation gives way, so the conversation is still
    there to read (the question stands right above, in its message) */
@@ -130,14 +137,23 @@ html.phone .box-h .sub { display: none; }
   html.phone .phone-bar .wb-text { flex: 1 1 auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 13px; }
   html.phone .box-h { min-height: 32px; }
   html.phone .box-f { padding: 3px 6px; }
-  html.phone .box-f .quick .btn, html.phone .box-f .send-btn { height: 34px; min-height: 34px; }
+  html.phone .box-f .send-btn { height: 44px; min-height: 44px; }   /* (the keyboard is up: still a thumb's height, #216) */
   html.phone .box textarea.input { min-height: 44px; }
 }
 /* a question in the conversation gets the full width of its message (choice questions, built
    apart, size their own choices for a thumb under html.phone: ~44px, one per line if need be) */
 html.phone .callout-question .callout-body { padding: 4px 10px 10px; }
 /* its Send (several picked) a thumb's height too: html.phone .btn above would make it 36px */
-html.phone .choice-go .btn { min-height: 44px; }
+html.phone .choice-go .choice-send { min-height: 44px; }
+/* Send the whole width under the cards, a thumb's reach, the confirm of a pick (#215); "Not sure"
+   and "I don't know" on the line under it, a finger's height but smaller than an option */
+html.phone .choice-go .choice-send { flex: 1 1 100%; font-size: 16px; }
+html.phone .choice-go .choice-hint { display: none; }
+html.phone .choice-more { flex: 1 1 100%; }
+html.phone .choice-more .btn { flex: 1 1 0; min-height: 38px; font-size: 14px; }
+html.phone .box .choice-ask { padding: 8px 10px; font-size: 14px; }
+html.phone .choice-ask .ca-btns { flex: 1 1 100%; }
+html.phone .choice-ask .btn { flex: 1 1 0; min-height: 42px; font-size: 15px; }
 
 /* ---------- a prepared visual on the whole screen (web/viz/big.js): the same live picture over
    the screen, drawn at its own size (the column drew a 760-wide one at about 0.4, its labels at 5 to 8 px);

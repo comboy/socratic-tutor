@@ -5,9 +5,10 @@
 import { t, tn, LANG, AUDIENCE } from './i18n.js';
 // A read-only copy (bin/learn readonly): readonly.js answers the requests, RO leaves out the writing.
 import { RO, markReadOnly } from './readonly.js';
-import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
+import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip, navLink, forBrowser } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
+import { onPhoneNow } from './journal.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
@@ -117,7 +118,7 @@ function showTopic(t, keepJournal = false) {
 // The Questions button says how many kept questions are still open (the same number the wiki's
 // main page shows): a plain grey count, not a badge, since nothing here asks for attention.
 function renderViewCounts() {
-  const b = $('.views button[data-view="questions"]');
+  const b = $('.views a[data-view="questions"]');
   if (!b) return;
   const n = (app.topic?.notes?.items || []).filter(x => x.kind === 'question' && x.status !== 'done').length;
   b.querySelector('.count')?.remove();
@@ -248,7 +249,7 @@ async function route() {
   // #/new?goal=…: the new-topic page (also the first screen when there are no topics)
   if ((/^new(\?|$)/.test(hash) && !RO) || !app.topics.length) {
     app.view = 'new';
-    $$('.views button').forEach(b => b.classList.remove('on'));
+    $$('.views a').forEach(b => b.classList.remove('on'));
     document.body.dataset.view = 'new';
     document.body.classList.toggle('no-topics', !app.topics.length);
     renderTopicSel();
@@ -276,7 +277,8 @@ async function route() {
   if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
-  $$('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  // the top bar's views are links to this topic's (#212: Ctrl/⌘-click opens one in a new tab)
+  $$('.views a').forEach(b => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('href', hrefTo(b.dataset.view)); });
   $('#systemBtn')?.classList.toggle('on', VIEWS[view] === system);
   $('#awayBtn')?.classList.toggle('here', view === 'waiting');
   document.body.dataset.view = view;
@@ -380,7 +382,8 @@ export function renderLeft() {
   for (const s of flatSkills(m.skills)) {
     if (s.parent && collapsed[s.parent]) continue;
     const lv = levelOf(s.node), kids = s.children?.length;
-    tree.append(h('div', {
+    // (a link to the skill's wiki page, for a new tab; a plain click opens it in the side panel)
+    tree.append(navLink(hrefTo('wiki', 'skill', s.id), {
       class: `trow ${s.depth ? 'child' : 'parent'}` + (m.focus === s.id ? ' focus' : '') + (lv === 0 ? ' fog' : '') + (sel?.type === 'skill' && sel.id === s.id ? ' sel' : ''),
       title: `${s.id} ${s.name} · ${t('level {l}/5', { l: fmtLevel(lv) })}${m.focus === s.id ? ' · ' + t('current focus') : ''}`,
       onclick: () => openDock('skill', s.id),
@@ -389,7 +392,7 @@ export function renderLeft() {
       // button + number + inline bar left the text a few letters): a sub-skill is indented by a few
       // pixels and has no empty fold slot; a chapter's progress is a thin bar under its title.
       s.depth ? null : kids ? h('button', { class: 'tw' + (collapsed[s.id] ? '' : ' open'), title: collapsed[s.id] ? t('Expand') : t('Collapse'),
-        onclick: e => { e.stopPropagation(); collapsed[s.id] = !collapsed[s.id]; store.set('collapsed:' + app.topic.slug, collapsed); renderLeft(); } }, icon('chev')) : h('span'),
+        onclick: e => { e.stopPropagation(); e.preventDefault(); collapsed[s.id] = !collapsed[s.id]; store.set('collapsed:' + app.topic.slug, collapsed); renderLeft(); } }, icon('chev')) : h('span'),
       h('span', { class: 'sid', text: s.id }),
       h('span', { class: 'name', text: s.name }),
       h('span', { class: 'right' }, m.focus === s.id ? h('span', { class: 'focus-tag', text: t('now|focus') }) : null, lvChip(lv)),
@@ -430,7 +433,7 @@ export function renderLeft() {
     group([t('Due for review'), h('span', { class: 'count', text: due.length ? String(due.length) : '' })],
       due.length ? h('div', { class: 'review-list' }, ...due.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
-        h('span', { class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
+        (x.s.id ? (a, ...k) => navLink(hrefTo('wiki', 'skill', x.s.id), a, ...k) : (a, ...k) => h('span', a, ...k))({ class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
         h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a review question on this'), onclick: () => learn.quickAction(x.note
           ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), t('Quiz me')),
         h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))))
@@ -552,13 +555,29 @@ addEventListener('popstate', e => {
 // listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
 // a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
 // at the next return to the front; anything else waits for the hour.
+// Within the hour it still goes when the journal has them at the computer (a send from there came
+// since): the server notes the phone in the journal, so b's reviews are no longer held behind a's
+// desk question the phone doesn't show (journal.js queueState, #220).
 function phoneOpened() {
   if (RO || !onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
   const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
-  if (Date.now() - store.get(k, 0) < 3600e3) return;
-  postJSON('/api/phone-open', { topic: slug }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
+  const tell = Date.now() - store.get(k, 0) >= 3600e3, mark = !onPhoneNow(app.topic.journal);
+  if (!tell && !mark) return;
+  postJSON('/api/phone-open', { topic: slug, ...(tell ? {} : { mark: true }) }, { tries: 1 }).then(r => { if (tell && !r?.retry) store.set(k, Date.now()); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
+// Back at the computer: the first key or click there, while the journal has them on the phone,
+// says so (a { kind: "tag", tag: "desk" } entry), so a's question holds b back again before their
+// first send from here. Otherwise a phone merely woken in a pocket left b's grades landing while
+// they worked on a's question at the desk, the thing held replies are for (#164, #170).
+let deskSaid = 0;
+function backAtDesk() {
+  if (RO || onPhone() || !app.topic || Date.now() - deskSaid < 30e3 || /[?&]static\b/.test(location.search)) return;
+  if (!onPhoneNow(app.topic.journal)) return;
+  deskSaid = Date.now();
+  postJSON('/api/desk', { topic: app.topic.slug }, { tries: 1 }).catch(() => {});
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, backAtDesk, { passive: true, capture: true });
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay
@@ -593,7 +612,7 @@ async function boot() {
   markReadOnly();
   hydrateIcons();
   $('#topicSel').addEventListener('change', e => { location.hash = e.target.value === '__new' ? '#/new' : `#/${e.target.value}/${app.view === 'new' ? 'learn' : app.view}`; });
-  $$('.views button').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
+  $$('.views a').forEach(b => b.addEventListener('click', e => { if (forBrowser(e)) return; e.preventDefault(); go(b.dataset.view); }));
   $('#searchBtn').addEventListener('click', openSearch);
   $('#status').addEventListener('click', togglePopover);
   // a page, not a popover: the System page (system.js), on the tab used last; again = back

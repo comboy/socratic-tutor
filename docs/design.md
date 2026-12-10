@@ -18,8 +18,13 @@ a minimalist "modern web" page.
   on a link opens the link menu instead of selecting the word for "Ask about this". The learner asked for
   it (#202: "I should be able to open it in a new tab"). The links in rendered text get their
   address in `md.js` (`refHref`) and the glossary words in `rich.js`; a chip, a row or a button
-  that leads to a place (the wiki's lists, the side panel's "Open its page", a message line) is
-  made with `util.js` `navLink` and `app.js` `hrefTo`, and keeps its button's look. A new place
+  that leads to a place (the top bar's views, tabs, the sidebar's skills, search results, the
+  wiki's lists, the side panel's "Open its page", a message line, tree and map nodes) is made with
+  `util.js` `navLink` and `app.js` `hrefTo`, and keeps its button's look (a link is centred like
+  a button: a row needs `text-align: left`). A control inside such a link (a fold button) prevents
+  the default as well as stopping propagation, or the link is followed after it; a test that
+  dispatches a click on one makes it `cancelable`, as a real click is (#206). Navigation the
+  learner can't Ctrl/⌘-click is a bug they notice (#212: "click on wiki with cmd"). A new place
   to link to needs an address `app.js` route() opens on a fresh page. Links in text are not
   draggable, so a selection (for "Ask about this") can start on one as on the words around it.
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
@@ -119,12 +124,14 @@ a minimalist "modern web" page.
   the reply went on to answer is deleted like any text. Quotation marks, not `>`: that already
   means "said to the tutor" (below).
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
-  System (the toolbar's gear, `web/js/system.js`), in five tabs. "Change the app" saves a
+  System (the toolbar's gear, `web/js/system.js`), in six tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
   taste (one box or two, how two threads are shown, term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
-  its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). A full page, not
+  its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). "What's new" is
+  `CHANGELOG.md`, a few plain lines a week (the learner asked for a skimmable changelog,
+  2026-12-10), its tab dotted until opened after it changed; quiet, it can wait. A full page, not
   a popover: the learner asked for room to write (2026-11-26). The button opens the tab used last,
   so the feedback box, which is how they report problems, stays one click away.
   The gear replaced a speech bubble when the page became more than the feedback box (2026-11-28).
@@ -256,13 +263,18 @@ a minimalist "modern web" page.
   15 px and boxes 16 px (smaller ones make iOS zoom in on focus); what is tapped is about 36 px
   high or more. The bar keeps every control, on two rows, the views with icon and word; the
   tutor's pill is its light alone there, its words one tap away (on 360 px they left the topic's
-  name three letters). While typing, the keyboard takes half the screen, so the views and the
-  lesson's quick buttons give way to the text and Send. The panels' open/closed state is not
+  name three letters). The box has no row of quick buttons there (icons too small for a thumb,
+  and a line typed says the same, #219), so Send is big, on the thumb's side, and doesn't move
+  when the keyboard comes up (#216). While typing, the keyboard takes half the screen, so the
+  views and the phone's asks give way to the text and Send. A popover scrolls inside itself
+  rather than run off a short screen (#225). The panels' open/closed state is not
   saved from a phone, and a phone starts with the conversation. On a touch screen it is also its
   own place to learn: messages say `via: "phone"`, the conversation is thread b alone and never
-  moves to a after a send, the desk lesson keeps its question, and with nothing waiting a bar asks
-  the tutor for reviews or reading (`learn.js` `phoneLine`, `docs/method.md` "Teaching to the
-  phone"). A desktop window made narrow gets the layout, not the phone's line.
+  moves to a after a send, the desk lesson keeps its question (and holds nothing back in b:
+  `journal.js` queueState), and a bar asks the tutor for reviews or reading when a visit begins
+  and whenever b runs out with the tutor idle, never between two reviews of a batch (#218,
+  #225; `learn.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
+  narrow gets the layout, not the phone's line.
 - **Sending is deliberate.** Plain Enter is a new line everywhere; Ctrl/⌘+Enter sends
   (`isSendKey` in `web/js/util.js`), but not with Alt down: Windows reports AltGr, the key Polish
   and many other letters are typed with, as Ctrl+Alt, and Enter pressed with it still held is the

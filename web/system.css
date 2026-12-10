@@ -177,6 +177,10 @@
 .tc-empty { padding: 12px 10px; color: var(--muted); }
 .sys-scroll { overflow-x: auto; }
 
+/* six tabs in a narrow centre column: words only, so they keep to one row (as the top bar's views below 1250px) */
+.view.system { container: sysview / inline-size; }
+@container sysview (max-width: 760px) { .view-bar .tab { padding: 0 8px; } .view-bar .tab .ico { display: none; } }
+
 /* narrow centre column (both side panels open on a small window): labels above values, tables give their first column room */
 .view.system .view-body { container-type: inline-size; }
 @container (max-width: 620px) {

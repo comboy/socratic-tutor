@@ -196,6 +196,8 @@ const routes = {
   'GET /api/learner': () => learnerPayload(),
   // every course's glossary (app/payloads.js)
   'GET /api/glossaries': () => P.glossaries(),
+  // System → What's new: the app's CHANGELOG.md
+  'GET /api/changelog': () => P.changelog(),
   // the System page's numbers: tutor session, tokens, reply times, delivery, jobs, this server
   'GET /api/system': (_req, url) => Y.system({ topic: url.searchParams.get('topic'), status: publicStatus(), clients: clients.size, pendingRestart }),
   // New topic from the browser: scaffold it, journal the learner's request as a START message and
@@ -337,15 +339,19 @@ const routes = {
     if (b.track === 'a' || b.track === 'b') e.track = b.track;   // two threads (journal.js)
     // a pick of a choice question's options (web/js/choice.js; the text says the same in words):
     // kept when it names options of the question it answers (store.js choicePicks)
-    const J = e.kind === 'answer' && e.replyTo && Array.isArray(b.choice) ? S.readJournal(b.topic) : null;
-    if (J) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
+    // "I don't know" from the app's own button under a choice question (`idk`, no picks), and a pick
+    // marked "not sure" (`unsure`): both said in the text too, for every reader of it (#217, #224)
+    const J = e.kind === 'answer' && e.replyTo && (Array.isArray(b.choice) || b.idk === true) ? S.readJournal(b.topic) : null;
+    if (J && Array.isArray(b.choice)) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
+    else if (J && b.idk === true && S.choiceQuestion(J, e.replyTo)) e.idk = true;
+    if (e.choice && b.unsure === true) e.unsure = true;
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
     // message is queued, so the tutor's `wait` already says so
     let graded = null;
-    if (saved.choice) try { const g = S.choiceGrade([...J, saved], saved); if (g) [graded] = S.appendJournal(b.topic, [g]); }
+    if (saved.choice || saved.idk) try { const g = S.choiceGrade([...J, saved], saved); if (g) [graded] = S.appendJournal(b.topic, [g]); }
     catch (err) { log(`send ${b.topic} ${saved.id}: grading the pick failed: ${err.message}`); }
     // the queued copy keeps the text as typed, with the answer beside it: a tutor whose `wait` was
     // started before this code existed prints `text`, and would otherwise never see the ">" lines
@@ -445,11 +451,24 @@ const routes = {
   // The app opened on the phone (web/js/app.js phoneOpened): the tutor is told, if one listens on
   // this topic, so it can prepare reviews before they ask. Not more than once an hour a topic,
   // and not when their last message, within the hour, came from the phone (it knows).
+  // And the journal says so, when it doesn't yet (its last send came from the computer): from
+  // here on only thread b's questions hold b's reviews and replies back, as the phone shows b
+  // alone (a { kind: "tag", tag: "phone" } entry; web/js/journal.js queueState, #220). A send from
+  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.)
   'POST /api/phone-open': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
+    let marked = false;
+    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) {
+      primeSeen(b.topic);
+      const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'phone' }]);
+      announce(b.topic, saved);
+      marked = true;
+      log(`phone-open ${b.topic}: ${saved[0].id} on the phone`);
+    }
+    if (b.mark) return { told: false, marked, why: 'only the mark' };
     // (retry: nobody heard it, so the app may say it again the next time it comes to the front)
-    const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, why: w, retry });
+    const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, marked, why: w, retry });
     if (now - (phoneTold.get(b.topic) || 0) < 3600e3) return why('told less than an hour ago');
     const sess = T.readSession();
     // (another topic's tutor would read a notice of this one as a topic switch)
@@ -461,7 +480,20 @@ const routes = {
     S.enqueue(T.phoneOpenEntry(b.topic));
     status.noticeAt = now;   // computeStatus: the tutor preparing for it is not "offline"
     log(`phone-open ${b.topic}: the tutor is told`);
-    return { told: true };
+    return { told: true, marked };
+  },
+  // Back at the computer (web/js/app.js backAtDesk: the first key or click there while the
+  // journal has them on the phone): a { kind: "tag", tag: "desk" } entry ends the phone's, so a's
+  // question holds b back again before their first send from the desk. Nothing goes to the tutor.
+  'POST /api/desk': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) return { marked: false };
+    primeSeen(b.topic);
+    const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'desk' }]);
+    announce(b.topic, saved);
+    log(`desk ${b.topic}: ${saved[0].id} back at the computer`);
+    return { marked: true };
   },
   'POST /api/picked': async (req) => {
     const b = await readBody(req);

@@ -23,7 +23,7 @@ export function render(center, _app, args) {
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view' },
     h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.map(([id, label, ic]) =>
-      h('button', { class: 'tab' + (cur === id ? ' on' : ''), onclick: () => go('wiki', id) }, icon(ic), label)))),
+      navLink(hrefTo('wiki', id), { class: 'tab' + (cur === id ? ' on' : ''), onclick: () => go('wiki', id) }, icon(ic), label)))),
     body));
   (P[page] || P.home)(body, arg);
   // #/<topic>/wiki/page/<name>/<block>: one table or figure of the page (a msg:#table link of the page
@@ -50,7 +50,9 @@ function termPages() {
 const termHref = t => t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term);
 function skillChip(id) {
   const sk = skillById(app.topic.meta, id);
-  return h('button', { class: 'chip chip-skill chip-btn l' + Math.round(sk ? levelOf(sk.node) : 0), text: id, title: sk?.name || t('unknown skill'), onclick: e => { e.stopPropagation(); e.preventDefault(); go('wiki', 'skill', id); } });   // (preventDefault: in a page row, a link since #202, the row's link was followed after this chip's own way, and the page opened instead of the skill)
+  // (in a page row, itself a link: stopPropagation, or the row's own click opened the page after the skill; a
+  // Ctrl/⌘ or middle click opens the chip's address, the innermost link's)
+  return navLink(hrefTo('wiki', 'skill', id), { class: 'chip chip-skill chip-btn l' + Math.round(sk ? levelOf(sk.node) : 0), text: id, title: sk?.name || t('unknown skill'), onclick: e => { e.stopPropagation(); go('wiki', 'skill', id); } });
 }
 
 // (wiki.js prints only a page: the whole tooltip is one key, so a language can word it as a sentence)
@@ -95,7 +97,7 @@ const P = {
   page(el, name) {
     const pg = (app.topic.pages || []).find(p => p.name === name);
     const bar = h('div', { class: 'actions' },
-      h('button', { class: 'btn btn-small', onclick: () => go('wiki', 'pages') }, icon('back'), t('All pages')),
+      navLink(hrefTo('wiki', 'pages'), { class: 'btn btn-small', onclick: () => go('wiki', 'pages') }, icon('back'), t('All pages')),
       pg ? h('div', { class: 'chips' }, ...pageSkills(pg.text).map(skillChip)) : null, pg ? printBtn() : null);
     if (!pg) { el.append(sheet(bar, h('div', { class: 'empty-row', text: app.topic.pages ? t('No page "{name}" in this topic.', { name }) : RESTART }))); return; }
     el.append(sheet(bar, h('div', { class: 'sheet-pad' }, rich(pg.text, 'wiki-md page-md hl-scope'))));

@@ -71,10 +71,19 @@ function learner() {
     profile: S.readText(path.join(S.LEARNER, 'profile.md'), ''),
     instructions: S.readInstructions(),
     knowledge: S.readText(path.join(S.LEARNER, 'knowledge.md'), ''),
+    // books for the learner, kept by the maintenance run (the Notebook's Reading tab; docs/formats.md)
+    reading: S.readText(path.join(S.LEARNER, 'reading.md'), ''),
+    readingAt: (() => { try { return fs.statSync(path.join(S.LEARNER, 'reading.md')).mtime.toISOString(); } catch { return null; } })(),
     feedback: S.readText(S.FEEDBACK, ''),
     topics: S.listTopics().map(slug => { const m = S.loadTopicMeta(slug); return { slug, title: m.title, goal: m.goal || null, foundations: m.foundations || [] }; }),
   };
 }
+
+// GET /api/changelog: the app's CHANGELOG.md (at the code repo's root), for System → What's new.
+// About the app, never the learner, so the same for everyone. md, not text: a changelog line is not
+// tutor text whose rubric spans are hidden (forBrowser's TUTOR_TEXT).
+const CHANGELOG = path.join(__dirname, '..', 'CHANGELOG.md');
+const changelog = () => ({ md: S.readText(CHANGELOG, '') });
 
 // GET /js/settings.js: the UI's language and audience (and whether the shortcut sends an answer), as web/js/settings.js exports them (that file
 // is the default: English, an adult, nothing to choose). Answered per request, so a changed
@@ -91,4 +100,4 @@ export const SETUP = ${JSON.stringify(choose ? { audience: S.config().audience =
 `;
 }
 
-module.exports = { forBrowser, topics, topic, glossaries, learner, settingsJs };
+module.exports = { forBrowser, topics, topic, glossaries, learner, changelog, settingsJs };
