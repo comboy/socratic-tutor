@@ -3822,6 +3822,124 @@ async function main() {
       await page.front().catch(() => {});
     }
   });
+  await test('the rest of what leads to a place is a link too (#206, #212): the top bar\'s views, the wiki\'s and the notebook\'s tabs, the sidebar\'s skills and reviews, search results, a message\'s skill chips and number, the Questions page\'s message links, the tree\'s and the map\'s nodes; Ctrl or ⌘ (a Mac) with a click is the browser\'s (a new tab), a plain click does what it did, and each looks as it did', async () => {
+    let opened = [];
+    const newTabs = async before => (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+    // a real Ctrl+click (CDP modifiers: 2) on it: the addresses of the tabs it opened
+    const ctrlClick = async sel => {
+      const before = await page.tabs(), at = await page.center(sel);
+      if (!at) throw new Error('nothing to click: ' + sel);
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await newTabs(before)).length, 'a tab opened by Ctrl+click on ' + sel, 5000);
+      const n = await newTabs(before); opened.push(...n); await page.front();
+      return n.map(t => t.url.replace(/^[^#]*/, '')).join(' ');
+    };
+    // ⌘+click (a Mac; Chrome on Linux has no new tab for it): the app leaves it to the browser,
+    // nothing of its own (the default not prevented, the address and the side panel as they were)
+    const metaLeft = sel => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}), h0 = location.hash, d0 = document.querySelector('#dock .crumb')?.textContent;
+      let seen = null; const spy = ev => { seen = ev.defaultPrevented; ev.preventDefault(); }; window.addEventListener('click', spy);
+      e.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, metaKey: true })); window.removeEventListener('click', spy);
+      return seen === false && location.hash === h0 && document.querySelector('#dock .crumb')?.textContent === d0; })()`);
+    // a link, with its address, that looks as the button it was: no underline, not the browser's link blue
+    const link = sel => page.eval(`(() => { const e = document.querySelector(${JSON.stringify(sel)}); if (!e) return 'none'; const c = getComputedStyle(e);
+      return e.tagName.toUpperCase() + ' ' + e.getAttribute('href') + (c.textDecorationLine !== 'none' ? ' UNDERLINED' : '') + (c.color === 'rgb(0, 0, 238)' ? ' BLUE' : ''); })()`);
+    const crumb = () => page.eval(`(document.querySelector('#dock .crumb b')?.textContent || '') + ' | ' + (document.querySelector('#dock .title-block h2')?.textContent || '') + ' | ' + location.hash`);
+    try {
+      // the top bar: each view a link to this topic's; a plain click goes there; Ctrl and ⌘ are the browser's (#212: "click on wiki with cmd")
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn`, 1200);
+      await page.waitFor(`document.querySelector('.views a.on')?.dataset.view === 'learn'`, { timeout: 5000 });
+      for (const v of ['learn', 'map', 'tree', 'wiki', 'notebook', 'questions']) assert(await link(`.views a[data-view="${v}"]`) === `A #/demo/${v}`, `the top bar's ${v}: ` + await link(`.views a[data-view="${v}"]`));
+      const bar = await page.eval(`(() => { const r = e => e.getBoundingClientRect(), a = document.querySelector('.views a[data-view="wiki"]'), on = document.querySelector('.views a.on'), c = getComputedStyle(a);
+        return { h: r(a).height, inRow: Math.abs(r(a).top - r(on).top) < 1, weight: getComputedStyle(on).fontWeight, ico: !!a.querySelector('.ico') }; })()`);
+      assert(bar.h === 24 && bar.inRow && +bar.weight >= 600 && bar.ico, 'the top bar looks as it did: ' + JSON.stringify(bar));
+      assert(await ctrlClick('.views a[data-view="wiki"]') === '#/demo/wiki', 'Ctrl+click on Wiki: a new tab on the wiki');
+      assert(await page.eval(`location.hash === '#/demo/learn' && document.querySelector('.views a.on').dataset.view === 'learn'`), 'Ctrl+click leaves this tab where it was');
+      assert(await metaLeft('.views a[data-view="wiki"]'), '⌘+click on Wiki is the browser\'s');
+      await page.click('.views a[data-view="wiki"]', 700);
+      assert(await page.eval(`location.hash === '#/demo/wiki' && document.querySelector('.views a.on').dataset.view === 'wiki' && document.body.dataset.view === 'wiki'`), 'a plain click on Wiki opens it here');
+      // the wiki's tabs, and a skill chip in a page row (a link inside the row's link: Ctrl+click opens the chip's)
+      for (const [i, tab] of ['home', 'pages', 'glossary'].entries()) assert(await link(`.view .tabs a.tab:nth-child(${i + 1})`) === `A #/demo/wiki/${tab}`, 'a wiki tab: ' + await link(`.view .tabs a.tab:nth-child(${i + 1})`));
+      assert(await ctrlClick('.view .tabs a.tab:nth-child(3)') === '#/demo/wiki/glossary', 'Ctrl+click on the Glossary tab');
+      await page.click('.view .tabs a.tab:nth-child(2)', 700);
+      assert(await page.eval(`location.hash === '#/demo/wiki/pages' && document.querySelector('.view .tabs a.tab.on')?.textContent === 'Pages'`), 'a plain click on a wiki tab');
+      const psk = await page.eval(`(() => { const c = document.querySelector('.page-list:not(.term-pages) .page-row .chip-skill'); c.id = 'zz-psk'; c.scrollIntoView({ block: 'center' }); return c.textContent; })()`);
+      assert(await link('#zz-psk') === `A #/demo/wiki/skill/${psk}`, 'a skill chip in a page row: ' + await link('#zz-psk'));
+      assert(await ctrlClick('#zz-psk') === `#/demo/wiki/skill/${psk}` && await page.eval(`location.hash === '#/demo/wiki/pages'`), 'Ctrl+click on a skill chip in a page row: the chip\'s address, not the row\'s');
+      await page.click('#zz-psk', 700);
+      assert(await page.eval(`location.hash`) === `#/demo/wiki/skill/${psk}`, 'a plain click on that chip: the skill\'s page');
+      // the notebook's tabs
+      await page.eval(`location.hash = '#/demo/notebook/cheatsheet'`); await sleep(700);
+      assert(await link('.view .tabs a.tab.on') === 'A #/demo/notebook/cheatsheet', 'a notebook tab: ' + await link('.view .tabs a.tab.on'));
+      // the left sidebar: a skill row leads to its wiki page (a plain click: the side panel, as before); its fold button only folds
+      await page.eval(`location.hash = '#/demo/learn'`); await sleep(900);
+      // (the sidebar is drawn again on a click: the row found by its skill)
+      const rowId = await page.eval(`document.querySelector('#left .trow.child .sid').textContent`), row = `#left .trow[href="#/demo/wiki/skill/${rowId}"]`;
+      assert(await link(row) === `A #/demo/wiki/skill/${rowId}`, 'a sidebar row: ' + await link(row));
+      assert(await page.eval(`(() => { const r = document.querySelector(${JSON.stringify(row)}), n = r.querySelector('.name'); return getComputedStyle(r).textAlign === 'left' && n.getBoundingClientRect().left - r.querySelector('.sid').getBoundingClientRect().right < 12; })()`), 'a sidebar row\'s name is where it was, next to its number');
+      await page.click(row, 600);
+      assert((await crumb()).endsWith(`| #/demo/learn`) && (await crumb()).includes(rowId), 'a plain click on a sidebar row: the skill in the side panel, the address unchanged: ' + await crumb());
+      assert(await ctrlClick(row) === `#/demo/wiki/skill/${rowId}`, 'Ctrl+click on a sidebar row');
+      const rows0 = await page.eval(`document.querySelectorAll('#left .trow').length`);
+      await page.click('#left .trow.parent .tw', 500);
+      assert(await page.eval(`document.querySelectorAll('#left .trow').length`) < rows0 && await page.eval(`location.hash`) === '#/demo/learn', 'the fold button in a row folds it and goes nowhere');
+      await page.click('#left .trow.parent .tw', 500);
+      const rv = await page.eval(`(() => { const r = document.querySelector('#left .rv-name'); return r && r.tagName === 'A' ? r.getAttribute('href') : r && r.tagName; })()`);
+      assert(/^#\/demo\/wiki\/skill\/\d/.test(rv), 'a "Due for review" entry: ' + rv);
+      // a message's head: its skill chips and its number
+      await page.eval(`(() => { const c = [...document.querySelectorAll('.thread .msg-head .chip-skill')].pop(); c.id = 'zz-hc'; const m = [...document.querySelectorAll('.thread .msg-head .msg-id')].pop(); m.id = 'zz-mid'; c.scrollIntoView({ block: 'center' }); })()`);
+      const hc = await link('#zz-hc'), mid = await link('#zz-mid');
+      assert(/^A #\/demo\/(wiki\/skill|tree)\/[\w.]+$/.test(hc) && /^A #\/demo\/learn\/m\/2026-[\d-]+\.\d+$/.test(mid), 'a message\'s head: ' + JSON.stringify({ hc, mid }));
+      assert(await metaLeft('#zz-hc'), '⌘+click on a skill chip is the browser\'s');
+      // search: each result a link to where it leads; a plain click as before; Shift stays the app's (the side panel)
+      await page.eval(`document.querySelector('#searchBtn').click()`);
+      await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
+      await page.eval(`(() => { const i = document.querySelector('.search-input'); i.value = 'token'; i.dispatchEvent(new Event('input')); })()`);
+      await page.waitFor(`document.querySelectorAll('.sr').length > 2`, { timeout: 3000 });
+      const srs = await page.eval(`[...document.querySelectorAll('.sr')].map(r => r.dataset.type + ' ' + r.tagName + ' ' + r.getAttribute('href'))`);
+      const want = { term: /^#\/demo\/wiki\/term\//, skill: /^#\/demo\/wiki\/skill\//, page: /^#\/demo\/wiki\/page\//, node: /^#\/demo\/map\//, msg: /^#\/demo\/learn\/m\// };
+      assert(srs.every(s => { const [type, tag, href] = s.split(' '); return tag === 'A' && want[type].test(href); }), 'search results: ' + srs.join(', '));
+      await page.eval(`document.querySelector('.sr[data-type="term"]').id = 'zz-sr'`);
+      const sr = await page.eval(`document.querySelector('#zz-sr').dataset.id`);
+      assert(await ctrlClick('#zz-sr') === `#/demo/wiki/term/${encodeURIComponent(sr)}` && await page.eval(`!!document.querySelector('.search-input')`), 'Ctrl+click on a result: a new tab, the search left open');
+      await page.eval(`document.querySelector('.sr[data-type="msg"]').id = 'zz-srm'`);
+      const srm = await page.eval(`document.querySelector('#zz-srm').dataset.id`);
+      await page.eval(`document.querySelector('#zz-srm').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }))`); await sleep(500);
+      assert(await page.eval(`!document.querySelector('.search-input') && document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'Shift+click on a message result: the side panel, as before: ' + await crumb() + ' ' + srm);
+      // the Questions page: a reply's link
+      await page.eval(`location.hash = '#/demo/questions'`); await sleep(900);
+      const aq = await link('.aq-reply');
+      assert(/^A #\/demo\/learn\/m\/2026-/.test(aq), 'a reply on the Questions page: ' + aq);
+      await page.click('.aq-reply', 600);
+      assert(await page.eval(`document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/questions'`), 'a plain click on it: the message in the side panel');
+      // the tree: a node leads to the tree at it (a foundation too)
+      await page.eval(`location.hash = '#/demo/tree'`); await sleep(1000);
+      await page.waitFor(`document.querySelector('.tree-node[data-id="1.1"]')`, { timeout: 4000 });
+      const tn = await link('.tree-node[data-id="1.1"]'), tf = await link('.tree-node[data-id="linalg"]');
+      assert(tn === 'A #/demo/tree/1.1' && tf === 'A #/demo/tree/linalg', 'tree nodes: ' + JSON.stringify({ tn, tf }));
+      assert(await page.eval(`getComputedStyle(document.querySelector('.tree-node[data-id="1.1"]')).display === 'flex'`), 'a tree node is laid out as it was');
+      assert(await ctrlClick('.tree-node[data-id="1.1"]') === '#/demo/tree/1.1', 'Ctrl+click on a tree node');
+      await page.click('.tree-node[data-id="1.1"]', 600);
+      assert(await page.eval(`document.querySelector('.tree-node.sel')?.dataset.id === '1.1' && location.hash === '#/demo/tree/1.1'`) && (await crumb()).includes('1.1'), 'a plain click on a tree node selects it: ' + await crumb());
+      // the map: a node is an SVG link to the map at it; a plain click and Enter select it here
+      await page.eval(`location.hash = '#/demo/map'`); await sleep(1000);
+      await page.waitFor(`document.querySelector('.map-node[data-node="tok"]')`, { timeout: 4000 });
+      assert(await link('.map-node[data-node="tok"]') === 'A #/demo/map/tok', 'a map node: ' + await link('.map-node[data-node="tok"]'));
+      assert(await ctrlClick('.map-node[data-node="tok"] .map-box') === '#/demo/map/tok' && await page.eval(`location.hash === '#/demo/map'`), 'Ctrl+click on a map node: a new tab, this one as it was');
+      await page.click('.map-node[data-node="tok"] .map-box', 600);
+      assert(await page.eval(`location.hash === '#/demo/map/tok' && document.querySelector('.map-node.sel')?.dataset.node === 'tok' && document.querySelector('#dock .crumb b')?.textContent === 'Concept map node'`), 'a plain click on a map node selects it: ' + await crumb());
+      await page.eval(`document.querySelector('.map-node[data-node="special"]').focus()`);
+      await page.key('Enter'); await sleep(500);
+      assert(await page.eval(`location.hash === '#/demo/map/special' && document.querySelector('.map-node.sel')?.dataset.node === 'special'`), 'Enter on a focused map node selects it: ' + await crumb());
+      // another topic: the top bar's links follow it
+      await page.eval(`location.hash = '#/cells/learn'`); await sleep(1000);
+      assert(await link('.views a[data-view="wiki"]') === 'A #/cells/wiki', 'the top bar in another topic: ' + await link('.views a[data-view="wiki"]'));
+      await page.shot('links-206');
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      await page.front().catch(() => {});
+    }
+  });
   await test('a short form of a term linked in a question is listed by post unless the message names the term in full; an alias that begins with an article is refused and check warns about one; post --skill takes a foundation', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-alias-'));
     fs.cpSync(path.join(HOME, 'topics'), path.join(copy, 'topics'), { recursive: true });

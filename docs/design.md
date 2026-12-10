@@ -18,8 +18,13 @@ a minimalist "modern web" page.
   on a link opens the link menu instead of selecting the word for "Ask about this". The learner asked for
   it (#202: "I should be able to open it in a new tab"). The links in rendered text get their
   address in `md.js` (`refHref`) and the glossary words in `rich.js`; a chip, a row or a button
-  that leads to a place (the wiki's lists, the side panel's "Open its page", a message line) is
-  made with `util.js` `navLink` and `app.js` `hrefTo`, and keeps its button's look. A new place
+  that leads to a place (the top bar's views, tabs, the sidebar's skills, search results, the
+  wiki's lists, the side panel's "Open its page", a message line, tree and map nodes) is made with
+  `util.js` `navLink` and `app.js` `hrefTo`, and keeps its button's look (a link is centred like
+  a button: a row needs `text-align: left`). A control inside such a link (a fold button) prevents
+  the default as well as stopping propagation, or the link is followed after it; a test that
+  dispatches a click on one makes it `cancelable`, as a real click is (#206). Navigation the
+  learner can't Ctrl/⌘-click is a bug they notice (#212: "click on wiki with cmd"). A new place
   to link to needs an address `app.js` route() opens on a fresh page. Links in text are not
   draggable, so a selection (for "Ask about this") can start on one as on the words around it.
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
