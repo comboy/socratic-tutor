@@ -359,7 +359,10 @@ function toggleTracksPop(anchor) {
   const r = anchor.getBoundingClientRect(), w = tpop.offsetWidth;
   tpop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
   // above the button when it sits low on the page (it does: the input is at the bottom)
-  if (r.top > innerHeight / 2) tpop.style.bottom = innerHeight - r.top + 6 + 'px'; else tpop.style.top = r.bottom + 6 + 'px';
+  // (and no taller than the room it has there: on a phone with the keyboard up it ran off the top)
+  if (r.top > innerHeight / 2) { tpop.style.bottom = innerHeight - r.top + 6 + 'px'; tpop.style.maxHeight = Math.max(120, r.top - 14) + 'px'; }
+  else { tpop.style.top = r.bottom + 6 + 'px'; tpop.style.maxHeight = Math.max(120, innerHeight - r.bottom - 14) + 'px'; }
+  tpop.style.overflowY = 'auto';
   document.addEventListener('mousedown', outsideTracksPop, true);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tpop) closeTracksPop(); });

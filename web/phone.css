@@ -59,6 +59,10 @@ html.phone .md { font-size: 16px; line-height: 1.55; }
 html.phone .btn { min-height: 36px; }
 html.phone .btn-small, html.phone .btn-tiny { min-height: 32px; }
 html.phone .popover { width: auto !important; left: 8px !important; right: 8px !important; max-width: none; }
+/* and its height: the tutor's status popover ran past the bottom of a phone with the keyboard up,
+   unreadable and unscrollable (#225). It scrolls inside itself; one opened above a button low on
+   the screen (the threads' info) is given the room above it (learn.js toggleTracksPop). */
+html.phone .popover { max-height: calc(var(--app-h, 100vh) - 64px); overflow-y: auto; overscroll-behavior: contain; }
 
 /* ---------- the conversation: the width goes to the text */
 html.phone .thread { padding: 8px 8px 24px; }
