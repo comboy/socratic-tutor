@@ -125,7 +125,7 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
   const row = (it, i) => {
     const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, shift: true, onclick: ev => pick(it, ev.shiftKey) };
     const a = (...kids) => navLink(HREF[it.type](it.id), attrs, ...kids);
-    if (it.type !== 'msg') return a( h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
+    if (it.type !== 'msg') return a(h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
     const d = it.d, e = d.e, kind = e.role === 'tutor' ? 'tutor' : e.kind === 'ask' ? 'ask' : 'you';
     const own = it.F.empty ? { text: plainOf(e).slice(0, 170) + (plainOf(e).length > 170 ? '…' : ''), marks: [] } : excerpt(plainOf(e), it.F.needles(d.low));
     // the reply: around what was found in it when the match needed it, else how it begins

@@ -3886,10 +3886,12 @@ async function main() {
       await page.click('#left .trow.parent .tw', 500);
       const rv = await page.eval(`(() => { const r = document.querySelector('#left .rv-name'); return r && r.tagName === 'A' ? r.getAttribute('href') : r && r.tagName; })()`);
       assert(/^#\/demo\/wiki\/skill\/\d/.test(rv), 'a "Due for review" entry: ' + rv);
-      // a message's head: its skill chips and its number
-      await page.eval(`(() => { const c = [...document.querySelectorAll('.thread .msg-head .chip-skill')].pop(); c.id = 'zz-hc'; const m = [...document.querySelectorAll('.thread .msg-head .msg-id')].pop(); m.id = 'zz-mid'; c.scrollIntoView({ block: 'center' }); })()`);
-      const hc = await link('#zz-hc'), mid = await link('#zz-mid');
-      assert(/^A #\/demo\/(wiki\/skill|tree)\/[\w.]+$/.test(hc) && /^A #\/demo\/learn\/m\/2026-[\d-]+\.\d+$/.test(mid), 'a message\'s head: ' + JSON.stringify({ hc, mid }));
+      // a message's head: its skill chip and its number (a fixture message tagged 1.1)
+      await page.eval(`location.hash = '#/demo/learn/m/2026-01-05.3'`);
+      await page.waitFor(`document.querySelector('[id="m-2026-01-05.3"] .msg-head .chip-skill')`, { timeout: 5000 });
+      const hc = await link('[id="m-2026-01-05.3"] .msg-head .chip-skill'), mid = await link('[id="m-2026-01-05.3"] .msg-head .msg-id');
+      assert(hc === 'A #/demo/wiki/skill/1.1' && mid === 'A #/demo/learn/m/2026-01-05.3', 'a message\'s head: ' + JSON.stringify({ hc, mid }));
+      await page.eval(`document.querySelector('[id="m-2026-01-05.3"] .msg-head .chip-skill').id = 'zz-hc'`);
       assert(await metaLeft('#zz-hc'), '⌘+click on a skill chip is the browser\'s');
       // search: each result a link to where it leads; a plain click as before; Shift stays the app's (the side panel)
       await page.eval(`document.querySelector('#searchBtn').click()`);
@@ -3904,8 +3906,9 @@ async function main() {
       assert(await ctrlClick('#zz-sr') === `#/demo/wiki/term/${encodeURIComponent(sr)}` && await page.eval(`!!document.querySelector('.search-input')`), 'Ctrl+click on a result: a new tab, the search left open');
       await page.eval(`document.querySelector('.sr[data-type="msg"]').id = 'zz-srm'`);
       const srm = await page.eval(`document.querySelector('#zz-srm').dataset.id`);
+      const hs = await page.eval('location.hash');
       await page.eval(`document.querySelector('#zz-srm').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: true }))`); await sleep(500);
-      assert(await page.eval(`!document.querySelector('.search-input') && document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '#/demo/learn'`), 'Shift+click on a message result: the side panel, as before: ' + await crumb() + ' ' + srm);
+      assert(await page.eval(`!document.querySelector('.search-input') && document.querySelector('#dock .crumb b')?.textContent === 'Message' && location.hash === '${hs}'`), 'Shift+click on a message result: the side panel, as before: ' + await crumb() + ' ' + srm);
       // the Questions page: a reply's link
       await page.eval(`location.hash = '#/demo/questions'`); await sleep(900);
       const aq = await link('.aq-reply');
