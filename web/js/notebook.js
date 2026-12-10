@@ -1,6 +1,6 @@
-// Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, progress
-// (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of you, the
-// tutor's notes.
+// Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, the recaps,
+// progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
+// you, the tutor's notes.
 //
 // Why a view of its own: the wiki is the learner's Wikipedia of what they know ("wiki should be like
 // personal wikipedia based on my own knowledge (already stated many times), separate everything that
@@ -20,9 +20,10 @@ import { printPage, printButton } from './print.js';
 import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
+import { recapsByChapter } from './recaps.js';
 
 export const routeAlways = true;
-export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['notes', 'Tutor notes', 'compose']];
+export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['notes', 'Tutor notes', 'compose']];
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
@@ -73,6 +74,7 @@ const P = {
         g ? navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', g.term) }, icon('book'), g.term) : h('span'),
         h('span', { class: 'vlg-key', title: t('key: {{text|key}} in messages, ctx.color(key) in drawings'), text: x.key })); }))));
   },
+  recaps(el) { recaps(el); },
   progress(el) { progress(el); },
   you(el) { you(el); },
   notes(el) {
@@ -134,6 +136,36 @@ const P = {
       th));
   },
 };
+
+// ---------------------------------------------------------------- Recaps: the complete picture of each chapter
+// Every :::recap the tutor gave, by chapter, newest first (web/js/recaps.js derives them from the
+// journal, so nothing keeps this list by hand). The learner asked for "a complete picture somewhere"
+// of each system, given each time a piece completes it (#210): this is where they find them again.
+// The newest recap of a chapter is shown whole (it is the picture as it stands); older ones fold.
+// A chapter taught since its last recap, or never recapped, offers to ask the tutor for one.
+const RECAP_ACTION = c => `recap ${c.id} (${c.name}): the whole chapter so far in one recap, linking the earlier explanations`;
+function recaps(el) {
+  const { chapters } = recapsByChapter(app.topic.journal, app.topic.meta.skills, { skillsOf: e => e._skills || e.skills || [], skip: e => e._meta || e._held });
+  const done = chapters.filter(c => c.recaps.length), none = chapters.filter(c => !c.recaps.length);
+  const askBtn = c => h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a recap of everything this chapter has covered so far, in one block'), onclick: () => learnView.quickAction(RECAP_ACTION(c)) }, icon('notes'), t('Recap this chapter'));
+  // (shown whole, a recap without a title of its own needs none: its first line, the title made for it, is right below)
+  const head = (r, open) => [h('b', { class: 'rc-date', text: fmtDate(r.ts.slice(0, 10), { month: 'short', day: 'numeric' }) }), h('span', { class: 'rc-title', text: open && !r.titled ? '' : r.title || t('Recap'), title: r.title || '' }),
+    navLink(hrefTo('learn', 'm', r.id), { class: 'linkish small rc-from', title: t('Open the message it was in'), onclick: ev => { ev.preventDefault(); ev.stopPropagation(); openDock('msg', r.id); } }, icon('link'), t('in the lesson'))];
+  const item = (r, open) => open
+    ? h('div', { class: 'rc-item rc-open' }, h('div', { class: 'rc-head' }, ...head(r, true)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')))
+    : h('details', { class: 'rc-item' }, h('summary', { class: 'rc-head' }, ...head(r)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')));
+  el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('Every recap the tutor gave, by chapter: the whole picture as it stood, newest first.') }), done.length ? printBtn(t('recaps|print')) : null)));
+  for (const c of done) {
+    const since = c.since.n ? tn(c.since.n, '{n} lesson since the last recap', '{n} lessons since the last recap') : t('nothing taught since the last recap');
+    el.append(sheet({ class: 'rc-chapter' }, group([icon('notes'), h('span', { class: 'sid', text: c.id }), h('span', { class: 'rc-chname', text: c.name, title: c.name }), h('span', { class: 'count', text: String(c.recaps.length) }), h('span', { class: 'spacer' }),
+      h('span', { class: 'group-note', text: since }), c.since.n ? askBtn(c) : null]),
+    ...c.recaps.map((r, i) => item(r, i === 0))));
+  }
+  if (!chapters.length) el.append(sheet(h('div', { class: 'empty-row', text: t('No lessons yet: recaps appear here as the tutor gives them.') })));
+  else if (none.length) el.append(sheet({ class: 'rc-none' }, group([t('Chapters with no recap yet'), h('span', { class: 'count', text: String(none.length) })]),
+    h('div', { class: 'ov-list' }, ...none.map(c => h('div', { class: 'ov-row rc-row' }, h('span', { class: 'sid', text: c.id }), h('span', { class: 'ov-name', text: c.name, title: c.name }),
+      h('span', { class: 'muted small', text: tn(c.lessons, '{n} lesson', '{n} lessons') }), askBtn(c))))));
+}
 
 // ---------------------------------------------------------------- Progress: where you stand, what's next, the numbers
 const leaves = () => flatSkills(app.topic.meta.skills).filter(s => !s.children?.length);

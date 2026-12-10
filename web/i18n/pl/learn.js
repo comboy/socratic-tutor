@@ -347,6 +347,7 @@ export default {
     ['^review (\\S+): re-test me on note (\\S+) \\("([\\s\\S]*)"\\)$', 'Powtórka $1: sprawdź mnie jeszcze raz z notatki $2 („$3”)'],
     ['^review (\\S+) \\(([\\s\\S]*)\\): give me a spaced-review question$', 'Powtórka $1 ($2): poproszę pytanie powtórkowe'],
     ['^review (\\S+) \\(([\\s\\S]*)\\): give me a review question$', 'Powtórka $1 ($2): poproszę pytanie powtórkowe'],
+    ['^recap (\\S+) \\(([\\s\\S]*)\\): the whole chapter so far in one recap, linking the earlier explanations$', 'Podsumowanie $1 ($2): cały rozdział do tej pory w jednym podsumowaniu, z odnośnikami do wcześniejszych wyjaśnień'],
     ['^recap (\\S+) \\(([\\s\\S]*)\\): short recap of what I covered, linking the earlier explanations$', 'Przypomnienie $1 ($2): krótko przypomnij, co już było, i pokaż wcześniejsze wyjaśnienia'],
     ['^Terminal session \\(imported from ([\\s\\S]*)\\)$', 'Sesja z terminala (przeniesiona z $1)'],
   ],

@@ -123,6 +123,14 @@ table, a link back to where it was taught: `[taught here](msg:…)`), and nothin
 fact in a reminder is read as known and skimmed. It is not a `recap`, which pulls a whole system
 together as a reference to keep (below); a reminder is the few pieces this message stands on.
 
+A `recap` with a title (`:::recap The attention layer so far`) names the whole it pulls together; the
+Notebook's Recaps tab lists every recap of a topic by chapter (from the message's skills and the
+`skill:` links inside it, newest first), titled by that line or, without one, by the block's first
+line, and `resume` says per chapter when the last one was and what was taught since, so the next
+one comes when a piece completes a picture (the learner, #210: "for everything I have a complete
+picture somewhere"). A recap of a system is the complete picture as it stands: every part met so
+far, with what is not covered yet said as such, not only the last step.
+
 `private` marks personal health content: the learner's illnesses, medication, supplements they
 take, symptoms (their lab results are fine to share, their own words, 2026-12-03). It is drawn
 exactly like the text around it (no box, no label: nothing changes on screen), and it is there for

@@ -1055,6 +1055,9 @@ svg text { -webkit-user-select: none; user-select: none; }
 .tab:hover { color: var(--fg); background: var(--hover); }
 .tab.on { background: var(--main); border-color: var(--line); color: var(--fg-strong); font-weight: 650; }
 .tab.on .ico { color: var(--accent); }
+/* the Notebook's eight tabs: where they would wrap to a second row, words only (the words say more) */
+.notebook > .view-bar.tabbed { container: nbtabs / inline-size; }
+@container nbtabs (max-width: 760px) { .tab .ico { display: none; } .tab { padding: 0 9px; } }
 .sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: hidden; }
 .sheet-pad { padding: 16px 26px 24px; }
 .sheet > .group:last-child { border-bottom: 0; }
@@ -1331,6 +1334,22 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 /* the Notebook (notebook.js): its pages are stacks of sheets, close together like the wiki's main page */
 .notebook .sheet { margin-bottom: 14px; } .notebook .sheet + .sheet { margin-top: 0; }
 .sheet > .actions .cs-at { white-space: nowrap; }
+/* Notebook → Recaps (#210): a chapter per sheet, its newest recap whole, older ones folded under a
+   one-line head (date, title, a link to the lesson it was in) */
+.rc-chapter .group-h .rc-chname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg); }
+.rc-chapter .group-h .btn { text-transform: none; letter-spacing: 0; }
+.rc-item { border-bottom: 1px solid var(--line-soft); } .rc-item:last-child { border-bottom: 0; }
+.rc-head { display: flex; align-items: baseline; gap: 10px; padding: 7px 16px; min-width: 0; }
+details.rc-item > summary.rc-head { cursor: pointer; list-style: none; } details.rc-item > summary.rc-head::-webkit-details-marker { display: none; }
+details.rc-item > summary.rc-head::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; flex: none; } details.rc-item[open] > summary.rc-head::before { content: "▾"; }
+details.rc-item > summary.rc-head:hover { background: var(--hover); }
+.rc-date { flex: none; min-width: 52px; font-size: 12.5px; color: var(--muted); }
+.rc-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-open .rc-title { white-space: normal; }
+.rc-from { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.rc-body { padding: 0 26px 14px; }
+.rc-body > .md > :first-child { margin-top: 0; }
+.rc-row { cursor: default; } .rc-row:hover { background: none; } .rc-row:last-child { border-bottom: 0; }
 .mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
 .mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }

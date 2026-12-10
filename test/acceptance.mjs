@@ -3191,9 +3191,49 @@ async function main() {
     await page.eval(`document.activeElement?.blur()`);
     await page.key('5');
     await page.waitFor(`location.hash === '#/demo/notebook' && document.querySelector('.view .tab.on')?.textContent === 'You'`, { timeout: 3000 });
-    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
+    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Recaps|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
     await page.shot('notebook');
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('recaps (#210): the :::recap blocks of a topic by chapter, titled, with what was taught since; the Notebook lists them (newest open, older folded, chapters with none offer to ask) and resume says it per chapter in one line each', async () => {
+    // the reader (web/js/recaps.js): own title, else the first line in plain words; a nested block and a fence stay in the body
+    const code = "import('./web/js/recaps.js').then(R => { const b = R.recapBlocks(['x', ':::recap The pump so far', 'body [s](skill:4.2)', ':::note', 'n', ':::', '```', ':::', '```', 'end', ':::', '', ':::recap', '**Kept short** (a note)', ':::', ':::recap', '- [first](msg:1) item {{q|q}}', ':::'].join('\\n'));"
+      + " const J = [{ id: 'a', ts: '1', role: 'tutor', kind: 'message', text: 'lesson', skills: ['1.1'] }, { id: 'b', ts: '2', role: 'tutor', kind: 'message', text: ':::recap One\\nx\\n:::', skills: ['1.2'] }, { id: 'c', ts: '3', role: 'tutor', kind: 'message', text: 'more', skills: ['1.3'] }, { id: 'd', ts: '4', role: 'tutor', kind: 'message', text: 'app talk :::recap', skills: ['2.1'], meta: true }, { id: 'e', ts: '5', role: 'tutor', kind: 'message', text: 'on 2', skills: ['2.1'] }];"
+      + " const S = [{ id: '1', name: 'One', children: [{ id: '1.1' }, { id: '1.2' }, { id: '1.3' }] }, { id: '2', name: 'Two', children: [{ id: '2.1' }] }, { id: '3', name: 'Three' }];"
+      + " const c = R.recapsByChapter(J, S, { skip: e => e.meta }).chapters.map(c => ({ id: c.id, n: c.recaps.length, lessons: c.lessons, since: c.since }));"
+      + " process.stdout.write(JSON.stringify({ b: b.map(x => [x.title, x.links.join(), /:::note[\\s\\S]*```[\\s\\S]*end$/.test(x.body)]), c })); })";
+    const u = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: CODE, encoding: 'utf8' }));
+    assert(JSON.stringify(u.b) === JSON.stringify([['The pump so far', '4.2', true], ['Kept short', '', false], ['first item q', '', false]]), 'blocks: ' + JSON.stringify(u.b));
+    assert(JSON.stringify(u.c) === JSON.stringify([{ id: '1', n: 1, lessons: 3, since: { n: 1, skills: ['1.3'] } }, { id: '2', n: 0, lessons: 1, since: { n: 1, skills: ['2.1'] } }]), 'chapters: ' + JSON.stringify(u.c));
+    // resume: one line per chapter taught
+    const r = learn('resume', 'demo'), sec = r.slice(r.indexOf('## Recaps by chapter'), r.indexOf('\n## ', r.indexOf('## Recaps by chapter') + 5));
+    assert(/^  3 Next-token prediction: last 2026-01-05\.16 "Text → tokens → IDs; the ID is only a row number"; since: \d+ lessons? on 3\./m.test(sec)
+      && /^  4 Attention: last 2026-01-06\.17 "Attention: q · k scores → softmax → weighted sum of v"; since: /m.test(sec)
+      && /^  1 Tokenization: none yet; \d+ lessons? on 1\.1/m.test(sec) && sec.split('\n').length <= 8 && sec.length < 1200, sec);
+    // the Notebook's tab: a sheet per chapter with recaps, in tree order, the newest whole; the rest offer to ask for one
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    const v = await page.waitFor(`(() => { const ch = [...document.querySelectorAll('.rc-chapter')]; if (ch.length < 2) return null;
+      return { ch: ch.map(c => c.querySelector('.group-h .sid').textContent), open: ch.map(c => !!c.querySelector('.rc-open .rc-body .md li')), title: ch[1].querySelector('.rc-title').textContent,
+        link: ch[0].querySelector('a.rc-from')?.getAttribute('href'), none: [...document.querySelectorAll('.rc-none .rc-row .sid')].map(x => x.textContent), ask: !!document.querySelector('.rc-none .rc-row .btn.writes') }; })()`, { timeout: 4000 });
+    assert(v.ch.join() === '3,4' && v.open.every(Boolean) && v.title === '' && /#\/demo\/learn\/m\/2026-01-05\.16$/.test(v.link) && v.none.includes('1') && v.ask, JSON.stringify(v));   // (shown whole and untitled: its first line is the title)
+    await page.shot('notebook-recaps');
+    // a newer one with a title of its own: first, whole, titled; the older one folds under its first line
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.1'], { env: ENV, stdio: 'pipe', input: ':::recap\n- The membrane is **two layers** of lipid.\n:::', encoding: 'utf8' });
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.2'], { env: ENV, stdio: 'pipe', input: 'Where we are.\n\n:::recap Cell structure so far\n| part | does |\n|---|---|\n| membrane | keeps the inside in |\n:::', encoding: 'utf8' });
+    await page.nav(`${BASE}/#/cells/notebook/recaps`, 1200);
+    const w = await page.waitFor(`(() => { const c = document.querySelector('.rc-chapter'), it = c && [...c.querySelectorAll('.rc-item')]; if (!it || it.length < 2) return null;
+      return { titles: it.map(x => x.querySelector('.rc-title').textContent), open: it[0].matches('.rc-open') && !!it[0].querySelector('table'), folded: it[1].matches('details') && !it[1].open, since: c.querySelector('.group-h .group-note').textContent, ask: !!c.querySelector('.group-h .btn') }; })()`, { timeout: 4000 });
+    assert(w.titles.join('|') === 'Cell structure so far|The membrane is two layers of lipid' && w.open && w.folded && w.since === 'nothing taught since the last recap' && !w.ask, JSON.stringify(w));
+    await page.dark(false); await sleep(250);
+    await page.shot('notebook-recaps-light');
+    await page.dark(true);
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    // asking for one sends the action the tutor reads
+    const before = journal().length;
+    await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
+    const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
+    assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
