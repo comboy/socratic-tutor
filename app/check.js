@@ -710,4 +710,73 @@ function unplacedTerms(slug, { J, G, min = 4 } = {}) {
   return out.sort((a, b) => b.n - a.n);
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion, unplacedTerms };
+// ---------------------------------------------------------------- what the learner has shown, per skill
+// The skill tree says how far, not what: nothing a tutor read at the start said which ideas had
+// been asked and passed, so a review batch written from the tree re-asked them (#228; docs/method.md
+// "Once shown, it's known"). From the grades: per skill, the questions answered right, when, and
+// whether written or tapped (a tapped choice is graded by its key: `by: "key"`).
+// The gist of a question for a one-line list: what its answer turns on (the right option of a
+// choice, else the first sentence of the rubric), else the box's first line.
+function questionGist(e, max = 60) {
+  const cut = (s, n = max) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1).replace(/\s+\S*$/, '') + '…' : s; };
+  const q = S.questionText(e.text) || '', stem = q.split('\n').filter(l => !OPTION.test(l)).join(' ');
+  let idea = '';
+  if (e.answerKey?.length) {
+    const opts = S.CHOICE.choiceOf(e.text)?.options || [];
+    idea = e.answerKey.map(l => opts.find(o => o.letter === l)?.text).filter(Boolean).join(' / ');
+  }
+  if (!idea && e.expect) idea = String(e.expect).split(/(?<=[.!?])\s+(?=[A-Z])/)[0];
+  if (!idea) return cut(q.split('\n').find(l => l.trim()) || '');
+  // a bare result ("About 8x.", "The steel ball lands first.") says nothing without what was asked
+  if (idea.trim().length >= 40) return cut(idea);
+  const flat = stem.replace(/\s+/g, ' ').trim();
+  const asks = flat.match(/[^.!?:]*\?/g) || [];
+  // ("…, or stand on the floor? Why?": the one before a bare "Why?" is the question)
+  const ask = (asks.length > 1 && asks.at(-1).trim().length < 20 ? asks.slice(-2).join('') : asks.at(-1)) || flat.split(/(?<=[.!?])\s+/).pop() || '';
+  return ask ? `${cut(ask.trim(), 50)} → ${cut(idea, 40)}` : cut(idea);
+}
+// -> Map(skill id -> { grades: [{ qid, ts, day, verdict, written }] (journal order), right: the
+//    correct ones, rightDays: Set of their days, written: how many of them were written, lastLevel: ts
+//    of the latest `level` entry on the skill })
+function skillEvidence(J) {
+  const out = new Map(), get = id => out.get(id) || out.set(id, { grades: [], right: [], rightDays: new Set(), written: 0, lastLevel: null }).get(id);
+  for (const g of S.finalGrades(J)) {
+    if (!g.skill) continue;
+    const day = S.localDate(new Date(g.ts)), x = { qid: g.questionId || null, ts: g.ts, day, verdict: g.verdict, written: g.by !== 'key' };
+    const s = get(String(g.skill));
+    s.grades.push(x);
+    if (g.verdict === 'correct') { s.right.push(x); s.rightDays.add(day); if (x.written) s.written++; }
+  }
+  for (const e of J) if (e.kind === 'level' && e.skill != null) get(String(e.skill)).lastLevel = e.ts;
+  return out;
+}
+// The level the grades support, when it is above the one set (docs/method.md "Levels: earned, not
+// given": written answers plus a right one on a later day is a 3; two right answers a 2). Not when
+// the latest grade on the skill was a miss, nor when a level was set after the latest right answer
+// (whoever set it saw this evidence). -> { to, right, days, written } or null
+function levelBehind(ev, level) {
+  if (!ev?.right.length) return null;
+  const last = ev.grades.at(-1), lastRight = ev.right.at(-1);
+  if (last.verdict !== 'correct' || (ev.lastLevel && ev.lastLevel > lastRight.ts)) return null;
+  const to = ev.written >= 2 && ev.rightDays.size >= 2 ? 3 : ev.right.length >= 2 ? 2 : 0;
+  return to > (Number(level) || 0) ? { to, right: ev.right.length, days: ev.rightDays.size, written: ev.written } : null;
+}
+// One line of what a skill's right answers showed: the newest `max`, each `<id> gist` (ids short:
+// "12-05.79" for 2026-12-05.79); all: every graded question, a miss marked with its verdict.
+// J: to find the question boxes.
+function shownLine(ev, J, { max = 8, byId, all = false } = {}) {
+  const list = all ? ev?.grades : ev?.right;
+  if (!list?.length) return '';
+  byId = byId || new Map(J.map(e => [e.id, e]));
+  const seen = new Set(), items = [];
+  for (const x of [...list].reverse()) {
+    if (!x.qid || seen.has(x.qid) || !byId.get(x.qid)) continue;
+    seen.add(x.qid);
+    const tag = [x.verdict !== 'correct' ? x.verdict : '', x.written ? '' : 'tap'].filter(Boolean).join(', ');
+    items.push(`${x.qid.replace(/^\d{4}-/, '')}${tag ? ` (${tag})` : ''} ${questionGist(byId.get(x.qid))}`);
+  }
+  const shown = items.slice(0, max).reverse();
+  return shown.join(' · ') + (items.length > max ? ` (+${items.length - max} earlier)` : '');
+}
+
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

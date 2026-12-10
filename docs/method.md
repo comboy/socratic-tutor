@@ -435,10 +435,13 @@ nobody will look for it.
   And nothing a tutor reads at the start said *which* ideas had been asked and passed (the tree
   says how far, not what), so a new question couldn't be checked against the old ones. What we
   suggest: raise the level when the evidence is there (written answers plus a right one on a later
-  day is a 3); keep in the topic's "Resume here" a short map per branch of the ideas they have
-  shown, with message ids, and read each new question against it before posting, reviews and
-  placement picks included. A shown idea comes back as a step inside something new, not as the
-  question. A placement run asked for mid-course is the same check, pitched where intuition fails:
+  day is a 3; resume marks a level the grades have outrun with ⇡), and read each new question
+  against what they have shown before posting, reviews and placement picks included: resume's
+  "Shown already" lists it for the focus and the skills with a review note, `bin/learn shown
+  <skill>` for any other, and post's "asked before" says when a box matches one they answered.
+  Grades don't see everything (an idea they worked out in a question of their own), so a short map
+  in "Resume here" still earns its place. A shown idea comes back as a step inside something new,
+  not as the question. A placement run asked for mid-course is the same check, pitched where intuition fails:
   the everyday cases were mostly known before the course.
 - **A slip or a misunderstanding: what decides the follow-up.** "Grade what is written" says to
   ask before grading a line that reads like a slip; what to do afterwards is a separate choice,

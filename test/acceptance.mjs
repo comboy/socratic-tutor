@@ -452,7 +452,39 @@ async function main() {
     assert(/ask one cold review in the thread they are in, self-contained: the oldest due is n1 \[4\.3\]/.test(r), 'the oldest due review named: ' + r.split('\n')[2]);
     // skills checked on one day only and never since, oldest first; one with an open review note is not repeated here
     const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
-    assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n/.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('6.1 ') && !/^  4\.3 /m.test(stale), 'going stale: ' + stale);
+    // (6.1, one check but level 3, isn't: shown is known, #228); each carries what was asked
+    assert(/^  1\.1 Tokens, IDs & vocabulary: 1 check on 2026-01-05 \(\d+ days ago\), level 2\n      asked: 01-05\.2 /.test(stale) && stale.indexOf('1.1 ') < stale.indexOf('4.2 ') && !/^  (4\.3|6\.1) /m.test(stale), 'going stale: ' + stale);
+    assert(/^      asked: 01-06\.14 \(skipped\) /m.test(stale), 'a miss is marked: ' + stale);
+  });
+  await test('resume: what the learner has shown (#228): a level behind the grades is flagged in the tree, the focus skills list their right answers, a skill whose one day was all right is not "going stale"; `shown` lists any skill', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-shown-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[349], LEARN_SESSION: '' };
+    const run = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8' });
+    try {
+      // 3.2: right in writing on two days (2026-01-05.10, 2026-01-06.2), its level put back to 2; the focus on its chapter
+      const tf = path.join(copy, 'topics/demo/topic.json'), meta = JSON.parse(fs.readFileSync(tf, 'utf8'));
+      const walk = (ss, fn) => { for (const s of ss || []) { fn(s); walk(s.children, fn); } };
+      walk(meta.skills, s => { if (s.id === '3.2') s.level = 2; });
+      meta.focus = '3';
+      fs.writeFileSync(tf, JSON.stringify(meta, null, 2));
+      // 1.1: a second check on its one day, right too
+      fs.appendFileSync(path.join(copy, 'topics/demo/journal/2026-01-05.jsonl'), [
+        { id: '2026-01-05.90', ts: '2026-01-05T12:00:00.000Z', role: 'tutor', kind: 'message', text: ':::question\nInto how many tokens is "unbelievable" likely split?\n:::', question: true, skills: ['1.1'], expect: 'Two or three subword pieces' },
+        { id: '2026-01-05.91', ts: '2026-01-05T12:01:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-05.90', text: 'two or three pieces' },
+        { id: '2026-01-05.92', ts: '2026-01-05T12:02:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-05.91', questionId: '2026-01-05.90', verdict: 'correct', skill: '1.1', note: 'subwords' },
+      ].map(e => JSON.stringify({ ...e, topic: 'demo' })).join('\n') + '\n');
+      const r = run('resume', 'demo');
+      assert(/^    3\.2  Softmax & temperature  2 .*⇡3: 2 right on 2 days$/m.test(r) && /^  ⇡n: the grades support level n .*bin\/learn level demo 3\.2/m.test(r), 'the level nudge: ' + r.slice(r.indexOf('## Skill tree'), r.indexOf('## Skill tree') + 1500));
+      assert(!/⇡\d/.test(r.split('\n').filter(l => /^    (6\.2|4\.1|1\.1) /.test(l)).join('\n')), 'no nudge where the level already matches or the last grade was a miss');
+      const shown = (r.match(/## Shown already[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
+      assert(/^  3\.2 Softmax & temperature: 01-05\.10 .* · 01-06\.2 /m.test(shown) && !/^  3\.1 /m.test(shown), 'shown already: ' + shown);
+      const stale = (r.match(/## Going stale[^\n]*\n((?:  .*\n)+)/) || [])[1] || '';
+      assert(!/^  1\.1 /m.test(stale) && /^  4\.2 /m.test(stale), 'two right on its one day: not going stale: ' + stale);
+      const s = run('shown', 'demo', '4');
+      assert(/^4\.1 Q\/K\/V & dot-product scores \(level 2; 1 right of 3 graded, on 1 day\)\n  2026-01-06\.5 wrong: /m.test(s) && /^  2026-01-06\.10 right: /m.test(s) && /^4\.2 Multi-head attention/m.test(s), s);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('the data repo is pushed to its remote: in the background after bin/learn commit, and by bin/learn push; a failed push is one needs-you item, closed by itself when a push works again', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-push-')), home = path.join(dir, 'home'), bare = path.join(dir, 'remote.git');
