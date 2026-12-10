@@ -166,7 +166,7 @@ export default {
   'restart the tutor now': 'uruchom nauczyciela ponownie teraz',
   'Nothing suggests restarting the tutor.': 'Nic nie wskazuje na to, że trzeba uruchomić nauczyciela ponownie.',
   'No tutor started by bin/learn is running, so there is nothing to restart from here.': 'Nie działa żaden nauczyciel uruchomiony przez bin/learn, więc stąd nie ma czego uruchamiać ponownie.',
-  'The tutor saves its notes, then a new session continues where it left off': 'Nauczyciel zapisuje notatki, a nowa sesja zaczyna od miejsca, w którym skończyła poprzednia',
+  'A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files': 'Nowa sesja przejmuje pracę, gdy tylko nauczyciel skończy odpowiedź; to, czego się nauczyłeś, jest w plikach tematu',
   'Fresh tutor': 'Nowy nauczyciel',
   // the tutor
   'Tutor': 'Nauczyciel',
@@ -199,6 +199,7 @@ export default {
   ' · config.json asks for “{model}”: this session runs another model. A fresh tutor starts with the one asked for.': ' · config.json wybiera „{model}”: ta sesja działa na innym modelu. Nowy nauczyciel wystartuje z wybranym.',
   ' · as asked (“{model}”)': ' · zgodnie z ustawieniem („{model}”)',
   ' · Claude Code’s default (set "model" in config.json to choose)': ' · domyślny w Claude Code (wybór: "model" w config.json)',
+  ' · the agent’s own default (set "tutorModel" in config.json to choose)': ' · domyślny dla tego agenta (wybór: "tutorModel" w config.json)',
   ' · agent {agent}': ' · agent {agent}',
   'Teaching guide': 'Wskazówki, jak uczyć',
   'changed {when}, after this session started: it still follows the older text. A fresh tutor reads the new one.': 'zmienione {when}, już po rozpoczęciu tej sesji: ona nadal trzyma się starszego tekstu. Nowy nauczyciel przeczyta nowy.',

@@ -617,11 +617,15 @@ function showEarlier() {
   if (from === 0) bar.remove(); else bar.firstChild.lastChild.textContent = tn(Math.min(PAGE, from), 'Show {n} earlier messages', 'Show {n} earlier messages');
   sc.scrollTop += sc.scrollHeight - before;
 }
+// which agent and model wrote an entry (app/agent.js author; a session divider: which one started),
+// for a tooltip: "claude-opus-5-5", "codex · gpt-6.2-sol". Older entries have neither: ''.
+const authorOf = e => (e.model ? (e.agent && e.agent !== 'claude' ? `${e.agent} · ${e.model}` : e.model) : e.agent || '');
 function appendEntry(e, prevDate) {
   const day = e.ts.slice(0, 10);
   if (e.kind === 'session') {
     const when = e.handoff ? fmtTime(e.ts) : fmtDate(day, { weekday: 'short', month: 'short', day: 'numeric' });
-    thread.append(h('div', { class: 'divider session' + (e.handoff ? ' handoff' : ''), title: e.handoff ? t('The previous tutor session saved its notes and a new one with fresh context took over') : '' },
+    const by = authorOf(e) ? t('Tutor: {who}', { who: authorOf(e) }) : '';
+    thread.append(h('div', { class: 'divider session' + (e.handoff ? ' handoff' : ''), title: [e.handoff ? t('A new tutor session with fresh context took over. What you learned is in the topic’s files, so nothing is lost.') : '', by].filter(Boolean).join('\n') },
       h('span', { text: `${e.text ? ts(e.text) : t('Session')} · ${when}` })));
     return day;
   }
@@ -715,7 +719,7 @@ export function messageNode(e, opts = {}) {
   const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
   if (ctx) head.append(ctx.handle);
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
-  head.append(h('time', { title: e.ts, text: compact ? shortId(e.id) : fmtTime(e.ts) }));
+  head.append(h('time', { title: e.ts + (authorOf(e) ? '\n' + t('Written by {who}', { who: authorOf(e) }) : ''), text: compact ? shortId(e.id) : fmtTime(e.ts) }));
   if (!compact) head.append(h('button', { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
   if (appTalk && !compact) head.append(h('button', { class: 'icon-btn meta-fold' + (folded ? '' : ' open'), title: folded ? t('Show the whole message') : t('Fold it away'), onclick: fold }, icon('chev')));
   if (tutor && !folded && (!compact || pinnable)) {
@@ -871,7 +875,7 @@ function drawTyping() {
   const restart = () => h('button', { class: 'btn btn-small', title: t('Stop this tutor session and start a fresh one; your message stays queued for it'), onclick: () => handoff(true) }, t('Restart the tutor'));
   let node = null;
   if (s.phase === 'handoff') node = h('div', { class: 'typing swap' }, dots(),
-    t('Switching to a fresh tutor session. The previous one saved its notes; the new one continues from them.') + (waiting ? t(' Your message is queued for it.') : ''));
+    t('Switching to a fresh tutor session; it continues from the topic’s files.') + (waiting ? t(' Your message is queued for it.') : ''));
   else if (!waiting) node = null;
   else if (s.offline) node = h('div', { class: 'typing offline' }, h('b', { text: t('No connection to the learn server. ') }), t('It reconnects by itself when '), h('code', { text: 'bin/learn' }), t(' runs again.'));
   else if (waiting.kind === 'start' && firstReply && s.launcher && (queued || s.phase === 'thinking')) node = h('div', { class: 'typing' }, dots(),

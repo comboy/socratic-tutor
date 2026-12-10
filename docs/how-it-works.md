@@ -110,8 +110,10 @@ when a fresh tutor would be sensible at your next break (the context is 70% full
 slowed down) and red when it should be restarted now (90%, or a message that got no reply), with
 the reason on hover. You don't have to act on it: at the threshold the tutor saves
 its notes and a fresh session takes over by itself; you see "switching tutor" for a few seconds.
-**Fresh tutor** in that popover does it on demand; **Restart now** is for a stuck tutor. Nothing is
-lost, because everything lives in files rather than in the conversation.
+**Fresh tutor** in that popover does it on demand, as soon as the tutor is between replies and
+without asking the old one for anything first (the new one reads the old session's messages);
+**Restart now** is for a stuck tutor. Nothing is lost, because everything lives in files rather
+than in the conversation.
 
 ## Your data
 
@@ -190,9 +192,12 @@ agent follows to get a machine ready.
 
 ## Agents
 
-The tutor and the background jobs are CLI agents. Claude Code is the default. Another agent
-that can run shell commands works too: put its command line in `data/config.json` (see
-`docs/formats.md`, "config.json", and `app/agent.js`). All instructions the tutor needs are in
+The tutor and the background jobs are CLI agents. Claude Code is the default; Codex and Gemini
+CLI are built in, and any other agent that can run shell commands works through its command line
+in `data/config.json` (see `docs/formats.md`, "config.json", and `app/agent.js`). The tutor can
+run on one while the jobs stay on another (`"tutorAgent"`, or `bin/learn --agent codex` for one
+run; `docs/setup.md`, "Another model as tutor"), and each tutor message records which agent and
+model wrote it. All instructions the tutor needs are in
 `AGENTS.md` and `docs/`, not in any agent-specific place.
 
 ## How it works

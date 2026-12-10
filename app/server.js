@@ -399,22 +399,20 @@ const routes = {
     broadcast({ type: 'learner' });
     return { instructions: text };
   },
-  // "Fresh tutor": politely (the tutor saves its notes, then runs `bin/learn handoff`) or,
-  // with force, right away (for a stuck tutor; unanswered messages are requeued).
+  // "Fresh tutor": as soon as the tutor is between replies (idle: the launcher waits for its `wait`,
+  // so no reply or bookkeeping is cut), or with force right away (for a stuck tutor). Either way
+  // unanswered messages are requeued. The old tutor is no longer asked to save its notes first: that
+  // was one more turn on a long context that by then was mostly out of the cache, and a wait of a
+  // minute or more, for notes that are mostly in the files already (journal, notes.json, levels);
+  // what it alone knew, the plan in its head, the next tutor rebuilds from the session's messages,
+  // which `resume` shows when "Resume here" is older than them (the learner, #208).
   'POST /api/handoff': async (req) => {
     const b = await readBody(req);
     if (!T.launcherAlive()) throw new Error('The tutor was not started with bin/learn, so it cannot be replaced from here. Run bin/learn in a terminal.');
-    if (b.force || status.phase === 'offline' || status.phase === 'starting') {
-      T.requestHandoff({ reason: 'requested by the learner', topic: b.topic, force: true });
-      computeStatus(true);
-      return { mode: 'now' };
-    }
-    if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
-    primeSeen(b.topic);
-    const [saved] = S.appendJournal(b.topic, [{ role: 'user', kind: 'action', text: `${T.FRESH_TUTOR}: save your notes and hand off` }]);
-    S.enqueue(saved);
-    announce(b.topic, [saved]);
-    return { mode: 'after-notes', entry: saved };
+    const now = b.force || status.phase === 'offline' || status.phase === 'starting';
+    T.requestHandoff({ reason: 'requested by the learner', topic: S.listTopics().includes(b.topic) ? b.topic : undefined, ...(now ? { force: true } : { idle: true }) });
+    computeStatus(true);
+    return { mode: now ? 'now' : 'fresh' };
   },
   'POST /api/append': async (req) => {
     const b = await readBody(req);

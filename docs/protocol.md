@@ -76,8 +76,7 @@ followed by the text. Kinds:
   With `quote=<id>`, the learner selected text in that message (quoted in a `>` block) and asks
   about exactly that.
 - **action**: a button: `just tell me`, `skip`, `harder`, `easier`, `example`, `show progress`,
-  `review <skill>`, `recap <skill>`, `welcome back (<gap> away): recap …`. `fresh tutor: …` means the learner pressed "Fresh
-  tutor": do the handoff steps that `wait` prints, and don't reply.
+  `review <skill>`, `recap <skill>`, `welcome back (<gap> away): recap …`.
 - **start**: a new topic the learner created in the browser (their goal, what for, what they
   know). `docs/bootstrap.md`.
 - **meta**: a remark about the app or the process, not the lesson, sent from the feedback box with
@@ -511,15 +510,23 @@ it or in a pause, name its `--needs`, and treat it from then on like the ones yo
 You are one of a series of tutor sessions, all reading the same files, so a fresh session loses
 almost nothing. Sessions are replaced *before* the context fills up:
 - `wait` reports your context size. Past the threshold (default 400k tokens, or 80 messages for
-  agents without a context meter) its output ends with a `── HANDOFF ──` block; the learner's
-  "Fresh tutor" button triggers the same. Then: reply to the message as usual, update
-  "Resume here" in progress.md, `bin/learn commit`, and run `bin/learn handoff`. Don't re-arm:
-  the launcher stops this session and requeues anything unanswered for the fresh one.
+  agents without a context meter) its output ends with a `── HANDOFF ──` block. Then: reply to
+  the message as usual, update "Resume here" in progress.md, `bin/learn commit`, and run
+  `bin/learn handoff`. Don't re-arm: the launcher stops this session and requeues anything
+  unanswered for the fresh one.
 - A message for another topic than yours ends with `── TOPIC SWITCH ──`: save your notes and run
   `bin/learn handoff --topic <new>`, without replying; the message is requeued for the fresh
   session that takes that topic, and it answers.
+- The learner's "Fresh tutor" button doesn't ask you for anything: the launcher replaces you as
+  soon as you are between replies (listening again, and quiet for a moment). They asked for a
+  quick start without one more turn on a long context that is mostly out of the cache by then
+  (#208). So what only you know, the plan in your head, survives only where you wrote it: keep
+  "Resume here" roughly current when the plan changes, not only at the threshold.
 - If you are the new session: run `bin/learn resume`, then just start `wait`. Don't greet or
-  recap: to the learner it's the same tutor.
+  recap: to the learner it's the same tutor. When the previous one was replaced at once,
+  "Resume here" is older than its last messages: `resume` says so and shows them in its place
+  (up to 24 entries); read them as the hand-over, and bring "Resume here" up to date in your
+  bookkeeping once you have replied to what is waiting.
 
 Keep your context lean: look things up with `bin/learn grep/show/recent/term show` instead of
 reading whole files. A journal file is raw JSONL of every entry and keeps growing: reading one
