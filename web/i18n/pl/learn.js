@@ -309,6 +309,7 @@ export default {
   'Or instead, on the phone:': 'Albo zamiast tego, na telefonie:',
   'On the phone. ': 'Na telefonie. ',
   'Nothing is waiting here yet.': 'Nic tu jeszcze nie czeka.',
+  'Nothing more is waiting here.': 'Nic więcej tu nie czeka.',
   'Your lesson’s question waits for the desk.': 'Pytanie z lekcji poczeka, aż usiądziesz do komputera.',
   ' The tutor can prepare a few things to do here; it takes a minute.': ' Nauczyciel może przygotować coś do zrobienia tutaj; to chwilę potrwa.',
   // (sent to the tutor in English, shown with ts())

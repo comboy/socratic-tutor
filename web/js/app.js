@@ -8,6 +8,7 @@ import { RO, markReadOnly } from './readonly.js';
 import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
+import { onPhoneNow } from './journal.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
@@ -552,13 +553,29 @@ addEventListener('popstate', e => {
 // listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
 // a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
 // at the next return to the front; anything else waits for the hour.
+// Within the hour it still goes when the journal has them at the computer (a send from there came
+// since): the server notes the phone in the journal, so b's reviews are no longer held behind a's
+// desk question the phone doesn't show (journal.js queueState, #220).
 function phoneOpened() {
   if (RO || !onPhone() || !app.topic || document.hidden || /[?&]static\b/.test(location.search)) return;
   const slug = app.topic.slug, k = 'phoneOpenTold:' + slug;
-  if (Date.now() - store.get(k, 0) < 3600e3) return;
-  postJSON('/api/phone-open', { topic: slug }, { tries: 1 }).then(r => { if (!r?.retry) store.set(k, Date.now()); }).catch(() => {});
+  const tell = Date.now() - store.get(k, 0) >= 3600e3, mark = !onPhoneNow(app.topic.journal);
+  if (!tell && !mark) return;
+  postJSON('/api/phone-open', { topic: slug, ...(tell ? {} : { mark: true }) }, { tries: 1 }).then(r => { if (tell && !r?.retry) store.set(k, Date.now()); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
+// Back at the computer: the first key or click there, while the journal has them on the phone,
+// says so (a { kind: "tag", tag: "desk" } entry), so a's question holds b back again before their
+// first send from here. Otherwise a phone merely woken in a pocket left b's grades landing while
+// they worked on a's question at the desk, the thing held replies are for (#164, #170).
+let deskSaid = 0;
+function backAtDesk() {
+  if (RO || onPhone() || !app.topic || Date.now() - deskSaid < 30e3 || /[?&]static\b/.test(location.search)) return;
+  if (!onPhoneNow(app.topic.journal)) return;
+  deskSaid = Date.now();
+  postJSON('/api/desk', { topic: app.topic.slug }, { tries: 1 }).catch(() => {});
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, backAtDesk, { passive: true, capture: true });
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay

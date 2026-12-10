@@ -6177,6 +6177,42 @@ async function main() {
     assert(r.withdrawn[0] === true && r.withdrawn[1] === null, 'a withdrawn held question is shown at the send, and not open: ' + JSON.stringify(r));
     assert(r.legacy[0] === true && r.legacy[1] === 1, 'a queued question without hold goes as before; with hold it waits for a send: ' + JSON.stringify(r));
   });
+  // The phone shows b alone, and a's desk question held b's reviews and replies back there (#220,
+  // physics 12-09: "mobile button didnt work"); a correction of a question never shown showed
+  // "Corrected" the first time it appeared (#214)
+  await test('held replies on the phone (journal.js queueState): from the phone\'s note or its sends, only b\'s questions hold b back; a\'s desk question no longer does, until a send from the computer; corrections made while a question was held are not the learner\'s to see', async () => {
+    const code = "const S = require('./app/store'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const tag = () => ({ id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'phone' });"
+      + " const st = J => S.queueState(J); const ids = a => a.map(e => e.id).join(); const out = {};"
+      // the phone opened while a's desk question is open: b's review, held behind it, comes at the note
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), p = tag(); const s = st([T, qa, rq, p]); out.opened = [st([T, qa, rq]).held.length, ids(s.open) === rq.id, s.after.get(rq.id) === p.id, s.phone]; }"
+      // #220: the phone's ask in b with a's question open: the reviews queued for it are on screen one at a time; an answer brings the next; its grade waits behind that one (b's own)
+      + " { const qa = q('a', { hold: undefined }), ask = u('b', 'action', null, { via: 'phone', text: 'phone: review questions' }), r1 = q('b', { queue: true }), r2 = q('b', { queue: true }), an = u('b', 'answer', r1.id, { via: 'phone' }),"
+      + "   g = { id: id(), ts: '2026-01-01T01:00:00.000Z', role: 'tutor', kind: 'grade', track: 'b', target: an.id, questionId: r1.id, verdict: 'correct', hold: true }, gm = m('b', { ts: g.ts, replyTo: an.id });"
+      + "   const J = [T, qa, ask, r1, r2], s1 = st(J), s2 = st([...J, an, g, gm]); const desk = st([T, qa, { ...ask, via: undefined }, r1, r2]);"
+      + "   out.ask = [ids(s1.open) === r1.id, s1.held.length, ids(s2.open) === r2.id, s2.hidden.has(gm.id), desk.open.length, desk.held.length]; }"
+      // #211 on the phone: the reply to their answer that closed b's question is not held by a's question; at the desk it is (the box goes to the other thread's question)
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('b', 'answer', qb.id), r = m('b', { replyTo: an.id, ts: '2026-01-01T02:00:00.000Z' });"
+      + "   out.reply = [st([T, qa, qb, { ...an, via: 'phone' }, r]).hidden.has(r.id), st([T, qa, qb, an, r]).hidden.has(r.id)]; }"
+      // back at the desk: a send from the computer ends it, and a's question holds b's review back again
+      + " { const qa = q('a', { hold: undefined }), p = tag(), ask = u('a', 'ask'), r = m('a', { replyTo: ask.id }), qa2 = q('a'), rq = q('b', { queue: true }); const J = [T, qa, p, ask, r, qa2, rq];"
+      + "   out.desk = [S.onPhoneNow([T, qa, p]), S.onPhoneNow(J), ids(st(J).held) === rq.id, ids(st([T, qa, p, { ...ask, via: 'phone' }, r, qa2, rq]).open) === rq.id]; }"
+      // a key or click at the computer before any send there: the desk's note ends it too
+      + " { const qa = q('a', { hold: undefined }), p = tag(), d = { id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'desk' }, rq = q('b', { queue: true }); out.deskTag = [S.onPhoneNow([T, qa, p, d]), ids(st([T, qa, p, d, rq]).held) === rq.id]; }"
+      // #214: corrected while held, then once more after it was shown: only the second is theirs
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), c = () => ({ id: id(), ts: ts(), role: 'tutor', kind: 'correction', target: rq.id, newText: 'x', note: 'Replaced with x' }); const c1 = c(), p = tag(), c2 = c();"
+      + "   out.unseen = [st([T, qa, rq, c1]).unseen.get(rq.id), st([T, qa, rq, c1, p, c2]).unseen.get(rq.id), st([T, qa, rq, tag(), c()]).unseen.get(rq.id) || 0]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.opened.join() === '1,true,true,true', 'opened on the phone: b\'s review held behind a\'s desk question comes at the note: ' + JSON.stringify(r));
+    assert(r.ask.join() === 'true,1,true,true,0,2', 'the phone\'s ask: its reviews come one at a time though a\'s question is open (at the desk they wait); a grade waits behind b\'s next review: ' + JSON.stringify(r));
+    assert(r.reply.join() === 'false,true', 'on the phone the reply to their answer comes at once; at the desk it waits for their next send: ' + JSON.stringify(r));
+    assert(r.desk.join() === 'true,false,true,true' && r.deskTag.join() === 'false,true', 'a send from the computer, or the desk\'s note, ends the phone: ' + JSON.stringify(r));
+    assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
+  });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
@@ -7308,7 +7344,7 @@ async function main() {
     // the desktop, a narrow window included: nothing
     await page.size(390, 844);
     await page.nav(`${BASE}/#/demo/learn`, 1500);
-    assert(opened().length === n0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
+    assert(opened().length === n0 && journal().length === j0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 300);
@@ -7317,11 +7353,13 @@ async function main() {
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
-      assert(journal().length === j0, 'nothing in the conversation: ' + JSON.stringify(journal().slice(j0)));
+      // (only the app's note that the phone is in hand, for what it holds back: journal.js queueState, #220)
+      const added = journal().slice(j0);
+      assert(added.length === 1 && added[0].kind === 'tag' && added[0].tag === 'phone' && added[0].role === 'system', 'nothing in the conversation: ' + JSON.stringify(added));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
       // a reload, the app back from the background: not again (the app's own hour, and the server's)
       await page.nav(`${BASE}/#/demo/learn`, 1500);
-      assert(opened().length === n0 + 1, 'told once: ' + opened().length);
+      assert(opened().length === n0 + 1 && journal().length === j0 + 1, 'told once, noted once: ' + opened().length + ' ' + JSON.stringify(journal().slice(j0)));
       const again = await api('/api/phone-open', { topic: 'demo' });
       assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
     } finally {
@@ -7652,10 +7690,18 @@ async function main() {
       for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
       // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
       const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
-      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      // (nothing sent from the phone yet: a visit just begun, so the asks are there above it, #218)
+      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`);
       await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
       await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
-      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
+      // (the tutor read it and has nothing more: the bar, saying so)
+      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews') && /Nothing more is waiting here/.test(document.querySelector('#phoneBar').innerText)`, { timeout: 8000 });
+      // while the tutor is at work after a phone answer (the batch ran dry between two reviews), no bar: it came up mid-flow (#225); back when it is done
+      const busy = await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'), s0 = app.status, r = [];
+        app.status = { ...s0, phase: 'thinking' }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = { ...s0, phase: 'listening', inbox: ['demo/x'] }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = s0; L.onStatus(); r.push(!!document.querySelector('#phoneBar')); return r.join(); })()`);
+      assert(busy === 'false,false,true', 'the bar while the tutor works on the phone\'s answer: ' + busy);
       // b's own lesson question: it stays in the box, the asks a compact row above it
       postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
       await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
@@ -7674,6 +7720,69 @@ async function main() {
     } finally {
       await page.size(1400, 900);
     }
+  });
+  // The phone opened with a review queued in b for the desk, held behind a's desk question: the
+  // phone showed nothing and offered nothing until the learner sent something (#218, #220); the
+  // review had been corrected while held, and said "Corrected" on its first showing (#214). And
+  // the box on a phone: no row of small buttons, a big Send (#216, #219); a popover that fits (#225).
+  await test('phone: opened with a review held behind the desk\'s question, it shows in b at once, the asks a row above it, with no "Corrected" for what was changed before it was shown; the box has a big Send and no small buttons; the status popover fits a short screen', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    learn('track', '--topic', 'demo', 'open', 'Main thread', 'Reviews');
+    const post = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return r.stdout; };
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id), ...m.app.d.qs.held.map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
+      // at the desk: a's question on screen, a review queued in b and held behind it, then corrected
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'At the desk again. FAKE-NEVER', track: 'a' });
+      post('The desk step.\n\n:::question\nThe desk question for later?\n:::', '--track', 'a', '--force', '--expect', 'anything');
+      post(':::question\nHeld review: first wording?\n:::', '--track', 'b', '--queue', '--expect', 'anything');
+      const rq = journal().filter(e => e.role === 'tutor' && e.queue).at(-1);
+      const out = post(':::question\nHeld review: better wording?\n:::', '--corrects', rq.id, '--note', 'Replaced with a clearer one', '--expect', 'anything');
+      assert(!/error/i.test(out), out);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.d.qs.held.some(e => e.id === '${rq.id}'))`, { timeout: 5000 });
+      // the phone: the note goes in the journal, the review comes, the asks are a row above it
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
+      assert(journal().some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal');
+      const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected'), text: n.innerText } : null; })()`);
+      assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
+      // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up
+      const box = () => page.eval(`(() => { const f = document.querySelector('#composer .box-f'), s = f.querySelector('.send-btn').getBoundingClientRect(), q = f.querySelector('.quick');
+        return { quick: !q || getComputedStyle(q).display === 'none', h: Math.round(s.height), w: Math.round(s.width), fw: Math.round(f.getBoundingClientRect().width), right: Math.round(innerWidth - s.right) }; })()`);
+      const b1 = await box();
+      assert(b1.quick && b1.h >= 46 && b1.w >= b1.fw * 0.5 && b1.right <= 24, 'the box on a phone: ' + JSON.stringify(b1));
+      await page.shot('phone-opened-review');
+      await page.tap('#answerBox', 300);
+      await page.phone(390, 420, 390, 844); await sleep(400);
+      const b2 = { ...(await box()), bar: await page.eval(`getComputedStyle(document.querySelector('#phoneBar')).display`) };
+      assert(b2.quick && b2.h >= 44 && b2.bar === 'none', 'with the keyboard up (the asks out of the way while writing): ' + JSON.stringify(b2));
+      await page.shot('phone-opened-review-typing');
+      // the tutor's status popover on that short screen: inside it, scrolling within itself
+      await page.eval(`document.activeElement?.blur()`); await sleep(200);
+      await page.tap('#status', 300);
+      const pop = await page.eval(`(() => { const p = document.querySelector('.popover'); if (!p) return null; const b = p.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight, scrolls: getComputedStyle(p).overflowY }; })()`);
+      await page.shot('phone-status-short');
+      await page.key('Escape');
+      assert(pop && pop.top >= 0 && pop.bottom <= pop.h && pop.scrolls === 'auto', 'the popover fits a short phone screen: ' + JSON.stringify(pop));
+      // the input hidden for reading: the asks in the corner, inside the screen
+      await page.phone(390, 844); await sleep(300);
+      await page.tap('#hideComposer', 400);
+      const corner = await page.eval(`(() => { const b = document.querySelector('#phoneBar')?.getBoundingClientRect(), r = [...document.querySelectorAll('.corner-row > *')].map(x => x.getBoundingClientRect()); return b ? { left: Math.round(Math.min(b.left, ...r.map(x => x.left))), right: Math.round(Math.max(b.right, ...r.map(x => x.right))), w: innerWidth } : null; })()`);
+      await page.shot('phone-opened-corner');
+      await page.tap('.corner-answer', 400);
+      assert(corner && corner.left >= 0 && corner.right <= corner.w, 'the asks in the corner fit: ' + JSON.stringify(corner));
+    } finally {
+      await page.size(1400, 900);
+    }
+    // back at the computer: its first key says so, before any send, once
+    const n0 = journal().length;
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    assert(journal().length === n0, 'opening the desk says nothing');
+    await page.key('Shift'); await page.key('Shift');
+    await until(() => journal().slice(n0).some(e => e.kind === 'tag' && e.tag === 'desk'), 'the desk noted');
+    await sleep(500);
+    assert(journal().slice(n0).length === 1, 'noted once: ' + JSON.stringify(journal().slice(n0)));
   });
 
   // A prepared visual on a phone (#194): its note was squeezed beside a long tag to a word or two a line, and

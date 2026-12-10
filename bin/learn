@@ -1104,8 +1104,11 @@ commands.post = async () => {
   { const m = saved.find(e => e.kind === 'message' && e.question); const c = m && !m.answerKey && S.CHOICE.choiceOf(m.text);
     if (c) console.log(`choice: ${c.options.length} options (${c.options.map(o => o.letter).join(', ')}${c.multi ? ', pick all that apply' : ', pick one'}), no --key: the learner's pick waits for your grade. When the right option is plain, post the next one with --key <letters>: the app then marks the pick right or wrong the moment it is sent.`); }
   if (f.queue) {
-    const qs = S.queueState(S.readJournal(topic)), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
+    const J = S.readJournal(topic), qs = S.queueState(J), mine = saved.find(e => e.queue), n = [...qs.open, ...qs.held].filter(e => S.trackOf(e) === track).length;
     console.log(`review queue, thread ${track}: ${n} waiting; this one is ${qs.open.some(e => e.id === mine?.id) ? 'on the learner\'s screen now (nothing else was open)' : 'held: the learner sees it at their next send once the questions before it in this thread are answered'} (one at a time, in the order posted; each answer arrives with replying-to=<its question>)`);
+    // on the phone, b's own question is the one thing that holds its reviews back (journal.js queueState, #220)
+    const own = qs.phone && track === 'b' && !qs.open.some(e => e.id === mine?.id) && S.pendingQuestion(J, 'b');
+    if (own) console.log(`on the phone: the reviews wait behind thread b's own question ${own.id}, unanswered. If it is a step for the desk, \`bin/learn question withdraw ${own.id} --note "for the desk"\` lets them through (docs/method.md "Teaching to the phone").`);
   } else if (saved.some(e => e.hold)) console.log(heldNote(topic, saved));
   // a reminder for the bookkeeping step: bold phrases (new terms, usually) not in the glossary yet
   if (text && !f.meta) {
@@ -1129,7 +1132,8 @@ function heldNote(topic, saved) {
   const J = S.readJournal(topic), qs = S.queueState(J), m = saved.find(e => e.kind === 'message') || saved[0];
   const to = m.replyTo && J.find(e => e.id === m.replyTo && e.role === 'user');
   if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : to && ['ask', 'action'].includes(to.kind) ? `it replies to their ${to.kind === 'ask' ? 'question' : 'button'} ${to.id}, which they wait on, or continues your message just before` : 'they had no question open, or it continues your message just before'})`;
-  const open = [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
+  // (on the phone only b's questions are on their screen: journal.js queueState)
+  const open = [qs.phone ? null : S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open.filter(q => !qs.phone || S.trackOf(q) === 'b')].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
   return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)`;
 }
 

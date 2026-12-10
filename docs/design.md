@@ -256,13 +256,18 @@ a minimalist "modern web" page.
   15 px and boxes 16 px (smaller ones make iOS zoom in on focus); what is tapped is about 36 px
   high or more. The bar keeps every control, on two rows, the views with icon and word; the
   tutor's pill is its light alone there, its words one tap away (on 360 px they left the topic's
-  name three letters). While typing, the keyboard takes half the screen, so the views and the
-  lesson's quick buttons give way to the text and Send. The panels' open/closed state is not
+  name three letters). The box has no row of quick buttons there (icons too small for a thumb,
+  and a line typed says the same, #219), so Send is big, on the thumb's side, and doesn't move
+  when the keyboard comes up (#216). While typing, the keyboard takes half the screen, so the
+  views and the phone's asks give way to the text and Send. A popover scrolls inside itself
+  rather than run off a short screen (#225). The panels' open/closed state is not
   saved from a phone, and a phone starts with the conversation. On a touch screen it is also its
   own place to learn: messages say `via: "phone"`, the conversation is thread b alone and never
-  moves to a after a send, the desk lesson keeps its question, and with nothing waiting a bar asks
-  the tutor for reviews or reading (`learn.js` `phoneLine`, `docs/method.md` "Teaching to the
-  phone"). A desktop window made narrow gets the layout, not the phone's line.
+  moves to a after a send, the desk lesson keeps its question (and holds nothing back in b:
+  `journal.js` queueState), and a bar asks the tutor for reviews or reading when a visit begins
+  and whenever b runs out with the tutor idle, never between two reviews of a batch (#218,
+  #225; `learn.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
+  narrow gets the layout, not the phone's line.
 - **Sending is deliberate.** Plain Enter is a new line everywhere; Ctrl/⌘+Enter sends
   (`isSendKey` in `web/js/util.js`), but not with Alt down: Windows reports AltGr, the key Polish
   and many other letters are typed with, as Ctrl+Alt, and Enter pressed with it still held is the

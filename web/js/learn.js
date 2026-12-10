@@ -359,7 +359,10 @@ function toggleTracksPop(anchor) {
   const r = anchor.getBoundingClientRect(), w = tpop.offsetWidth;
   tpop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
   // above the button when it sits low on the page (it does: the input is at the bottom)
-  if (r.top > innerHeight / 2) tpop.style.bottom = innerHeight - r.top + 6 + 'px'; else tpop.style.top = r.bottom + 6 + 'px';
+  // (and no taller than the room it has there: on a phone with the keyboard up it ran off the top)
+  if (r.top > innerHeight / 2) { tpop.style.bottom = innerHeight - r.top + 6 + 'px'; tpop.style.maxHeight = Math.max(120, r.top - 14) + 'px'; }
+  else { tpop.style.top = r.bottom + 6 + 'px'; tpop.style.maxHeight = Math.max(120, innerHeight - r.bottom - 14) + 'px'; }
+  tpop.style.overflowY = 'auto';
   document.addEventListener('mousedown', outsideTracksPop, true);
 }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && tpop) closeTracksPop(); });
@@ -665,7 +668,8 @@ export function messageNode(e, opts = {}) {
   const { compact = false, pinnable = false } = opts;
   const tutor = e.role === 'tutor';
   const note = noteOnly(e), appTalk = e._meta && !note;
-  const nV = e.versions?.length || 0;
+  // (the versions the learner saw: corrections made while it was held are not theirs to see, #214)
+  const vers = (e.versions || []).slice(e._unseen || 0), nV = vers.length, corr = nV ? e.corrected : null;
   const vi = nV && shownVersion.has(e.id) ? Math.min(shownVersion.get(e.id), nV - 1) : -1;   // -1: the current text
   const showVersion = i => { if (i < 0 || i >= nV) shownVersion.delete(e.id); else shownVersion.set(e.id, i); art.replaceWith(messageNode(e, opts)); if (!compact) takeAnchor(); };
   const folded = appTalk && !compact && !openMeta.has(e.id);
@@ -704,7 +708,7 @@ export function messageNode(e, opts = {}) {
   const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
   if (wd) art.classList.add('q-withdrawn');
   if (wd) head.append(h('span', { class: 'badge badge-withdrawn', title: t('The tutor withdrew this question at {time}: it no longer waits for an answer', { time: fmtTime(wd.ts) }) + (wd.note ? '. ' + wd.note : ''), text: t('withdrawn') }));
-  if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(e.corrected.ts) }) + (e.corrected.note ? ': ' + e.corrected.note : ''), text: t('corrected') }));
+  if (corr) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(corr.ts) }) + (corr.note ? ': ' + corr.note : ''), text: t('corrected') }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
     const s = skillById(app.topic.meta, sid);
     // about a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
@@ -732,14 +736,14 @@ export function messageNode(e, opts = {}) {
     const q = app.d.byId.get(e.quote);
     if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
   }
-  if (e.corrected) {
+  if (corr) {
     const when = ts => `${ts.slice(0, 10) === e.ts.slice(0, 10) ? '' : fmtDate(ts.slice(0, 10)) + ', '}${fmtTime(ts)}`;
     art.classList.toggle('showing-prev', vi >= 0);
     art.append(vi < 0
-      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(e.corrected.ts) }) }), e.corrected.note ? h('span', { class: 'corrected-note', text: e.corrected.note }) : null,
+      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(corr.ts) }) }), corr.note ? h('span', { class: 'corrected-note', text: corr.note }) : null,
         h('button', { class: 'btn btn-tiny prev-version', title: t('Show what this message said before the correction'), onclick: () => showVersion(nV - 1) }, nV > 1 ? t('Earlier versions ({n})', { n: nV }) : t('Earlier version')))
       : h('div', { class: 'corrected-line prev' }, h('b', { text: nV > 1 ? t('Earlier version {i} of {n}', { i: vi + 1, n: nV }) : t('Earlier version') }),
-        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(e.versions[vi].ts) }) + (e.corrected.note ? ': ' + e.corrected.note : '') }),
+        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(vers[vi].ts) }) + (corr.note ? ': ' + corr.note : '') }),
         vi > 0 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi - 1) }, t('Older')) : null,
         vi < nV - 1 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi + 1) }, t('Newer')) : null,
         h('button', { class: 'btn btn-tiny btn-primary cur-version', onclick: () => showVersion(-1) }, t('Back to the corrected one'))));
@@ -747,7 +751,7 @@ export function messageNode(e, opts = {}) {
   if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
-    const src = (vi >= 0 ? e.versions[vi].text : e.text) || '';
+    const src = (vi >= 0 ? vers[vi].text : e.text) || '';
     // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
     // violet where it stands in the message (journal.js splitToTutor)
     const own = ownAsks(e, src);
@@ -1033,7 +1037,7 @@ function retag(ids) {
     redrawEntry(id);
   }
 }
-export function onStatus() { if (thread) { drawTyping(); if (curTrack()) drawTrackBar(); } }
+export function onStatus() { if (thread) { drawTyping(); if (curTrack()) drawTrackBar(); refreshPhoneBar(); } }
 // "Delivering…" turns into "not picked up yet" without a status change to trigger it
 setInterval(() => { if (thread?.isConnected && (thread.querySelector('.typing') || curTrack())) { drawTyping(); if (curTrack()) drawTrackBar(); } }, 5000);
 // Topic files changed (the tutor's bookkeeping): update what the conversation shows of them, in
@@ -1551,7 +1555,8 @@ function cornerButtons(pend) {
 function welcomeBack() {
   if (phoneLine()) return phoneBar();   // (a recap is the desk lesson's; the phone has its own line)
   const J = app.topic.journal;
-  const last = [...J].reverse().find(e => e.kind !== 'session' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
+  // (bookkeeping is no session: the desk's own "back at the computer" note came with their first key, #220)
+  const last = [...J].reverse().find(e => e.kind !== 'session' && e.kind !== 'tag' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
   if (!last) return null;
   const gap = Date.now() - Date.parse(last.ts);
   const key = 'welcomeBack:' + app.topic.slug;
@@ -1573,27 +1578,50 @@ function welcomeBack() {
 }
 // The phone, with nothing waiting in its line: ask the tutor for reviews or for something to read.
 // The tutor is told they are on the phone (via, app.js send) and prepares a batch, which the
-// learner said they can wait for. Shown while thread b has no question open and nothing asked
-// there is still unanswered; with one thread open, always: its open question is the desk lesson's
-// (the box can still answer it). Sent in b when it is open, never as a reply to a's question.
+// learner said they can wait for. Sent in b when it is open, never as a reply to a's question.
+// When it shows (the learner, hb 12-08.152 and #225: it came "only after I've sent something",
+// and then popped up "even though we were already doing questions"):
+//  - a visit just begun (nothing sent from the phone in the last hour): always, so the choice is
+//    there as the phone opens. Above what b already has on screen (its own lesson question, or a
+//    review queued for the desk) as a compact row: they may want something else on the phone;
+//  - while they work on the phone: only when b has nothing for them and the tutor is not
+//    preparing anything (a batch that ran dry for a moment between two reviews is not the end of
+//    it: the dots say the tutor is at work), or above b's own lesson question, as before;
+//  - never while what they asked for is being prepared, nor after a pick the app graded from the
+//    key while the tutor is still reading it (no reply follows such a pick: the tutor is told none
+//    is needed, so the bar must not wait for one).
+// With one thread open its open question is the desk lesson's (the box can still answer it).
 export const PHONE_ASKS = {
   reviews: 'phone: review questions, a few prepared ahead, one at a time (I am on the phone and can wait; the lesson at the desk stays where it is)',
   reading: 'phone: something to read, short, off the main line, nothing later lessons depend on (I am on the phone and can wait)',
 };
+const SEND_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+// working on the phone now: their last send came from it, within the hour (as app/server.js tells the tutor)
+function phoneVisit(J) {
+  for (let i = J.length - 1; i >= 0; i--) {
+    const e = J[i];
+    if (e.role === 'user' && !e.imported && SEND_KINDS.includes(e.kind)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
+  }
+  return false;
+}
+// the tutor is at work on this topic: a message of theirs taken or in its queue
+function tutorBusy() {
+  const s = app.status || {};
+  return !s.offline && (['thinking', 'starting', 'handoff'].includes(s.phase) || (s.inbox || []).some(id => id.startsWith(app.topic.slug + '/')));
+}
 function phoneBar() {
-  const J = app.topic.journal, open = !!app.d.tracks?.open;
+  const J = app.topic.journal, open = !!app.d.tracks?.open, working = phoneVisit(J);
+  let compact = false;
   if (open) {
     // waiting on the tutor in b, unless what waits is a pick the app graded from the question's
-    // key: the tutor is told no reply is needed then, and the bar would never come back
+    // key, which no reply follows (then only while the tutor is still at it, below)
     const w = awaitingReply(J, 'b');
     if (w && !(app.d.grades.get(w.id)?.by === 'key' && app.d.byId.get(w.replyTo)?.queue)) return null;
-    // reviews on the screen (or held, shown one at a time): nothing to ask for
-    const p = app.d.pendingBy.b;
-    if (p?.queue || (!p && app.d.queueBy.b?.length)) return null;
-  } else if (awaitingReply(J)?.text?.startsWith('phone:')) return null;
-  // b's own lesson question open (b is a second lesson line by default): it stays, and the two
-  // asks are a compact row above it, so the learner can still choose reviews or reading
-  const lesson = open && !!app.d.pendingBy.b;
+    const lesson = app.d.pendingBy.b, review = app.d.queueBy.b?.[0];
+    if (review) { if (working) return null; compact = true; }   // (reviews flowing on the phone: nothing to ask for)
+    else if (lesson) compact = true;
+    else if (working && tutorBusy()) return null;
+  } else if (awaitingReply(J)?.text?.startsWith('phone:') || (working && tutorBusy())) return null;
   const ask = async (text, ev) => {
     // (once: a double tap sent two asks; the bar goes when the ask is in)
     if (phoneAsking) return;
@@ -1606,14 +1634,25 @@ function phoneBar() {
     drawComposer(true);
   };
   const buttons = [
-    h('button', { class: 'btn btn-small' + (lesson ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), lesson ? t('Reviews') : t('Review questions')),
-    h('button', { class: 'btn btn-small', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), lesson ? t('Reading') : t('Something to read'))];
-  if (lesson) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
+    h('button', { class: 'btn btn-small' + (compact ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), compact ? t('Reviews') : t('Review questions')),
+    h('button', { class: 'btn btn-small', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), compact ? t('Reading') : t('Something to read'))];
+  if (compact) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
     h('div', { class: 'wb-text', text: t('Or instead, on the phone:') }), ...buttons);
   return h('div', { class: 'welcome-back phone-bar', id: 'phoneBar' },
     icon('quiz'),
-    h('div', { class: 'wb-text' }, h('b', { text: t('On the phone. ') }), open ? t('Nothing is waiting here yet.') : t('Your lesson’s question waits for the desk.'), t(' The tutor can prepare a few things to do here; it takes a minute.')),
+    h('div', { class: 'wb-text' }, h('b', { text: t('On the phone. ') }), !open ? t('Your lesson’s question waits for the desk.') : working ? t('Nothing more is waiting here.') : t('Nothing is waiting here yet.'), t(' The tutor can prepare a few things to do here; it takes a minute.')),
     ...buttons);
+}
+// The bar follows the tutor's state too (tutorBusy), which changes without an entry: the one due
+// goes in place of the one shown, the box and what is typed in it untouched.
+function refreshPhoneBar() {
+  if (!composer || !phoneLine() || !app.topic) return;
+  const was = composer.querySelector('#phoneBar'), now = phoneBar();
+  const sig = n => (n ? n.className + '|' + n.textContent : '');
+  if (sig(was) === sig(now)) return;
+  if (was && now) was.replaceWith(now);
+  else if (was) was.remove();
+  else composer.querySelector(':scope > .composer-inner, .composer-corner')?.prepend(now);
 }
 let phoneAsking = false;
 // Drag the composer's top edge to make it taller; double-click returns to automatic size.
