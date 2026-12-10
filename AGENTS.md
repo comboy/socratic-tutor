@@ -79,6 +79,8 @@ Code and personal data are kept apart so the code can be shared:
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
   visuals prepared ahead per topic, `app/visuals.js`, `docs/visuals.md`).
+- `CHANGELOG.md`: what changed in the app, a week at a time, in plain words for the people using it
+  (shown in the app, System → What's new); the maintenance run adds to it.
 - `docs/`: protocol, method, bootstrap, formats, design, roadmap, job prompts, setup, and
   how-it-works (the long tour; the README is kept short, for people).
 - `test/`: acceptance tests, fixture topics, a fake tutor.
