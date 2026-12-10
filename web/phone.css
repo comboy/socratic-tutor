@@ -110,6 +110,10 @@ html.phone .view-body { padding-left: 10px; padding-right: 10px; }
 html.phone img, html.phone svg, html.phone table, html.phone pre { max-width: 100%; }
 html.phone .md table { display: block; overflow-x: auto; }
 html.phone .md pre { overflow-x: auto; }
+/* the map at Fit is as wide as the screen and a third of its height: in the middle of the canvas, not
+   on top of two thirds of empty dots (zoomed in past the screen, the margins are nothing) */
+html.phone .map-canvas { display: flex; }
+html.phone .map-svg { margin: auto; }
 html.phone .tree-legend { flex-wrap: wrap; row-gap: 4px; border-right: 0; }
 html.phone .tree-key { font-size: 12px; }
 /* a header with a note under its name: the note on a line of its own, not squeezed into the band */

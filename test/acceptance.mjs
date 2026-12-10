@@ -7875,8 +7875,11 @@ async function main() {
         // the map opens at Fit: the whole of it on the screen (at 100% it was three screens wide),
         // and the desktop's zoom is left as it was
         if (v === 'map') {
-          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(); return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null }; })()`);
+          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(), v = document.querySelector('.map-canvas').parentElement.getBoundingClientRect();
+            return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null, mid: Math.round((b.top + b.bottom) / 2 - (v.top + v.bottom) / 2), short: b.height < v.height / 2 }; })()`);
           assert(m.left >= 0 && m.right <= m.w && parseInt(m.lvl) < 100 && m.stored === deskZoom, 'the map on a phone starts at Fit: ' + JSON.stringify({ m, deskZoom }));
+          // and in the middle of the canvas, not at its top over two thirds of empty dots
+          assert(m.short && Math.abs(m.mid) <= 2, 'the map at Fit, in the middle of the screen: ' + JSON.stringify(m));
           // zoomed in, the map drawn again (map.json changed; a node's card closed by Back) keeps
           // the zoom and the place: it went back to Fit each time (#190)
           const zin = () => page.eval(`document.querySelector('.zoom button[title="Zoom in"]').click()`);
