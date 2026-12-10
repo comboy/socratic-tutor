@@ -1,6 +1,6 @@
 // Concept map view: map.json drawn on a grid. Regions are tinted by area, nodes carry the
 // learner's level colour; uncovered territory is drawn as dashed "fog".
-import { h, store, phoneLayout, skillById, levelOf, lvChip, meter, levelScale, fmtLevel, LEVEL_NAMES, descendants, lvClass } from './util.js';
+import { h, store, phoneLayout, skillById, levelOf, lvChip, meter, levelScale, fmtLevel, LEVEL_NAMES, descendants, lvClass, navLink, forBrowser } from './util.js';
 import { rich } from './rich.js';
 import { icon } from './icons.js';
 import { openDock, msgLine, termEntry, occurrences, group } from './panels.js';
@@ -123,9 +123,9 @@ function draw(box, map, app, again) {
   const nodesG = svg.append('g');
   for (const n of nodes) {
     const r = rect(n), lv = nodeLevel(n, app), fog = lv === 0;
-    const g = nodesG.append('g').attr('class', `map-node ${lvClass(lv)}` + (fog ? ' fog' : '') + (n.id === selected ? ' sel' : '')).attr('tabindex', 0).attr('data-node', n.id)
-      .on('click', () => select(n.id))
-      .on('keydown', ev => { if (ev.key === 'Enter') select(n.id); })
+    // a node is a link to the map at it (Ctrl/⌘ or the middle button: a new tab, #206); a plain click or Enter selects it here
+    const g = nodesG.append('a').attr('href', nodeHref(n.id)).attr('class', `map-node ${lvClass(lv)}` + (fog ? ' fog' : '') + (n.id === selected ? ' sel' : '')).attr('data-node', n.id)
+      .on('click', ev => { if (forBrowser(ev)) return; ev.preventDefault(); select(n.id); })
       .on('mouseenter', () => hot(n.id))
       .on('mouseleave', () => hot(selected));
     g.append('rect').attr('x', r.x).attr('y', r.y).attr('width', r.w).attr('height', r.h).attr('rx', 6).attr('class', 'map-box');
@@ -144,10 +144,11 @@ function draw(box, map, app, again) {
     selected = id;
     hot(id);
     nodesG.selectAll('.map-node').classed('sel', function () { return this.dataset.node === id; });
-    history.replaceState(history.state, '', `#/${app.topic.slug}/map/${encodeURIComponent(id)}`);   // (its state kept: a phone's panel entry)
+    history.replaceState(history.state, '', nodeHref(id));   // (its state kept: a phone's panel entry)
     openDock('node', id);
   }
 }
+const nodeHref = id => `#/${appRef.topic.slug}/map/${encodeURIComponent(id)}`;
 function edgePoint(r, toward) {
   const cx = r.x + r.w / 2, cy = r.y + r.h / 2;
   const dx = toward.x - cx, dy = toward.y - cy;
@@ -169,9 +170,9 @@ export function nodePanel(body, id, app) {
   body.append(h('div', { class: 'actions' },
     h('button', { class: 'btn btn-primary writes', onclick: () => learn.prefillAsk(lv === 0 ? t("I'd like to learn about “{name}” next. How does it fit into the picture?", { name: n.label }) : t("Can you re-explain “{name}”: what goes in, what comes out, why it's there?", { name: n.label })) }, icon('ask'), lv === 0 ? t('Teach me this') : t('Explain again')),
     lv > 0 ? h('button', { class: 'btn writes', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), t('Quiz me')) : null,
-    s ? h('button', { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), t('Skill {id}', { id: s.id })) : null));
+    s ? navLink(`#/${app.topic.slug}/wiki/skill/${encodeURIComponent(s.id)}`, { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), t('Skill {id}', { id: s.id })) : null));
   if (n.desc) body.append(group(t('How it works'), h('div', { class: 'group-b' }, rich(n.desc, 'hl-scope'))));
-  if (n.terms?.length) body.append(group(t('Terms'), h('div', { class: 'group-b chips' }, ...n.terms.map(t => h('button', { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));
+  if (n.terms?.length) body.append(group(t('Terms'), h('div', { class: 'group-b chips' }, ...n.terms.map(t => navLink(`#/${app.topic.slug}/wiki/term/${encodeURIComponent(termEntry(t)?.term || t)}`, { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));
   const ids = n.skill ? descendants(app.topic.meta, n.skill) : new Set();
   const tagged = app.topic.journal.filter(e => e.role === 'tutor' && e.kind === 'message' && !e._meta && !e._held && e._skills.some(x => ids.has(x)));
   const seen = new Set(tagged.map(e => e.id)), mentioned = [];

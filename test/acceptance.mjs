@@ -7041,7 +7041,7 @@ async function main() {
       await page.waitFor(`document.querySelector('.page-md')?.innerText.includes('layer by layer')`);
       await page.nav(`${SUB}#/demo/map`, 1200);
       await page.waitFor(`document.querySelectorAll('.map-node').length > 3`);
-      await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true }))`); await sleep(400);
+      await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`); await sleep(400);
       await noWrite('map, a node open');
       await page.nav(`${SUB}#/demo/questions`, 900); await noWrite('questions');
       await page.nav(`${SUB}#/demo/notebook/you`, 900);
@@ -7375,7 +7375,7 @@ async function main() {
           } finally { fs.writeFileSync(mp, mj); }
           await page.waitFor(`!/redrawn/.test(document.querySelector('.view-bar h1').textContent)`, { timeout: 5000 });
           const z1 = await zoomed();
-          await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true }))`); await sleep(400);
+          await page.eval(`document.querySelector('.map-node').dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }))`); await sleep(400);
           const card = await page.eval(`document.body.classList.contains('dock-open') && !!history.state?.overlay`);
           await page.eval(`history.back()`); await sleep(600);
           const z2 = await zoomed();
