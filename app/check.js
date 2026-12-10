@@ -667,8 +667,11 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   const hits = [];
   for (const { e, p } of boxes) {
     // 3 hours from their answer, not from the box: a late answer's follow-up is the method (a re-ask after a miss)
+    // ("I don't know", the app's button or the question's own option, showed nothing: with no --key
+    // it waits ungraded for the tutor, and until then it read as answered, #224)
     const a = answered.get(e.id), g = grade.get(e.id);
-    if (!a || (g && g.verdict !== 'correct') || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
+    if (!a || a.idk === true || (Array.isArray(a.choice) && a.choice.includes(S.CHOICE.choiceOf(e.text)?.idk))) continue;
+    if ((g && g.verdict !== 'correct') || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
     const theirs = new Set([...(e.skills || []), ...(g?.skill ? [g.skill] : [])].map(String));
     const same = !theirs.size || !skills.length || skills.some(s => theirs.has(s));
     const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same ? [...mine.idea].filter(w => p.full.has(w)) : [];

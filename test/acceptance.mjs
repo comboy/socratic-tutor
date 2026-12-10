@@ -4241,6 +4241,18 @@ async function main() {
       assert(!/^asked before:/m.test(out), 'a question they got wrong: ' + out);
       out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
+      // "I don't know" with no --key (not graded yet), by the app's button or the question's own option: nothing shown, no repeat
+      const day = path.join(copy, 'topics', 'demo', 'journal', '2026-01-08.jsonl');
+      fs.appendFileSync(day, [
+        { id: '2026-01-08.90', ts: '2026-01-08T12:00:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', text: ':::question\nWhy does momentum help gradient descent through a long narrow ravine?\n- [ ] it damps the zigzag across the ravine and builds speed along it\n- [ ] it makes each step cheaper\n:::' },
+        { id: '2026-01-08.91', ts: '2026-01-08T12:01:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-08.90', idk: true, text: 'I don’t know', topic: 'demo' },
+        { id: '2026-01-08.92', ts: '2026-01-08T12:02:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', text: ':::question\nWhy does weight decay keep the weights of a network small during long training?\n- [ ] each step pulls every weight a little toward zero\n- [ ] the gradient gets smaller\n- [ ] I don\'t know\n:::' },
+        { id: '2026-01-08.93', ts: '2026-01-08T12:03:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-08.92', choice: ['c'], text: 'c) I don\'t know', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      out = post('Back to optimizers.\n\n:::question\nWhy does momentum help gradient descent through a long, narrow ravine?\n:::', '--expect', 'damps the zigzag, builds speed along the ravine');
+      assert(!/^asked before:/m.test(out), 'a question they said they don\'t know (the app\'s button): ' + out);
+      out = post('Back to regularization.\n\n:::question\nWhy does weight decay keep the weights of a network small during long training?\n:::', '--expect', 'each step pulls every weight toward zero');
+      assert(!/^asked before:/m.test(out), 'a question they said they don\'t know (its own option): ' + out);
       // a review prepared ahead (--queue) and a choice with its key are read too (#228: a queued batch
       // of tapped choices re-asked ideas answered right days before, and the check had left them out)
       assert(run(['track', 'demo', 'open', 'Lesson', 'Reviews']).status === 0);
