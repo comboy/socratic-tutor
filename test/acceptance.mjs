@@ -1458,6 +1458,25 @@ async function main() {
       assert(ask.kind === 'ask' && !ask.choice && !journal().some(e => e.role === 'user' && e.replyTo === q2.id), JSON.stringify(ask));
       assert(!journal().some(e => e.kind === 'grade' && e.questionId === q2.id), 'graded before the clarification');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ask.id), 'the tutor\'s reply');
+      // the pick waiting was kept for a reload (#237) and went when the tutor's reply asked its next question
+      await until(async () => !(await page.eval(`localStorage['learn:picks:demo'] || ''`)).includes(q2.id), 'the closed question\'s pick dropped', 4000);
+      // a pick waiting outlives a reload, and goes once its question closes (the tutor's next question)
+      choicePost(':::question\nAnd at twice the distance?\n- [ ] a half\n- [ ] a quarter\n:::', '--key', 'b');
+      const q3 = journal().at(-1), T3 = `[id="m-${q3.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T3}.live .choice').length === 2`);
+      await tap(`${T3} .choice-unsure`); await tap(`${T3} .choice[data-c="b"]`);
+      assert(JSON.stringify(JSON.parse(await page.eval(`localStorage['learn:picks:demo']`))[q3.id]) === '{"c":["b"],"unsure":true}', 'kept: ' + await page.eval(`localStorage['learn:picks:demo']`));
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn`, 1200);
+      await page.waitFor(`document.querySelector('${T3}.live .choice[data-c="b"].on') && document.querySelector('${T3} .choice-unsure.on') && document.querySelector('${T3} .choice-send')?.textContent === 'Send b'`, { timeout: 6000 });
+      choicePost(':::question\nAnd at three times the distance?\n- [ ] a third\n- [ ] a ninth\n:::', '--key', 'b');
+      const q4 = journal().at(-1), T4 = `[id="m-${q4.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T4}.live .choice').length === 2 && !document.querySelector('${T3}.live')`);
+      await until(async () => !(await page.eval(`localStorage['learn:picks:demo'] || ''`)).includes(q3.id), 'the replaced question\'s pick dropped', 4000);
+      // sent: no longer kept
+      await tap(`${T4} .choice[data-c="b"]`); await tap(`${T4} .choice-send`);
+      const a4 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q4.id), 'the pick sent');
+      assert(await page.eval(`localStorage['learn:picks:demo'] === undefined`), 'nothing kept after the send: ' + await page.eval(`localStorage['learn:picks:demo']`));
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a4.id), 'the tutor\'s reply');
     } finally { await page.size(1400, 900); await sleep(300); }
   });
   await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
@@ -2467,6 +2486,35 @@ async function main() {
     await page.waitFor(`document.querySelector('.thread .divider.handoff')`);
     await page.click('#status', 200);
   });
+  // A "Fresh tutor" waits up to three minutes for the old tutor to be between replies; "Restart now"
+  // was disabled meanwhile and a force request ignored until the wait ended (#241)
+  await test('"Fresh tutor" waiting on a busy tutor: "Restart now" stays usable, and a restart asked meanwhile ends the wait at once', async () => {
+    await tutorOnDemo();
+    const id = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
+    const find = d => { if (!fs.existsSync(d)) return null; for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { const f = find(p); if (f) return f; } else if (n.name === id + '.jsonl') return p; } return null; };
+    const tr = await until(() => find(path.join(HOME, 'claude')), 'the fake tutor\'s transcript', 10000);
+    // the old tutor at work: a subagent's transcript written to every 300 ms (app/agent.js lastActivity)
+    const sub = path.join(tr.replace(/\.jsonl$/, ''), 'subagents'), busy = path.join(sub, 'zz-busy.jsonl');
+    fs.mkdirSync(sub, { recursive: true });
+    const tick = setInterval(() => { try { fs.appendFileSync(busy, '{}\n'); } catch {} }, 300);
+    try {
+      const before = sessions().length;
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert((await api('/api/handoff', { topic: 'demo' })).mode === 'fresh', 'a fresh tutor asked for');
+      await sleep(2500);
+      const st = await api('/api/status');
+      assert(sessions().length === before && st.phase === 'handoff' && st.waitingIdle === true, 'waiting for the busy tutor: ' + JSON.stringify([sessions().length - before, st.phase, st.waitingIdle]));
+      await page.click('#status', 300);
+      const btn = await page.eval(`(() => { const b = document.getElementById('restartNow'), f = [...document.querySelectorAll('.tutor-pop .pop-f .btn')].find(b => /Fresh tutor/.test(b.textContent)); return { now: b && !b.disabled, fresh: f && f.disabled }; })()`);
+      assert(btn.now && btn.fresh, 'the popover while it waits: ' + JSON.stringify(btn));
+      await page.eval(`window.confirm = () => true; document.getElementById('restartNow').click()`);
+      const t0 = Date.now();
+      await until(() => sessions().length === before + 1, 'the restart, without the rest of the wait', 8000);
+      assert(Date.now() - t0 < 8000, 'took ' + (Date.now() - t0));
+      await until(async () => (await api('/api/status')).phase === 'listening', 'the new session listening', 20000);
+      await page.click('#status', 200);
+    } finally { clearInterval(tick); fs.rmSync(sub, { recursive: true, force: true }); }
+  });
   await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
@@ -2495,6 +2543,25 @@ async function main() {
     // --agent on the command line: a wrong one stops before anything starts
     const bad = spawnSync(process.execPath, [BIN, '--agent', 'nope', '--no-open'], { env: ENV, encoding: 'utf8' });
     assert(bad.status !== 0 && /unknown agent "nope"/.test(bad.stderr), 'bin/learn --agent nope: ' + bad.stderr);
+  });
+  // A Codex tutor with Claude logged out (needed only by the jobs) was kept from starting (#241)
+  await test('setup checks: what only the background jobs\' agent lacks is a warning at a start (the tutor starts), and ! in bin/learn doctor; what the tutor\'s agent lacks still stops it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-doctor-')), bin = path.join(home, 'bin');
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true }); fs.mkdirSync(bin);
+    const fake = (name, body) => { fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(bin, name), 0o755); };
+    fake('claude', 'case "$1" in --version) echo "9.9 (Claude Code)";; auth) echo \'{"loggedIn": false}\';; esac');
+    fake('codex', 'case "$1" in --version) echo "codex-cli 9.9";; login) echo "Logged in using ChatGPT";; esac; exit 0');
+    const env = { ...ENV, LEARN_HOME: home, PATH: `${bin}:${process.env.PATH}` };
+    delete env.LEARN_CLAUDE; delete env.ANTHROPIC_API_KEY; delete env.LEARN_CODEX;
+    const ready = config => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return spawnSync(process.execPath, ['-e', `require('./app/doctor').ready().then(ok => console.log('READY ' + ok))`], { env, cwd: CODE, encoding: 'utf8', timeout: 60000 }); };
+    try {
+      const r = ready({ tutorAgent: 'codex' });
+      assert(/READY true/.test(r.stdout) && /the background jobs' agent isn't ready/.test(r.stderr) && /! Claude Code login: not logged in/.test(r.stderr) && !/✓ Codex/.test(r.stderr), 'codex tutor, claude logged out: ' + r.stdout + r.stderr);
+      const doc = spawnSync(process.execPath, [BIN, 'doctor'], { env, encoding: 'utf8', timeout: 60000 });
+      assert(doc.status === 1 && /✓ Codex \(tutor\)/.test(doc.stdout) && /! Claude Code login: not logged in/.test(doc.stdout) && /The tutor runs; the background jobs/.test(doc.stdout), 'doctor: ' + doc.stdout + doc.stderr);
+      const r2 = ready({});   // the tutor on Claude itself: still stops
+      assert(/READY false/.test(r2.stdout) && /not ready to start yet/.test(r2.stderr) && /✗ Claude Code login: not logged in/.test(r2.stderr), 'claude tutor logged out: ' + r2.stdout + r2.stderr);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('status light: green, then yellow from 70% of the handoff threshold, red from 90%, with the reason in words; stalled messages and a quiet agent without a meter count too', async () => {
     // the rule itself (app/sysstats.js)
@@ -3641,6 +3708,39 @@ async function main() {
       assert(!/^Chapter \d/m.test(out), 'a page of its own: ' + out);
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
+  // Replies explaining a choice pick were posted with no skill (a placement, #236) and lifted fog no check
+  // could see: such a reply goes by the question it answers, and one with no skill to go by by its words.
+  await test('bin/learn wiki: a reply posted without a skill counts for the skill of the question it answers (or of its grade); one with no skill anywhere is matched to fog by its rarer words', async () => {
+    const T = path.join(HOME, 'topics/zz-untagged'), day0 = new Date('2026-02-01T12:00:00Z');
+    const long = 'told here at length in plain words so that it counts as a lesson that taught something, with a detail or two more about it for good measure';
+    const E = (n, o) => JSON.stringify({ id: `2026-02-02.${n}`, ts: `2026-02-02T10:${String(n).padStart(2, '0')}:00.000Z`, topic: 'zz-untagged', ...o });
+    const Q = (n, skills, text) => E(n, { role: 'tutor', kind: 'message', skills, question: true, answerKey: ['b'], text: `:::question\n${text}\n\n- [ ] one\n- [ ] two\n:::` });
+    try {
+      fs.mkdirSync(path.join(T, 'journal'), { recursive: true }); fs.mkdirSync(path.join(T, 'pages'));
+      fs.writeFileSync(path.join(T, 'topic.json'), JSON.stringify({ title: 'Water (synthetic)', target: 4, created: '2026-02-01', skills: [
+        { id: '1', name: 'Moving water', children: [{ id: '1.1', name: 'Pumps', level: 1 }, { id: '1.2', name: 'Valves', level: 1 }, { id: '1.3', name: 'Siphons', level: 0 }] }] }, null, 2));
+      fs.writeFileSync(path.join(T, 'journal', '2026-02-02.jsonl'), [
+        Q(1, ['1.1'], 'What lifts the water?'), E(2, { role: 'user', kind: 'answer', replyTo: '2026-02-02.1', choice: ['a'], text: 'a) one' }),
+        E(3, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.2', questionId: '2026-02-02.1', verdict: 'wrong', skill: '1.1', right: ['b'] }),
+        E(4, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.2', text: `The impeller flings water outward and the casing turns that speed into pressure, ${long}.` }),
+        Q(5, [], 'What stops the backflow?'), E(6, { role: 'user', kind: 'answer', replyTo: '2026-02-02.5', choice: ['a'], text: 'a) one' }),
+        E(7, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.6', questionId: '2026-02-02.5', verdict: 'wrong', skill: '1.2', right: ['b'] }),
+        E(8, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.6', text: `A flap hinged at its top closes under backflow and opens under forward flow, ${long}.` }),
+        Q(9, [], 'Why does the hose keep emptying the tank?'), E(10, { role: 'user', kind: 'answer', replyTo: '2026-02-02.9', choice: ['a'], text: 'a) one' }),
+        E(11, { role: 'tutor', kind: 'grade', by: 'key', target: '2026-02-02.10', questionId: '2026-02-02.9', verdict: 'wrong', skill: null, right: ['b'] }),
+        E(12, { role: 'tutor', kind: 'message', skills: [], replyTo: '2026-02-02.10', text: `Over the crest, the longer outlet leg holds the heavier column, and its weight drags the siphon's water onward, ${long}.` }),
+      ].join('\n') + '\n');
+      const page = path.join(T, 'pages', 'water.md');
+      fs.writeFileSync(page, '# Water\n\nAbout [pumps](skill:1.1) and [valves](skill:1.2).\n\n:::fog\n- How the impeller and casing make pressure (skill 1.1).\n- Why a hinged flap closes under backflow (skill 1.2).\n'
+        + '- Why the outlet leg\'s column keeps the siphon going over the crest.\n- How the casing is cast.\n:::\n');
+      fs.utimesSync(page, day0, day0);
+      const out = learn('wiki', 'zz-untagged', '--all');
+      assert(/fog, line 6, names skill 1\.1, and 1 lesson on it came since this page was written \(2026-02-02\.4; in common with the line: [^)]*impeller/.test(out), 'by the question\'s skill:\n' + out);
+      assert(/fog, line 7, names skill 1\.2, and 1 lesson on it came since this page was written \(2026-02-02\.8;/.test(out), 'by the grade\'s skill:\n' + out);
+      assert(/fog, line 8: 1 lesson with no skill tag came since this page was written and shares words with it \(2026-02-02\.12: [^)]*crest/.test(out), 'no skill anywhere: by its words:\n' + out);
+      assert(!/fog, line 9/.test(out), 'one word in common ("casing") is not enough:\n' + out);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   await test('the cheat sheet\'s state: resume and bin/learn wiki say when it last changed; a skill that rises after that makes it BEHIND, said by level too', async () => {
     const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8'), old = new Date('2020-01-02T00:00:00Z');
     assert(/^Cheat sheet: empty/m.test(learn('wiki', 'cells')), 'an empty sheet (a title only) is said to be empty');
@@ -4225,6 +4325,50 @@ async function main() {
       await page.eval(`location.hash = '#/cells/learn'`); await sleep(1000);
       assert(await link('.views a[data-view="wiki"]') === 'A #/cells/wiki', 'the top bar in another topic: ' + await link('.views a[data-view="wiki"]'));
       await page.shot('links-206');
+    } finally {
+      if (opened.length) await page.closeTabs(opened.map(t => t.id));
+      await page.front().catch(() => {});
+    }
+  });
+
+  await test('the Notebook leads somewhere by real links too (#231): its tabs, Progress\'s rows and buttons, the sessions and their Earlier/Later, a skill\'s name; a plain click goes as before, Ctrl+click opens a new tab', async () => {
+    let opened = [];
+    try {
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/notebook/progress`, 1200);
+      await page.waitFor(`document.querySelector('.notebook .ov-grid .ov-row')`, { timeout: 5000 });
+      const a = `const a = e => e ? e.tagName + ' ' + e.getAttribute('href') : null;`;
+      const pr = await page.eval(`(() => { ${a} const btn = re => a([...document.querySelectorAll('.notebook .ov-grid .btn')].find(b => re.test(b.textContent)));
+        return { tab: a(document.querySelector('.notebook .tabs [data-tab="sessions"]')), skill: a(document.querySelector('.notebook .ov-grid .ov-row:has(.sid)')),
+          tree: btn(/Skill tree/), you: btn(/Open .You/), day: a([...document.querySelectorAll('.notebook .ov-grid .ov-row')].find(r => r.querySelector('.ov-date'))),
+          found: [...document.querySelectorAll('.notebook .ov-grid .ov-row')].map(a).find(x => /\\/tree\\//.test(x || '')), buttons: document.querySelectorAll('.notebook .ov-grid button.ov-row').length }; })()`);
+      assert(pr.tab === 'A #/demo/notebook/sessions' && /^A #\/demo\/wiki\/skill\/[\d.]+$/.test(pr.skill) && pr.tree === 'A #/demo/tree' && pr.you === 'A #/demo/notebook/you'
+        && /^A #\/demo\/notebook\/session\/\d{4}-\d\d-\d\d$/.test(pr.day) && /^A #\/demo\/tree\/./.test(pr.found) && pr.buttons === 0, 'Progress: ' + JSON.stringify(pr));
+      // a plain click on a skill row: the skill in the side panel, the address unchanged (as before)
+      await page.eval(`document.querySelector('.notebook .ov-grid .ov-row:has(.sid)').id = 'zz-nbsk'`);
+      await page.click('#zz-nbsk', 600);
+      assert(await page.eval(`location.hash === '#/demo/notebook/progress' && document.querySelector('#dock .crumb b')?.textContent === 'Skill'`), 'a plain click on a skill row: ' + await page.eval(`location.hash + ' ' + document.querySelector('#dock .crumb b')?.textContent`));
+      // Ctrl+click on a recent day: a new tab at that day, this one where it was
+      await page.eval(`[...document.querySelectorAll('.notebook .ov-grid .ov-row')].find(r => r.querySelector('.ov-date')).id = 'zz-nbday'`);
+      const before = await page.tabs(), at = await page.center('#zz-nbday');
+      await page.mouse('mouseMoved', at[0], at[1]);
+      await page.mouse('mousePressed', at[0], at[1], { clickCount: 1, modifiers: 2 }); await page.mouse('mouseReleased', at[0], at[1], { clickCount: 1, modifiers: 2 });
+      await until(async () => (await page.tabs()).length > before.length, 'a tab opened by Ctrl+click', 5000);
+      opened = (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
+      await page.front();
+      assert(opened.length === 1 && opened[0].url.endsWith(pr.day.slice(2)) && await page.eval(`location.hash === '#/demo/notebook/progress'`), 'Ctrl+click on a day: ' + JSON.stringify(opened));
+      // the sessions: each a link to its day; a plain click opens it here; All sessions and the day's neighbours are links
+      await page.click('.notebook .tabs [data-tab="sessions"]', 700);
+      const ss = await page.eval(`(() => { ${a} const s = [...document.querySelectorAll('.sess')]; return { n: s.length, all: s.every(x => x.tagName === 'A' && /^#\\/demo\\/notebook\\/session\\//.test(x.getAttribute('href'))) }; })()`);
+      assert(ss.n >= 2 && ss.all && await page.eval(`location.hash === '#/demo/notebook/sessions'`), 'sessions: ' + JSON.stringify(ss));
+      await page.eval(`document.querySelectorAll('.sess')[1].id = 'zz-sess'`);
+      const target = await page.eval(`document.getElementById('zz-sess').getAttribute('href')`);
+      await page.click('#zz-sess', 700);
+      assert(await page.eval(`location.hash`) === target, 'a plain click on a session opens it: ' + await page.eval('location.hash'));
+      const sd = await page.eval(`(() => { ${a} const b = re => a([...document.querySelectorAll('.notebook .actions .btn')].find(x => re.test(x.textContent))); return { all: b(/All sessions/), earlier: b(/Earlier day/), later: b(/Later day/) }; })()`);
+      assert(sd.all === 'A #/demo/notebook/sessions' && /^A #\/demo\/notebook\/session\/\d{4}-/.test(sd.earlier || sd.later), 'a session\'s buttons: ' + JSON.stringify(sd));
+      // the skills: a skill's name leads to its wiki page
+      await page.click('.notebook .tabs [data-tab="skills"]', 700);
+      assert(await page.eval(`(() => { const n = document.querySelector('.sheet .wsk .gl-name'); return n.tagName === 'A' && /^#\\/demo\\/wiki\\/skill\\//.test(n.getAttribute('href')); })()`), 'a skill\'s name is a link');
     } finally {
       if (opened.length) await page.closeTabs(opened.map(t => t.id));
       await page.front().catch(() => {});

@@ -51,7 +51,7 @@ function computeStatus(force) {
   // (a notice that the app was opened on the phone is not a message waiting: session.js isPhoneOpen)
   const inbox = S.inboxEntries().filter(e => !T.isPhoneOpen(e)).map(e => `${e.topic}/${e.id}`);
   const queued = inbox.length;
-  const handoffReq = !!T.readHandoff();
+  const hreq = T.readHandoff(), handoffReq = !!hreq;
   const age = sess ? Date.now() - Date.parse(sess.startedAt) : Infinity;
   // "starting" only until this session first listens or picks something up
   if (sess && (listening || status.pickedAt > Date.parse(sess.startedAt))) status.upSession = sess.id;
@@ -78,7 +78,8 @@ function computeStatus(force) {
     const c = launcher && sess ? T.contextTokens(sess.id) : null;
     status.context = c ? { tokens: c.tokens, model: c.model, limit: T.HANDOFF_TOKENS } : null;
   }
-  Object.assign(status, { phase, queued, inbox, launcher, kind: sess?.kind || null });
+  // (a "Fresh tutor" still waiting for the old one to be between replies: "Restart now" can cut it short)
+  Object.assign(status, { phase, queued, inbox, launcher, kind: sess?.kind || null, waitingIdle: !!(launcher && hreq?.idle && !hreq.force) });
   try { watchdog({ sess, launcher, listening, booting, handoffReq, phase, inbox }); } catch (e) { log('watchdog: ' + e.message); }
   if (fresh) {
     try { status.health = tutorHealth(sess, launcher); } catch (e) { status.health = null; }
@@ -88,12 +89,13 @@ function computeStatus(force) {
   if (pub !== lastSent || force) { lastSent = pub; broadcast({ type: 'status', ...publicStatus() }); }
 }
 function publicStatus() {
-  const { phase, queued, inbox, stalled, context, health, launcher, kind } = status;
+  const { phase, queued, inbox, stalled, context, health, launcher, kind, waitingIdle } = status;
   // inbox: "<topic>/<id>" of the messages not picked up yet (the UI says "delivering" only for those).
   // listening/thinking kept for older UI code paths
   // stalled: "<topic>/<id>" of messages the tutor was given long ago and hasn't answered (the UI says so)
   // health: the status light, { level: ok|warn|now, reasons } (null without a tutor that can be restarted from here)
-  return { phase, queued, inbox, stalled, context, health, launcher, kind, listening: phase === 'listening' || phase === 'thinking', thinking: phase === 'thinking' };
+  // waitingIdle: a "Fresh tutor" asked for, the old tutor not yet between replies (the popover keeps "Restart now")
+  return { phase, queued, inbox, stalled, context, health, launcher, kind, waitingIdle, listening: phase === 'listening' || phase === 'thinking', thinking: phase === 'thinking' };
 }
 
 // ---------- the learner must never have to unstick it ----------
@@ -415,7 +417,8 @@ const routes = {
   'POST /api/handoff': async (req) => {
     const b = await readBody(req);
     if (!T.launcherAlive()) throw new Error('The tutor was not started with bin/learn, so it cannot be replaced from here. Run bin/learn in a terminal.');
-    const now = b.force || status.phase === 'offline' || status.phase === 'starting';
+    // (a restart already asked for "now" stays that: a later "Fresh tutor" doesn't turn it into a wait)
+    const now = b.force || status.phase === 'offline' || status.phase === 'starting' || !!T.readHandoff()?.force;
     T.requestHandoff({ reason: 'requested by the learner', topic: S.listTopics().includes(b.topic) ? b.topic : undefined, ...(now ? { force: true } : { idle: true }) });
     computeStatus(true);
     return { mode: now ? 'now' : 'fresh' };

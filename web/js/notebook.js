@@ -108,7 +108,7 @@ const P = {
       const lv = es.filter(e => e.kind === 'level');
       const heads = [...new Set(tutor.flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))];
       const skills = [...new Set(es.flatMap(e => e._skills || []))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
-      list.append(h('button', { class: 'sess', onclick: () => go('notebook', 'session', d) },
+      list.append(navLink(hrefTo('notebook', 'session', d), { class: 'sess', onclick: () => go('notebook', 'session', d) },
         h('div', { class: 'sess-date' }, h('b', { text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }), es.some(e => e.imported) ? h('span', { class: 'imported-tag', text: t('terminal') }) : null),
         h('div', { class: 'sess-heads', text: heads.length ? heads.slice(0, 6).join(' · ') + more(heads.length - 6, ' · ') : plain(tutor[0]?.text || '', 160) }),
         h('div', { class: 'sess-stats', text: [tn(tutor.length, '{n} tutor messages', '{n} tutor messages'), tn(user.length, '{n} yours', '{n} yours'), grades.length ? t('{a}/{b} checks correct', { a: grades.filter(g => g.verdict === 'correct').length, b: grades.length }) : '', lv.length ? tn(lv.length, '{n} level change', '{n} level changes') : ''].filter(Boolean).join(' · ') }),
@@ -131,10 +131,10 @@ const P = {
     if (appTalk) th.append(h('div', { class: 'empty-row', text: tn(appTalk, '{n} message about the app not shown here (they’re in the conversation, dimmed).', '{n} messages about the app not shown here (they’re in the conversation, dimmed).') }));
     el.append(sheet(
       h('div', { class: 'actions' },
-        h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'sessions') }, icon('back'), t('All sessions')),
+        navLink(hrefTo('notebook', 'sessions'), { class: 'btn btn-small', onclick: () => go('notebook', 'sessions') }, icon('back'), t('All sessions')),
         h('b', { class: 'reader-title', text: fmtDate(d, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }) }),
-        i > 0 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i - 1]) }, t('‹ Earlier day')) : null,
-        i < days.length - 1 ? h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i + 1]) }, t('Later day ›')) : null),
+        i > 0 ? navLink(hrefTo('notebook', 'session', days[i - 1]), { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i - 1]) }, t('‹ Earlier day')) : null,
+        i < days.length - 1 ? navLink(hrefTo('notebook', 'session', days[i + 1]), { class: 'btn btn-small', onclick: () => go('notebook', 'session', days[i + 1]) }, t('Later day ›')) : null),
       th));
   },
 };
@@ -217,10 +217,10 @@ function nextUp(n = 5) {
 }
 function skillLine(s, extra) {
   const lv = levelOf(s.node || s);
-  return h('button', { class: 'ov-row', onclick: () => openDock('skill', s.id) }, lvChip(lv), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }), extra || null);
+  return navLink(hrefTo('wiki', 'skill', s.id), { class: 'ov-row', onclick: () => openDock('skill', s.id) }, lvChip(lv), h('span', { class: 'sid', text: s.id }), h('span', { class: 'ov-name', text: s.name, title: s.name }), extra || null);
 }
 // a list that shows only its first few says so, and its last row leads to all of them
-const allRow = (label, to, ic) => h('button', { class: 'ov-row ov-all', onclick: () => go(...to) }, icon(ic), h('span', { class: 'ov-name', text: label }), h('span', { class: 'muted', text: '›' }));
+const allRow = (label, to, ic) => navLink(hrefTo(...to), { class: 'ov-row ov-all', onclick: () => go(...to) }, icon(ic), h('span', { class: 'ov-name', text: label }), h('span', { class: 'muted', text: '›' }));
 
 function progress(el) {
   const m = app.topic.meta, ov = overall(m), J = app.topic.journal.filter(e => !e._meta), rnd = roundState(m);
@@ -248,25 +248,25 @@ function progress(el) {
   grid.append(group([icon('learn'), t('Now and next')], h('div', { class: 'ov-list' }, roundRow,
     focus ? skillLine(focus, h('span', { class: 'focus-tag', text: t('now') })) : h('div', { class: 'empty-row', text: t('No focus set yet.') }),
     ...nx.map(s => skillLine(s, h('span', { class: 'muted small', text: t('ready') }))),
-    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), t('Skill tree'))))));
+    h('div', { class: 'group-b' }, navLink(hrefTo('tree'), { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), t('Skill tree'))))));
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
   if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), t('The tutor’s picture of you')], h('div', { class: 'ov-list' },
     due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} re-test due. ', '{n} re-tests due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
       h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), t('Quiz me'))) : null,
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: noteCount(k, c) }))) : h('div', { class: 'empty-row', text: t('No open notes.') }),
-    h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
+    h('div', { class: 'group-b' }, navLink(hrefTo('notebook', 'you'), { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
   const allDays = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse(), days = allDays.slice(0, 4);
   grid.append(group([icon('sessions'), t('Recent sessions')], h('div', { class: 'ov-list' }, ...days.map(d => {
     const es = J.filter(e => e.ts.slice(0, 10) === d);
     const heads = [...new Set(es.filter(e => e.role === 'tutor' && e.kind === 'message').flatMap(e => (e.text.match(/^#{1,3} +(.+)$/gm) || []).map(x => x.replace(/^#+ +/, '').replace(/[*_`]/g, ''))))].slice(0, 3);
     const sk = [...new Set(es.flatMap(e => e._skills || []))].slice(0, 6);
-    return h('button', { class: 'ov-row', onclick: () => go('notebook', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
+    return navLink(hrefTo('notebook', 'session', d), { class: 'ov-row', onclick: () => go('notebook', 'session', d) }, h('b', { class: 'ov-date', text: fmtDate(d, { weekday: 'short', month: 'short', day: 'numeric' }) }),
       // (no headings that day: the skills it was about, by name; a bare "1, 4.2" said nothing)
       h('span', { class: 'ov-name', text: heads.join(' · ') || sk.map(id => { const s = skillById(m, id); return s ? `${id} ${s.name}` : id; }).join(' · ') || tn(es.length, '{n} entries', '{n} entries') }));
   }), !days.length ? h('div', { class: 'empty-row', text: t('No sessions yet.') }) : null,
     allDays.length > days.length ? allRow(t('All {n} days of sessions', { n: allDays.length }), ['notebook', 'sessions'], 'sessions') : null)));
   if (m.foundations?.length) grid.append(group([icon('tree'), t('Foundations this topic builds on')], h('div', { class: 'ov-list' }, ...m.foundations.map(f =>
-    h('button', { class: 'ov-row', title: f.why || '', onclick: () => go('tree', f.id) }, lvChip(f.level ?? 0), h('span', { class: 'ov-name', text: f.name }), (f.level ?? 0) < 2 ? h('span', { class: 'chip chip-weak', text: t('shaky') }) : null)))));
+    navLink(hrefTo('tree', f.id), { class: 'ov-row', title: f.why || '', onclick: () => go('tree', f.id) }, lvChip(f.level ?? 0), h('span', { class: 'ov-name', text: f.name }), (f.level ?? 0) < 2 ? h('span', { class: 'chip chip-weak', text: t('shaky') }) : null)))));
   const st = sheet(group([icon('stats'), t('Statistics')]));
   statsBody(st);
   el.append(st);

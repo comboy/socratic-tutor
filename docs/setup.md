@@ -17,7 +17,8 @@ if you can't, logging in), and finish by telling them in one or two lines what t
 - **Chrome or Chromium**: only for `bin/learn test`.
 
 `bin/learn doctor` checks all of this and says what's missing; `bin/learn` runs the same checks
-before it starts. Start there.
+before it starts. Start there. (When the background jobs run on another agent than the tutor, what
+only they lack is a `!` line: the tutor still starts, the jobs wait for the fix.)
 
 ## Typical fixes
 

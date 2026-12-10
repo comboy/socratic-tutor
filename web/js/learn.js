@@ -179,6 +179,39 @@ function markPending() {
 const picks = new Map();   // question id -> the letters picked, not sent yet
 const idks = new Set();    // questions whose "I don't know" is picked, not sent yet
 const unsures = new Set(); // questions whose pick is marked "not sure"
+// A pick not sent yet outlives the page (#237): after "Ask first" it waits while the tutor answers
+// the words, minutes at times, and a reload (new UI code reloads an idle page) or a phone dropping
+// the tab lost it. Kept per topic in localStorage, as the drafts are, saved on every change
+// (choicesChanged), and dropped once its question is no longer open: answered, withdrawn, or
+// replaced by the tutor's next question (prunePicks, on every new entry).
+let picksOf = null;   // the topic the three above hold
+const picksKey = slug => `picks:${slug}`;
+function loadPicks() {
+  if (picksOf === app.topic?.slug) return;
+  picksOf = app.topic?.slug || null;
+  picks.clear(); idks.clear(); unsures.clear();
+  if (!picksOf) return;
+  for (const [qid, v] of Object.entries(store.get(picksKey(picksOf), {}) || {})) {
+    if (Array.isArray(v?.c) && v.c.length) picks.set(qid, v.c.map(String));
+    if (v?.idk) idks.add(qid);
+    if (v?.unsure) unsures.add(qid);
+  }
+  prunePicks();
+}
+function savePicks() {
+  if (!picksOf || picksOf !== app.topic?.slug) return;
+  const o = {};
+  for (const qid of new Set([...picks.keys(), ...idks, ...unsures])) o[qid] = { ...(picks.get(qid)?.length ? { c: picks.get(qid) } : {}), ...(idks.has(qid) ? { idk: true } : {}), ...(unsures.has(qid) ? { unsure: true } : {}) };
+  if (Object.keys(o).length) store.set(picksKey(picksOf), o); else try { localStorage.removeItem('learn:' + picksKey(picksOf)); } catch {}
+}
+// a question still open somewhere (either thread, the review queue), not answered by a pick
+const stillOpen = qid => { const d = app.d; return !d.withdrawn?.has(qid) && !choiceAnswer(qid) && (d.pending?.id === qid || [d.pendingBy?.a, d.pendingBy?.b].some(q => q?.id === qid) || (d.queue || []).some(q => q.id === qid)); };
+function prunePicks() {
+  const gone = [...new Set([...picks.keys(), ...idks, ...unsures])].filter(qid => !stillOpen(qid));
+  for (const qid of gone) unpick(qid);
+  if (gone.length) savePicks();
+  return gone.length > 0;
+}
 // the learner's last answer by picking (or "I don't know"), per question (null: none)
 function choiceAnswer(qid) {
   const d = app.d;
@@ -195,6 +228,7 @@ const keepKeys = { onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); 
 // above the box), answered (the picks, and right/wrong when the app graded them), or inert.
 // (boxQ: root is the question above the answer box, for that question)
 function wireChoices(root, boxQ = null) {
+  loadPicks();
   for (const el of root ? root.querySelectorAll('.choices') : []) {
     const art = el.closest('article.msg'), boxq = boxQ || el.closest('.box-q')?.dataset.q || null;
     const qid = boxq || art?.dataset.id;
@@ -240,6 +274,7 @@ function wireChoices(root, boxQ = null) {
   }
 }
 function choicesChanged() {
+  savePicks();
   wireChoices(thread);
   drawComposer(true);   // (the box's copy of the list, its Send label, its hint and the pick line say the pick)
 }
@@ -254,6 +289,7 @@ document.addEventListener('click', ev => {
   const el = b.closest('.choices'), qid = el.dataset.q;
   if (!qid || !pickable(qid)) return;
   ev.preventDefault();
+  loadPicks();
   if (b.classList.contains('choice-send')) { sendChoice(qid); return; }
   if (b.classList.contains('choice-unsure')) {
     // (marked before a pick, it waits for one)
@@ -274,6 +310,7 @@ document.addEventListener('click', ev => {
 // The pick as an answer: { text, extra, label } for the question, or null when nothing is picked.
 // extra goes with the text to the server: { choice } (and unsure), or { idk }.
 function pickedAnswer(qid) {
+  loadPicks();
   const q = app.d.byId.get(qid);
   if (!q) return null;
   if (idks.has(qid)) return { text: t('I don’t know'), extra: { idk: true }, label: t('I don’t know') };
@@ -973,6 +1010,7 @@ function heldNote() {
 
 export function onEntries(fresh) {
   if (!thread) return;
+  loadPicks(); prunePicks();   // (a question closed by these: its pick waiting goes; drawn below with the rest)
   // two threads opened or closed: everything changes shape
   const writing = isWriting();
   if (fresh.some(e => e.kind === 'tracks' && !e.rename)) {

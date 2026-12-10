@@ -60,10 +60,14 @@ async function checks({ tests = false, agentName = null } = {}) {
     const Ag = require('./agent'), seen = new Set();
     for (const role of ['tutor', 'job']) {
       let A;
-      try { A = Ag.agent(role, role === 'tutor' ? agentName : null); } catch (e) { out.push({ name: `agent config (${role})`, ok: false, detail: e.message, fix: `fix "${role === 'job' ? 'jobAgent' : 'tutorAgent'}" / "agent" in data/config.json, or --agent (docs/formats.md, "config.json")` }); continue; }
+      // (the jobs' agent, when it is another one, only warns at a start: a logged-out Claude needed
+      // only by the background jobs kept a Codex tutor from starting, #241; the job runner records
+      // its failure for the learner's "Waiting on you" page)
+      const job = role === 'job' ? { jobs: true } : {};
+      try { A = Ag.agent(role, role === 'tutor' ? agentName : null); } catch (e) { out.push({ name: `agent config (${role})`, ok: false, detail: e.message, fix: `fix "${role === 'job' ? 'jobAgent' : 'tutorAgent'}" / "agent" in data/config.json, or --agent (docs/formats.md, "config.json")`, ...job }); continue; }
       if (seen.has(A.name)) continue;
       seen.add(A.name);
-      out.push(...agentChecks(A, role));
+      out.push(...agentChecks(A, role).map(c => ({ ...c, ...job })));
     }
   }
 
@@ -79,13 +83,19 @@ const HANDOFF = `Fix the ✗ lines and run bin/learn again, or let an agent sort
 (or any coding agent) in ${S.CODE} and say "read docs/setup.md and get this running".`;
 
 function report(list) {
-  return list.map(c => `  ${c.ok ? '✓' : c.optional ? '·' : '✗'} ${c.name}: ${c.detail}${c.ok ? '' : `\n      → ${c.fix}`}`).join('\n');
+  return list.map(c => `  ${c.ok ? '✓' : c.optional ? '·' : c.jobs ? '!' : '✗'} ${c.name}: ${c.detail}${c.ok ? '' : `\n      → ${c.fix}`}`).join('\n');
 }
+const JOBS = 'The tutor runs; the background jobs (bin/learn away) need the ! lines fixed.';
 
-// Before starting: prints and returns false when something required is missing.
+// Before starting: prints and returns false when something the tutor needs is missing. What only
+// the background jobs need is said, and the tutor starts.
 async function ready({ agentName = null } = {}) {
   const list = await checks({ agentName });
-  if (list.every(c => c.ok || c.optional)) return true;
+  const warn = list.filter(c => !c.ok && c.jobs);
+  if (list.every(c => c.ok || c.optional || c.jobs)) {
+    if (warn.length) console.error(`learn: the background jobs' agent isn't ready.\n\n${report(warn)}\n\n${JOBS}\n`);
+    return true;
+  }
   console.error(`learn: not ready to start yet.\n\n${report(list)}\n\n${HANDOFF}`);
   return false;
 }
@@ -95,9 +105,9 @@ async function cli() {
   // the version: informational (an old or unknown one doesn't stop anything)
   try { const U = require('./update'); list.push({ name: 'version', ok: true, detail: U.line(await U.info()) }); } catch {}
   console.log(report(list));
-  const bad = list.filter(c => !c.ok && !c.optional);
-  console.log(bad.length ? `\n${HANDOFF}` : `\nAll set${list.some(c => !c.ok) ? ' (the · line only matters for `bin/learn test`)' : ''}. Run bin/learn.`);
-  if (bad.length) process.exitCode = 1;
+  const bad = list.filter(c => !c.ok && !c.optional && !c.jobs), jobs = list.some(c => !c.ok && c.jobs);
+  console.log(bad.length ? `\n${HANDOFF}` : jobs ? `\n${JOBS}` : `\nAll set${list.some(c => !c.ok) ? ' (the · line only matters for `bin/learn test`)' : ''}. Run bin/learn.`);
+  if (bad.length || jobs) process.exitCode = 1;
 }
 
 module.exports = { checks, ready, cli };
