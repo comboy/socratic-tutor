@@ -65,6 +65,8 @@ html.phone .gl-item { padding-top: 9px; padding-bottom: 9px; }
 
 /* ---------- text a phone can read, inputs it won't zoom into (under 16px, iOS zooms on focus) */
 html.phone .input, html.phone textarea.input, html.phone select, html.phone .ta-back-in { font-size: 16px; }
+/* the empty answer box's hint: one line (learn.js phoneHint), cut rather than wrapped if a language makes it longer */
+html.phone .ta-back .ta-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.phone .md { font-size: 16px; line-height: 1.55; }
 html.phone .btn { min-height: 36px; }
 html.phone .btn-small, html.phone .btn-tiny { min-height: 32px; }

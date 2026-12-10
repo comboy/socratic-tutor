@@ -7919,6 +7919,10 @@ async function main() {
       // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
       const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
+      // the empty box's hint is one line (the desk's three took most of the box with the keyboard up), naming the markup
+      const hl = await page.eval(`(() => { const hs = [...document.querySelectorAll('#composer .ta-back .ta-hint')], lh = hs[0] && parseFloat(getComputedStyle(hs[0]).lineHeight);
+        return { n: hs.length, text: hs.map(x => x.textContent).join('|'), one: hs.every(x => x.getBoundingClientRect().height <= lh * 1.2 && x.scrollWidth <= x.clientWidth + 1) }; })()`);
+      assert(hl.n === 1 && hl.one && /> /.test(hl.text), 'the empty box\'s hint on a phone: ' + JSON.stringify(hl));
       // the search: its results, without the keyboard line (arrows, Enter, Tab, Esc: nothing to a finger)
       await page.tap('#searchBtn', 400);
       await page.type('softmax'); await sleep(300);

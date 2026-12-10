@@ -1268,6 +1268,7 @@ function setMode(m) { mode = m; if (!oneBox()) store.set('composerMode', m); }
 // what the empty box says, drawn faint on its backdrop: the learner took the old placeholder's
 // "> …" line for text already typed (#152), so its lines about markup are fainter and smaller
 function boxHint(pend, one) {
+  if (phoneLayout()) return [phoneHint(pend, one)];
   if (mode === 'ask') return [one ? t('Your question about these words (sent empty, it asks: can you explain this part?)') : t('Ask anything: why…, what was…, show me… (or select text in a message to ask about it)'),
     t('> a line that starts with > is a note to the tutor, not part of your question')];
   // a pick waits to be sent: the box is for its why
@@ -1279,6 +1280,15 @@ function boxHint(pend, one) {
   return [pend ? t('Your answer to the question above. Thinking out loud is fine.') : t('No open question right now: write to the tutor here.'),
     t('? a line that starts with ? is a question of yours: the tutor quotes it and answers it'),
     t('> a line that starts with > is a note to the tutor, not part of your answer')];
+}
+// the phone's: one short line. The desk's two or three took most of the box with the keyboard up;
+// the markup is still named, in a word each (the tint says the rest once a line is typed)
+function phoneHint(pend, one) {
+  if (mode === 'ask') return one ? t('Your question about these words') : t('Your question · > a note to the tutor');
+  if (pend && pickedAnswer(pend.id)) return t('A line of why, or just send');
+  if (pend && choiceOf(pend.text)) return pickable(pend.id) ? t('Pick above, or write here') : t('Your answer · > a note to the tutor');
+  if (!one) return pend ? t('Your answer · > a note to the tutor') : t('Write to the tutor · > a note');
+  return pend ? t('Your answer · ? a question · > a note') : t('To the tutor · ? a question · > a note');
 }
 // a new line begun with "? " at the end of the box, as typed (undo takes it back), the caret after it
 function startAsk(ta, text = '') {
