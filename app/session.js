@@ -3,7 +3,8 @@
 //   state/session.json   the current tutor session, written by the launcher:
 //                        { id, launcherPid, claudePid, topic, kind: fresh|resume|handoff, startedAt, prevTokens }
 //   state/handoff.json   a request to replace the tutor with a fresh session:
-//                        { at, reason, topic, force }   (written by `bin/learn handoff` or the UI)
+//                        { at, reason, topic, force | idle }   (written by `bin/learn handoff` or the UI;
+//                        idle: once the old tutor is between replies; a force written meanwhile ends that wait)
 //   state/listeners/<pid>  one file per running `bin/learn wait`, containing its session id
 //   state/delivered.json what `wait` printed to the tutor and when: { "<topic>/<id>": { at, pid, session, again } }
 //

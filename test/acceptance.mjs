@@ -2484,6 +2484,35 @@ async function main() {
     await page.waitFor(`document.querySelector('.thread .divider.handoff')`);
     await page.click('#status', 200);
   });
+  // A "Fresh tutor" waits up to three minutes for the old tutor to be between replies; "Restart now"
+  // was disabled meanwhile and a force request ignored until the wait ended (#241)
+  await test('"Fresh tutor" waiting on a busy tutor: "Restart now" stays usable, and a restart asked meanwhile ends the wait at once', async () => {
+    await tutorOnDemo();
+    const id = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
+    const find = d => { if (!fs.existsSync(d)) return null; for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) { const f = find(p); if (f) return f; } else if (n.name === id + '.jsonl') return p; } return null; };
+    const tr = await until(() => find(path.join(HOME, 'claude')), 'the fake tutor\'s transcript', 10000);
+    // the old tutor at work: a subagent's transcript written to every 300 ms (app/agent.js lastActivity)
+    const sub = path.join(tr.replace(/\.jsonl$/, ''), 'subagents'), busy = path.join(sub, 'zz-busy.jsonl');
+    fs.mkdirSync(sub, { recursive: true });
+    const tick = setInterval(() => { try { fs.appendFileSync(busy, '{}\n'); } catch {} }, 300);
+    try {
+      const before = sessions().length;
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      assert((await api('/api/handoff', { topic: 'demo' })).mode === 'fresh', 'a fresh tutor asked for');
+      await sleep(2500);
+      const st = await api('/api/status');
+      assert(sessions().length === before && st.phase === 'handoff' && st.waitingIdle === true, 'waiting for the busy tutor: ' + JSON.stringify([sessions().length - before, st.phase, st.waitingIdle]));
+      await page.click('#status', 300);
+      const btn = await page.eval(`(() => { const b = document.getElementById('restartNow'), f = [...document.querySelectorAll('.tutor-pop .pop-f .btn')].find(b => /Fresh tutor/.test(b.textContent)); return { now: b && !b.disabled, fresh: f && f.disabled }; })()`);
+      assert(btn.now && btn.fresh, 'the popover while it waits: ' + JSON.stringify(btn));
+      await page.eval(`window.confirm = () => true; document.getElementById('restartNow').click()`);
+      const t0 = Date.now();
+      await until(() => sessions().length === before + 1, 'the restart, without the rest of the wait', 8000);
+      assert(Date.now() - t0 < 8000, 'took ' + (Date.now() - t0));
+      await until(async () => (await api('/api/status')).phase === 'listening', 'the new session listening', 20000);
+      await page.click('#status', 200);
+    } finally { clearInterval(tick); fs.rmSync(sub, { recursive: true, force: true }); }
+  });
   await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
@@ -2512,6 +2541,25 @@ async function main() {
     // --agent on the command line: a wrong one stops before anything starts
     const bad = spawnSync(process.execPath, [BIN, '--agent', 'nope', '--no-open'], { env: ENV, encoding: 'utf8' });
     assert(bad.status !== 0 && /unknown agent "nope"/.test(bad.stderr), 'bin/learn --agent nope: ' + bad.stderr);
+  });
+  // A Codex tutor with Claude logged out (needed only by the jobs) was kept from starting (#241)
+  await test('setup checks: what only the background jobs\' agent lacks is a warning at a start (the tutor starts), and ! in bin/learn doctor; what the tutor\'s agent lacks still stops it', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-doctor-')), bin = path.join(home, 'bin');
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true }); fs.mkdirSync(bin);
+    const fake = (name, body) => { fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(bin, name), 0o755); };
+    fake('claude', 'case "$1" in --version) echo "9.9 (Claude Code)";; auth) echo \'{"loggedIn": false}\';; esac');
+    fake('codex', 'case "$1" in --version) echo "codex-cli 9.9";; login) echo "Logged in using ChatGPT";; esac; exit 0');
+    const env = { ...ENV, LEARN_HOME: home, PATH: `${bin}:${process.env.PATH}` };
+    delete env.LEARN_CLAUDE; delete env.ANTHROPIC_API_KEY; delete env.LEARN_CODEX;
+    const ready = config => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return spawnSync(process.execPath, ['-e', `require('./app/doctor').ready().then(ok => console.log('READY ' + ok))`], { env, cwd: CODE, encoding: 'utf8', timeout: 60000 }); };
+    try {
+      const r = ready({ tutorAgent: 'codex' });
+      assert(/READY true/.test(r.stdout) && /the background jobs' agent isn't ready/.test(r.stderr) && /! Claude Code login: not logged in/.test(r.stderr) && !/✓ Codex/.test(r.stderr), 'codex tutor, claude logged out: ' + r.stdout + r.stderr);
+      const doc = spawnSync(process.execPath, [BIN, 'doctor'], { env, encoding: 'utf8', timeout: 60000 });
+      assert(doc.status === 1 && /✓ Codex \(tutor\)/.test(doc.stdout) && /! Claude Code login: not logged in/.test(doc.stdout) && /The tutor runs; the background jobs/.test(doc.stdout), 'doctor: ' + doc.stdout + doc.stderr);
+      const r2 = ready({});   // the tutor on Claude itself: still stops
+      assert(/READY false/.test(r2.stdout) && /not ready to start yet/.test(r2.stderr) && /✗ Claude Code login: not logged in/.test(r2.stderr), 'claude tutor logged out: ' + r2.stdout + r2.stderr);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('status light: green, then yellow from 70% of the handoff threshold, red from 90%, with the reason in words; stalled messages and a quiet agent without a meter count too', async () => {
     // the rule itself (app/sysstats.js)

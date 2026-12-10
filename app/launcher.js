@@ -181,7 +181,7 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     }
 
     // ---- handoff: let the tutor's last tool call return, stop it, start a fresh one
-    const h = r.handoff;
+    let h = r.handoff;
     // "Fresh tutor" (idle): wait until the tutor is between replies, so no reply or bookkeeping of
     // its is cut: listening again, and (when its activity can be read) quiet for 20 s with its
     // transcript's last line its own (not a tool's result it is still answering: writing a term
@@ -190,7 +190,11 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     // minutes: a tutor that never gets there is stuck. A message it picks up meanwhile is
     // answered by it, or requeued below. (The 2026-12-10 review: 20 s of quiet alone cut term pages.)
     const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
+    // A "Restart now" meanwhile (the popover, the watchdog, a direct POST: handoff.json rewritten
+    // with force) ends the wait: it was ignored until the three minutes were up (review, #241).
     if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null;) {
+      const now = T.readHandoff();
+      if (now?.force) { h = now; break; }
       const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
       if (quiet && T.listeners().some(l => l.session === id)) break;
       await sleep(500);

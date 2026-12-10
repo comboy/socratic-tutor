@@ -118,6 +118,7 @@ function fillPopover() {
     s.launcher ? h('div', { class: 'pop-f' },
       h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), disabled: busy, title: t('For a stuck tutor: restart immediately, even in the middle of a reply. Unanswered messages are sent again.'),
+      // (while a "Fresh tutor" waits for the old one to finish its reply, up to three minutes, a restart can still cut it short)
+      h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), id: 'restartNow', disabled: busy && !s.waitingIdle, title: t('For a stuck tutor: restart immediately, even in the middle of a reply. Unanswered messages are sent again.'),
         onclick: () => { if (confirm(t('Restart the tutor right now, even in the middle of a reply?'))) handoff(true); } }, t('Restart now'))) : '');
 }
