@@ -478,6 +478,19 @@ const routes = {
     log(`phone-open ${b.topic}: the tutor is told`);
     return { told: true, marked };
   },
+  // Back at the computer (web/js/app.js backAtDesk: the first key or click there while the
+  // journal has them on the phone): a { kind: "tag", tag: "desk" } entry ends the phone's, so a's
+  // question holds b back again before their first send from the desk. Nothing goes to the tutor.
+  'POST /api/desk': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) return { marked: false };
+    primeSeen(b.topic);
+    const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'desk' }]);
+    announce(b.topic, saved);
+    log(`desk ${b.topic}: ${saved[0].id} back at the computer`);
+    return { marked: true };
+  },
   'POST /api/picked': async (req) => {
     const b = await readBody(req);
     log(`picked up by the tutor: ${(b.ids || []).join(' ')}`);

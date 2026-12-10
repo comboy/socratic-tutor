@@ -278,7 +278,7 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    questions" did nothing anyone could see (physics 12-09, #220). On the phone from their last
 //    send that came from it (via "phone"), or from the app's note that the phone was opened
 //    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open), until a send from the
-//    computer.
+//    computer or their first key or click there ({ kind: "tag", tag: "desk" }, /api/desk).
 // One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
 // A correction (`post --corrects`) of a message the learner has not been shown yet (held, or
 // queued) changes nothing they saw: `unseen` counts those, so the message shows no "Corrected"
@@ -295,12 +295,14 @@ const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
 const isSend = e => e.role === 'user' && !e.imported && SENDS.includes(e.kind);
 export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
+const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';
 // On the phone now, as the journal says (queueState): the last of the learner's sends and the
-// app's "opened on the phone" notes decides.
+// app's notes that the phone was opened or the computer used again decides.
 export function onPhoneNow(J) {
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
     if (isPhoneTag(e)) return true;
+    if (isDeskTag(e)) return false;
     if (isSend(e)) return e.via === 'phone';
   }
   return false;
@@ -381,6 +383,7 @@ export function queueState(J, meta = metaIds(J)) {
     if (isReveal(e)) { if (tracksOpen) releaseAll(e); continue; }
     // opened on the phone: a's question stays at the desk, and what it held in b comes now
     if (isPhoneTag(e)) { phone = true; if (tracksOpen && !blocking()) releaseAll(e); continue; }
+    if (isDeskTag(e)) { phone = false; continue; }
     if (isSend(e)) phone = e.via === 'phone';
     // (a correction made while its message was still held: the learner never saw the first text)
     if (e.kind === 'correction' && hidden.has(e.target)) out.unseen.set(e.target, (out.unseen.get(e.target) || 0) + 1);

@@ -218,9 +218,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   it is shown. `--now`: not held, for the rare message that must reach them while they work (a
   correction of the question they are answering; `post --corrects` is better when it fits).
   One thread: nothing is held. On the phone (from the app's note that it opened, or a message
-  sent from it, until one from the computer) only thread b's questions count, since the phone
-  shows b alone: a's desk question holds nothing back in b, and the reply to their answer in b
-  comes at once (#220). A correction (`--corrects`) of a message still held is silent: the
+  sent from it, until a key, click or message at the computer) only thread b's questions count,
+  since the phone shows b alone: a's desk question holds nothing back in b, and the reply to
+  their answer in b comes at once (#220). A correction (`--corrects`) of a message still held is silent: the
   learner never sees the first wording.
 - `--queue --expect "…"`: a review question prepared ahead, for the second thread (`--track b`
   is implied; two threads must be open). The app holds it: the learner sees one queued question

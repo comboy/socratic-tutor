@@ -564,6 +564,18 @@ function phoneOpened() {
   postJSON('/api/phone-open', { topic: slug, ...(tell ? {} : { mark: true }) }, { tries: 1 }).then(r => { if (tell && !r?.retry) store.set(k, Date.now()); }).catch(() => {});
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden) phoneOpened(); });
+// Back at the computer: the first key or click there, while the journal has them on the phone,
+// says so (a { kind: "tag", tag: "desk" } entry), so a's question holds b back again before their
+// first send from here. Otherwise a phone merely woken in a pocket left b's grades landing while
+// they worked on a's question at the desk, the thing held replies are for (#164, #170).
+let deskSaid = 0;
+function backAtDesk() {
+  if (RO || onPhone() || !app.topic || Date.now() - deskSaid < 30e3 || /[?&]static\b/.test(location.search)) return;
+  if (!onPhoneNow(app.topic.journal)) return;
+  deskSaid = Date.now();
+  postJSON('/api/desk', { topic: app.topic.slug }, { tries: 1 }).catch(() => {});
+}
+for (const ev of ['keydown', 'pointerdown']) addEventListener(ev, backAtDesk, { passive: true, capture: true });
 
 // ---------------------------------------------------------------- boot
 // The global shortcuts. Which key means what is in keys.js (the one list, which the `?` overlay

@@ -718,7 +718,9 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
   tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the app was opened on the phone
   (the server appends it when the last send came from the computer); from there until a send from
-  the computer only thread b's questions hold replies and reviews back (`journal.js queueState`).
+  the computer, or `{"role": "system", "kind": "tag", "tag": "desk"}` (the first key or click at
+  the computer after it), only thread b's questions hold replies and reviews back (`journal.js
+  queueState`).
 - `tracks`: `{"kind": "tracks", "open": true, "titles": {"a": "…", "b": "…"}}` opens two threads,
   `{"kind": "tracks", "open": false}` goes back to one (`bin/learn track`). While open, lesson
   entries carry `"track": "a"` or `"b"` (none means `a`); each thread has its own pending

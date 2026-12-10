@@ -6121,6 +6121,8 @@ async function main() {
       // back at the desk: a send from the computer ends it, and a's question holds b's review back again
       + " { const qa = q('a', { hold: undefined }), p = tag(), ask = u('a', 'ask'), r = m('a', { replyTo: ask.id }), qa2 = q('a'), rq = q('b', { queue: true }); const J = [T, qa, p, ask, r, qa2, rq];"
       + "   out.desk = [S.onPhoneNow([T, qa, p]), S.onPhoneNow(J), ids(st(J).held) === rq.id, ids(st([T, qa, p, { ...ask, via: 'phone' }, r, qa2, rq]).open) === rq.id]; }"
+      // a key or click at the computer before any send there: the desk's note ends it too
+      + " { const qa = q('a', { hold: undefined }), p = tag(), d = { id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'desk' }, rq = q('b', { queue: true }); out.deskTag = [S.onPhoneNow([T, qa, p, d]), ids(st([T, qa, p, d, rq]).held) === rq.id]; }"
       // #214: corrected while held, then once more after it was shown: only the second is theirs
       + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), c = () => ({ id: id(), ts: ts(), role: 'tutor', kind: 'correction', target: rq.id, newText: 'x', note: 'Replaced with x' }); const c1 = c(), p = tag(), c2 = c();"
       + "   out.unseen = [st([T, qa, rq, c1]).unseen.get(rq.id), st([T, qa, rq, c1, p, c2]).unseen.get(rq.id), st([T, qa, rq, tag(), c()]).unseen.get(rq.id) || 0]; }"
@@ -6129,7 +6131,7 @@ async function main() {
     assert(r.opened.join() === '1,true,true,true', 'opened on the phone: b\'s review held behind a\'s desk question comes at the note: ' + JSON.stringify(r));
     assert(r.ask.join() === 'true,1,true,true,0,2', 'the phone\'s ask: its reviews come one at a time though a\'s question is open (at the desk they wait); a grade waits behind b\'s next review: ' + JSON.stringify(r));
     assert(r.reply.join() === 'false,true', 'on the phone the reply to their answer comes at once; at the desk it waits for their next send: ' + JSON.stringify(r));
-    assert(r.desk.join() === 'true,false,true,true', 'a send from the computer ends the phone: ' + JSON.stringify(r));
+    assert(r.desk.join() === 'true,false,true,true' && r.deskTag.join() === 'false,true', 'a send from the computer, or the desk\'s note, ends the phone: ' + JSON.stringify(r));
     assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
   });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
@@ -7694,6 +7696,14 @@ async function main() {
     } finally {
       await page.size(1400, 900);
     }
+    // back at the computer: its first key says so, before any send, once
+    const n0 = journal().length;
+    await page.nav(`${BASE}/#/demo/learn`, 1200);
+    assert(journal().length === n0, 'opening the desk says nothing');
+    await page.key('Shift'); await page.key('Shift');
+    await until(() => journal().slice(n0).some(e => e.kind === 'tag' && e.tag === 'desk'), 'the desk noted');
+    await sleep(500);
+    assert(journal().slice(n0).length === 1, 'noted once: ' + JSON.stringify(journal().slice(n0)));
   });
 
   // A prepared visual on a phone (#194): its note was squeezed beside a long tag to a word or two a line, and
