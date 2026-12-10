@@ -1237,9 +1237,13 @@ async function postCorrection(f, key = null) {
       }
     }
   }
-  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}) };
+  // not on the learner's screen yet (a review question held in the queue, a held reply): corrected
+  // without a word, since they never read what it replaces (#214; journal.js applyCorrections)
+  const unseen = S.queueState(S.readJournal(topic)).hidden.has(id);
+  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(unseen ? { unseen: true } : {}) };
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
-  console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  if (unseen) console.log(`corrected ${id} in place (${saved.id}) before the learner saw it (held, not on their screen yet): they will see only the new version, with no "corrected" mark; your note stays in the journal. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  else console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   vizReminder(text, id);
 }
 

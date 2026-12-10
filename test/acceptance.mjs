@@ -5806,6 +5806,9 @@ async function main() {
       assert(r1.status === 0 && r2.status === 0 && /review queue, thread b: 2 waiting; this one is held/.test(r2.stdout), r1.stderr + r2.stderr + r2.stdout);
       const [q1, q2] = jl().filter(e => e.queue);
       assert(q1.track === 'b' && q2.queue === true, 'queued in thread b: ' + JSON.stringify(q1));
+      // corrected while held, never on the learner's screen: no "corrected" mark when it is shown (#214)
+      const fix = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--corrects', q2.id, '--note', 'Replaced with a clearer one'], { env: ENV, input: Q('Queued-two').replace('intro.', 'intro, reworded.'), encoding: 'utf8' });
+      assert(fix.status === 0 && /before the learner saw it/.test(fix.stdout) && jl().at(-1).unseen === true, fix.stderr + fix.stdout);
       const pend = learn('pending', 'cells');
       assert(pend.includes(pa.id) && pend.includes(pb.id) && (pend.match(/review queue, thread b: held/g) || []).length === 2 && pend.includes('rubric two'), 'pending lists each thread\'s question and what the queue holds: ' + pend);
       assert(/Review queue: 0 on the learner's screen, 2 held/.test(learn('resume', 'cells')), 'resume says what is shown and what is held');
@@ -5923,6 +5926,7 @@ async function main() {
       u = await ui();
       // (the feedback on queued one was shown as posted: a's question, the only other one open, had been passed over twice by then, journal.js IGNORED)
       assert(u.ids.slice(-2).join() === [ansB2.id, q2.id].join() && u.tags.join() === 'Review,Review question' && u.box.includes('Queued-two QUESTION') && !u.thread.includes('Queued-three'), 'released by the answer, shown after it: ' + JSON.stringify({ ...u, thread: '', ids: u.ids.slice(-3) }));
+      assert(await page.eval(`(() => { const m = document.querySelector('[id="m-${q2.id}"]'); return /intro, reworded/.test(m.innerText) && !m.querySelector('.badge-corrected, .corrected-line'); })()`), 'the question corrected while held reads as posted, unmarked');
       // a reload (or another device) shows the same conversation in the same order
       const order = u.ids.slice(-12).join();
       await open();
