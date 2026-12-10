@@ -71,6 +71,9 @@ function learner() {
     profile: S.readText(path.join(S.LEARNER, 'profile.md'), ''),
     instructions: S.readInstructions(),
     knowledge: S.readText(path.join(S.LEARNER, 'knowledge.md'), ''),
+    // books for the learner, kept by the maintenance run (the Notebook's Reading tab; docs/formats.md)
+    reading: S.readText(path.join(S.LEARNER, 'reading.md'), ''),
+    readingAt: (() => { try { return fs.statSync(path.join(S.LEARNER, 'reading.md')).mtime.toISOString(); } catch { return null; } })(),
     feedback: S.readText(S.FEEDBACK, ''),
     topics: S.listTopics().map(slug => { const m = S.loadTopicMeta(slug); return { slug, title: m.title, goal: m.goal || null, foundations: m.foundations || [] }; }),
   };

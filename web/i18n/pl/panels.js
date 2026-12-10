@@ -260,6 +260,11 @@ export default {
   'No lessons yet: recaps appear here as the tutor gives them.': 'Nie było jeszcze lekcji: podsumowania pojawią się tutaj, gdy nauczyciel je poda.',
   'Chapters with no recap yet': 'Rozdziały jeszcze bez podsumowania',
   '{n} lessons': n3('{n} lekcja', '{n} lekcje', '{n} lekcji'),
+  // the Books tab (#209)
+  'Books': 'Książki',
+  'Books for you, on your topics and beyond, picked from your lessons and your reading. The maintenance run keeps the list current.': 'Książki dla ciebie, do twoich tematów i nie tylko, wybrane na podstawie lekcji i twoich lektur. Konserwacja w czasie twojej nieobecności dba o aktualność listy.',
+  'No reading list yet. The next maintenance run writes one (learner/reading.md).': 'Nie ma jeszcze listy lektur. Napisze ją najbliższa konserwacja (learner/reading.md).',
+  'new': 'nowe',
   '*No cheat sheet yet.*': '*Nie ma jeszcze ściągi.*',
   'Colours in diagrams': 'Kolory na rysunkach',
   'one colour per thing, the same in every diagram and highlight': 'każda rzecz ma swój kolor, ten sam na każdym rysunku i w tekście',

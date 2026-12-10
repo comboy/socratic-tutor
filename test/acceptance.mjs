@@ -3191,7 +3191,7 @@ async function main() {
     await page.eval(`document.activeElement?.blur()`);
     await page.key('5');
     await page.waitFor(`location.hash === '#/demo/notebook' && document.querySelector('.view .tab.on')?.textContent === 'You'`, { timeout: 3000 });
-    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Recaps|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
+    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Recaps|Progress|Skills|Sessions|You|Books|Tutor notes', 'notebook tabs');
     await page.shot('notebook');
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
     await page.nav(`${BASE}/#/demo/learn`, 600);
@@ -3234,6 +3234,23 @@ async function main() {
     await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
     const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
     assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
+    const f = path.join(HOME, 'learner', 'reading.md');
+    fs.rmSync(f, { force: true });
+    try {
+      await page.nav(`${BASE}/#/demo/notebook/reading`, 1200);
+      assert(await page.waitFor(`/No reading list yet/.test(document.querySelector('.view-body')?.innerText || '')`, { timeout: 4000 }), 'empty state');
+      const today = new Date().toISOString().slice(0, 10);
+      fs.writeFileSync(f, ['# Reading', '', 'Picked for a synthetic learner.', '', '## Beyond your topics', '- **A Made-up Atlas**, A. Writer (2001) · added 2020-01-01', '', '  Why you: an old entry.', '',
+        '## How LLMs work (demo)', `- **Invented Machines**, B. Author (2019) · added ${today}`, '', '  Why you: it deepens the attention chapter.', ''].join('\n'));
+      const v = await page.waitFor(`(() => { const md = document.querySelector('.reading-md'); if (!md) return null;
+        return { heads: [...md.querySelectorAll('h2')].map(x => x.textContent), lead: /Picked for a synthetic learner/.test(md.querySelector('p')?.textContent || ''), news: [...md.querySelectorAll('li.rd-new')].map(li => li.querySelector('strong')?.textContent), at: document.querySelector('.cs-at')?.textContent,
+          added: [...md.querySelectorAll('.rd-added')].map(x => x.textContent.trim()), why: [...md.querySelectorAll('li > p')].filter(p => /^Why you/.test(p.textContent)).length }; })()`, { timeout: 5000 });
+      assert(v.heads.join('|') === 'How LLMs work (demo)|Beyond your topics' && v.lead && v.news.join() === 'Invented Machines' && /updated/.test(v.at || '') && v.added.join('|') === `· added ${today}|· added 2020-01-01` && v.why === 2, JSON.stringify(v));
+      await page.shot('notebook-books');
+    } finally { fs.rmSync(f, { force: true }); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {

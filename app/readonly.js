@@ -176,6 +176,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   const l = P.learner();
   writeJSON(path.join(d, 'api', 'learner.json'), scrub({
     profile: learner ? l.profile : '', instructions: learner ? l.instructions : '', knowledge: learner ? l.knowledge : '', feedback: '',
+    reading: learner ? l.reading : '', readingAt: learner ? l.readingAt : null,
     topics: l.topics.filter(x => chosen.includes(x.slug)),
   }));
   fs.writeFileSync(path.join(d, 'README.txt'), [
@@ -192,7 +193,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   if (sum.meta) report.left.push(`${sum.meta} app-talk entr${sum.meta > 1 ? 'ies' : 'y'} (about the app, not the lesson)`);
   if (sum.svgOut.length) report.left.push(`${sum.svgOut.length} SVG picture${sum.svgOut.length > 1 ? 's' : ''} with script in ${sum.svgOut.length > 1 ? 'them' : 'it'}, which a web server would run on its site: ${sum.svgOut.join(', ')}`);
   if (sum.filesOut) report.left.push(`${sum.filesOut} attached file${sum.filesOut > 1 ? 's' : ''} that aren't images or PDFs`);
-  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, the skills\' misconceptions and notes, progress.md, log.md), their asides to the tutor ("> …" lines): --learner puts them in');
+  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, reading.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, the skills\' misconceptions and notes, progress.md, log.md), their asides to the tutor ("> …" lines): --learner puts them in');
   report.left.push('feedback.md, decisions, needs-you, reports, state/, config.json, the access token, attached files no message shows, rubrics and answer keys');
   return report;
 }
