@@ -1456,6 +1456,25 @@ async function main() {
       assert(ask.kind === 'ask' && !ask.choice && !journal().some(e => e.role === 'user' && e.replyTo === q2.id), JSON.stringify(ask));
       assert(!journal().some(e => e.kind === 'grade' && e.questionId === q2.id), 'graded before the clarification');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ask.id), 'the tutor\'s reply');
+      // the pick waiting was kept for a reload (#237) and went when the tutor's reply asked its next question
+      await until(async () => !(await page.eval(`localStorage['learn:picks:demo'] || ''`)).includes(q2.id), 'the closed question\'s pick dropped', 4000);
+      // a pick waiting outlives a reload, and goes once its question closes (the tutor's next question)
+      choicePost(':::question\nAnd at twice the distance?\n- [ ] a half\n- [ ] a quarter\n:::', '--key', 'b');
+      const q3 = journal().at(-1), T3 = `[id="m-${q3.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T3}.live .choice').length === 2`);
+      await tap(`${T3} .choice-unsure`); await tap(`${T3} .choice[data-c="b"]`);
+      assert(JSON.stringify(JSON.parse(await page.eval(`localStorage['learn:picks:demo']`))[q3.id]) === '{"c":["b"],"unsure":true}', 'kept: ' + await page.eval(`localStorage['learn:picks:demo']`));
+      await page.nav('about:blank', 150); await page.nav(`${BASE}/#/demo/learn`, 1200);
+      await page.waitFor(`document.querySelector('${T3}.live .choice[data-c="b"].on') && document.querySelector('${T3} .choice-unsure.on') && document.querySelector('${T3} .choice-send')?.textContent === 'Send b'`, { timeout: 6000 });
+      choicePost(':::question\nAnd at three times the distance?\n- [ ] a third\n- [ ] a ninth\n:::', '--key', 'b');
+      const q4 = journal().at(-1), T4 = `[id="m-${q4.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T4}.live .choice').length === 2 && !document.querySelector('${T3}.live')`);
+      await until(async () => !(await page.eval(`localStorage['learn:picks:demo'] || ''`)).includes(q3.id), 'the replaced question\'s pick dropped', 4000);
+      // sent: no longer kept
+      await tap(`${T4} .choice[data-c="b"]`); await tap(`${T4} .choice-send`);
+      const a4 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q4.id), 'the pick sent');
+      assert(await page.eval(`localStorage['learn:picks:demo'] === undefined`), 'nothing kept after the send: ' + await page.eval(`localStorage['learn:picks:demo']`));
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a4.id), 'the tutor\'s reply');
     } finally { await page.size(1400, 900); await sleep(300); }
   });
   await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
