@@ -7994,6 +7994,36 @@ async function main() {
     assert(/── BACK AT THE COMPUTER ──/.test(await waited(back.id)), 'wait says they are back');
     assert(!/ON THE PHONE/.test(learn('resume', 'demo')), 'resume no longer says phone');
   });
+  // One thread, the lesson's questions answered on the phone: the full "waits for the desk" bar came
+  // back over each next question, in the middle of their work (#225, "popup re review vs reading even
+  // though we were already doing questions"). A visit just begun still says it in full.
+  await test('phone, one thread: the lesson question answered from the phone, the next one comes with the asks as a compact row, not the "waits for the desk" bar', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    await tutorOnDemo();
+    const dq = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--force', '--expect', 'anything'], { env: ENV, input: 'At the desk.\n\n:::question\nThe one-thread lesson question?\n:::', encoding: 'utf8' });
+    assert(dq.status === 0, dq.stderr);
+    const q = journal().filter(e => e.role === 'tutor').at(-1);
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      // (the earlier tests' phone sends are not an hour old: the visit counts as begun only when the last send was from the desk)
+      if (journal().filter(e => e.role === 'user' && !e.imported).at(-1)?.via === 'phone') {
+        await api('/api/send', { topic: 'demo', kind: 'ask', text: 'From the desk, before the phone.' });
+        await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /before the phone/.test(e.text || ''))), 'the reply to the desk');
+      }
+      const pend = await page.eval(`import('/js/app.js').then(m => m.app.d.pending?.id)`);
+      await page.waitFor(`/waits for the desk/.test(document.querySelector('#phoneBar:not(.compact)')?.innerText || '')`, { timeout: 5000 });
+      await api('/api/send', { topic: 'demo', kind: 'answer', text: 'my phone answer', replyTo: pend || q.id, via: 'phone' });
+      await page.waitFor(`import('/js/app.js').then(m => { const p = m.app.d.pending; return !!p && p.id !== ${JSON.stringify(pend || q.id)} && /Fake follow-up/.test(p.text); })`, { timeout: 15000 });
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact #phoneReviews') && !/waits for the desk/.test(document.querySelector('#composer').innerText)`, { timeout: 5000 });
+      await page.shot('phone-one-thread-working');
+    } finally {
+      await page.size(1400, 900);
+      // (back at the desk, as the test before left it: the tests after begin a phone visit of their own)
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Back at the desk after the one-thread phone.' });
+      await until(() => fakeLog().find(l => l.event === 'replied' && journal().find(e => e.id === l.id && /one-thread phone/.test(e.text || ''))), 'the reply at the desk');
+    }
+  });
   // The phone bar where it used to be missing: after a review the app graded from its key (no reply
   // comes to it, so the phone waited on one forever), and above b's own lesson question (b is a
   // second lesson line by default, and the phone offered nothing but that question)
