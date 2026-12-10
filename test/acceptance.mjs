@@ -83,7 +83,7 @@ function codeRepos(root) {
 const UPD = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-code-'));
 const CODE_REPOS = codeRepos(UPD);
 const ENV = { ...process.env, LEARN_HOME: HOME, LEARN_NO_GIT: '1', LEARN_PORT: PORT, LEARN_CLAUDE: path.join(CODE, 'test', 'fake-tutor.mjs'),
-  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir,
+  CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir, LEARN_FRESH_QUIET_MS: '1500',
   LEARN_PARENT_PID: String(process.pid) };   // (the launcher and every server stop when this run is gone, even killed outright)
 delete ENV.LEARN_UPDATE;
 // stderr is captured (it is in the error when the command fails): a refusal a test expects must not read as a failure
@@ -2435,8 +2435,13 @@ async function main() {
   });
 
   console.log('\nHandoff');
-  await test('"Fresh tutor": old tutor hands off, a new session takes over, UI shows it', async () => {
-    const before = sessions().length;
+  await test('"Fresh tutor": the old tutor is replaced once it is between replies, without a turn of its own; the new one is told and `resume` shows what came after the notes; entries carry the agent and model', async () => {
+    // a lesson exchange after the hand-over notes were last written
+    const pre = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'one more before the fresh tutor' });
+    await until(() => journal().some(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === pre.id), 'the reply before');
+    const prog = path.join(HOME, 'topics/demo/progress.md'), hourAgo = new Date(Date.now() - 3600e3);
+    fs.utimesSync(prog, hourAgo, hourAgo);
+    const before = sessions().length, n0 = journal().length;
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     await page.click('#status', 300);
     await page.eval(`[...document.querySelectorAll('.tutor-pop button')].find(b => b.textContent.includes('Fresh tutor')).click()`);
@@ -2445,9 +2450,51 @@ async function main() {
     assert(seen.has('handoff'), 'never showed handoff phase: ' + [...seen]);
     const s = sessions().at(-1);
     assert(s.handoff && s.args.includes('--session-id'), 'second session is a handoff with a new id');
-    assert(journal().some(e => e.kind === 'session' && e.handoff), 'handoff marker in journal');
+    // (#208) nothing was asked of the old tutor: no "fresh tutor" action in the thread, nothing it posted
+    const since = journal().slice(n0);
+    assert(!since.some(e => e.role === 'user' && e.kind === 'action') && !since.some(e => e.role === 'tutor'), 'the old tutor was asked for notes: ' + JSON.stringify(since));
+    assert(/ended at once/.test(s.args.at(-1)) && /bring "Resume here" in progress.md up to date/.test(s.args.at(-1)), 'the new tutor is told: ' + s.args.at(-1));
+    const div = since.find(e => e.kind === 'session' && e.handoff);
+    assert(div && div.agent === 'claude', 'handoff marker in journal, with its agent: ' + JSON.stringify(div));
+    // the hand-over notes are older than the lesson since: resume says so and shows more of it
+    const r = learn('resume', 'demo');
+    assert(/⚠ Last written [^\n]*; \d+ lesson entr(y|ies) came after it, the last \d+ under "Last … journal entries" below/.test(r), 'resume: ' + r.slice(r.indexOf('## Resume here'), r.indexOf('## Resume here') + 1500));
+    // a reply carries the agent and model that wrote it (app/agent.js author), shown on the time's tooltip
+    const sent = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'who writes this?' });
+    const reply = await until(() => journal().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === sent.id), 'the reply');
+    assert(reply.agent === 'claude' && reply.model === 'fake-tutor', 'the reply\'s author: ' + JSON.stringify([reply.agent, reply.model]));
+    await page.waitFor(`[...document.querySelectorAll('.thread article')].some(a => /Written by fake-tutor/.test(a.querySelector('.msg-head time')?.title || ''))`, { timeout: 5000 });
     await page.waitFor(`document.querySelector('.thread .divider.handoff')`);
     await page.click('#status', 200);
+  });
+  await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+    const q = (config, code) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home }, cwd: CODE, encoding: 'utf8' })); };
+    try {
+      const d = q({ model: 'opus' }, `return [A.agent('tutor').name, A.agent('job').name, A.modelFor('tutor'), A.modelFor('job')]`);
+      assert(JSON.stringify(d) === JSON.stringify(['claude', 'claude', 'opus', 'opus']), 'default: ' + JSON.stringify(d));
+      // the learner's case (#225): another tutor, the jobs on Claude with "model"; "opus" isn't passed to codex
+      const c = q({ model: 'opus', tutorAgent: 'codex' }, `const T = A.agent('tutor'); return { t: T.name, j: A.agent('job').name, tm: A.modelFor('tutor'), jm: A.modelFor('job'), i: T.interactive({ prompt: 'P', model: 'gpt-x' }), h: T.headless({ prompt: 'P' }),
+        fg: /in the foreground/.test(L.prompts('fresh', null, 'u', null, { A: T })), fgc: /in the foreground/.test(L.prompts('fresh', null, 'u', null, { A: A.agent('job') })) }`);
+      assert(c.t === 'codex' && c.j === 'claude' && c.tm === null && c.jm === 'opus', 'tutorAgent: ' + JSON.stringify(c));
+      assert(c.i.at(-1) === 'P' && c.i.includes('--approve-for-me') && !c.i.includes('-s') && c.i[c.i.indexOf('--model') + 1] === 'gpt-x' && c.i.includes('sandbox_workspace_write.network_access=true'), 'codex interactive: ' + JSON.stringify(c.i));
+      assert(c.h[0] === 'exec' && c.h.includes('--skip-git-repo-check') && c.h.at(-1) === 'P', 'codex headless: ' + JSON.stringify(c.h));
+      assert(c.fg && !c.fgc, 'an agent other than Claude is told it may run wait in the foreground, Claude is not');
+      const f = q({ tutorAgent: 'codex', tutorModel: 'gpt-y', tutorPermissionMode: 'full' }, `return [A.agent('tutor').interactive({ prompt: 'P', model: A.modelFor('tutor') }), A.modelFor('tutor')]`);
+      assert(f[0].includes('--dangerously-bypass-approvals-and-sandbox') && !f[0].includes('--approve-for-me') && f[1] === 'gpt-y', 'codex without its sandbox, tutorModel: ' + JSON.stringify(f));
+      const g = q({ jobAgent: 'gemini' }, `return [A.agent('tutor').name, A.agent('job').interactive({ prompt: 'P' }), A.agent('job').headless({ prompt: 'P' })]`);
+      assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
+      const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);
+      assert(x[0] === 'mine' && x[1] === null && x[2] === 'codex' && /^--agent: unknown agent "nope"/.test(x[3]), 'custom agent, --agent: ' + JSON.stringify(x));
+      // the author: the session that posts (LEARN_SESSION), with the agent it was started with
+      fs.writeFileSync(path.join(home, 'state', 'session.json'), JSON.stringify({ id: 'S1', agent: 'codex', model: 'gpt-z' }));
+      const a = q({}, `return [A.author('S1'), A.author('S2'), A.sessionAgent({ agent: 'codex' }).name]`);
+      assert(JSON.stringify(a) === JSON.stringify([{ agent: 'codex', model: 'gpt-z' }, null, 'codex']), 'author: ' + JSON.stringify(a));
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+    // --agent on the command line: a wrong one stops before anything starts
+    const bad = spawnSync(process.execPath, [BIN, '--agent', 'nope', '--no-open'], { env: ENV, encoding: 'utf8' });
+    assert(bad.status !== 0 && /unknown agent "nope"/.test(bad.stderr), 'bin/learn --agent nope: ' + bad.stderr);
   });
   await test('status light: green, then yellow from 70% of the handoff threshold, red from 90%, with the reason in words; stalled messages and a quiet agent without a meter count too', async () => {
     // the rule itself (app/sysstats.js)
@@ -4258,6 +4305,18 @@ async function main() {
       assert(!/^asked before:/m.test(out), 'a question they got wrong: ' + out);
       out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
+      // "I don't know" with no --key (not graded yet), by the app's button or the question's own option: nothing shown, no repeat
+      const day = path.join(copy, 'topics', 'demo', 'journal', '2026-01-08.jsonl');
+      fs.appendFileSync(day, [
+        { id: '2026-01-08.90', ts: '2026-01-08T12:00:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', text: ':::question\nWhy does momentum help gradient descent through a long narrow ravine?\n- [ ] it damps the zigzag across the ravine and builds speed along it\n- [ ] it makes each step cheaper\n:::' },
+        { id: '2026-01-08.91', ts: '2026-01-08T12:01:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-08.90', idk: true, text: 'I don’t know', topic: 'demo' },
+        { id: '2026-01-08.92', ts: '2026-01-08T12:02:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', text: ':::question\nWhy does weight decay keep the weights of a network small during long training?\n- [ ] each step pulls every weight a little toward zero\n- [ ] the gradient gets smaller\n- [ ] I don\'t know\n:::' },
+        { id: '2026-01-08.93', ts: '2026-01-08T12:03:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-08.92', choice: ['c'], text: 'c) I don\'t know', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      out = post('Back to optimizers.\n\n:::question\nWhy does momentum help gradient descent through a long, narrow ravine?\n:::', '--expect', 'damps the zigzag, builds speed along the ravine');
+      assert(!/^asked before:/m.test(out), 'a question they said they don\'t know (the app\'s button): ' + out);
+      out = post('Back to regularization.\n\n:::question\nWhy does weight decay keep the weights of a network small during long training?\n:::', '--expect', 'each step pulls every weight toward zero');
+      assert(!/^asked before:/m.test(out), 'a question they said they don\'t know (its own option): ' + out);
       // a review prepared ahead (--queue) and a choice with its key are read too (#228: a queued batch
       // of tapped choices re-asked ideas answered right days before, and the check had left them out)
       assert(run(['track', 'demo', 'open', 'Lesson', 'Reviews']).status === 0);

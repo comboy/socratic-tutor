@@ -1,14 +1,21 @@
 // Which CLI agent is the tutor (interactive, in the terminal) and runs background jobs (headless).
 //
-// Default: Claude Code. Another agent can be configured in <data>/config.json:
+// Default: Claude Code. Others, in <data>/config.json:
 //
-//   { "agent": "claude" }                                   (default)
-//   { "agent": { "cmd": "codex", "interactive": ["{prompt}"], "headless": ["exec", "{prompt}"] } }
+//   { "agent": "claude" }        (default) the tutor and the jobs
+//   { "tutorAgent": "codex" }    the tutor only; the jobs stay on "agent"
+//   { "jobAgent": "…" }          the jobs only
+//   "codex" and "gemini" are built in (below); { "cmd": "x", "interactive": ["{prompt}"],
+//   "headless": ["exec", "{prompt}"] } runs any other CLI.
+// `bin/learn --agent codex [--model m]` picks the tutor's agent for one run, without editing JSON.
 //
-// A generic agent has no session ids and no context meter, so handoffs happen by message count
-// (config "handoffMessages", default 80) instead of by tokens. Everything the tutor needs is in
-// AGENTS.md and docs/, so any agent that can run shell commands can tutor.
-// LEARN_CLAUDE overrides the command (tests use test/fake-tutor.mjs, which speaks Claude's flags).
+// Why the tutor has a setting of its own: the learner tries other models as tutors while the
+// maintenance run and its builders, which look after the whole system, stay on Claude (#225).
+// An agent other than Claude has no session ids and no context meter here, so handoffs happen by
+// message count (config "handoffMessages", default 80) instead of by tokens. Everything the tutor
+// needs is in AGENTS.md and docs/, so any agent that can run shell commands can tutor.
+// LEARN_CLAUDE overrides the command (tests use test/fake-tutor.mjs, which speaks Claude's flags);
+// LEARN_CODEX and LEARN_GEMINI the others'.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -25,14 +32,22 @@ function perms(mode, tools) {
   return [...(mode ? ['--permission-mode', mode] : []), ...(tools?.length ? ['--allowedTools', ...tools] : [])];
 }
 
-// The model. config "model" applies to the tutor and the jobs, "tutorModel" / "jobModel" to one
-// side. An alias ("opus", "sonnet") follows the newest of its family, a full id pins one. Unset:
-// whatever Claude Code's default is at the time, which changed under the learner once (they meant
-// everything to run on Opus and found a smaller model had run for a day, 2026-12-02). The model a
-// session actually used is read from its transcript (contextTokens) and shown on the System page
-// next to the one asked for, with a warning when they differ.
-function modelFor(role) {
-  const c = S.config(), m = (role === 'job' ? c.jobModel : c.tutorModel) || c.model;
+// The model. config "tutorModel" / "jobModel" set one side, whatever agent runs it; "model" sets
+// both sides that run the main agent ("agent", default Claude). A side on another CLI (tutorAgent,
+// or `--agent`) doesn't get "model": "opus" means nothing to codex, which then runs its own default.
+// An alias ("opus", "sonnet") follows the newest of its family, a full id pins one. Unset: the
+// agent's default at the time, which changed under the learner once (they meant everything to run
+// on Opus and found a smaller model had run for a day, 2026-12-02). The model a session actually
+// used is read from its transcript (contextTokens; Claude only) and shown on the System page next
+// to the one asked for, with a warning when they differ.
+// A: the agent that side runs (default: the configured one for the role). A command line of one's
+// own ({ "cmd": … }) has no place for a model: null.
+function modelFor(role, A = null) {
+  const c = S.config(), side = role === 'job' ? c.jobModel : c.tutorModel;
+  let main = 'claude'; try { main = resolve(c.agent).name; } catch {}
+  if (!A) try { A = agent(role); } catch {}
+  if (A?.custom) return null;
+  const m = side || ((A?.name || main) === main ? c.model : null);
   return typeof m === 'string' && m.trim() ? m.trim() : null;
 }
 // does a reported model id ("claude-opus-5-5") answer to the one asked for ("opus", "claude-opus-5-5", "opus[1m]")?
@@ -73,18 +88,85 @@ const claude = {
   env: () => ({ ENABLE_CLAUDEAI_MCP_SERVERS: S.config().agentMcp ? undefined : 'false', CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   contextTokens,
   lastActivity,
+  answering,
+  // the model a session runs: the one its transcript reports, else the one it was started with
+  modelOf: sess => contextTokens(sess?.id)?.model || sess?.model || null,
+};
+
+// ---------- other CLIs ----------
+// Neither keeps a transcript this app reads, so: no context meter (handoff by message count), no
+// session ids, no progress lines for a background run (its output is the report). What they need
+// to tutor: run shell commands without anyone approving them (the terminal is unwatched), reach
+// the local server (bin/learn talks to it over 127.0.0.1) and write the data home, which may lie
+// outside the code checkout they run in.
+const inside = (p, dir) => { const r = path.relative(dir, p); return !r.startsWith('..') && !path.isAbsolute(r); };
+const dataDirs = () => [S.ROOT, ...(S.LEARNER_OUTSIDE ? [S.LEARNER] : [])].map(d => S.realish(d)).filter(d => !inside(d, S.realish(S.CODE)));
+// the permission mode a side asks for (config "tutorPermissionMode" / "jobPermissionMode")
+const modeOf = role => { const c = S.config(); return String((role === 'job' ? c.jobPermissionMode : c.tutorPermissionMode) || 'auto'); };
+const FULL = /^(full|bypass|bypassPermissions|yolo|danger-full-access)$/i;
+const readText = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
+
+// Codex (OpenAI's CLI; flags as of codex-cli 0.171). Permissions: by default its workspace-write
+// sandbox with network on (for the local server) and --approve-for-me, which sends what the
+// sandbox would stop to Codex's automatic reviewer instead of a person: the nearest thing to
+// Claude Code's auto mode. "full" (tutorPermissionMode / jobPermissionMode) runs it without a
+// sandbox or approvals, for machines where the sandbox can't start: on Ubuntu 24.04 its bwrap
+// fails ("setting up uid map: Permission denied"), so every command fails; `bin/learn doctor`
+// tries the sandbox and says so (2026-12-10).
+function codexPerms(role) {
+  return FULL.test(modeOf(role)) ? ['--dangerously-bypass-approvals-and-sandbox']
+    : ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'];   // (--approve-for-me sets the sandbox: with -s it is refused)
+}
+const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+const codex = {
+  name: 'codex',
+  cmd: () => process.env.LEARN_CODEX || 'codex',
+  sessions: false,
+  interactive: ({ prompt, model }) => [...modelArgs(model), ...codexPerms('tutor'), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  // `exec` prints its last message on stdout (the report) and its progress on stderr (the log)
+  headless: ({ prompt, model }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
+  contextTokens: () => null,
+  // asked for, else the default in its config.toml (a top-level `model = "…"`)
+  modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
+  // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
+  sandboxProblem(role = 'tutor') {
+    if (FULL.test(modeOf(role))) return null;
+    const r = require('child_process').spawnSync(this.cmd(), ['sandbox', '-c', 'sandbox_mode="workspace-write"', '-c', 'sandbox_workspace_write.network_access=true', 'true'], { encoding: 'utf8', timeout: 20000, cwd: S.CODE });
+    if (r.error || r.status === 0) return null;   // (not found: the check above says so; a codex without `sandbox`: can't tell)
+    const why = `${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').pop();
+    return /unrecognized|unexpected argument|Usage:/i.test(why) ? null : why || `exit ${r.status}`;
+  },
+};
+
+// Gemini CLI (flags as of 0.73). It has no guarded unattended mode: "default" and "auto_edit" stop
+// at every shell command for a person, so the tutor runs in "yolo" (every action allowed; set
+// tutorPermissionMode to another --approval-mode to change it). --skip-trust: an untrusted folder
+// would otherwise stop at a question in a terminal nobody watches.
+const geminiMode = role => { const m = modeOf(role); return /^(default|auto_edit|plan|yolo)$/.test(m) ? m : 'yolo'; };
+const gemini = {
+  name: 'gemini',
+  cmd: () => process.env.LEARN_GEMINI || 'gemini',
+  sessions: false,
+  interactive: ({ prompt, model }) => [...modelArgs(model), '--approval-mode', geminiMode('tutor'), '--skip-trust', ...dataDirs().flatMap(d => ['--include-directories', d]), '-i', prompt],
+  headless: ({ prompt, model }) => [...modelArgs(model), '--approval-mode', geminiMode('job'), '--skip-trust', ...dataDirs().flatMap(d => ['--include-directories', d]), '-p', prompt],
+  env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
+  contextTokens: () => null,
+  modelOf: sess => { if (sess?.model) return sess.model; try { const m = JSON.parse(readText(path.join(os.homedir(), '.gemini', 'settings.json')) || '{}').model; return (typeof m === 'string' ? m : m?.name) || null; } catch { return null; } },
 };
 
 function generic(spec) {
   const fill = (arr, prompt) => (arr || ['{prompt}']).map(a => a.replace('{prompt}', prompt));
   return {
     name: spec.name || spec.cmd,
+    custom: true,
     cmd: () => spec.cmd,
     sessions: false,
     interactive: ({ prompt }) => fill(spec.interactive, prompt),
     headless: ({ prompt }) => fill(spec.headless || spec.interactive, prompt),
     env: () => spec.env || {},
     contextTokens: () => null,
+    modelOf: sess => sess?.model || null,
   };
 }
 
@@ -178,14 +260,40 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
   };
 }
 
-function agent() {
-  const a = S.config().agent;
-  if (!a || a === 'claude') return claude;
-  if (typeof a === 'object' && a.cmd) return a.cmd === 'claude' && !a.interactive ? claude : generic(a);
-  throw new Error(`config.json: unknown agent ${JSON.stringify(a)} (use "claude" or {"cmd": …, "interactive": […], "headless": […]})`);
+const PRESETS = { claude, codex, gemini };
+function resolve(a) {
+  if (!a) return claude;
+  if (typeof a === 'string' && PRESETS[a.trim().toLowerCase()]) return PRESETS[a.trim().toLowerCase()];
+  if (a && typeof a === 'object' && a.cmd) return PRESETS[a.cmd] && !a.interactive ? PRESETS[a.cmd] : generic(a);
+  throw new Error(`unknown agent ${JSON.stringify(a)} (use ${Object.keys(PRESETS).map(n => `"${n}"`).join(', ')} or {"cmd": …, "interactive": […], "headless": […]})`);
 }
-function agentEnv(extra = {}) {
-  const env = { ...process.env, ...agent().env(), ...extra };
+// role: 'tutor' | 'job'. override: a name or spec that wins over config.json (`bin/learn --agent`).
+function agent(role = 'tutor', override = null) {
+  const c = S.config(), a = override || (role === 'job' ? c.jobAgent : c.tutorAgent) || c.agent;
+  try { return resolve(a); } catch (e) { throw new Error(`${override ? '--agent' : 'config.json'}: ${e.message}`); }
+}
+// The agent a tutor session runs, by the name its launcher wrote in state/session.json: it may have
+// been started with `--agent`, or config.json changed since. Unknown name: the configured tutor's.
+function sessionAgent(sess) {
+  const n = sess?.agent, c = S.config();
+  if (!n) return agent('tutor');
+  for (const a of [c.tutorAgent, c.agent, c.jobAgent]) { try { if (a && resolve(a).name === n) return resolve(a); } catch {} }
+  return PRESETS[n] || agent('tutor');
+}
+// Who writes a tutor entry: { agent, model } of the session posting it (LEARN_SESSION, which the
+// launcher gives the tutor), or null for a post from anywhere else (a job, a hand). Kept on the
+// journal entry: with several models tutoring, which one wrote a message is part of the record
+// (the learner, #225), and the model can change under a session (an alias moving on).
+function author(sessionId = process.env.LEARN_SESSION) {
+  if (!sessionId) return null;
+  let sess = null; try { sess = JSON.parse(fs.readFileSync(path.join(S.STATE, 'session.json'), 'utf8')); } catch {}
+  if (!sess || sess.id !== sessionId) return null;
+  const A = sessionAgent(sess);
+  let model = null; try { model = A.modelOf ? A.modelOf(sess) : sess.model || null; } catch {}
+  return { agent: A.name, ...(model ? { model } : {}) };
+}
+function agentEnv(extra = {}, A = agent()) {
+  const env = { ...process.env, ...A.env(), ...extra };
   for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];   // undefined: not passed on
   return env;
 }
@@ -242,6 +350,26 @@ function lastActivity(id) {
   const sub = path.join(f.replace(/\.jsonl$/, ''), 'subagents');
   try { for (const n of fs.readdirSync(sub)) if (n.endsWith('.jsonl')) { try { t = Math.max(t, fs.statSync(path.join(sub, n)).mtimeMs); } catch {} } } catch {}
   return t;
+}
+
+// Is the model answering something right now? The transcript's last line says, when it can be
+// read: a user line (a tool's result, a message, a background task's notice) is what the model is
+// answering, so it is at work however long it has been silent (a long term page is written as one
+// block, 20-60 s with no line). -> true / false, or null when unknown (no transcript, another CLI)
+function answering(id) {
+  const f = findTranscript(id);
+  if (!f) return null;
+  try {
+    const fd = fs.openSync(f, 'r'), size = fs.fstatSync(fd).size, n = Math.min(size, 256e3), buf = Buffer.alloc(n);
+    fs.readSync(fd, buf, 0, n, size - n); fs.closeSync(fd);
+    const lines = buf.toString('utf8').split('\n').filter(l => l.trim());
+    for (let i = lines.length - 1; i >= 0; i--) {
+      let d; try { d = JSON.parse(lines[i]); } catch { continue; }
+      if (d.type === 'user') return true;
+      if (d.type === 'assistant') return false;
+    }
+  } catch {}
+  return null;
 }
 
 // What a session has used so far, summed over its transcript (and its subagents' transcripts):
@@ -309,4 +437,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { agent, agentEnv, contextTokens, lastActivity, modelFor, modelMatches };
+module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, PRESETS };

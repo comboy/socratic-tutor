@@ -49,8 +49,11 @@ function replyWaits(J, since = 0) {
   for (const x of lesson) if (x.e.track) seen[S.trackOf(x.e)]?.push(x);
   for (const k in seen) seen[k].sort((p, q) => (p.at < q.at ? -1 : p.at > q.at ? 1 : 0));
   const lastBy = (list, ts) => { let lo = 0, hi = list.length; while (lo < hi) { const m = (lo + hi) >> 1; if (list[m].at <= ts) lo = m + 1; else hi = m; } return list[lo - 1] || null; };
-  // a pick graded by the app from the question's key is answered as it arrives: the verdict is its reply
-  const keyGraded = new Map(J.filter(e => e.kind === 'grade' && e.by === 'key' && e.target).map(e => [e.target, e.ts]));
+  // a pick on a queued review, graded by the app from the question's key, is answered as it arrives:
+  // the verdict is its reply. A pick on the lesson's own question still waits for the tutor's next
+  // step (session.js unanswered), so that wait stays counted
+  const queued = new Set(J.filter(e => e.queue).map(e => e.id));
+  const keyGraded = new Map(J.filter(e => e.kind === 'grade' && e.by === 'key' && e.target && queued.has(e.questionId)).map(e => [e.target, e.ts]));
   const rows = [];
   lesson.forEach(({ e: u }, i) => {
     if (u.role !== 'user' || Date.parse(u.ts) < since) return;
@@ -264,7 +267,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
   const now = Date.now(), today = S.localDate(), midnight = new Date(new Date().setHours(0, 0, 0, 0)).getTime(), weekAgo = now - 7 * 86400e3;
   const cfg = S.config();
   const sess = T.readSession(), live = T.launcherAlive(sess);
-  const A = require('./agent').agent();
+  const A = live ? require('./agent').sessionAgent(sess) : require('./agent').agent('tutor');
   let usage = null;
   try { usage = live && A.usage ? A.usage(sess.id) : null; } catch {}
   if (usage?.partial) warmUsage(A, sess.id);
@@ -338,7 +341,8 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       phase: status.phase || 'offline', launcher: !!status.launcher, health: status.health || null, context: status.context || null,
       agent: A.name, meter: !!A.usage,
       // asked: the model config.json asks for (app/agent.js modelFor), set when this session started
-      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null,
+      // runs: the model of an agent without a transcript to report it (codex: asked for, or its config's default)
+      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null, runs: A.sessions ? null : (() => { try { return A.modelOf?.(sess) || null; } catch { return null; } })(),
         modelDiffers: !!(sess.model && status.context?.model && !require('./agent').modelMatches(sess.model, status.context.model)),
         guideChangedAt: (g => g && g > sess.startedAt ? g : null)(guideChanged()) } : null,
       limits: { handoffTokens: T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },

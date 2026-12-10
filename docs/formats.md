@@ -637,14 +637,18 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   running and the agent quiet this long, the server replaces the tutor with a fresh session
   (three times as long for an agent whose activity can't be read). `app/session.js` and
   `app/server.js` have the reasons.
-- `agent`: `"claude"` (default) or `{ "cmd": "codex", "interactive": ["{prompt}"], "headless":
-  ["exec", "{prompt}"] }` for any other CLI agent (see `app/agent.js`).
-- `model`: the model of the tutor and of the background jobs, passed as `--model` (Claude only).
-  An alias (`"opus"`, `"sonnet"`) follows the newest of its family; a full id pins one.
-  `tutorModel` / `jobModel` set one side. Unset: Claude Code's default at the time, which can
-  change under you. A fresh tutor (a handoff) reads it again; `bin/learn -- --model x` wins for
-  that run. The System page shows the model each session and job actually reported, in red when
-  it isn't the one asked for.
+- `agent`: the CLI agent of the tutor and the background jobs: `"claude"` (default), `"codex"`,
+  `"gemini"`, or `{ "cmd": "x", "interactive": ["{prompt}"], "headless": ["exec", "{prompt}"] }`
+  for any other (see `app/agent.js`). `tutorAgent` / `jobAgent` set one side, e.g.
+  `"tutorAgent": "codex"` to try another model as tutor while the maintenance runs stay on Claude;
+  `bin/learn --agent codex` does it for one run. A fresh tutor reads them again.
+- `model`: the model of the tutor and the background jobs, passed as `--model`, for the sides that
+  run the main agent (`agent`; a side on another CLI runs that CLI's own default). An alias
+  (`"opus"`, `"sonnet"`) follows the newest of its family; a full id pins one. `tutorModel` /
+  `jobModel` set one side, whatever agent it runs. Unset: the agent's default at the time, which
+  can change under you. A fresh tutor (a handoff) reads it again; `bin/learn --model x` (or
+  `bin/learn -- --model x`) wins for that run. The System page shows the model each session and
+  job actually reported, in red when it isn't the one asked for.
 - `handoffTokens`: context size at which the tutor hands over to a fresh session (Claude only).
   `handoffMessages`: the same, by tutor message count, for agents without a context meter.
 - `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of the one
@@ -657,7 +661,11 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   default both run in Claude Code's auto mode (`--permission-mode auto`: any tool, risky actions
   blocked, no prompts; see `app/agent.js`). `tutorPermissionMode` / `jobPermissionMode` pick
   another mode, `tutorTools` / `jobTools` add an `--allowedTools` list, and `"ask"` leaves the
-  tutor to Claude Code's own settings.
+  tutor to Claude Code's own settings. Codex: by default its sandbox with network on and
+  `--approve-for-me` (its automatic reviewer instead of a person); `"full"` runs it without
+  sandbox or approvals, for a machine where the sandbox can't start (`bin/learn doctor` tries
+  it). Gemini CLI: `"yolo"` (every action allowed: its other modes stop for a person at each
+  shell command), or another `--approval-mode`.
 
 
 ### pages/<name>.md (optional)
@@ -769,7 +777,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   on screen and shown right after their next send, unless its `replyTo` is an `ask` or `action`
   of theirs in its thread, not replied to yet (they wait on it; not a "skip" on a review question). `queueState` in `web/js/journal.js` replays which
   are shown, held or closed, and where each stands in the conversation; `shownOrder` gives the
-  journal in the order the learner saw it)
+  journal in the order the learner saw it). `agent`, `model` (on what a tutor session posts, a
+  message and its grade): the CLI and the model that wrote it, `"claude"` / `"claude-opus-5-5"`
+  (the model the session's transcript reports, else the one it was started with; `app/agent.js`
+  `author`). Shown on the message time's tooltip. Entries from before 2026-12-10 have neither.
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
   closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `by: "key"`
   and `right` (the key's letters) on a grade the server wrote from a choice question's key, right
@@ -779,7 +790,7 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   grade on the same message replaces the verdict, skill and note but not the moment of the check:
   whatever counts or shows grades reads `finalGrades` in `web/js/journal.js`, one per message),
   `level` (`skill`, `from`, `to`, `reason`),
-  `session` (a divider; `handoff`)
+  `session` (a divider; `handoff`; `agent` and, when known, `model`: which tutor started)
 - `correction` (`target`, `newText`, `note`, `question`, optional `expect`, `answerKey`): the tutor put a
   message of its own right (`bin/learn post --corrects`). Never an edit: the original line stays.
   Readers go through `applyCorrections` (`web/js/journal.js`; `S.readJournal` and the UI do), which

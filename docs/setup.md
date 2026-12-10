@@ -31,9 +31,23 @@ before it starts. Start there.
   mode (auto mode may not exist on every plan or provider), set `"tutorPermissionMode"` and
   `"jobPermissionMode"` in `data/config.json` to a mode that's available (e.g. `"acceptEdits"`), and
   tell the user the tutor may then stop for permission prompts in the terminal.
-- A different agent (Codex, Gemini CLI, …): set `"agent"` in `data/config.json` as described in
-  `docs/formats.md`. Check that it can run shell commands non-interactively; the tutor's whole loop
-  is shell commands (`docs/protocol.md`).
+- A different agent (Codex, Gemini CLI, …): see "Another model as tutor" below. Check that it can
+  run shell commands non-interactively; the tutor's whole loop is shell commands (`docs/protocol.md`).
+
+## Another model as tutor
+
+Codex and Gemini CLI are built in. `bin/learn --agent codex` (optionally `--model <id>`) runs the
+tutor on it for this run; `"tutorAgent": "codex"` (and `"tutorModel"`) in `data/config.json`
+keeps it, and takes effect at the next "Fresh tutor". The background jobs ("I'm going away")
+stay on `"agent"` (Claude by default) unless `"jobAgent"` says otherwise, and `"model"` applies
+only to the agent named by `"agent"`. Each tutor message records the agent and model that wrote
+it (the tooltip on its time; the System page shows the session's). `bin/learn doctor` checks the
+CLI, its login and, for Codex, whether its sandbox can start: on Ubuntu 24.04 it can't (AppArmor
+restricts the user namespaces its bwrap needs), and then `"tutorPermissionMode": "full"` runs
+Codex without a sandbox, a choice for the person whose machine it is. Gemini always runs with
+`--approval-mode yolo`, its only unattended mode. Neither has a context meter here, so the tutor
+is replaced after `"handoffMessages"` (80) messages instead.
+The listen address and port are `"host"` and `"port"` (below, "Running on a server").
 
 ## Running on a server
 

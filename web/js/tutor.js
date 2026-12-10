@@ -12,7 +12,7 @@ import { app, fetchT } from './app.js';
 const PHASES = {
   listening: ['on', t('Tutor ready'), t('The tutor is listening for your next message.')],
   thinking: ['think', t('Tutor is thinking'), t('Your message was picked up; a reply is being written.')],
-  handoff: ['swap', t('Switching tutor…'), t('A fresh tutor session is taking over (the old one saved its notes). Messages you send now are queued for it.')],
+  handoff: ['swap', t('Switching tutor…'), t('A fresh tutor session is taking over. Messages you send now are queued for it.')],
   starting: ['think', t('Tutor starting…'), t('The tutor session is starting up and reading its notes.')],
   offline: ['off', t('Tutor offline'), t('No tutor is listening. Messages are queued until one is.')],
 };
@@ -83,7 +83,7 @@ export async function handoff(force) {
     const r = await fetchT('/api/handoff', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ topic: app.topic?.slug, force }) });
     const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
     if (!r.ok) throw new Error(j.error);
-    note = j.mode === 'now' ? t('Restarting the tutor now.') : t('Asked the tutor to save its notes and hand off. Takes about a minute.');
+    note = j.mode === 'now' ? t('Restarting the tutor now.') : t('A fresh tutor takes over as soon as this one has finished its current reply (usually at once).');
   } catch (e) { note = t('Could not switch: {error}', { error: ts(e.message) }); if (!pop) alert(note); }
   if (pop) fillPopover();
 }
@@ -94,7 +94,7 @@ function fillPopover() {
   const [cls, text, desc] = phaseInfo(s);
   const busy = s.phase === 'handoff';
   const hl = ['listening', 'thinking', 'offline'].includes(s.phase) ? healthOf(s) : OK;
-  // what the restart is for decides which button is the main one: a tutor that doesn't answer can't save notes first
+  // what the restart is for decides which button is the main one: a tutor that doesn't answer never finishes its reply
   const stuck = hl.reasons.some(r => r.level === 'now' && !/^context/.test(r.short));
   pop.replaceChildren(
     h('div', { class: 'pop-h ' + cls + (hl.level !== 'ok' && s.phase === 'listening' ? ' light-' + hl.level : '') }, h('span', { class: 'dot' }), h('b', { text }), h('span', { class: 'spacer' }),
@@ -116,8 +116,8 @@ function fillPopover() {
         h('a', { href: `#/${app.topic.slug}/system/status`, id: 'sysLink', onclick: () => closePopover() }, t('System status')), t(': tokens used, reply times, delivery.')) : null,
       note ? h('div', { class: 'pop-note', text: note }) : null),
     s.launcher ? h('div', { class: 'pop-f' },
-      h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('The tutor saves its notes, then a new session continues where it left off'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')),
+      h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), disabled: busy, title: t('For a stuck tutor: restart immediately without waiting for notes. Unanswered messages are sent again.'),
-        onclick: () => { if (confirm(t('Restart the tutor right now, without letting it save notes first?'))) handoff(true); } }, t('Restart now'))) : '');
+      h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), disabled: busy, title: t('For a stuck tutor: restart immediately, even in the middle of a reply. Unanswered messages are sent again.'),
+        onclick: () => { if (confirm(t('Restart the tutor right now, even in the middle of a reply?'))) handoff(true); } }, t('Restart now'))) : '');
 }

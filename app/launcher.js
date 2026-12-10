@@ -23,22 +23,26 @@ const BIN = path.join(S.CODE, 'bin', 'learn');
 const rel = p => { const r = path.relative(S.CODE, p); return r.startsWith('..') ? p : r; };
 const bin = rel(BIN);
 
-function prompts(kind, topic, url, prevTokens) {
+// quick: the previous session was stopped without being asked to write its hand-over notes (the
+// learner's "Fresh tutor", a stuck tutor, the watchdog). A: the agent (another CLI than Claude may
+// have no way to run a command in the background).
+function prompts(kind, topic, url, prevTokens, { quick = false, A = null } = {}) {
   const read = `Read docs/protocol.md (the loop, short) and docs/method.md (how to teach).`;
   const quiet = `Keep terminal output minimal: everything the learner should read goes through \`${bin} post\`.`;
   // the learner's language and audience (config.json): said in the first prompt, so even the first words posted are right
   const who = S.learnerBrief() ? `\n${S.learnerBrief()}` : '';
-  if (kind === 'resume') return `The learning web UI was restarted (${url}). Re-read docs/protocol.md if you need to, then re-arm the listener: run \`${bin} wait\` in the background, and continue the tutoring loop.`;
-  if (kind === 'handoff' && topic) return `Web tutoring mode, HANDOFF. You replace a previous tutor session for this learner that was ended to free up context${prevTokens ? ` (it had used ~${Math.round(prevTokens / 1000)}k tokens)` : ''} or to switch topic. The learner is in the browser at ${url} and should notice as little as possible.
+  const fg = A && A.name !== 'claude' ? `\nWherever the docs say to run \`${bin} wait\` in the background: if your shell tool can't run a command in the background and come back to you when it ends, run it in the foreground. It returns when the learner writes, however long that takes; then reply and run it again.` : '';
+  if (kind === 'resume') return `The learning web UI was restarted (${url}). Re-read docs/protocol.md if you need to, then re-arm the listener: run \`${bin} wait\` in the background, and continue the tutoring loop.${fg}`;
+  if (kind === 'handoff' && topic) return `Web tutoring mode, HANDOFF. You replace a previous tutor session for this learner that was ended ${quick ? 'at once (the learner asked for a fresh tutor, or it had stopped answering)' : `to free up context${prevTokens ? ` (it had used ~${Math.round(prevTokens / 1000)}k tokens)` : ''} or to switch topic`}. The learner is in the browser at ${url} and should notice as little as possible.
 ${read} ${quiet}
-Topic: ${topic}. Run \`${bin} resume ${topic}\`: it prints the notes the previous tutor just saved, the skill tree, the pending question with its rubric, open notes and the last messages. Use \`${bin} grep\`/\`show\` for anything older.
-Do NOT greet, recap or post anything now. Messages the old tutor didn't answer are already queued for you. Just start \`${bin} wait\` in the background and continue the loop when it returns.${who}`;
+Topic: ${topic}. Run \`${bin} resume ${topic}\`: it prints ${quick ? 'the hand-over notes (the previous tutor did not update them: when they are older than its session, `resume` says so and shows that session\'s messages instead)' : 'the notes the previous tutor just saved'}, the skill tree, the pending question with its rubric, open notes and the last messages. Use \`${bin} grep\`/\`show\` for anything older.
+Do NOT greet, recap or post anything now. Messages the old tutor didn't answer are already queued for you. Just start \`${bin} wait\` in the background and continue the loop when it returns.${quick ? ` Once you have replied to what is waiting, bring "Resume here" in progress.md up to date as part of your bookkeeping (docs/protocol.md, "Topic switch and handoff").` : ''}${fg}${who}`;
   // fresh start: idle until the learner sends something. The browser decides which topic (and
   // whether they want a recap: the "welcome back" bar sends an action); the tutor loads a topic
   // only when a message for it arrives.
   return `Web tutoring mode, started by bin/learn. The learner is in the browser at ${url}${S.listTopics().length ? '' : '; there are no topics yet, they create one there'}.
 ${read} ${quiet}
-Start \`${bin} wait\` in the background now and post nothing until the learner writes. When a message arrives, \`wait\` says which topic it is for: run \`${bin} resume <topic>\` first (once per topic), then reply. A START message means a new topic: follow docs/bootstrap.md.${who}`;
+Start \`${bin} wait\` in the background now and post nothing until the learner writes. When a message arrives, \`wait\` says which topic it is for: run \`${bin} resume <topic>\` first (once per topic), then reply. A START message means a new topic: follow docs/bootstrap.md.${fg}${who}`;
 }
 
 async function ensureServer() {
@@ -89,7 +93,9 @@ async function stop(child) {
   await exited;
 }
 
-async function start({ topic: openTopic, resume, open = true, claudeArgs = [] }) {
+// agentName / modelName: `bin/learn --agent codex --model …`, this run only (config.json "tutorAgent" / "tutorModel" otherwise)
+async function start({ topic: openTopic, resume, open = true, claudeArgs = [], agentName = null, modelName = null }) {
+  agent('tutor', agentName);   // (a wrong --agent stops here, before anything starts)
   S.ensureHome();
   const startedServer = await ensureServer();
   const url = `${Acc.localUrl()}/${openTopic ? '#/' + openTopic : ''}`;
@@ -139,23 +145,26 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [] })
     try { await ensureServer(); } catch {}
   }, 5000).unref();
 
-  const A = agent();
   T.clearHandoff();
   const prev = T.readSession();
-  let kind = resume && A.sessions ? 'resume' : 'fresh', prevTokens = null;
+  let kind = resume && agent('tutor', agentName).sessions ? 'resume' : 'fresh', prevTokens = null, quick = false;
   for (;;) {
+    // The agent and its model, read again for every fresh tutor: a change to config.json
+    // ("tutorAgent", "tutorModel"; app/agent.js) takes effect at the next "Fresh tutor". --agent /
+    // --model given to bin/learn win for this run; a --model after `bin/learn --` wins over all.
+    let A; try { A = agent('tutor', agentName); } catch (e) { console.error('learn: ' + e.message); return shutdown(1); }
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
-    // config "model" / "tutorModel" (app/agent.js modelFor), read again for every fresh tutor; a
-    // --model given after `bin/learn --` wins
-    const model = A.sessions && !claudeArgs.includes('--model') ? modelFor('tutor') : null;
-    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, prompt: prompts(kind, topic, url, prevTokens) }), ...claudeArgs];
+    const model = claudeArgs.includes('--model') || claudeArgs.includes('-m') ? null : modelName || modelFor('tutor', A);
+    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, prompt: prompts(kind, topic, url, prevTokens, { quick, A }) }), ...claudeArgs];
     // move the prompt (last arg of interactive()) after any extra args
     if (claudeArgs.length) args.push(args.splice(args.length - claudeArgs.length - 1, 1)[0]);
-    if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}) }]);
+    // (which agent and model, for the divider's tooltip in the thread: the model asked for, or the agent's own default when it says)
+    const runs = model || (A.name === 'claude' ? null : A.modelOf?.({}) || null);
+    if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}) }]);
     const startedAt = Date.now();
-    const run = runOnce(A.cmd(), args, agentEnv({ LEARN_SESSION: id }));
+    const run = runOnce(A.cmd(), args, agentEnv({ LEARN_SESSION: id }, A));
     current = run.child;
-    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}) });
+    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), ...(quick ? { quick: true } : {}) });
     const r = await run.done;
     if (r.error) {
       console.error(`learn: could not start ${A.cmd()}: ${r.error.message}` + (r.error.code === 'ENOENT'
@@ -173,8 +182,23 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
 
     // ---- handoff: let the tutor's last tool call return, stop it, start a fresh one
     const h = r.handoff;
+    // "Fresh tutor" (idle): wait until the tutor is between replies, so no reply or bookkeeping of
+    // its is cut: listening again, and (when its activity can be read) quiet for 20 s with its
+    // transcript's last line its own (not a tool's result it is still answering: writing a term
+    // page is one silent block of up to a minute), or quiet for 90 s whatever the last line. A
+    // tutor re-arms `wait` right after posting and does its bookkeeping after that. At most three
+    // minutes: a tutor that never gets there is stuck. A message it picks up meanwhile is
+    // answered by it, or requeued below. (The 2026-12-10 review: 20 s of quiet alone cut term pages.)
+    const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
+    if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null;) {
+      const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
+      if (quiet && T.listeners().some(l => l.session === id)) break;
+      await sleep(500);
+    }
     prevTokens = T.contextTokens(id)?.tokens || null;
-    if (!h.force) await sleep(1500);
+    // stopped without being asked to write its notes: the next tutor is told (prompts above), and `resume` shows what came after them
+    quick = !!(h.force || h.idle);
+    if (!h.force && !h.idle) await sleep(1500);
     await stop(run.child);
     T.killListeners();
     if (h.topic && S.listTopics().includes(h.topic)) topic = h.topic;
