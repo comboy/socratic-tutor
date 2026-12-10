@@ -29,10 +29,10 @@ html.phone.readonly #themeBtn { display: inline-grid; order: 2; }   /* (a read-o
 html.phone .ro-badge { order: 2; height: 34px; line-height: 32px; padding: 0 8px; }
 html.phone .ro-badge .ro-more { display: none; }
 html.phone .views { order: 3; flex: 1 0 100%; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); padding: 2px; }
-html.phone .views button { height: 40px; padding: 0 1px; flex-direction: column; justify-content: center; gap: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; }
-html.phone .views button .ico { display: inline-block; width: 16px; height: 16px; }
+html.phone .views a { height: 40px; padding: 0 1px; flex-direction: column; justify-content: center; gap: 1px; font-size: 10.5px; min-width: 0; overflow: hidden; }
+html.phone .views a .ico { display: inline-block; width: 16px; height: 16px; }
 html.phone .views .count { margin: 0; font-size: 9.5px; position: absolute; transform: translate(14px, -9px); }
-html.phone .views button { position: relative; }
+html.phone .views a { position: relative; }
 /* writing on the phone, the keyboard takes half the screen: the views give their row to the text */
 html.phone body:has(#composer textarea:focus) .views { display: none; }
 
@@ -115,8 +115,8 @@ html.phone .box-h .sub { display: none; }
 @media (min-width: 601px) {
   html.phone .topic-pick { flex: 0 1 160px; }
   html.phone .views { order: 1; flex: 1 1 auto; min-width: 0; display: flex; padding: 2px; }
-  html.phone .views button { flex: 1 1 0; flex-direction: row; height: 30px; font-size: 12.5px; padding: 0 4px; }
-  html.phone .views button .ico { display: none; }   /* (the words say more, as on a narrow desktop) */
+  html.phone .views a { flex: 1 1 0; flex-direction: row; height: 30px; font-size: 12.5px; padding: 0 4px; }
+  html.phone .views a .ico { display: none; }   /* (the words say more, as on a narrow desktop) */
   html.phone .views .count { position: static; transform: none; margin-left: -2px; font-size: 11px; }
   html.phone .box-q { max-height: 22vh; }
   html.phone .box-f { flex-wrap: nowrap; }

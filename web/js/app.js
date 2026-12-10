@@ -5,7 +5,7 @@
 import { t, tn, LANG, AUDIENCE } from './i18n.js';
 // A read-only copy (bin/learn readonly): readonly.js answers the requests, RO leaves out the writing.
 import { RO, markReadOnly } from './readonly.js';
-import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip } from './util.js';
+import { h, $, $$, store, phoneWanted, phoneLayout, onPhone, flatSkills, levelOf, overall, meter, levelScale, fmtLevel, LEVEL_NAMES, relDays, derive, daysAgo, lvClass, lvChip, navLink, forBrowser } from './util.js';
 import { configure, linkTerms } from './rich.js';
 import { roundState } from './rounds.js';
 import { topicTips, termMatcher } from './terms.js';
@@ -117,7 +117,7 @@ function showTopic(t, keepJournal = false) {
 // The Questions button says how many kept questions are still open (the same number the wiki's
 // main page shows): a plain grey count, not a badge, since nothing here asks for attention.
 function renderViewCounts() {
-  const b = $('.views button[data-view="questions"]');
+  const b = $('.views a[data-view="questions"]');
   if (!b) return;
   const n = (app.topic?.notes?.items || []).filter(x => x.kind === 'question' && x.status !== 'done').length;
   b.querySelector('.count')?.remove();
@@ -248,7 +248,7 @@ async function route() {
   // #/new?goal=…: the new-topic page (also the first screen when there are no topics)
   if ((/^new(\?|$)/.test(hash) && !RO) || !app.topics.length) {
     app.view = 'new';
-    $$('.views button').forEach(b => b.classList.remove('on'));
+    $$('.views a').forEach(b => b.classList.remove('on'));
     document.body.dataset.view = 'new';
     document.body.classList.toggle('no-topics', !app.topics.length);
     renderTopicSel();
@@ -276,7 +276,8 @@ async function route() {
   if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
-  $$('.views button').forEach(b => b.classList.toggle('on', b.dataset.view === view));
+  // the top bar's views are links to this topic's (#212: Ctrl/⌘-click opens one in a new tab)
+  $$('.views a').forEach(b => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('href', hrefTo(b.dataset.view)); });
   $('#systemBtn')?.classList.toggle('on', VIEWS[view] === system);
   $('#awayBtn')?.classList.toggle('here', view === 'waiting');
   document.body.dataset.view = view;
@@ -593,7 +594,7 @@ async function boot() {
   markReadOnly();
   hydrateIcons();
   $('#topicSel').addEventListener('change', e => { location.hash = e.target.value === '__new' ? '#/new' : `#/${e.target.value}/${app.view === 'new' ? 'learn' : app.view}`; });
-  $$('.views button').forEach(b => b.addEventListener('click', () => go(b.dataset.view)));
+  $$('.views a').forEach(b => b.addEventListener('click', e => { if (forBrowser(e)) return; e.preventDefault(); go(b.dataset.view); }));
   $('#searchBtn').addEventListener('click', openSearch);
   $('#status').addEventListener('click', togglePopover);
   // a page, not a popover: the System page (system.js), on the tab used last; again = back

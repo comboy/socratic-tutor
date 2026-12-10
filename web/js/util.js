@@ -17,13 +17,17 @@ export const isSendKey = ev => ev.key === 'Enter' && (ev.metaKey || ev.ctrlKey) 
 // and "Open link in new tab" open it in a new tab (#202, docs/design.md). A plain click does what
 // the button did (onclick: the app's own way there, which keeps the side panel and the history
 // right); a click with a modifier is the browser's.
-export function navLink(href, { onclick, class: cls = '', ...attrs } = {}, ...kids) {
+// (shift: true when Shift-click has a meaning of the app's there, as in search's "in the side panel")
+export function navLink(href, { onclick, shift = false, class: cls = '', ...attrs } = {}, ...kids) {
   return h('a', { ...attrs, href, class: (cls + ' navlink').trim(), onclick: e => {
-    if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+    if (forBrowser(e, !shift)) return;
     e.preventDefault();
     onclick?.(e);
   } }, ...kids);
 }
+// Is this click on a link the browser's (a new tab: Ctrl, ⌘ on a Mac, the middle button; Alt; a new
+// window: Shift, unless the app gives Shift a meaning there)?
+export const forBrowser = (e, shiftToo = true) => !!(e.button || e.ctrlKey || e.metaKey || e.altKey || (shiftToo && e.shiftKey));
 // A phone (docs/design.md, "A phone is for short things"). Two questions, kept apart:
 // - the layout (html.phone, set in index.html before the first paint and kept current by app.js):
 //   a narrow window, or a phone turned sideways: a touch screen whose short side is a phone's.
