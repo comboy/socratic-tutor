@@ -118,7 +118,8 @@ export function derive(topic) {
     // panels) leaves it out (journal.js queueState)
     if (e.queue || e.hold || e._held) e._held = qs.hidden.has(e.id);
     // corrections made before the learner saw it change nothing they read: no "Corrected" line for them (#214)
-    if (e.corrected || e._unseen) e._unseen = qs.unseen.get(e.id) || 0;
+    // (a correction post marked unseen leaves no `corrected`, only `fixed`: its draft is in `versions` all the same)
+    if (e.corrected || e.fixed || e._unseen) e._unseen = qs.unseen.get(e.id) || 0;
     const t = tags[e.id];
     e._skills = [...new Set([...(e.skills || []), ...(t || [])].map(String))];
     e._meta = meta.has(e.id);
