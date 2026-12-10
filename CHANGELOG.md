@@ -10,6 +10,7 @@ history has the details.
   app ask first whether they are your answer or a remark, so a remark no longer closes it.
 - **The phone, again.** A big Send and no row of small buttons. The "reviews or reading?" choice
   comes when you open the phone, and reviews are no longer stuck behind a question at the desk.
+  The topic's name fits in the top bar, the answer box's header is one row, its hints one line.
 - **Known stays known.** The tutor sees what you have already shown and is warned before asking
   it again; reviews go to real gaps.
 - **Notebook: Recaps and Books.** One place with each chapter's summaries, and a reading list
