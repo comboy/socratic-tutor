@@ -447,11 +447,24 @@ const routes = {
   // The app opened on the phone (web/js/app.js phoneOpened): the tutor is told, if one listens on
   // this topic, so it can prepare reviews before they ask. Not more than once an hour a topic,
   // and not when their last message, within the hour, came from the phone (it knows).
+  // And the journal says so, when it doesn't yet (its last send came from the computer): from
+  // here on only thread b's questions hold b's reviews and replies back, as the phone shows b
+  // alone (a { kind: "tag", tag: "phone" } entry; web/js/journal.js queueState, #220). A send from
+  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.)
   'POST /api/phone-open': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
+    let marked = false;
+    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) {
+      primeSeen(b.topic);
+      const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'phone' }]);
+      announce(b.topic, saved);
+      marked = true;
+      log(`phone-open ${b.topic}: ${saved[0].id} on the phone`);
+    }
+    if (b.mark) return { told: false, marked, why: 'only the mark' };
     // (retry: nobody heard it, so the app may say it again the next time it comes to the front)
-    const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, why: w, retry });
+    const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, marked, why: w, retry });
     if (now - (phoneTold.get(b.topic) || 0) < 3600e3) return why('told less than an hour ago');
     const sess = T.readSession();
     // (another topic's tutor would read a notice of this one as a topic switch)
@@ -463,7 +476,7 @@ const routes = {
     S.enqueue(T.phoneOpenEntry(b.topic));
     status.noticeAt = now;   // computeStatus: the tutor preparing for it is not "offline"
     log(`phone-open ${b.topic}: the tutor is told`);
-    return { told: true };
+    return { told: true, marked };
   },
   'POST /api/picked': async (req) => {
     const b = await readBody(req);
