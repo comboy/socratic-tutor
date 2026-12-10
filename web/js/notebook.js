@@ -39,7 +39,7 @@ export function render(center, _app, args) {
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view notebook' },
     h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !LEFT_OUT.has(id)).map(([id, label, ic]) =>
-      h('button', { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
+      navLink(hrefTo('notebook', id), { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
     body));
   P[page](body, arg);
 }
@@ -87,7 +87,7 @@ const P = {
       const lv = levelOf(s.node);
       s0.append(h('div', { class: `wsk depth-${s.depth}` + (lv === 0 ? ' fog' : '') },
         h('div', { class: 'wsk-head' }, lvChip(lv),
-          h('button', { class: 'gl-name', onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name),
+          navLink(hrefTo('wiki', 'skill', s.id), { class: 'gl-name', onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name),
           meter(lv)),
         s.summary && s.depth > 0 ? rich(s.summary, 'wsk-sum hl-scope') : null));
     }

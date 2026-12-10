@@ -14,10 +14,10 @@
 //    used to list those here; they are on that page now, counted on the away button). Then, when the
 //    code repo's remote has a newer version (app/update.js), what changed and the button that
 //    updates; the gear and the tab carry a dot (no number: it is news, not a problem).
-import { h, $, store, fmtTime, fmtDate, MOD } from './util.js';
+import { h, $, store, fmtTime, fmtDate, MOD, navLink } from './util.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
 import { icon } from './icons.js';
-import { app, go, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, waitingCount, waitingAny, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
+import { app, go, hrefTo, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, waitingCount, waitingAny, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
@@ -38,7 +38,7 @@ export function render(center, _app, args) {
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view tell system' },
     h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.map(([id, label, ic]) =>
-      h('button', { class: 'tab' + (tab === id ? ' on' : ''), id: 'tellTab-' + id, title: TIPS[id], onclick: () => go('system', id) }, icon(ic), label)))),
+      navLink(hrefTo('system', id), { class: 'tab' + (tab === id ? ' on' : ''), id: 'tellTab-' + id, title: TIPS[id], onclick: () => go('system', id) }, icon(ic), label)))),
     body));
   tabMark();
   leaveTab();

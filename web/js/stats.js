@@ -1,6 +1,6 @@
 // Statistics: activity, time, checks, level history, freshness per skill (the Notebook's Progress tab).
-import { h, flatSkills, levelOf, overall, skillById, levelBar, lvChip, fmtLevel, fmtDate, relDays, daysAgo } from './util.js';
-import { app } from './app.js';
+import { h, flatSkills, levelOf, overall, skillById, levelBar, lvChip, fmtLevel, fmtDate, relDays, daysAgo, navLink } from './util.js';
+import { app, hrefTo } from './app.js';
 import { openDock } from './panels.js';
 import { t, tn, LOCALE } from './i18n.js';
 /* global d3 */
@@ -71,7 +71,7 @@ export function statsBody(into) {
     box.style.padding = '0';
     const tbl = h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ...[t('Skill'), t('Level'), t('Checks'), t('Last checked'), t('Last taught')].map(x => h('th', { text: x })))),
       h('tbody', {}, ...rows.map(r => h('tr', { class: r.lv === 0 ? 'fog' : '' },
-        h('td', {}, h('button', { class: 'linkish', text: `${r.s.id} ${r.s.name}`, onclick: () => openDock('skill', r.s.id) })),
+        h('td', {}, navLink(hrefTo('wiki', 'skill', r.s.id), { class: 'linkish', text: `${r.s.id} ${r.s.name}`, onclick: () => openDock('skill', r.s.id) })),
         h('td', {}, h('span', { class: 'lvcell' }, lvChip(r.lv), levelBar(r.lv))),
         h('td', { text: r.n || '—' }),
         h('td', { text: r.last ? relDays(r.last) : '—' }),
