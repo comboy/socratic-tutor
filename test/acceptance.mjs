@@ -1135,7 +1135,7 @@ async function main() {
   const cardState = sel => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el && { live: el.classList.contains('live'), answered: el.classList.contains('answered'), multi: el.classList.contains('multi'),
     cards: [...el.querySelectorAll('.choice')].map(b => b.dataset.c + (b.classList.contains('on') ? '+on' : '') + (b.classList.contains('picked') ? '+picked' : '') + (b.classList.contains('right') ? '+right' : '') + (b.classList.contains('wrong') ? '+wrong' : '') + (b.disabled ? '' : '+live')).join(' '),
     send: el.querySelector('.choice-send')?.textContent || null }; })()`);
-  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px), one tap picks, a second sends "b) …" with the why from the box; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
+  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px; on the phone only in the message), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     const before = journal().length;
     // refused: a key naming no option, an "[x]" in the text, one option, two keys for a pick-one question, a key with no question
@@ -1173,6 +1173,8 @@ async function main() {
       const fit = await page.eval(`(() => { const w = document.querySelector('${T}').getBoundingClientRect(); return [...document.querySelectorAll('${T} .choice, ${T} .choice-send')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right), full: b.classList.contains('choice-send') || Math.abs(r.width - w.width) < 1 }; }); })()`);
       assert(await page.eval(`document.documentElement.classList.contains('phone') && document.body.classList.contains('left-closed') && !document.body.classList.contains('dock-open')`), 'the phone layout, the panels closed');
       assert(fit.every(x => x.h >= 44 && x.l >= 0 && x.r <= 380 && x.full), 'cards at 380 px: ' + JSON.stringify(fit));
+      // the box doesn't repeat a choice question on the phone (#225): the cards stand whole above it
+      await page.waitFor(`!document.querySelector('#composer .box-q') && !document.querySelector('#composer .hideq') && document.querySelector('#composer .goq')`, { timeout: 3000 });
       await page.shot('choice-narrow');
     } finally { await page.size(1400, 900); await sleep(300); }
     // one tap picks (both copies say so, and the box's Send), another card moves the pick
@@ -1183,9 +1185,16 @@ async function main() {
     assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b' && box.cards === c.cards, JSON.stringify({ c, box }));
     assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && /softmax/.test(document.querySelector('#composer .pick-chip').textContent)`), 'the box says the pick');
     await page.shot('choice-picked');
-    // a line of why in the box, then the second tap on the same card sends both
+    // a line of why in the box; a second tap on the same card sends nothing (#215: a slip of the
+    // thumb sent a wrong answer); Send asks whether the words go with b, and its button sends both
     await page.click('#answerBox'); await page.type('it normalises the scores');
     await tap(`${T} .choice[data-c="b"]`);
+    await sleep(300);
+    assert(!journal().some(e => e.role === 'user' && e.replyTo === q.id) && (await cardState(T)).cards === 'a+live b+on+live c+live', 'a second tap on the picked card sent it');
+    await tap(`${T} .choice-send`);
+    await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')?.textContent === 'Send b' && document.querySelector('#composer .choice-ask .ca-remark')?.textContent === 'Ask first'`);
+    assert(!journal().some(e => e.role === 'user' && e.replyTo === q.id), 'sent before the learner said how');
+    await page.click('#composer .choice-ask .ca-answer');
     const a = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q.id), 'the answer');
     assert(a.text === 'b) softmax, with $e^x$\n\nit normalises the scores' && JSON.stringify(a.choice) === '["b"]', JSON.stringify(a));
     const g = journal().find(e => e.kind === 'grade' && e.target === a.id);
@@ -1229,19 +1238,37 @@ async function main() {
     assert(r2.status === 0 && /choice: 2 options \(a, b, pick one\), no --key/.test(r2.stdout), r2.stdout);
     const q2 = journal().at(-1), T2 = `[id="m-${q2.id}"] .choices`;
     await page.waitFor(`document.querySelectorAll('${T2}.live .choice').length === 2`);
-    await tap(`${T2} .choice[data-c="a"]`); await tap(`${T2} .choice[data-c="a"]`);
+    await tap(`${T2} .choice[data-c="a"]`); await tap(`${T2} .choice-send`);
     const a2 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q2.id), 'the answer');
     assert(a2.text === 'a) the cache' && JSON.stringify(a2.choice) === '["a"]', JSON.stringify(a2));
     const g2 = await until(() => journal().find(e => e.kind === 'grade' && e.target === a2.id), 'the tutor\'s grade');
     assert(!g2.by && !g2.right, 'graded by the tutor: ' + JSON.stringify(g2));
     await page.waitFor(`document.querySelector('${T2}.answered .choice.picked[data-c="a"]')`);
     assert(!(await cardState(T2)).cards.includes('right'), 'no key: right or wrong is not drawn');
-    // a free answer, nothing picked: an ordinary answer, no grade from the key
+    // words, nothing picked: Send asks whether they are the answer (#222: a remark about the question
+    // before closed the next one twice in an evening). "No, a remark" sends them as an ask and the
+    // question stays open; "Yes, my answer" sends an ordinary answer, no grade from the key
+    const q3r = choicePost(':::question\nWhich layer?\n- [ ] the first\n- [ ] the last\n:::', '--key', 'b');
+    await page.waitFor(`document.querySelectorAll('[id="m-${journal().at(-1).id}"] .choices.live .choice').length === 2`);
+    await page.click('#answerBox'); await page.type('about the one before: why was it the cache');
+    await page.key('Enter', { meta: true });
+    await page.waitFor(`/Which layer\\?/.test(document.querySelector('#composer .choice-ask')?.textContent || '')`);
+    await page.key('Enter', { meta: true });   // (again: still asks, never the answer by itself)
+    await sleep(300);
+    assert(q3r.status === 0 && !journal().some(e => e.role === 'user' && e.text?.includes('why was it the cache')), 'sent before the learner said how');
+    await page.click('#composer .choice-ask .ca-remark');
+    const rm = await until(() => journal().find(e => e.role === 'user' && e.text?.includes('why was it the cache')), 'the remark');
+    assert(rm.kind === 'ask' && !rm.replyTo, 'a remark: ' + JSON.stringify(rm));
+    assert(await page.eval(`!document.querySelector('#composer .choice-ask') && document.querySelector('#answerBox').value === ''`), 'the box after a remark');
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === rm.id), 'the tutor\'s reply to the remark');
+    // (the fake tutor's reply asks a question of its own: the choice question again, to answer in words)
     choicePost(':::question\nWhich layer?\n- [ ] the first\n- [ ] the last\n:::', '--key', 'b');
     const q3 = journal().at(-1);
     await page.waitFor(`document.querySelectorAll('[id="m-${q3.id}"] .choices.live .choice').length === 2`);
     await page.click('#answerBox'); await page.type('neither, it depends on the depth');
     await page.key('Enter', { meta: true });
+    await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')`);
+    await page.click('#composer .choice-ask .ca-answer');
     const a3 = await until(() => journal().find(e => e.role === 'user' && e.kind === 'answer' && e.replyTo === q3.id), 'the free answer');
     assert(a3.text === 'neither, it depends on the depth' && !a3.choice, JSON.stringify(a3));
     await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a3.id), 'the tutor\'s reply');
@@ -1295,11 +1322,109 @@ async function main() {
       await tap(`${B} .choice[data-c="a"]`);
       await page.click('#answerBox'); await page.type('? and when is it not');
       await page.key('Enter', { meta: true });
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-answer')?.textContent === 'Send a'`);
+      await page.click('#composer .choice-ask .ca-answer');
       const a6 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q6.id), 'the answer');
       assert(a6.kind === 'answer' && a6.text === 'a) first\n\n? and when is it not' && JSON.stringify(a6.choice) === '["a"]', JSON.stringify(a6));
       assert(journal().some(e => e.kind === 'grade' && e.target === a6.id && e.by === 'key' && e.verdict === 'correct'), 'graded from the key');
       await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a6.id), 'the tutor\'s reply');
     } finally { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
+  await test('choice question: "I don\'t know" is a skip with the right option shown, "Not sure" goes with the pick to the tutor, a tutor\'s own "I don\'t know" option is read the same; post warns when the key is the longest option or keeps its letter', async () => {
+    if (!(await page.eval('location.hash')).startsWith('#/demo/learn')) await page.nav(`${BASE}/#/demo/learn`, 900);
+    // post: what the options' form gives away (#221, #213), warned and posted; the key on "I don't know" refused
+    const long = choicePost(':::question\nWhich one?\n- [ ] red\n- [ ] the blue one, since it scatters most and so fills the sky\n- [ ] green\n:::', '--key', 'b');
+    assert(long.status === 0 && /warning: the keyed option b is the longest/.test(long.stderr), long.stderr);
+    let r4;
+    for (let i = 0; i < 4; i++) r4 = choicePost(`:::question\nSame place ${i}?\n- [ ] one${i}\n- [ ] two${i}\n- [ ] six${i}\n:::`, '--key', 'b');
+    assert(r4.status === 0 && /warning: b is the key of this question and of the 3 before it/.test(r4.stderr) && !/longest/.test(r4.stderr), r4.stderr);
+    const own = choicePost(':::question\nOwn escape?\n- [ ] yes\n- [ ] no\n- [ ] I don\'t know\n:::', '--key', 'c');
+    assert(own.status !== 0 && /--key names c, which reads "I don't know": a pick of it is recorded as a skip/.test(own.stderr), own.stderr);
+    const ok = choicePost(':::question\nOwn escape?\n- [ ] yes\n- [ ] no\n- [ ] I don\'t know\n:::', '--key', 'a');
+    assert(ok.status === 0 && /note: option c reads "I don't know": the app offers its own/.test(ok.stderr), ok.stderr);
+    const qo = journal().at(-1), TO = `[id="m-${qo.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${TO}.live .choice').length === 3`);
+    // a tutor's own "I don't know" option: drawn apart, no second one from the app; picked, a skip
+    assert(await page.eval(`document.querySelector('${TO} .choice[data-c="c"]').classList.contains('idk') && !document.querySelector('${TO} .choice-idk') && !!document.querySelector('${TO} .choice-unsure')`), 'own idk option');
+    await tap(`${TO} .choice[data-c="c"]`); await tap(`${TO} .choice-send`);
+    const ao = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qo.id), 'the pick of the own option');
+    const go = await until(() => journal().find(e => e.kind === 'grade' && e.target === ao.id), 'its grade');
+    assert(go.by === 'key' && go.verdict === 'skipped' && /said "I don't know"; the key is a/.test(go.note), JSON.stringify(go));
+    await page.waitFor(`document.querySelector('${TO}.answered .choice.picked.idk[data-c="c"]') && document.querySelector('${TO} .choice.right[data-c="a"]') && !document.querySelector('${TO} .choice.wrong')`);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ao.id), 'the tutor\'s reply');
+    // the app's own "I don't know": picked, then sent with Send; a skip, the right option shown
+    choicePost(':::question\nWhich colour is the sky?\n- [ ] red\n- [ ] blue\n- [ ] green\n:::', '--key', 'b');
+    const qi = journal().at(-1), TI = `[id="m-${qi.id}"] .choices`;
+    await page.waitFor(`document.querySelector('${TI}.live .choice-idk')`);
+    await tap(`${TI} .choice[data-c="a"]`); await tap(`${TI} .choice-idk`);
+    let c = await cardState(TI);
+    assert(c.cards === 'a+live b+live c+live' && c.send === 'Send: I don’t know', 'I don\'t know takes the pick back: ' + JSON.stringify(c));
+    await page.shot('choice-idk');
+    await tap(`${TI} .choice-send`);
+    const ai = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qi.id), 'the answer');
+    assert(ai.kind === 'answer' && ai.idk === true && !ai.choice && ai.text === 'I don’t know', JSON.stringify(ai));
+    const gi = await until(() => journal().find(e => e.kind === 'grade' && e.target === ai.id), 'its grade');
+    assert(gi.by === 'key' && gi.verdict === 'skipped' && JSON.stringify(gi.right) === '["b"]', JSON.stringify(gi));
+    await page.waitFor(`document.querySelector('${TI}.answered .choice.right[data-c="b"]') && /I don’t know/.test(document.querySelector('${TI} .choice-said')?.textContent || '')`);
+    const wi = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${ai.id}`)), 'what wait printed');
+    assert(/"I DON'T KNOW" \(recorded by the app as skipped\)/.test(wi.out) && !/GRADED BY THE APP/.test(wi.out), wi.out);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ai.id), 'the tutor\'s reply');
+    // "Not sure", marked before the pick: sent with it, in the words and as a flag; the key's verdict stands
+    choicePost(':::question\nWhich is warmer?\n- [ ] the sun\n- [ ] the moon\n:::', '--key', 'a');
+    const qu = journal().at(-1), TU = `[id="m-${qu.id}"] .choices`;
+    await page.waitFor(`document.querySelector('${TU}.live .choice-unsure')`);
+    await tap(`${TU} .choice-unsure`); await tap(`${TU} .choice[data-c="a"]`);
+    assert(await page.eval(`document.querySelector('${TU} .choice-unsure').getAttribute('aria-pressed') === 'true'`), 'not sure stays marked');
+    await tap(`${TU} .choice-send`);
+    const au = await until(() => journal().find(e => e.role === 'user' && e.replyTo === qu.id), 'the answer');
+    assert(au.unsure === true && JSON.stringify(au.choice) === '["a"]' && au.text === 'a) the sun\n\n(not sure)', JSON.stringify(au));
+    const gu = await until(() => journal().find(e => e.kind === 'grade' && e.target === au.id), 'its grade');
+    assert(gu.verdict === 'correct' && gu.unsure === true && /picked a \(not sure\)/.test(gu.note), JSON.stringify(gu));
+    const wu = await until(() => fakeLog().find(l => l.event === 'waited' && l.out.includes(`id=${au.id}`)), 'what wait printed');
+    assert(/picked a \(not sure\), key a/.test(wu.out) && /MARKED "NOT SURE"/.test(wu.out), wu.out);
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === au.id), 'the tutor\'s reply');
+    // the server keeps "I don't know" only for a choice question, "not sure" only with a pick
+    const s1 = await api('/api/send', { topic: 'demo', kind: 'answer', text: 'I don’t know', replyTo: journal().filter(e => e.question && !/- \[ \]/.test(e.text)).at(-1).id, idk: true, unsure: true });
+    assert(!s1.idk && !s1.unsure, JSON.stringify(s1));
+    await until(() => fakeLog().find(l => l.event === 'replied' && l.id === s1.id), 'the tutor\'s reply');
+  });
+  // On the phone, words typed on an open choice question: "answer or remark?" before anything is
+  // sent (#222), and a pick with a question in the words can wait for the answer (#223)
+  await test('choice question on the phone: Send asks "your answer, or a remark?" for words with no pick, "ask first?" for words with a pick; the remark leaves the question open', async () => {
+    if (!(await page.eval('location.hash')).startsWith('#/demo/learn')) await page.nav(`${BASE}/#/demo/learn`, 900);
+    await page.size(380, 800); await sleep(400);
+    try {
+      choicePost(':::question\nBy what factor does the pull change at half the distance?\n- [ ] about 2 times\n- [ ] about 4 times\n- [ ] about 8 times\n:::', '--key', 'b');
+      const q = journal().at(-1), T = `[id="m-${q.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T}.live .choice').length === 3 && !document.querySelector('#composer .box-q')`);
+      await page.click('#answerBox'); await page.type('the paint one: I read the black plate as bare metal');
+      await page.click('#composer .send-btn');
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-remark')`);
+      const fit = await page.eval(`[...document.querySelectorAll('#composer .choice-ask .btn')].map(b => { const r = b.getBoundingClientRect(); return { h: Math.round(r.height), l: Math.round(r.left), r: Math.round(r.right) }; })`);
+      assert(fit.length === 2 && fit.every(x => x.h >= 42 && x.l >= 0 && x.r <= 380), 'the two answers, a thumb\'s size: ' + JSON.stringify(fit));
+      await page.shot('choice-ask-phone');
+      await page.click('#composer .send-btn');   // (Send again: still asks)
+      await sleep(300);
+      assert(!journal().some(e => e.role === 'user' && /bare metal/.test(e.text || '')), 'Send again sent it');
+      await page.click('#composer .choice-ask .ca-remark');
+      const rm = await until(() => journal().find(e => e.role === 'user' && /bare metal/.test(e.text || '')), 'the remark');
+      assert(rm.kind === 'ask' && !rm.replyTo, JSON.stringify(rm));
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === rm.id), 'the tutor\'s reply');
+      // a pick and a question in the words: "Ask first" sends the words alone, nothing graded
+      choicePost(':::question\nAnd at a third of the distance?\n- [ ] about 3 times\n- [ ] about 9 times\n- [ ] about 27 times\n:::', '--key', 'b');
+      const q2 = journal().at(-1), T2 = `[id="m-${q2.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${T2}.live .choice').length === 3`);
+      await tap(`${T2} .choice[data-c="b"]`);
+      await page.click("#answerBox"); await page.type("clarify please: does the mass change too");
+      await tap(`${T2} .choice-send`);
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-remark')?.textContent === 'Ask first'`);
+      await page.shot('choice-ask-first-phone');
+      await page.click('#composer .choice-ask .ca-remark');
+      const ask = await until(() => journal().find(e => e.role === 'user' && /does the mass change/.test(e.text || '')), 'the ask');
+      assert(ask.kind === 'ask' && !ask.choice && !journal().some(e => e.role === 'user' && e.replyTo === q2.id), JSON.stringify(ask));
+      assert(!journal().some(e => e.kind === 'grade' && e.questionId === q2.id), 'graded before the clarification');
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === ask.id), 'the tutor\'s reply');
+    } finally { await page.size(1400, 900); await sleep(300); }
   });
   await test('choice question, after the app graded a pick: unanswered until the tutor replies when it is the lesson\'s own question (sent again, requeued at a handoff); answered by the grade when it is a queued review', async () => {
     const code = "const S = require('./app/store'); const T = require('./app/session'); let i = 0; const ts = () => new Date(Date.now() - 600e3 + 1000 * i++).toISOString();"
