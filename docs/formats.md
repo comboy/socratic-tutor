@@ -734,7 +734,10 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`, `choice`, `idk`, `unsure`, `via`). `choice` (an answer): the letters the learner picked in a choice question
+  `toTutor`, `choice`, `idk`, `unsure`, `via`, `stay`). `stay: true` (an answer, two threads): sent
+  with "Stay here" on at the desk: the learner waits in that thread for its reply, which the other
+  thread's question does not hold back
+  (`journal.js queueState`, #232). `choice` (an answer): the letters the learner picked in a choice question
   (above), kept by the server only when they name options of the question in `replyTo`; `idk:
   true`, an answer by the app's "I don't know" to a choice question (no `choice`); `unsure: true`,
   a pick marked "not sure" (only with `choice`). `via: "phone"`:
@@ -800,10 +803,14 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   nothing says so to the learner (no `corrected`; its id goes in the target's `fixed`), since they
   never read what it replaces (#214). `readJournalFile` is the raw lines.
 - `tag`: `{"kind": "tag", "tag": "meta", "ids": ["2026-11-22.33", …]}` marks earlier entries
-  (`bin/learn meta`); `"off": true` takes the tag back. `{"role": "system", "kind": "tag", "tag":
+  (`bin/learn meta`); `"off": true` takes the tag back. `{"kind": "tag", "tag": "remark", "ids":
+  [answer id]}` (`bin/learn question reopen`): that answer was only a remark; it reads as an `ask`
+  from then on (`replyTo` moved to `remarkOn`, `journal.js applyCorrections`), and the question it
+  closed is open again (#233). `{"role": "system", "kind": "tag", "tag":
   "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
-  tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the app was opened on the phone
-  (the server appends it when the last send came from the computer); from there until a send from
+  tutor). `{"role": "system", "kind": "tag", "tag": "phone"}`: the phone in the learner's hand
+  (the server appends it at the phone's first touch or key when the last send came from the
+  computer; the phone shows b as if it were there from the start, `journal.js phoneHere`, #239); from there until a send from
   the computer, or `{"role": "system", "kind": "tag", "tag": "desk"}` (the first key or click at
   the computer after it), only thread b's questions hold replies and reviews back (`journal.js
   queueState`).

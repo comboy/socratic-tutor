@@ -9,7 +9,7 @@ import { app, send, revealHeld, go, goBack } from './app.js';
 import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
 import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, PHONE_HERE } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -946,7 +946,7 @@ function drawTyping() {
   thread.querySelector('.held-note')?.remove();
   if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
   if (RO) return;   // (a read-only copy: no tutor, nothing is being written or held, nothing to write below)
-  const s = app.status, m = merged(), tk = m ? null : curTrack();
+  const s = app.status, m = merged(), tk = m ? null : curTrack(), ph = phoneLine();
   // (one conversation: the learner's latest message still waiting for its reply, in either thread)
   const waiting = m ? [awaitingReply(app.topic.journal, 'a'), awaitingReply(app.topic.journal, 'b')].filter(Boolean).sort((x, y) => (x.ts < y.ts ? 1 : -1))[0] || null
     : awaitingReply(app.topic.journal, tk);
@@ -968,12 +968,16 @@ function drawTyping() {
   else if (!queued && s.phase === 'thinking') node = h('div', { class: 'typing' + (nextUp ? ' next-up' : '') }, dots(), nextUp ? t('The tutor is reading your last answer. The next question is already here.') : t('The tutor is thinking…'));
   // the tutor was given this message, is not working on it and hasn't replied (the server's view,
   // app/server.js "stalled"): say so. A thread that just sat there is what a lost message looked like.
-  else if (!queued && (s.stalled || []).includes(`${app.topic.slug}/${waiting.id}`)) node = h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }),
+  // (on a phone these notes say it in a line: under a short conversation the desk's sentences took
+  // three or four lines of the screen, #235)
+  else if (!queued && (s.stalled || []).includes(`${app.topic.slug}/${waiting.id}`)) node = ph ? h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }), t('Given to the tutor {when}. ', { when: sinceText(waiting.ts) }), s.launcher ? restart() : '')
+    : h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }),
     t('The tutor was given this message {when} and hasn’t answered it. ', { when: sinceText(waiting.ts) }), s.launcher ? t('If one should have come: ') : '', s.launcher ? restart() : '');
   else if (!queued) node = null;
   else if (s.phase === 'starting') node = h('div', { class: 'typing' }, dots(), t('The tutor is starting up; your message will be picked up in a moment…'));
   else if (s.phase === 'thinking') node = h('div', { class: 'typing' }, dots(), t('The tutor is answering another message; yours is next in line.'));
   else if (s.phase === 'listening' && !stuck) node = h('div', { class: 'typing' }, dots(), t('Delivering…'));
+  else if (s.launcher && ph) node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }), t('Not picked up yet; it restarts by itself in a few minutes. '), restart());
   else if (s.launcher) node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }),
     s.phase === 'listening' ? t('The tutor hasn’t picked it up yet. ') : t('The tutor isn’t listening right now. '), t('If it stays quiet for a few minutes it is restarted by itself; or do it now: '), restart());
   else node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }), t('No tutor is running. Start one in a terminal with '), h('code', { text: 'bin/learn' }), t('; your message will be delivered then.'));
@@ -1001,9 +1005,12 @@ function heldNote() {
   const H = app.d.holding || [];
   if (!H.length) return null;
   const tks = [...new Set(H.map(trackOf))].sort(), where = tks.map(x => x.toUpperCase()).join(t(' and '));
+  // (on a phone, in a line: #235)
+  const say = phoneLine() ? (H.length > 1 ? t('Replies ready in {where}: they come with your next send.', { where }) : t('A reply ready in {where}: it comes with your next send.', { where }))
+    : H.length > 1 ? t('Replies in thread {where} are ready: they appear when you send your next message, so nothing lands while you work on this one.', { where })
+    : t('A reply in thread {where} is ready: it appears when you send your next message, so nothing lands while you work on this one.', { where });
   const n = h('div', { class: 'held-note', role: 'status' },
-    h('span', { text: H.length > 1 ? t('Replies in thread {where} are ready: they appear when you send your next message, so nothing lands while you work on this one.', { where })
-      : t('A reply in thread {where} is ready: it appears when you send your next message, so nothing lands while you work on this one.', { where }) }),
+    h('span', { text: say }),
     h('button', { class: 'btn btn-small', title: t('Show it in the conversation now, without sending anything'), onclick: async ev => { ev.currentTarget.disabled = true; try { await revealHeld(); } catch { ev.currentTarget.disabled = false; } } }, t('Show it now')));
   return n;
 }
@@ -1051,7 +1058,8 @@ export function onEntries(fresh) {
   }
   // a review question these entries released (the learner's answer to the one before, usually):
   // it appears now, right after what released it. No reload, no wait: that is what the queue is for.
-  const freshIds = new Set(fresh.map(e => e.id)), released = [];
+  // (on a phone, what its own note of itself releases comes with whatever arrives: journal.js phoneHere)
+  const freshIds = new Set([...fresh.map(e => e.id), PHONE_HERE]), released = [];
   for (const [qid, by] of app.d.qs.after) {
     const q = app.d.byId.get(qid), i = freshIds.has(by) ? J.indexOf(q) : -1;
     if (i < 0 || thread.querySelector(`[id="m-${CSS.escape(qid)}"]`)) continue;
@@ -1063,7 +1071,7 @@ export function onEntries(fresh) {
     released.push(q);
   }
   // a grade held with its reply: its mark on the learner's answer comes with it
-  for (const [id, by] of app.d.qs.after) { const g = freshIds.has(by) && app.d.byId.get(id); if (g?.kind === 'grade') redrawEntry(g.target); }
+  for (const [id, by] of app.d.qs.after) { const g = freshIds.has(by) && app.d.byId.get(id); if (g?.kind === 'grade' && (by !== PHONE_HERE || fresh.some(e => e.id === id))) redrawEntry(g.target); }
   if (win) { const b = thread.querySelector(':scope > .later > button'); if (b) b.lastChild.textContent = laterText(J); }
   markPending();
   drawTyping();
@@ -1587,7 +1595,9 @@ function drawComposer(keepFocus) {
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
       pend && (mode !== 'answer' || qCollapsed || phoneChoice) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
-      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', text: qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } }) : null,
+      // (on a phone its eye alone, so the header is one row at 390 px: phone.css, #234)
+      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
+        icon(qCollapsed ? 'eye' : 'eyeoff'), h('span', { class: 'hq-label', text: qCollapsed ? t('Show question') : t('Hide question') })) : null,
       h('button', { class: 'icon-btn hide-composer', id: 'hideComposer', title: t('Hide the input in the corner, for reading  (Esc · a / q bring it back)'), onclick: hideComposer }, icon('chevd'))),
     // the question is shown only while answering it: an Ask is about something else, and the
     // question text would take the room its writer needs (it stays one click away: Go to question)
@@ -1828,7 +1838,10 @@ async function doSend(kind, text, extra, box, key) {
   afterSendTo = null;
   const next = merged() && !staying() ? unseenReply(otherTrack(tk)) : null;
   if (next) { expecting = null; afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
-  try { await send(kind, text, { ...extra, ...(tk ? { track: tk } : {}) }); }
+  // (an answer with "Stay here" on at the desk: they wait here for its reply, so the other thread's
+  // question doesn't hold it for their next send: journal.js queueState, #232. The phone has its own rules.)
+  const stay = tk && kind === 'answer' && !phoneLine() && staying();
+  try { await send(kind, text, { ...extra, ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
   catch (e) {
     expecting = null; afterSendTo = null;
     sending = null; sendError = t('Not sent: {error} Your text is still here; send it again when the server is back.', { error: ts(e.message) });

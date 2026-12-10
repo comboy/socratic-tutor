@@ -178,9 +178,25 @@ export function questionText(md) {
 // "corrected" mark and a "Replaced with …" note on a question they had never read told them
 // about a draft they never saw (#214). Its earlier text stays in `versions`, for the tutor's
 // `show --previous`; `fixed` holds the ids of such corrections, so applying again changes nothing.
+// An answer that was only a remark ("I already answered that"): the tutor reopens its question
+// (`bin/learn question reopen`, a { kind: "tag", tag: "remark", ids: [answer id] } entry) and from
+// then on it reads as what it was, a message of theirs that answers nothing: kind "ask", no
+// `replyTo` (it is in `remarkOn`), so the question is open again everywhere that reads the journal
+// (pendingQuestion, queueState, the box). It closed the question for good, and the learner could
+// only answer it again by hand (#233).
 export function applyCorrections(J) {
   let byId = null;
   for (const c of J) {
+    if (c.kind === 'tag' && c.tag === 'remark' && Array.isArray(c.ids)) {
+      byId ||= new Map(J.map(e => [e.id, e]));
+      for (const id of c.ids) {
+        const a = byId.get(id);
+        if (!a || a.role !== 'user' || a.kind !== 'answer') continue;
+        a.kind = 'ask'; a.remark = c.id;
+        if (a.replyTo) { a.remarkOn = a.replyTo; delete a.replyTo; }
+      }
+      continue;
+    }
     if (c.kind !== 'correction' || !c.target || typeof c.newText !== 'string') continue;
     byId ||= new Map(J.map(e => [e.id, e]));
     const t = byId.get(c.target);
@@ -262,7 +278,9 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    something else first or find "Show it now" (#175: "show progress" while the same send revealed a
 //    review question in b; #176: an "ask about this" in a with b's review question on screen). Only
 //    the first message that replies to it (and its burst); "skip" on a review question is no such
-//    request: the next one is what it brings;
+//    request: the next one is what it brings. So is the reply to an answer sent with "Stay here" on
+//    at the desk ("stay": true, learn.js doSend): they stay in that thread and wait for it there, so
+//    the other thread's question doesn't hold it, only a review question the send showed in its own (#232);
 //  - what is held is shown at their next send, in either thread (any message of theirs: an
 //    instruction or an app remark too), right after it, in post order, its grade mark with it; or
 //    the moment nothing is open any more (a withdrawal, a grade closing the last open question);
@@ -282,8 +300,9 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    question, left at the desk, is not on the screen the learner has in hand: it held b's
 //    queued reviews and the replies to the phone's own asks back, and the phone's "Review
 //    questions" did nothing anyone could see (physics 12-09, #220). On the phone from their last
-//    send that came from it (via "phone"), or from the app's note that the phone was opened
-//    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open), until a send from the
+//    send that came from it (via "phone"), or from the app's note that the phone is in hand
+//    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open, at the phone's first touch
+//    or key: a glance released b's held replies at the desk, #239; phoneHere), until a send from the
 //    computer or their first key or click there ({ kind: "tag", tag: "desk" }, /api/desk).
 // One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
 // A correction (`post --corrects`) of a message the learner has not been shown yet (held, or
@@ -303,15 +322,17 @@ export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
 const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';
 // On the phone now, as the journal says (queueState): the last of the learner's sends and the
-// app's notes that the phone was opened or the computer used again decides.
-export function onPhoneNow(J) {
+// app's notes that the phone was opened or the computer used again decides. { undecided: null }:
+// what to answer when nothing in J decides (a reader of the journal's last day files only goes on
+// to the file before: store.js onPhoneIn).
+export function onPhoneNow(J, { undecided = false } = {}) {
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
     if (isPhoneTag(e)) return true;
     if (isDeskTag(e)) return false;
     if (isSend(e)) return e.via === 'phone';
   }
-  return false;
+  return undecided;
 }
 export function queueState(J, meta = metaIds(J)) {
   const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map(), unseen: new Map(), phone: false };
@@ -332,9 +353,11 @@ export function queueState(J, meta = metaIds(J)) {
   let burst = { a: null, b: null };   // the tutor's last lesson message per thread since the learner's last send
   const decided = new Map();   // a message its grade decided for (they go together): id -> held
   const awaited = new Map();   // the learner's asks and buttons not replied to yet: id -> its thread
+  const stayed = new Map();   // their answers sent with "Stay here" not replied to yet: id -> its thread
   let phone = false;   // on the phone: only b's questions are on the screen they have in hand
   const onScreen = () => (phone ? [st.b.pending, st.b.shown] : [st.a.pending, st.b.pending, st.a.shown, st.b.shown]).filter(Boolean);
-  const blocking = () => onScreen().some(q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED);
+  const blocks = q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED;
+  const blocking = () => onScreen().some(blocks);
   // a send of the learner: where they are now (what was on screen in that thread is behind them), then what is held comes
   const sent = (e, all) => { passedBy = new Set(onScreen().filter(q => trackOf(q) === trackOf(e))); burst = { a: null, b: null }; if (all) releaseAll(e); };
   const show = (x, by) => { hidden.delete(x.id); if (by.id !== x.id && !hidden.has(by.id)) after.set(x.id, by.id); };
@@ -370,7 +393,11 @@ export function queueState(J, meta = metaIds(J)) {
   const holds = x => {
     const b = burst[trackOf(x)];
     if (b && Date.parse(x.ts) - Date.parse(b.ts) <= BURST_MS) return hidden.has(b.id);
-    if (x.replyTo && awaited.get(x.replyTo) === trackOf(x)) return false;
+    const to = x.kind === 'grade' ? x.target : x.replyTo;
+    if (to && awaited.get(to) === trackOf(x)) return false;
+    // (the reply to an answer sent with "Stay here": only something new to answer in its own thread, a
+    // review question the send showed there, holds it; the other thread's question does not, #232)
+    if (to && stayed.get(to) === trackOf(x)) return onScreen().some(q => trackOf(q) === trackOf(x) && blocks(q));
     return blocking();
   };
   for (let i = 0; i < J.length; i++) {
@@ -427,7 +454,7 @@ export function queueState(J, meta = metaIds(J)) {
         if (held) { hidden.add(e.id); holding.push(e); }
         else if (e.question && !gone.has(e.id)) { s.pending = s.lastQ = e; past.set(e.id, 0); }
         if (tracksOpen) burst[t] = e;
-        if (e.replyTo) awaited.delete(e.replyTo);
+        if (e.replyTo) { awaited.delete(e.replyTo); stayed.delete(e.replyTo); }
       }
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
@@ -444,6 +471,8 @@ export function queueState(J, meta = metaIds(J)) {
       if (e.kind === 'answer' && !e.imported) for (const x of was) if (x !== q && x !== closedBy.get(e.id)) past.set(x.id, (past.get(x.id) || 0) + 1);
       if (isSend(e)) sent(e, tracksOpen);
       if (tracksOpen && !e.imported && (e.kind === 'ask' || (e.kind === 'action' && !(q?.queue && /^skip\b/i.test(e.text || ''))))) awaited.set(e.id, t);
+      // (an answer sent with "Stay here" on, at the desk: they stay in this thread and wait for its reply, #232)
+      if (tracksOpen && !e.imported && e.kind === 'answer' && e.stay) stayed.set(e.id, t);
       if (!tracksOpen || !isSend(e)) release(t, e);
     }
     // nothing open on the learner's screen any more: what is held comes now
@@ -463,15 +492,27 @@ export function queueState(J, meta = metaIds(J)) {
 }
 // The journal in the order the learner saw it: what the app holds left out, what it showed later
 // right after the entry that showed it (queueState). -> a new array, or J itself when nothing moved
+// (what an entry not in J released, the phone's own note of itself (phoneHere), comes at the end)
 export function shownOrder(J, qs = queueState(J)) {
   const { hidden, after } = qs;
   if (!hidden.size && !after.size) return J;
   const byId = new Map(J.map(e => [e.id, e])), later = new Map();
   for (const [id, by] of after) (later.get(by) || later.set(by, []).get(by)).push(byId.get(id));
   const out = [];
-  const put = e => { out.push(e); for (const x of later.get(e.id) || []) put(x); };
+  const put = e => { if (!e) return; out.push(e); for (const x of later.get(e.id) || []) put(x); };
   for (const e of J) if (!hidden.has(e.id) && !after.has(e.id)) put(e);
+  for (const [by, xs] of later) if (!byId.has(by)) for (const x of xs) put(x);
   return out;
+}
+// The phone in the learner's hand, as that phone shows it: the journal notes the phone only at
+// its first touch or key (web/js/app.js inPhoneHand; a glance at a phone woken in a pocket released
+// b's held replies at the desk, #239), but the phone itself shows b as if noted already, so what is
+// ready there is on screen the moment they look. -> J with such a note at its end, when the
+// journal has them at the computer (util.js derive; what it releases stands at the end: shownOrder)
+export const PHONE_HERE = '_phone-here';
+export function phoneHere(J) {
+  if (onPhoneNow(J) || !J.some(e => e.queue || e.hold)) return J;
+  return [...J, { id: PHONE_HERE, ts: new Date().toISOString(), role: 'system', kind: 'tag', tag: 'phone' }];
 }
 // The review question an answer most likely answers when it names none: the one on the learner's
 // screen in its thread when it was sent, the thread having no question of its own open then (so

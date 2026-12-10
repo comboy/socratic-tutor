@@ -6533,6 +6533,7 @@ async function main() {
       const sent = await page.eval(`window.__sent`);
       assert(sent[0].replyTo === qs[0].id && sent[1].replyTo === qs[1].id && a1.replyTo === qs[0].id && a2.replyTo === qs[1].id && a2.track === 'b', 'each answer names the review question it was typed under: ' + JSON.stringify(sent));
       assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'B', 'stayed in b');
+      assert(sent[0].stay === true && a1.stay === true, 'an answer with "Stay here" on says so (its reply is not held behind the other thread\'s question, #232): ' + JSON.stringify(sent[0]));
       assert((await box()).includes('Held-three QUESTION') && await page.eval(`document.querySelector('.msg.pending-q')?.dataset.id`) === qs[2].id, 'the next held one is in the box');
 
       // ---- the net: an answer that arrives with no question linked (the 12-04 entries had none)
@@ -6765,6 +6766,77 @@ async function main() {
     assert(r.desk.join() === 'true,false,true,true' && r.deskTag.join() === 'false,true', 'a send from the computer, or the desk\'s note, ends the phone: ' + JSON.stringify(r));
     assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
   });
+  // #232: at the desk, the reply to an answer sent with "Stay here" on was held behind the other
+  // thread's question, though the learner stayed in that thread waiting for it
+  await test('held replies: the reply to an answer sent with "Stay here" is not held by the other thread\'s question, only by a review question the send showed in its own (#232)', async () => {
+    const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const out = {};"
+      // #232: a's answer with stay, b's question open: the reply and its grade come at once; without stay both wait
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { stay: true }), g = { id: id(), ts: '2026-01-01T01:00:00.000Z', role: 'tutor', kind: 'grade', track: 'a', target: an.id, questionId: qa.id, verdict: 'correct', hold: true }, r = m('a', { ts: g.ts, replyTo: an.id });"
+      + "   const later = m('a', { ts: '2026-01-01T02:00:00.000Z' }); const s1 = S.queueState([T, qa, qb, an, g, r, later]), s2 = S.queueState([T, qa, qb, { ...an, stay: undefined }, g, r]);"
+      + "   out.stay = [s1.hidden.has(g.id), s1.hidden.has(r.id), s1.hidden.has(later.id), s2.hidden.has(g.id), s2.hidden.has(r.id)]; }"
+      // ... but a review question the same send showed in its own thread is theirs to answer first: the reply waits behind it
+      + " { const qa = q('a', { hold: undefined }), rq = q('a', { queue: true }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { stay: true }), r = m('a', { replyTo: an.id, ts: '2026-01-01T04:00:00.000Z' }); const s3 = S.queueState([T, qa, rq, qb, an, r]);"
+      + "   out.stayOwn = [s3.open.map(e => e.id).join() === rq.id, s3.hidden.has(r.id)]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.stayOwn.join() === 'true,true', '"Stay here", a review shown in the same thread by the send: the reply waits behind it: ' + JSON.stringify(r));
+    assert(r.stay.join() === 'false,false,true,true,true', '"Stay here": the reply to the answer and its grade come at once, a later message waits; without it both wait: ' + JSON.stringify(r));
+  });
+  // #239: the phone is noted in the journal only at its first touch (a glance released b's held replies
+  // at the desk), but the phone shows b as if noted from the start
+  await test('held replies: the phone shows b as if noted before the journal says so, what that releases at the end; noted, nothing is added (#239)', async () => {
+    const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const out = {};"
+      // #239: at the desk, a's question holding b's reply back: the phone's own view shows it, at the end; the journal's does not; with the journal's note nothing is added
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('b', 'answer', qb.id), r = m('b', { replyTo: an.id, ts: '2026-01-01T03:00:00.000Z' }), J = [T, qa, qb, an, r], P = Jm.phoneHere(J);"
+      + "   const sp = S.queueState(P), ord = S.shownOrder(J, sp).map(e => e.id); const tagged = [...J, { id: id(), ts: ts(), role: 'system', kind: 'tag', tag: 'phone' }];"
+      + "   out.here = [S.queueState(J).hidden.has(r.id), P.length === J.length + 1, sp.hidden.has(r.id), ord.at(-1) === r.id, ord.length === J.length, Jm.phoneHere(tagged) === tagged]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.here.join() === 'true,true,false,true,true,true', 'the phone\'s own view: the held reply shows, at the end; the journal\'s view holds it: ' + JSON.stringify(r));
+  });
+  // #233: an answer that was only a remark, tagged as one by `question reopen`
+  await test('a remark-tagged answer reads as an ask, and its question is open again (#233)', async () => {
+    const code = "const S = require('./app/store'); const Jm = require('./web/js/journal.js'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
+      + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
+      + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
+      + " const u = (track, kind, r, x = {}) => ({ id: id(), ts: ts(), role: 'user', kind, track, ...(r ? { replyTo: r } : {}), ...x });"
+      + " const out = {};"
+      // #233: an answer tagged as a remark: an ask, its question open again; the tag applied twice changes nothing
+      + " { const qa = q('a', { hold: undefined }), an = u('a', 'answer', qa.id, { text: 'I already answered that' }), tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] };"
+      + "   const before = S.pendingQuestion([T, qa, { ...an }], 'a'); const J = S.applyCorrections([T, qa, an, tg]); S.applyCorrections(J);"
+      + "   out.remark = [before, an.kind, an.replyTo || null, an.remarkOn === qa.id, S.pendingQuestion(J, 'a')?.id === qa.id, S.metaIds(J).has(tg.id)]; }"
+      + " process.stdout.write(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    assert(r.remark.join() === ',ask,,true,true,true', 'a remark-tagged answer reads as an ask, its question open again: ' + JSON.stringify(r));
+  });
+  // #240: the server read only the last two day files for the phone's state, the browser the whole journal
+  await test('the phone\'s state on the server: day files are read back until one decides (#240)', async () => {
+    // #240: the phone's note three day files back, two days of nothing since: the server reads back to it
+    const T2 = path.join(HOME, 'topics/phonedays');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T2, { recursive: true });
+    fs.rmSync(path.join(T2, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T2, 'journal'));
+    const day = (d, es) => fs.writeFileSync(path.join(T2, 'journal', `2026-03-0${d}.jsonl`), es.map(e => JSON.stringify({ ts: `2026-03-0${d}T10:00:00.000Z`, ...e })).join('\n') + '\n');
+    try {
+      day(1, [{ id: '2026-03-01.1', role: 'user', kind: 'ask', text: 'from the desk' }, { id: '2026-03-01.2', role: 'system', kind: 'tag', tag: 'phone' }]);
+      day(2, [{ id: '2026-03-02.1', role: 'tutor', kind: 'message', text: 'a reply' }]);
+      day(3, [{ id: '2026-03-03.1', role: 'tutor', kind: 'message', text: 'another' }]);
+      const on = () => execFileSync(process.execPath, ['-e', `process.stdout.write(String(require('./app/store').onPhoneIn('phonedays')))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
+      assert(on() === 'true', 'the phone\'s note three files back decides: ' + on());
+      day(2, [{ id: '2026-03-02.1', role: 'user', kind: 'ask', text: 'desk again' }]);
+      assert(on() === 'false', 'a send from the computer after it decides: ' + on());
+      // the desk's key with the journal at the desk already: nothing noted (the server agrees with the browser)
+      const r2 = await api('/api/desk', { topic: 'phonedays' });
+      assert(r2.marked === false, 'the desk is not noted when the journal has them at the desk: ' + JSON.stringify(r2));
+    } finally { fs.rmSync(T2, { recursive: true, force: true }); }
+  });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
@@ -6948,6 +7020,43 @@ async function main() {
         console.log(JSON.stringify([S.pendingQuestion(J, 'b'), s.open.map(e => e.id), s.hidden.has('w.2'), s.after.get('w.3')]))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
       assert(r.trim() === JSON.stringify([null, ['w.3'], true, 'w.5']), 'replay: ' + r);
     } finally { learn('track', 'cells', 'close'); }
+  });
+  // #233: "I already answered that" sent from the answer box closed the question, and nothing reopened it
+  await test('question reopen: an answer that was only a remark reads as one, and its question is back in the box; one still open, a graded answer, or one the learner answered past is refused', async () => {
+    const post = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--force', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const fail = (...a) => spawnSync(process.execPath, [BIN, 'question', 'reopen', ...a], { env: ENV, encoding: 'utf8' });
+    post('Reopen probe.\n\n:::question\nREOPEN-ME: what does a ribosome make?\n:::', '--expect', 'proteins');
+    const q = lastTutor('cells').id;
+    let reopened = false;
+    try {
+      const still = fail('cells', q);
+      assert(still.status !== 0 && /it is open/.test(still.stderr), 'an open question: ' + still.stderr);
+      const a = await api('/api/send', { topic: 'cells', kind: 'answer', text: 'I already answered that above. FAKE-NEVER', replyTo: q });
+      assert(!/REOPEN-ME/.test(learn('pending', 'cells')), 'the remark closed it');
+      await page.nav(`${BASE}/#/cells/learn`, 1500);
+      await page.waitFor(`!/REOPEN-ME/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 4000 });
+      const out = learn('question', 'reopen', 'cells', a.id, '--note', 'a remark, not an answer');
+      reopened = true;
+      assert(new RegExp(`reopened ${q.replace('.', '\\.')}`).test(out) && /answer box again/.test(out), out);
+      assert(/REOPEN-ME/.test(learn('pending', 'cells')), 'pending: ' + learn('pending', 'cells'));
+      await page.waitFor(`/REOPEN-ME/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('[id="m-${q}"].pending-q')`, { timeout: 5000 });
+      const tag = lastTutor('cells');
+      assert(tag.kind === 'tag' && tag.tag === 'remark' && tag.ids[0] === a.id, 'the entry: ' + JSON.stringify(tag));
+      await page.shot('question-reopened');
+      // answered for real, graded: refused; a later answer past a closed one: refused
+      await api('/api/send', { topic: 'cells', kind: 'answer', text: 'Proteins. FAKE-NEVER', replyTo: q });
+      post('Right.', '--grade', 'correct');
+      reopened = false;
+      const graded = fail('cells', q);
+      assert(graded.status !== 0 && /graded/.test(graded.stderr), 'a graded answer: ' + graded.stderr);
+      post(':::question\nREOPEN-TWO: and where?\n:::', '--expect', 'ribosomes');
+      const q2 = lastTutor('cells').id;
+      const a2 = await api('/api/send', { topic: 'cells', kind: 'answer', text: 'see above FAKE-NEVER', replyTo: q2 });
+      post(':::question\nREOPEN-THREE: one more?\n:::', '--expect', 'anything');
+      await api('/api/send', { topic: 'cells', kind: 'answer', text: 'yes FAKE-NEVER', replyTo: lastTutor('cells').id });
+      const past = fail('cells', a2.id);
+      assert(past.status !== 0 && /answered since/.test(past.stderr), 'answered past: ' + past.stderr);
+    } finally { if (reopened) learn('question', 'withdraw', 'cells', q); }
   });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
     const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
@@ -7905,12 +8014,19 @@ async function main() {
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
       await sleep(800);
-      // (only the app's note that the phone is in hand, for what it holds back: journal.js queueState, #220)
+      // nothing in the journal for a phone that only came to the front (a glance at it in a pocket, #239)
+      assert(journal().length === j0, 'opening is not noted: ' + JSON.stringify(journal().slice(j0)));
+      // its first touch: only the app's note that the phone is in hand, for what it holds back (journal.js queueState, #220)
+      await page.tap('#threadScroll', 300);
+      await until(() => journal().length > j0, 'the phone noted at its first touch');
+      await sleep(300);
       const added = journal().slice(j0);
       assert(added.length === 1 && added[0].kind === 'tag' && added[0].tag === 'phone' && added[0].role === 'system', 'nothing in the conversation: ' + JSON.stringify(added));
       assert(!fakeLog().some(l => l.event === 'replied' && /phone-open/.test(l.id || '')), 'the tutor did not take it for a message');
-      // a reload, the app back from the background: not again (the app's own hour, and the server's)
+      // a reload, the app back from the background, a touch: not again (the app's own hour, and the server's; the journal has the phone)
       await page.nav(`${BASE}/#/demo/learn`, 1500);
+      await page.tap('#threadScroll', 300);
+      await sleep(500);
       assert(opened().length === n0 + 1 && journal().length === j0 + 1, 'told once, noted once: ' + opened().length + ' ' + JSON.stringify(journal().slice(j0)));
       const again = await api('/api/phone-open', { topic: 'demo' });
       assert(!again.told && /hour/.test(again.why) && !again.retry, 'the server tells a topic\'s tutor once an hour: ' + JSON.stringify(again));
@@ -8347,11 +8463,17 @@ async function main() {
       const out = post(':::question\nHeld review: better wording?\n:::', '--corrects', rq.id, '--note', 'Replaced with a clearer one', '--expect', 'anything');
       assert(!/error/i.test(out), out);
       await page.waitFor(`import('/js/app.js').then(m => m.app.d.qs.held.some(e => e.id === '${rq.id}'))`, { timeout: 5000 });
-      // the phone: the note goes in the journal, the review comes, the asks are a row above it
+      // the phone: the review comes at once, the asks a row above it; the note goes in the journal at
+      // the phone's first touch, not before (a glance at a phone in a pocket, #239)
+      const j0 = journal().length;
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
       await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
-      assert(journal().some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal');
+      assert(!journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'not noted before a touch: ' + JSON.stringify(journal().slice(j0)));
+      await page.tap('#threadScroll', 300);
+      await until(() => journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal at its first touch');
+      await sleep(300);
+      assert(await page.eval(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelectorAll('[id="m-${rq.id}"]').length === 1`), 'the review stays, drawn once, when the note comes');
       const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected, .prev-version'), text: n.innerText } : null; })()`);
       assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
       // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up
@@ -8359,6 +8481,11 @@ async function main() {
         return { quick: !q || getComputedStyle(q).display === 'none', h: Math.round(s.height), w: Math.round(s.width), fw: Math.round(f.getBoundingClientRect().width), right: Math.round(innerWidth - s.right) }; })()`);
       const b1 = await box();
       assert(b1.quick && b1.h >= 46 && b1.w >= b1.fw * 0.5 && b1.right <= 24, 'the box on a phone: ' + JSON.stringify(b1));
+      // its header on one row at 390 px (Answer/Ask, the thread tabs, the threads' info, Hide question, hide the box), every control a thumb can hit (#234)
+      const head = await page.eval(`(() => { const hb = document.querySelector('#composer .box-h'), r = hb.getBoundingClientRect();
+        const kids = [...hb.querySelectorAll('.mode-seg button, .track-tab, .track-info, .hideq, .hide-composer')].filter(x => x.offsetParent).map(x => { const b = x.getBoundingClientRect(); return { c: x.className.split(' ')[0], top: Math.round(b.top), w: Math.round(b.width), h: Math.round(b.height), right: Math.round(b.right) }; });
+        return { h: Math.round(r.height), w: Math.round(r.width), kids }; })()`);
+      assert(head.kids.length >= 6 && new Set(head.kids.map(k => Math.round(k.top / 8))).size === 1 && head.h <= 52 && head.kids.every(k => k.right <= head.w + 12 && k.h >= 30 && k.w >= 30), 'the box header on one row: ' + JSON.stringify(head));
       await page.shot('phone-opened-review');
       await page.tap('#answerBox', 300);
       await page.phone(390, 420, 390, 844); await sleep(400);
@@ -8379,6 +8506,22 @@ async function main() {
       await page.shot('phone-opened-corner');
       await page.tap('.corner-answer', 400);
       assert(corner && corner.left >= 0 && corner.right <= corner.w, 'the asks in the corner fit: ' + JSON.stringify(corner));
+      // the notes under the conversation say it in a line or two on the phone (#235): a reply held in b
+      // behind b's review, and a phone message the tutor was given and hasn't answered
+      await page.waitFor(`!!document.querySelector('#answerBox')`, { timeout: 3000 });
+      const one = sel => page.eval(`(() => { const n = document.querySelector('${sel}'); return n ? { text: n.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(n.getBoundingClientRect().height) } : null; })()`);
+      post('A reply held while b\'s review is on the phone.', '--track', 'b', '--force');
+      await page.waitFor(`!!document.querySelector('.held-note')`, { timeout: 5000 });
+      const notes = { held: await one('.held-note') };
+      await page.shot('phone-held-note');
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'A phone ask left unanswered. FAKE-NEVER', track: 'b', via: 'phone' });
+      const ask = journal().filter(e => e.role === 'user').at(-1);
+      await page.waitFor(`!document.querySelector('.held-note')`, { timeout: 5000 });
+      await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'); app.status = { ...app.status, phase: 'listening', inbox: [], stalled: ['demo/${ask.id}'] }; L.onStatus(); })()`);
+      notes.stalled = await one('.typing.stalled');
+      await page.eval(`import('/js/app.js').then(async ({ app }) => { const L = await import('/js/learn.js'); app.status = { ...app.status, stalled: [] }; L.onStatus(); })`);
+      assert(notes.held && /^A reply ready in B: it comes with your next send\./.test(notes.held.text) && notes.held.h <= 84, 'the held note in a line (and its button): ' + JSON.stringify(notes));
+      assert(notes.stalled && /^No reply yet\. Given to the tutor /.test(notes.stalled.text) && !/If one should have come/.test(notes.stalled.text) && notes.stalled.h <= 84, 'the stalled note in a line (and its buttons): ' + JSON.stringify(notes));
     } finally {
       await page.size(1400, 900);
     }

@@ -125,6 +125,8 @@ export default {
   'The tutor hasn’t picked it up yet. ': 'Nauczyciel jeszcze jej nie odebrał. ',
   'The tutor isn’t listening right now. ': 'Nauczyciel teraz nie słucha. ',
   'If it stays quiet for a few minutes it is restarted by itself; or do it now: ': 'Jeśli przez kilka minut nic się nie stanie, uruchomi się ponownie sam; możesz też zrobić to teraz: ',
+  'Given to the tutor {when}. ': 'Nauczyciel dostał ją {when}. ',
+  'Not picked up yet; it restarts by itself in a few minutes. ': 'Jeszcze nieodebrana; za kilka minut nauczyciel uruchomi się ponownie sam. ',
   'No tutor is running. Start one in a terminal with ': 'Nauczyciel nie jest uruchomiony. Uruchom go w terminalu poleceniem ',
   '; your message will be delivered then.': '; wtedy twoja wiadomość do niego dotrze.',
 
@@ -236,6 +238,8 @@ export default {
     'Odpowiedź w wątku {where} jest gotowa: pojawi się, kiedy wyślesz następną wiadomość, żeby nic nie przeszkadzało ci w tej.',
   'Show it in the conversation now, without sending anything': 'Pokaż ją w rozmowie już teraz, bez wysyłania czegokolwiek',
   'Show it now': 'Pokaż teraz',
+  'Replies ready in {where}: they come with your next send.': 'Odpowiedzi w {where} są gotowe: przyjdą z twoją następną wiadomością.',
+  'A reply ready in {where}: it comes with your next send.': 'Odpowiedź w {where} jest gotowa: przyjdzie z twoją następną wiadomością.',
 
   // ---- learn.js: choice questions
   '✓ your pick': '✓ twój wybór',

@@ -92,7 +92,7 @@ html.phone .box-q { max-height: 18vh; padding: 6px 10px; }
 html.phone .box-q .md { font-size: 15px; }
 html.phone .box-h { min-height: 38px; }
 html.phone .box-h .btn-tiny { height: 30px; }
-html.phone .box-h .hide-composer { width: 40px; height: 34px; }
+html.phone .box-h .hide-composer { width: 38px; height: 32px; }
 /* The desk's row of small buttons (just tell me, an example, I'm lost, skip…) is not on the phone:
    36px buttons without words, a row of them beside the text, were too small for a thumb, and the
    learner can type the same in a line (#219, hb 12-08.152). Send is what is left, big and on the
@@ -131,8 +131,19 @@ html.phone .rc-chapter .group-h .group-note { flex: 1 1 0; }
 html.phone .rc-chapter .group-h .btn { white-space: nowrap; }
 html.phone .sheet { margin: 10px 0 24px; }
 html.phone .sheet-pad { padding: 12px 14px 18px; }
-/* the box's header: its controls on two lines rather than cut at the edge */
-html.phone .box-h { flex-wrap: wrap; row-gap: 4px; padding-top: 4px; padding-bottom: 4px; }
+/* the box's header: one row at 390 px (#234: Answer/Ask, the thread tabs and their info, Hide question
+   and the box's own hide took two, over the text). The phone shows b alone, so the row needs no
+   words beyond Answer and Ask: their icons go, Hide question is its eye; every control a thumb's
+   height. Should it still not fit (a larger font), it wraps rather than cut a control at the edge. */
+html.phone .box-h { flex-wrap: wrap; row-gap: 4px; gap: 5px; padding: 4px 4px 4px 6px; }
+html.phone .box-h .mode-seg button { height: 32px; padding: 0 10px; font-size: 14px; }
+html.phone .box-h .mode-seg .ico { display: none; }
+html.phone .box-h .track-tab { height: 32px; min-width: 34px; justify-content: center; }
+html.phone .box-h .track-info { width: 30px; height: 32px; }
+html.phone .box-h .hideq { width: 38px; height: 32px; padding: 0; justify-content: center; }
+html.phone .box-h .hideq .ico { display: block; width: 18px; height: 18px; }
+html.phone .box-h .hideq .hq-label { display: none; }
+html.phone .box-h .spacer { flex: 1 0 0; }
 /* the phone's own line, when nothing waits in it (learn.js phoneBar) */
 html.phone .phone-bar .btn { min-height: 38px; }
 /* (with b's own lesson question open: one row above it, the words short) */

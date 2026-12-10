@@ -348,6 +348,8 @@ const routes = {
     else if (J && b.idk === true && S.choiceQuestion(J, e.replyTo)) e.idk = true;
     if (e.choice && b.unsure === true) e.unsure = true;
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
+    // an answer sent with "Stay here" on at the desk (learn.js doSend): the other thread's question does not hold its reply back (journal.js queueState, #232)
+    if (b.stay === true && e.kind === 'answer' && e.track) e.stay = true;
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
@@ -457,12 +459,15 @@ const routes = {
   // And the journal says so, when it doesn't yet (its last send came from the computer): from
   // here on only thread b's questions hold b's reviews and replies back, as the phone shows b
   // alone (a { kind: "tag", tag: "phone" } entry; web/js/journal.js queueState, #220). A send from
-  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.)
+  // the computer ends it. ({ mark: true }: only that, the tutor was told within the hour.
+  // { mark: false }: only the telling. The app tells when the phone comes to the front but notes
+  // the phone only at the first touch or key there: a glance at a phone woken in a pocket released
+  // b's held replies into the desk's view, where they stayed, #239.)
   'POST /api/phone-open': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
     let marked = false;
-    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) {
+    if (b.mark !== false && !S.onPhoneIn(b.topic)) {
       primeSeen(b.topic);
       const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'phone' }]);
       announce(b.topic, saved);
@@ -491,7 +496,7 @@ const routes = {
   'POST /api/desk': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
-    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) return { marked: false };
+    if (!S.onPhoneIn(b.topic)) return { marked: false };
     primeSeen(b.topic);
     const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'desk' }]);
     announce(b.topic, saved);

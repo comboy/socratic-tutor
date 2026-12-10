@@ -59,7 +59,11 @@ you need when you need it.
 
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
-- **answer**: answers your pending question. Assess it and grade it (`--grade`). A pick of a choice
+- **answer**: answers your pending question. Assess it and grade it (`--grade`). When it is no
+  answer but a remark sent from the answer box ("I already answered that", "see above"), it has
+  closed the question all the same: `bin/learn question reopen <id> --note "why"` (the question's
+  id or the answer's) makes it read as a message of theirs and puts the question back in their
+  box; reply to the remark, and don't grade it. A pick of a choice
   question posted with `--key` comes graded already: its header says `(graded by the app from your
   --key: …)`; reply without `--grade` (`--key`, below), with the lesson's next step as usual.
 - **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;

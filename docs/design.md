@@ -266,13 +266,16 @@ a minimalist "modern web" page.
   name three letters), and the name is drawn over its select, on two lines if it needs them (a select
   cuts its text at the edge: "How LLMs v", 2026-12-10). The box has no row of quick buttons there (icons too small for a thumb,
   and a line typed says the same, #219), so Send is big, on the thumb's side, and doesn't move
-  when the keyboard comes up (#216). While typing, the keyboard takes half the screen, so the
+  when the keyboard comes up (#216); its header is one row, Answer and Ask without their icons
+  and Hide question as an eye (#234), and the notes under the conversation say in a line what the
+  desk says in three (#235). While typing, the keyboard takes half the screen, so the
   views and the phone's asks give way to the text and Send. A popover scrolls inside itself
   rather than run off a short screen (#225). The panels' open/closed state is not
   saved from a phone, and a phone starts with the conversation. On a touch screen it is also its
   own place to learn: messages say `via: "phone"`, the conversation is thread b alone and never
   moves to a after a send, the desk lesson keeps its question (and holds nothing back in b:
-  `journal.js` queueState), and a bar asks the tutor for reviews or reading when a visit begins
+  `journal.js` queueState; noted in the journal at the phone's first touch, so a phone only glanced
+  at changes nothing on the desk, #239), and a bar asks the tutor for reviews or reading when a visit begins
   and whenever b runs out with the tutor idle, never between two reviews of a batch (#218,
   #225; `learn.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
   narrow gets the layout, not the phone's line.
