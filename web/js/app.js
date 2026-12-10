@@ -409,7 +409,9 @@ export function renderLeft() {
   const noteSkills = new Set(noteDue.map(n => n.skill));
   due.splice(0, due.length, ...noteDue.map(n => ({ note: n, s: (n.skill && flatSkills(m.skills).find(x => x.id === n.skill)) || { id: n.skill || '', name: '', level: 0 } })),
     ...due.filter(x => !noteSkills.has(x.s.id)));
-  due.length = Math.min(due.length, 8);
+  // (the first eight, and a row that says how many there are and shows them: a list is never cut
+  // without saying so, and the count is all of them)
+  const dueShown = dueAll ? due : due.slice(0, DUE_SHOWN);
   const anyCollapsed = Object.values(collapsed).some(Boolean), rnd = roundState(m);
   el.replaceChildren(
     // (a phone: the sidebar covers the screen, and closes from its top: app.js, "the side panels are overlays")
@@ -431,15 +433,18 @@ export function renderLeft() {
       } })],
       m.skills?.length ? tree : h('div', { class: 'empty-row', text: t('No skills yet: the tutor maps the topic after your first answers.') }), h('div', { class: 'legend-row' }, levelScale())),
     group([t('Due for review'), h('span', { class: 'count', text: due.length ? String(due.length) : '' })],
-      due.length ? h('div', { class: 'review-list' }, ...due.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
+      due.length ? h('div', { class: 'review-list' }, ...dueShown.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
         (x.s.id ? (a, ...k) => navLink(hrefTo('wiki', 'skill', x.s.id), a, ...k) : (a, ...k) => h('span', a, ...k))({ class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
         h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a review question on this'), onclick: () => learn.quickAction(x.note
           ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), t('Quiz me')),
-        h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))))
+        h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))),
+        due.length > DUE_SHOWN ? h('button', { class: 'rv-more linkish small', id: 'dueMore', onclick: () => { dueAll = !dueAll; renderLeft(); } }, dueAll ? t('Show fewer') : t('Show all {n}', { n: due.length })) : null)
         : h('div', { class: 'empty-row', text: t('Nothing due. Skills at level 2+ appear here after a couple of days without a check.') })),
   );
 }
+const DUE_SHOWN = 8;
+let dueAll = false;
 export function lastChecks() {
   const out = new Map();
   for (const e of app.d.grades.values()) if (e.skill) out.set(String(e.skill), e.ts);   // (a changed grade is no new check: journal.js finalGrades)

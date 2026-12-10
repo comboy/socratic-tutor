@@ -4047,6 +4047,21 @@ async function main() {
       await page.front().catch(() => {});
     }
   });
+  // The sidebar's reviews stopped at eight, and the count with them: with months of a topic, what
+  // was due past the eighth was nowhere (docs/design.md, "No list is cut without saying so")
+  await test('Due for review: past eight, the count is all of them and a last row shows the rest', async () => {
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const r = await page.eval(`(async () => { const m = await import('/js/app.js'), notes = m.app.topic.notes, was = notes?.items;
+      const items = Array.from({ length: 12 }, (_, i) => ({ id: 'zz' + i, kind: 'review', status: 'open', skill: '1.1', text: 'Re-test ' + i }));
+      m.app.topic.notes = { ...(notes || {}), items: [...(was || []), ...items] }; m.renderLeft();
+      const look = () => ({ count: document.querySelector('#left .group:has(.review-list) .count')?.textContent, rows: document.querySelectorAll('#left .review-list .rv').length, more: document.querySelector('#dueMore')?.textContent || '' });
+      const before = look(); document.querySelector('#dueMore').click(); const all = look();
+      document.querySelector('#dueMore').click(); const back = look();
+      m.app.topic.notes = notes; m.renderLeft(); return { before, all, back }; })()`);
+    const n = Number(r.before.count);
+    assert(n > 12 && r.before.rows === 8 && r.before.more === `Show all ${n}`, 'eight shown, all counted: ' + JSON.stringify(r));
+    assert(r.all.rows === n && r.all.more === 'Show fewer' && r.back.rows === 8, 'the row shows them all, and folds back: ' + JSON.stringify(r));
+  });
   await test('the rest of what leads to a place is a link too (#206, #212): the top bar\'s views, the wiki\'s and the notebook\'s tabs, the sidebar\'s skills and reviews, search results, a message\'s skill chips and number, the Questions page\'s message links, the tree\'s and the map\'s nodes; Ctrl or ⌘ (a Mac) with a click is the browser\'s (a new tab), a plain click does what it did, and each looks as it did', async () => {
     let opened = [];
     const newTabs = async before => (await page.tabs()).filter(t => !before.some(b => b.id === t.id));
