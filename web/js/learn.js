@@ -236,7 +236,7 @@ function wireChoices(root, boxQ = null) {
       h('span', { class: 'choice-more' },
         toggle('choice-unsure', unsures.has(qid), t('Not sure'), t('Send the pick marked “not sure”: the tutor sees it')),
         own ? null : toggle('choice-idk', idk, t('I don’t know'), t('Say you don’t know: recorded as a skip, not a wrong answer, and the right option is shown'))),
-      boxq ? null : h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then Send.') : t('Tap one, then Send.') })));
+      boxq ? null : h('span', { class: 'choice-hint', text: multi ? t('Pick all that apply, then Send.') : (matchMedia('(pointer: coarse)').matches ? t('Tap one, then Send.') : t('Pick one, then Send.')) })));
   }
 }
 function choicesChanged() {

@@ -1196,6 +1196,8 @@ async function main() {
     assert(!/answerKey/.test(seen.html + seen.held + got), 'the key reached the browser');
     let c = await cardState(T);
     assert(c.cards === 'a+live b+live c+live' && !c.multi && c.send === 'Send', JSON.stringify(c));
+    // (a mouse picks, a finger taps: the hint says it as the screen is used)
+    assert(await page.eval(`document.querySelector('${T} .choice-hint')?.textContent`) === 'Pick one, then Send.', 'the hint on the desk');
     assert(await page.eval(`document.querySelector('${T} .choice[data-c="b"] .choice-t .katex') && document.querySelector('${T} .choice[data-c="a"] .choice-l').textContent === 'a'`), 'option text rendered (maths) with its letter');
     // a phone's width (the phone layout, the side panels closed as it narrowed): every card whole,
     // the width of its question and a finger's height, Send too
