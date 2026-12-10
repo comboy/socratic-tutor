@@ -251,7 +251,7 @@ function progress(el) {
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('tree') }, icon('tree'), t('Skill tree'))))));
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
   if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), t('The tutor’s picture of you')], h('div', { class: 'ov-list' },
-    due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} review due. ', '{n} reviews due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
+    due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} re-test due. ', '{n} re-tests due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
       h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), t('Quiz me'))) : null,
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: noteCount(k, c) }))) : h('div', { class: 'empty-row', text: t('No open notes.') }),
     h('div', { class: 'group-b' }, h('button', { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
