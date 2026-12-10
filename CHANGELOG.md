@@ -5,6 +5,22 @@ history has the details.
 
 ## 7–13 December 2026
 
+- **Tap questions, calmer.** Every one has "I don't know" (counted as skipped, not wrong) and
+  "Not sure". A pick is sent with Send, not a second tap. Words typed on a tap question make the
+  app ask first whether they are your answer or a remark, so a remark no longer closes it.
+- **The phone, again.** A big Send and no row of small buttons. The "reviews or reading?" choice
+  comes when you open the phone, and reviews are no longer stuck behind a question at the desk.
+- **Known stays known.** The tutor sees what you have already shown and is warned before asking
+  it again; reviews go to real gaps.
+- **Notebook: Recaps and Books.** One place with each chapter's summaries, and a reading list
+  picked for you, on your topics and beyond.
+- **Reminders look different.** Something you learned before, repeated because a new step needs
+  it, comes in a quiet "Reminder" box, so new material stands out.
+- **Fresh tutor at once.** The old tutor no longer writes notes first; the new one starts as soon
+  as the old one is between replies.
+- **Other models as tutor.** `bin/learn --agent codex` (or gemini) runs the lessons on another
+  model; the away runs stay on Claude. Each message says which model wrote it.
+- **What's new** (this page) on the System page.
 - **Your language.** Before the first topic the app asks which language you learn in (English or
   Polish so far) and who is learning. The app, the tutor, the wiki and the notes then all use it.
 - **Child mode.** For a young learner the tutor follows rules written for children, and only the
