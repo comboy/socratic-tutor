@@ -4076,12 +4076,22 @@ async function main() {
       // the fixture's 2026-01-08.8, answered and graded correct: "What goes wrong if the learning rate is far too large? And far too small?"
       let out = post('Back to training.\n\n:::question\nWhat goes wrong when the learning rate is much too large, and when it is much too small?\n:::', '--expect', 'diverges / crawls');
       const id = (out.match(/posted message (\S+)/) || [])[1];
-      assert(new RegExp(`^asked before: this question box is close to 2026-01-08\\.8 \\(2026-01-08\\), which the learner answered in \\S+: "What goes wrong.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
+      assert(new RegExp(`^asked before: the learner already answered this question: 2026-01-08\\.8 \\(2026-01-08, right in \\S+\\): "What goes wrong.*post --corrects ${id.replace('.', '\\.')}`, 'm').test(out), out);
       // 2026-01-06.5 was answered wrong: coming back to it is spaced review, not a repeat
       out = post('Back to attention.\n\n:::question\nWhy would q and k come from two different matrices, rather than scoring x_bank · x_river directly?\n:::', '--expect', 'asymmetry');
       assert(!/^asked before:/m.test(out), 'a question they got wrong: ' + out);
       out = post('Something new.\n\n:::question\nWhat would happen to the output if every attention weight were equal?\n:::', '--expect', 'an average');
       assert(!/^asked before:/m.test(out), 'a new question: ' + out);
+      // a review prepared ahead (--queue) and a choice with its key are read too (#228: a queued batch
+      // of tapped choices re-asked ideas answered right days before, and the check had left them out)
+      assert(run(['track', 'demo', 'open', 'Lesson', 'Reviews']).status === 0);
+      const q = (text, ...a) => { const r = run(['post', '--topic', 'demo', '--queue', ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      out = q(':::question\nWhat happens when the learning rate is far too large?\n- [ ] training is slow but it gets there\n- [ ] each step overshoots the minimum, so the loss bounces or blows up\n- [ ] the weights stop changing\n:::', '--key', 'b', '--skill', '6.2');
+      const qid = (out.match(/posted message (\S+)/) || [])[1];
+      assert(new RegExp(`^asked before: .*2026-01-08\\.8 \\(2026-01-08, right in .*question withdraw ${qid.replace('.', '\\.')}`, 'm').test(out), 'a queued choice question on an idea answered right: ' + out);
+      // the same skill, another idea: not a repeat
+      out = q(':::question\nWhy does training usually shuffle the data into a new order at every pass?\n- [ ] so that no run of similar examples pulls the weights one way for many steps\n- [ ] to make each pass faster\n- [ ] so the loss is computed on fewer examples\n:::', '--key', 'a', '--skill', '6.2');
+      assert(!/^asked before:/m.test(out), 'a new idea on the same skill: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {

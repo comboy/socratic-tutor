@@ -604,45 +604,84 @@ function vizProblems(text) {
 }
 
 // ---------------------------------------------------------------- a question asked again
-// A question box close to one the learner already answered, hours or days before: the tutor no
-// longer had it in context (a new session, a handoff), and the learner reads the repeat as being
-// tested on what they showed ("move around a bit instead of repeating … N-th time"; physics
-// 2026-12-06.87 re-asked 12-05.203, noticed only by a wiki agent). Queued questions are reviews,
-// asked again on purpose, so they're left out, as is anything within 3 hours of their answer (a re-ask after a miss
-// is the method), and so is a box they got wrong or only partly right, or skipped (coming back to it
-// is spaced review). Closeness: the rare words both boxes share, weighted by how few of the topic's
-// question boxes use them, over the smaller box's weight. On the real journals at 0.6 (2026-12-06,
-// each box as of its own time): physics 0 of 119 (the repeat itself: 0.63), human-body 2 of 102,
-// cell-biology 0 of 196, llms 0 of 26; at 0.5, three more, all new questions on one case
-// study sharing its words (a person with heart failure).
+// A question box on an idea the learner already answered right, hours or days before: the tutor no
+// longer had it in context (a new session, a handoff, a batch of reviews written from the skill
+// tree), and the learner reads the repeat as being tested on what they showed ("move around a bit
+// instead of repeating … N-th time"; "if … answered some question correctly, understanding the
+// subject, don't ask him the same question 5 more times", #228). Reviews (`post --queue`) and
+// choice questions (`--key`) are read too: in physics on 2026-12-09 a queued batch of tapped
+// choices re-asked one idea after another (the space station a fourth time, the steam scald, the
+// sunburn photon), and this check had left queued posts out as deliberate reviews. A review is
+// for an idea not yet shown (docs/method.md "Once shown, it's known"). Left out: anything within 3
+// hours of its answer (a re-ask after a miss is the method), and a box they got wrong or only
+// partly right, or skipped (coming back to it is spaced review).
+// Two ways to be the same question, each strict on its own:
+// - the scene: the box's own words (a choice's options left out: they are mostly decoys) found in
+//   an earlier box's words and its right option: 0.55 of their weight, 0.7 when the two are on
+//   different skills, 3 words at least;
+// - the idea: what the right answer turns on (the right option of a choice, else the --expect
+//   rubric) found in an earlier box with its right option and rubric, on the same skill: 0.5, 3
+//   words at least. This is what catches a new scene for an old idea (the sunburn photon asked
+//   with a lamp, then with a fire; sound round a corner asked with a car, then with a doorway).
+// Weight: a word counts by how few of the topic's question boxes use it. On the real journals,
+// each box as of its own time (2026-12-10): physics fires on 13 of 237 boxes (10 re-asks, 1 close
+// call, 2 not: the same mechanism in another domain), human-body 27 of 233 (about 19, 5, 3),
+// cell-biology 2 of 228, llms 0 of 26; never on the first box of a skill (57 such). Of 16 re-asks
+// picked by hand it catches 14 (all five the learner's #228 points at), of 16 near misses (same
+// subject, another idea) 1. In a sample of 20 queued boxes it let through, 1 or 2 re-asked an idea
+// in another form (a mountain colder than the valley, after warm wind coming down one): words
+// can't see every new dress for an old idea, so resume's "shown" lines are the other half.
 const Q_STOP = new Set(`what which does when where would could should their there these those this that with from into than
   then they them have will about your more less most much many some each only just also very same other another both before
   after between because while doesnt isnt dont answer question explain think give make made take sure tell know first second
-  three thing things like whats keep keeps still even happen happens instead without every`.split(/\s+/));
-const qWords = t => new Set((S.questionText(t) || '').replace(/\]\([^)]*\)/g, ' ').toLowerCase().match(/\p{L}{4,}/gu)?.filter(w => !Q_STOP.has(w)).map(w => w.replace(/(ies|es|s)$/, '')).filter(w => w.length > 3 && !Q_STOP.has(w)) || []);
-// -> { id, ts, answer, score, shared } of the closest earlier answered box, or null
+  three thing things like whats keep keeps still even happen happens instead without every correct partial wrong`.split(/\s+/));
+const Q_ALIAS = { uv: 'ultraviolet', iss: 'station' };
+const qWordsOf = t => new Set((String(t || '').replace(/\]\([^)]*\)/g, ' ').toLowerCase().match(/\p{L}{2,}/gu) || [])
+  .map(w => Q_ALIAS[w] || w).filter(w => w.length >= 4 && !Q_STOP.has(w)).map(w => w.replace(/(ies|es|s)$/, '')).filter(w => w.length > 3 && !Q_STOP.has(w)));
+// a question box in parts: its words without the options; with the right options; what the answer
+// turns on (the right options, else the rubric); all of it
+const OPTION = /^ {0,3}[-*+] \[[ xX]\][ \t]+\S/;
+function boxParts(e) {
+  const q = S.questionText(e.text) || '';
+  const stem = q.split('\n').filter(l => !OPTION.test(l)).join('\n');
+  const opts = e.answerKey?.length ? (S.CHOICE.choiceOf(e.text)?.options || []) : [];
+  const key = (e.answerKey || []).map(l => opts.find(o => o.letter === l)?.text || '').join('\n');
+  return { stem: qWordsOf(stem), scene: qWordsOf(`${stem}\n${key}`), idea: qWordsOf(e.answerKey?.length ? key : e.expect || ''), full: qWordsOf(`${stem}\n${key}\n${e.expect || ''}`) };
+}
+// -> { id, ts, answer, verdict, score, shared, how, text, others: [{ id, ts, verdict }] }: the
+//    closest earlier box the learner answered (others: the rest that match, in journal order), or null
 function repeatedQuestion(slug, msg, { J } = {}) {
-  if (!msg?.question || msg.queue) return null;
+  if (!msg?.question) return null;
   J = J || S.readJournal(slug);
-  // answered: a written answer (a button such as skip or "just tell me" isn't one), and not missed:
-  // coming back days later to a question they got wrong is the spaced review the method wants
-  const answered = new Map(), missed = new Set();
+  // answered: a written answer or a tapped choice (a button such as skip or "just tell me" isn't
+  // one), and not missed: coming back days later to a question they got wrong is the spaced review
+  const answered = new Map(), grade = new Map();
   for (const e of J) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && !answered.has(e.replyTo)) answered.set(e.replyTo, e);
-  for (const g of S.finalGrades(J)) if (g.questionId && g.verdict !== 'correct') missed.add(g.questionId);
-  const boxes = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.question && e.id !== msg.id).map(e => ({ e, w: qWords(e.text) }));
-  const mine = qWords(msg.text), df = new Map();
-  for (const b of [...boxes.map(b => b.w), mine]) for (const w of b) df.set(w, (df.get(w) || 0) + 1);
-  const n = boxes.length + 1, idf = w => Math.log((n + 1) / ((df.get(w) || 0) + 1)), mass = ws => [...ws].reduce((a, w) => a + idf(w), 0);
+  for (const g of S.finalGrades(J)) if (g.questionId) grade.set(g.questionId, g);
+  const boxes = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.question && e.id !== msg.id).map(e => ({ e, p: boxParts(e) }));
+  const mine = boxParts(msg), df = new Map();
+  for (const ws of [...boxes.map(b => b.p.scene), mine.stem]) for (const w of ws) df.set(w, (df.get(w) || 0) + 1);
+  const n = boxes.length + 1, idf = w => Math.log((n + 1) / ((df.get(w) || 0) + 1)), mass = ws => ws.reduce((a, w) => a + idf(w), 0);
+  const stemMass = mass([...mine.stem]) || 1, ideaMass = mass([...mine.idea]) || 1, skills = (msg.skills || []).map(String);
   const at = Date.parse(msg.ts || new Date().toISOString());
-  let best = null;
-  for (const { e, w } of boxes) {
+  const hits = [];
+  for (const { e, p } of boxes) {
     // 3 hours from their answer, not from the box: a late answer's follow-up is the method (a re-ask after a miss)
-    const a = answered.get(e.id);
-    if (!a || missed.has(e.id) || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
-    const shared = [...mine].filter(x => w.has(x)), score = mass(shared) / (Math.min(mass(mine), mass(w)) || 1);
-    if (score >= 0.6 && (!best || score > best.score)) best = { id: e.id, ts: e.ts || '', answer: a.id, score, shared, text: S.questionText(e.text) };
+    const a = answered.get(e.id), g = grade.get(e.id);
+    if (!a || (g && g.verdict !== 'correct') || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
+    const theirs = new Set([...(e.skills || []), ...(g?.skill ? [g.skill] : [])].map(String));
+    const same = !theirs.size || !skills.length || skills.some(s => theirs.has(s));
+    const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same ? [...mine.idea].filter(w => p.full.has(w)) : [];
+    const sScene = mass(scene) / stemMass, sIdea = mass(idea) / ideaMass;
+    const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - 0.5 : -1];
+    if (Math.max(...over) < 0) continue;
+    const how = over[0] >= over[1] ? 'scene' : 'idea';
+    hits.push({ id: e.id, ts: e.ts || '', answer: a.id, verdict: g?.verdict || null, score: how === 'scene' ? sScene : sIdea, over: Math.max(...over),
+      shared: how === 'scene' ? scene : idea, how, text: S.questionText(e.text) });
   }
-  return best;
+  if (!hits.length) return null;
+  const best = hits.reduce((x, y) => (y.over > x.over ? y : x));
+  return { ...best, others: hits.filter(h => h !== best).map(h => ({ id: h.id, ts: h.ts, verdict: h.verdict })) };
 }
 
 // ---------------------------------------------------------------- places never shown on a picture
