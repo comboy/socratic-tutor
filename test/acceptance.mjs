@@ -3442,6 +3442,14 @@ async function main() {
       const n = await page.eval(`({ wide: Math.max(...[...document.querySelectorAll('.rc-chapter, .rc-chapter .group-h, .view-bar .tabs')].map(e => e.scrollWidth - e.clientWidth)), icons: [...document.querySelectorAll('.view .tab .ico')].filter(i => i.checkVisibility()).length })`);
       assert(n.wide <= 1 && n.icons === 0, JSON.stringify(n));
       await page.shot('notebook-recaps-narrow');
+      // every chapter's band laid out alike: the name on the first line, what was taught since on the second at its
+      // left, the button to ask on that line at the right and on one line itself (it went by the text's length)
+      await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+      const bands = await page.eval(`[...document.querySelectorAll('.rc-chapter .group-h')].map(g => { const r = e => e && e.getBoundingClientRect(), n = r(g.querySelector('.rc-chname')), s = r(g.querySelector('.group-note')), b = r(g.querySelector('.btn')), G = r(g);
+        return { name: Math.round(n.top - G.top), noteLeft: Math.round(s.left - G.left), below: s.top >= n.bottom - 1, btn: b ? { right: Math.round(G.right - b.right), sameLine: Math.abs((b.top + b.bottom) - (s.top + s.bottom)) < 4, oneLine: b.height < 40 } : null }; })`);
+      assert(bands.length >= 2 && bands.every(x => x.below && x.noteLeft === bands[0].noteLeft && x.name === bands[0].name && (!x.btn || (x.btn.sameLine && x.btn.oneLine && x.btn.right === bands.find(y => y.btn)?.btn.right))) && bands.some(x => x.btn),
+        'the recap chapters\' bands on a narrow screen: ' + JSON.stringify(bands));
+      await page.shot('notebook-recaps-narrow-demo');
     } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
     // asking for one sends the action the tutor reads

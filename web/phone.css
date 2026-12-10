@@ -121,6 +121,14 @@ html.phone .tree-key { font-size: 12px; }
 /* a header with a note under its name: the note on a line of its own, not squeezed into the band */
 html.phone .group-h { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 0; padding-top: 5px; padding-bottom: 5px; }
 html.phone .group-h .group-note:not(.one-line) { flex: 1 1 100%; line-height: 1.35; }
+/* a recap chapter's band, the same in every chapter (it wrapped where its text ran out: "n lessons since…"
+   left in one, right in the next, the button on two lines): the chapter on the first line, what was
+   taught since and the button to ask on the second */
+html.phone .rc-chapter .group-h { row-gap: 4px; }
+html.phone .rc-chapter .group-h .rc-chname { max-width: calc(100% - 90px); }
+html.phone .rc-chapter .group-h .spacer { flex: 1 0 100%; height: 0; }
+html.phone .rc-chapter .group-h .group-note { flex: 1 1 0; }
+html.phone .rc-chapter .group-h .btn { white-space: nowrap; }
 html.phone .sheet { margin: 10px 0 24px; }
 html.phone .sheet-pad { padding: 12px 14px 18px; }
 /* the box's header: its controls on two lines rather than cut at the edge */
