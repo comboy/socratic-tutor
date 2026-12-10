@@ -7609,10 +7609,18 @@ async function main() {
       for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
       // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
       const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
-      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      // (nothing sent from the phone yet: a visit just begun, so the asks are there above it, #218)
+      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`);
       await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
       await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
-      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
+      // (the tutor read it and has nothing more: the bar, saying so)
+      await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews') && /Nothing more is waiting here/.test(document.querySelector('#phoneBar').innerText)`, { timeout: 8000 });
+      // while the tutor is at work after a phone answer (the batch ran dry between two reviews), no bar: it came up mid-flow (#225); back when it is done
+      const busy = await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'), s0 = app.status, r = [];
+        app.status = { ...s0, phase: 'thinking' }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = { ...s0, phase: 'listening', inbox: ['demo/x'] }; L.onStatus(); r.push(!!document.querySelector('#phoneBar'));
+        app.status = s0; L.onStatus(); r.push(!!document.querySelector('#phoneBar')); return r.join(); })()`);
+      assert(busy === 'false,false,true', 'the bar while the tutor works on the phone\'s answer: ' + busy);
       // b's own lesson question: it stays in the box, the asks a compact row above it
       postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
       await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
@@ -7628,6 +7636,61 @@ async function main() {
       assert(asks.length === n0 + 1 && asks.at(-1).track === 'b' && !asks.at(-1).replyTo, 'one ask, in b, no answer to b\'s question: ' + JSON.stringify(asks.slice(n0)));
       // the reading came; b's question is still open, and the row with it
       await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+    } finally {
+      await page.size(1400, 900);
+    }
+  });
+  // The phone opened with a review queued in b for the desk, held behind a's desk question: the
+  // phone showed nothing and offered nothing until the learner sent something (#218, #220); the
+  // review had been corrected while held, and said "Corrected" on its first showing (#214). And
+  // the box on a phone: no row of small buttons, a big Send (#216, #219); a popover that fits (#225).
+  await test('phone: opened with a review held behind the desk\'s question, it shows in b at once, the asks a row above it, with no "Corrected" for what was changed before it was shown; the box has a big Send and no small buttons; the status popover fits a short screen', async () => {
+    try { learn('track', '--topic', 'demo', 'close'); } catch {}
+    learn('track', '--topic', 'demo', 'open', 'Main thread', 'Reviews');
+    const post = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return r.stdout; };
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id), ...m.app.d.qs.held.map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
+      // at the desk: a's question on screen, a review queued in b and held behind it, then corrected
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'At the desk again. FAKE-NEVER', track: 'a' });
+      post('The desk step.\n\n:::question\nThe desk question for later?\n:::', '--track', 'a', '--force', '--expect', 'anything');
+      post(':::question\nHeld review: first wording?\n:::', '--track', 'b', '--queue', '--expect', 'anything');
+      const rq = journal().filter(e => e.role === 'tutor' && e.queue).at(-1);
+      const out = post(':::question\nHeld review: better wording?\n:::', '--corrects', rq.id, '--note', 'Replaced with a clearer one', '--expect', 'anything');
+      assert(!/error/i.test(out), out);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.d.qs.held.some(e => e.id === '${rq.id}'))`, { timeout: 5000 });
+      // the phone: the note goes in the journal, the review comes, the asks are a row above it
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1500);
+      await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
+      assert(journal().some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal');
+      const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected'), text: n.innerText } : null; })()`);
+      assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
+      // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up
+      const box = () => page.eval(`(() => { const f = document.querySelector('#composer .box-f'), s = f.querySelector('.send-btn').getBoundingClientRect(), q = f.querySelector('.quick');
+        return { quick: !q || getComputedStyle(q).display === 'none', h: Math.round(s.height), w: Math.round(s.width), fw: Math.round(f.getBoundingClientRect().width), right: Math.round(innerWidth - s.right) }; })()`);
+      const b1 = await box();
+      assert(b1.quick && b1.h >= 46 && b1.w >= b1.fw * 0.5 && b1.right <= 24, 'the box on a phone: ' + JSON.stringify(b1));
+      await page.shot('phone-opened-review');
+      await page.tap('#answerBox', 300);
+      await page.phone(390, 420, 390, 844); await sleep(400);
+      const b2 = { ...(await box()), bar: await page.eval(`getComputedStyle(document.querySelector('#phoneBar')).display`) };
+      assert(b2.quick && b2.h >= 44 && b2.bar === 'none', 'with the keyboard up (the asks out of the way while writing): ' + JSON.stringify(b2));
+      await page.shot('phone-opened-review-typing');
+      // the tutor's status popover on that short screen: inside it, scrolling within itself
+      await page.eval(`document.activeElement?.blur()`); await sleep(200);
+      await page.tap('#status', 300);
+      const pop = await page.eval(`(() => { const p = document.querySelector('.popover'); if (!p) return null; const b = p.getBoundingClientRect(); return { top: Math.round(b.top), bottom: Math.round(b.bottom), h: innerHeight, scrolls: getComputedStyle(p).overflowY }; })()`);
+      await page.shot('phone-status-short');
+      await page.key('Escape');
+      assert(pop && pop.top >= 0 && pop.bottom <= pop.h && pop.scrolls === 'auto', 'the popover fits a short phone screen: ' + JSON.stringify(pop));
+      // the input hidden for reading: the asks in the corner, inside the screen
+      await page.phone(390, 844); await sleep(300);
+      await page.tap('#hideComposer', 400);
+      const corner = await page.eval(`(() => { const b = document.querySelector('#phoneBar')?.getBoundingClientRect(), r = [...document.querySelectorAll('.corner-row > *')].map(x => x.getBoundingClientRect()); return b ? { left: Math.round(Math.min(b.left, ...r.map(x => x.left))), right: Math.round(Math.max(b.right, ...r.map(x => x.right))), w: innerWidth } : null; })()`);
+      await page.shot('phone-opened-corner');
+      await page.tap('.corner-answer', 400);
+      assert(corner && corner.left >= 0 && corner.right <= corner.w, 'the asks in the corner fit: ' + JSON.stringify(corner));
     } finally {
       await page.size(1400, 900);
     }

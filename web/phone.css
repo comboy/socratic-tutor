@@ -115,6 +115,9 @@ html.phone .phone-bar .btn { min-height: 38px; }
 html.phone .phone-bar.compact { flex-wrap: nowrap; padding: 3px 8px; gap: 6px; margin-bottom: 6px; }
 html.phone .phone-bar.compact .wb-text { flex: 1 1 auto; font-size: 13px; color: var(--muted); }
 html.phone .phone-bar.compact .btn { min-height: 34px; flex-shrink: 0; }
+/* writing, they have chosen what to do: with the keyboard up the conversation had a few lines
+   left, and the asks took one of them (#225) */
+html.phone .composer:has(textarea:focus) .phone-bar { display: none; }
 html.phone .box-h .sub { display: none; }
 /* a phone on its side: the width is there, the height is not. The views join the controls' row,
    the box's buttons and Send share one, so the conversation keeps some of the screen */
