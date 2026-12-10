@@ -1311,10 +1311,10 @@ function hideComposer() {
   drawComposer();
   document.activeElement?.blur?.();
 }
-// the box is drawn for the layout (phoneChoice): drawn again when the window crosses the phone's
+// the box is drawn for the layout when a choice question is open (phoneChoice): drawn again then when the window crosses the phone's
 // width (app.js layoutChanged sets html.phone)
 let drawnPhone = phoneLayout();
-new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn') drawComposer(true); } })
+new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && choiceOf(curPending()?.text || '')) drawComposer(true); } })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 function drawComposer(keepFocus) {
   if (!composer) return;
@@ -1469,7 +1469,8 @@ function drawComposer(keepFocus) {
       // Words on an open choice question (more than ">" lines to the tutor): ask first whether they
       // are the answer (#222, #223). Asked again until a button says, so a second press of Send is
       // never the answer by itself.
-      const sp = splitToTutor(text), words = !!(sp.answer || sp.asks.length);
+      // (no pick and only "?" lines: a question of theirs, sent as one and leaving the question open anyway)
+      const sp = splitToTutor(text), words = p ? !!(sp.answer || sp.asks.length) : !!sp.answer;
       if (words && !how && pend && !wd && pickable(pend.id) && choiceOf(pend.text)) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
       choiceAsking = null;
       // a remark: sent as a question of theirs, the question stays open (and the pick, not sent, stays)

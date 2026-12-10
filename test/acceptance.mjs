@@ -7702,7 +7702,8 @@ async function main() {
       for (const id of await page.eval(`import('/js/app.js').then(m => [m.app.d.pendingBy.b?.id, ...(m.app.d.queueBy.b || []).map(e => e.id)].filter(Boolean))`)) learn('question', 'withdraw', 'demo', id);
       // a queued review with a key, picked: graded by the app, and the tutor (told no reply is needed) gives none
       const q = postB(':::question\nPhone pick: which one?\n- [ ] this\n- [ ] that\n:::', '--queue', '--key', 'b');
-      await page.waitFor(`/Phone pick/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`);
+      // (a choice question on the phone: its cards in the conversation, not repeated in the box, #225)
+      await page.waitFor(`document.querySelector('[id="m-${q.id}"] .choices.live') && !document.querySelector('#composer .box-q') && !document.querySelector('#phoneBar')`);
       await api('/api/send', { topic: 'demo', kind: 'answer', text: 'b) that\n\nFAKE-NEVER', replyTo: q.id, track: 'b', choice: ['b'], via: 'phone' });
       await until(() => journal().find(e => e.kind === 'grade' && e.by === 'key' && e.target === journal().find(x => x.replyTo === q.id)?.id), 'the key grade');
       await page.waitFor(`!!document.querySelector('#phoneBar:not(.compact) #phoneReviews')`, { timeout: 5000 });
