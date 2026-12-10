@@ -5356,9 +5356,9 @@ async function main() {
     await page.nav(`${BASE}/#/demo/system/keys`, 900);
     await page.waitFor(`!!document.querySelector('#tellTab-news .tab-dot')`, { timeout: 4000 });
     await page.click('#tellTab-news');
-    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
+    const r = await page.waitFor(`(() => { const b = document.querySelector('#sysNews .wiki-md'); return b && { weeks: [...b.querySelectorAll('h2')].map(x => x.textContent), first: b.firstElementChild?.tagName, items: b.querySelectorAll('li').length, h1: !!b.querySelector('h1'), on: document.querySelector('#tellTab-news').classList.contains('on') }; })()`, { timeout: 4000 });
     const weeks = [...fs.readFileSync(path.join(CODE, 'CHANGELOG.md'), 'utf8').matchAll(/^## (.+)$/gm)].map(m => m[1]);
-    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on, 'the changelog as a page: ' + JSON.stringify({ r, weeks }));
+    assert(weeks.length && JSON.stringify(r.weeks) === JSON.stringify(weeks) && r.items >= weeks.length && !r.h1 && r.on && r.first === 'H2', 'the changelog as a page, opening on the newest week (its intro repeated the panel\'s header): ' + JSON.stringify({ r, weeks }));
     assert(!await dot(), 'opened: the dot goes');
     await page.shot('system-whats-new');
     // seen stays seen; a changed file (another hash than the one kept) brings the dot back
