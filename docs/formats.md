@@ -63,9 +63,15 @@ when you can: text and blocks up to the next marker belong to its part.
 
 A choice question: options as a task list inside the `:::question` block, one per line, nothing
 between them (the first run of two or more is the choice; at most 8). Pick one by default; the
-words "all that apply" in the question make it pick several. Give the right option(s) with
-`post --key b` (or `--key a,c`), never in the text: write every option `- [ ]` (`post` refuses an
-`[x]`), since the text reaches the browser and the key doesn't (`answerKey`, below).
+words "all that apply" in the question (or "pick every …", Polish "zaznacz wszystkie poprawne",
+`MULTI` in `web/js/choice.js`) make it pick several, graded partial when some right ones are
+picked. Give the right option(s) with `post --key b` (or `--key a,c`), never in the text: write
+every option `- [ ]` (`post` refuses an `[x]`), since the text reaches the browser and the key
+doesn't (`answerKey`, below). Don't write an "I don't know" option: the app offers one under every
+choice question (one written anyway is read the same, `IDK`, and can't be the key). `post` warns
+when the keyed option is clearly the longest (more than 1.3 times the mean of the others) or its
+letter was the key of the last 4, or 6 of the last 8, pick-one questions of the topic: a learner
+spotted both within a dozen picks (2026-12-09), and picks made on that tell measure nothing.
 
     :::question
     Which carries most of the oxygen in arterial blood? (pick all that apply)
@@ -76,15 +82,23 @@ words "all that apply" in the question make it pick several. Give the right opti
 
 The UI draws the options as cards lettered a, b, c (full width, a finger's height), live only on
 the open question in the conversation and above the answer box, inert everywhere else (wiki,
-session pages, print, the side panel); plain text keeps them as a list. One tap picks (pick-one: a
-second tap on the same card sends; pick-several: ticks, then Send); what is written in the answer
-box goes with the pick as the why, and a typed answer with nothing picked is an ordinary answer.
+session pages, print, the side panel); plain text keeps them as a list. On the phone the box
+doesn't repeat the question: its cards stand whole in the conversation right above. A tap picks (pick-several: ticks), and Send, under the
+cards or the box's own, sends: a second tap on a card never does (a slip of the thumb sent a wrong
+answer that way, #215). Beside Send: "Not sure", sent with the pick (`unsure`), and "I don't
+know", sent as an answer `I don't know` with `idk: true` and no `choice`. Words in the answer box
+go with the pick as the why, but Send asks first, so a remark never closes the question unasked
+(#222, #223): with a pick, "Send b with these words?" or "Ask first" (the words go alone as an
+`ask`, the pick waits); with no pick, "your answer to <question>?" Yes (an ordinary answer in
+words) or "No, a remark" (an `ask`, the question stays open). Lines begun with `>` alone don't ask.
 The pick is sent as an ordinary answer whose `text` is `b) <the option's words>` (one paragraph
-per pick) with `choice: ["b"]` beside it, so `wait`, threads, held replies and the review queue
-read it as any answer. With a key, the server grades it as it arrives (`choiceGrade` in
-`app/store.js`): the learner sees right or wrong at once, the cards mark the right options, and
-`wait` tells the tutor it is graded (`web/js/choice.js` has the parsing, the verdict and the
-checks `post` makes).
+per pick, then `(not sure)` when so marked) with `choice: ["b"]` beside it, so `wait`, threads,
+held replies and the review queue read it as any answer. With a key, the server grades it as it
+arrives (`choiceGrade` in `app/store.js`): the learner sees right or wrong at once, the cards mark
+the right options, and `wait` tells the tutor it is graded; "I don't know" (the app's or an
+option's) is graded `skipped`, the right options shown, and `wait` says when the tutor may still
+make it `wrong` (a cold review of something taught). `web/js/choice.js` has the parsing, the
+verdict and the checks `post` makes.
 
 `details` is collapsed by default. Use it for deeper dives the learner can open. `aside` is a
 book's [i] box: something fun or interesting that is off the main line (where a name comes from,
@@ -656,8 +670,10 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`, `choice`, `via`). `choice` (an answer): the letters the learner picked in a choice question
-  (above), kept by the server only when they name options of the question in `replyTo`. `via: "phone"`:
+  `toTutor`, `choice`, `idk`, `unsure`, `via`). `choice` (an answer): the letters the learner picked in a choice question
+  (above), kept by the server only when they name options of the question in `replyTo`; `idk:
+  true`, an answer by the app's "I don't know" to a choice question (no `choice`); `unsure: true`,
+  a pick marked "not sure" (only with `choice`). `via: "phone"`:
   sent from a phone (a small touch screen, `web/js/util.js` `onPhone`); `wait` and `resume` tell the
   tutor, who teaches to it (`docs/method.md`, "Teaching to the phone"). No `via` is the computer, as
   for every message before 2026-12. `toTutor`: the lines of an answer or ask that the learner began with `>`, which are
@@ -701,7 +717,8 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
 - `grade` (`target`: the learner's message, `questionId`: the question it answered, which is what
   closes that question in `pendingQuestion` / `queueState`; `verdict`, `skill`, `note`; `by: "key"`
   and `right` (the key's letters) on a grade the server wrote from a choice question's key, right
-  after the pick it grades, never held; `regrades`:
+  after the pick it grades, never held (`skipped` for "I don't know"; `unsure: true` for a pick
+  marked "not sure"); `regrades`:
   the id of the grade it replaces, when the message was graded already (`bin/learn grade`). A later
   grade on the same message replaces the verdict, skill and note but not the moment of the check:
   whatever counts or shows grades reads `finalGrades` in `web/js/journal.js`, one per message),
@@ -711,8 +728,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   message of its own right (`bin/learn post --corrects`). Never an edit: the original line stays.
   Readers go through `applyCorrections` (`web/js/journal.js`; `S.readJournal` and the UI do), which
   gives the target message the new `text` (and `question`/`expect`/`answerKey`), `corrected: { ts, note, ids }`
-  and `versions: [{ text, ts }, …]` (what it said before, oldest first). `readJournalFile` is the
-  raw lines.
+  and `versions: [{ text, ts }, …]` (what it said before, oldest first). `unseen: true` (put by
+  `post` when the target was still held, never on the learner's screen): the text changes and
+  nothing says so to the learner (no `corrected`; its id goes in the target's `fixed`), since they
+  never read what it replaces (#214). `readJournalFile` is the raw lines.
 - `tag`: `{"kind": "tag", "tag": "meta", "ids": ["2026-11-22.33", …]}` marks earlier entries
   (`bin/learn meta`); `"off": true` takes the tag back. `{"role": "system", "kind": "tag", "tag":
   "reveal"}`: the learner's "Show it now" on held replies (shown at that entry; no message to the
