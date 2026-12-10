@@ -1555,7 +1555,8 @@ function cornerButtons(pend) {
 function welcomeBack() {
   if (phoneLine()) return phoneBar();   // (a recap is the desk lesson's; the phone has its own line)
   const J = app.topic.journal;
-  const last = [...J].reverse().find(e => e.kind !== 'session' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
+  // (bookkeeping is no session: the desk's own "back at the computer" note came with their first key, #220)
+  const last = [...J].reverse().find(e => e.kind !== 'session' && e.kind !== 'tag' && !e.imported) || [...J].reverse().find(e => e.kind !== 'session');
   if (!last) return null;
   const gap = Date.now() - Date.parse(last.ts);
   const key = 'welcomeBack:' + app.topic.slug;
