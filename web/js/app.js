@@ -316,7 +316,11 @@ window.addEventListener('hashchange', route);
 function renderTopicSel() {
   $('#topicSel').replaceChildren(...app.topics.map(t => h('option', { value: t.slug, text: t.title, selected: t.slug === app.topic?.slug && app.view !== 'new' })),
     ...(RO ? [] : [h('option', { value: '__new', text: t('+ New topic…'), selected: app.view === 'new' })]));
+  topicName();
 }
+// the name as the phone shows it: over the select, on two lines if it needs them (a select cuts its
+// text at its edge, and seven controls left the name ten letters at 390 px; phone.css)
+function topicName() { const s = $('#topicSel'); $('.topic-name').textContent = s.selectedOptions[0]?.text || ''; }
 export const THEMES = ['auto', 'light', 'dark'];
 export const getTheme = () => store.get('theme', 'auto');
 // the toolbar button cycles; System → Settings has the three as buttons
@@ -616,7 +620,7 @@ document.addEventListener('keydown', e => {
 async function boot() {
   markReadOnly();
   hydrateIcons();
-  $('#topicSel').addEventListener('change', e => { location.hash = e.target.value === '__new' ? '#/new' : `#/${e.target.value}/${app.view === 'new' ? 'learn' : app.view}`; });
+  $('#topicSel').addEventListener('change', e => { topicName(); location.hash = e.target.value === '__new' ? '#/new' : `#/${e.target.value}/${app.view === 'new' ? 'learn' : app.view}`; });
   $$('.views a').forEach(b => b.addEventListener('click', e => { if (forBrowser(e)) return; e.preventDefault(); go(b.dataset.view); }));
   $('#searchBtn').addEventListener('click', openSearch);
   $('#status').addEventListener('click', togglePopover);

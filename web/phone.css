@@ -14,6 +14,14 @@ html.phone .toolbar > * { flex-shrink: 0; }
 html.phone .tb-icon, html.phone .toolbar .search-field { width: 36px; height: 34px; }
 html.phone .topic-pick { flex: 1 1 0; min-width: 0; order: 1; }
 html.phone .topic-pick select { width: 100%; max-width: none; height: 34px; font-size: 14px; }
+/* the topic's name: the select cut it at its edge ("How LLMs v", seven controls share the row), so
+   on the phone the name is drawn over it, on two lines when it needs them; the select is still what a tap opens */
+html.phone .topic-pick { position: relative; }
+html.phone .topic-pick select { color: transparent; }
+html.phone .topic-pick option { color: var(--fg); }
+html.phone .topic-pick::after { content: ""; position: absolute; right: 11px; top: 50%; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }   /* (its own arrow went with its colour) */
+html.phone .topic-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  position: absolute; left: 11px; right: 24px; top: 50%; transform: translateY(-50%); pointer-events: none; font: 600 13.5px/1.12 var(--sans); color: var(--fg); }
 html.phone #leftToggle { order: 0; }
 html.phone .toolbar .spacer { display: none; }
 html.phone #searchBtn { order: 2; justify-content: center; padding: 0; }

@@ -7851,6 +7851,10 @@ async function main() {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
       assert(await page.eval(`document.documentElement.classList.contains('phone')`), 'the phone layout is on');
+      // the topic's name reads whole: drawn over the select, on two lines if need be (the select cut it at "How LLMs v")
+      const tn = await page.eval(`(() => { const n = document.querySelector('.topic-name'), s = document.querySelector('#topicSel'), b = n.getBoundingClientRect(), sb = s.getBoundingClientRect();
+        return { text: n.textContent, opt: s.selectedOptions[0]?.text, whole: n.scrollHeight <= n.clientHeight + 1, inside: b.left >= sb.left && b.right <= sb.right && b.top >= sb.top && b.bottom <= sb.bottom, color: getComputedStyle(s).color }; })()`);
+      assert(tn.text && tn.text === tn.opt && tn.whole && tn.inside && tn.color === 'rgba(0, 0, 0, 0)', 'the topic\'s name on a phone: ' + JSON.stringify(tn));
       // a glossary word has no href on a touch screen: a long press on a link opens the link menu, not a
       // selection for "Ask about this"; a link to a message keeps its own (#202)
       const words = await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .term')]; return { n: t.length, href: t.filter(a => a.hasAttribute('href')).length }; })()`);
