@@ -47,6 +47,8 @@ html.phone body.left-closed .left { display: none; }
 html.phone .phone-head { display: flex; align-items: center; gap: 8px; position: sticky; top: 0; z-index: 3; height: 48px; padding: 0 6px 0 14px; background: var(--chrome); border-bottom: 1px solid var(--line); font-size: 15px; }
 html.phone .dock-head { height: 48px; }
 html.phone .dock-search { top: 48px; }
+/* the search's keyboard line (arrows, Enter, Tab, Esc) is two lines of nothing to a finger */
+@media (pointer: coarse) { html.phone .search-hint { display: none; } }
 html.phone .dock-head .icon-btn, html.phone .phone-head .icon-btn { width: 44px; height: 40px; }
 html.phone .dock-head .icon-btn .ico, html.phone .phone-head .icon-btn .ico { width: 20px; height: 20px; }
 html.phone .dock-head .seg button { height: 32px; font-size: 14px; }

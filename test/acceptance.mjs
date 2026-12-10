@@ -7832,6 +7832,13 @@ async function main() {
       // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
       const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
+      // the search: its results, without the keyboard line (arrows, Enter, Tab, Esc: nothing to a finger)
+      await page.tap('#searchBtn', 400);
+      await page.type('softmax'); await sleep(300);
+      const sr = await page.eval(`({ rows: document.querySelectorAll('.search-box .sr-row, .search-box [class*="sr-"]').length, hint: getComputedStyle(document.querySelector('.search-hint')).display })`);
+      assert(sr.rows > 0 && sr.hint === 'none', 'the search on a phone: ' + JSON.stringify(sr));
+      await page.shot('phone-search');
+      await page.key('Escape'); await sleep(300);
       // the skills sidebar: over the screen, closed by its own button
       await page.tap('#leftToggle', 400);
       s = await state();
