@@ -381,7 +381,8 @@ export function renderLeft() {
   for (const s of flatSkills(m.skills)) {
     if (s.parent && collapsed[s.parent]) continue;
     const lv = levelOf(s.node), kids = s.children?.length;
-    tree.append(h('div', {
+    // (a link to the skill's wiki page, for a new tab; a plain click opens it in the side panel)
+    tree.append(navLink(hrefTo('wiki', 'skill', s.id), {
       class: `trow ${s.depth ? 'child' : 'parent'}` + (m.focus === s.id ? ' focus' : '') + (lv === 0 ? ' fog' : '') + (sel?.type === 'skill' && sel.id === s.id ? ' sel' : ''),
       title: `${s.id} ${s.name} · ${t('level {l}/5', { l: fmtLevel(lv) })}${m.focus === s.id ? ' · ' + t('current focus') : ''}`,
       onclick: () => openDock('skill', s.id),
@@ -390,7 +391,7 @@ export function renderLeft() {
       // button + number + inline bar left the text a few letters): a sub-skill is indented by a few
       // pixels and has no empty fold slot; a chapter's progress is a thin bar under its title.
       s.depth ? null : kids ? h('button', { class: 'tw' + (collapsed[s.id] ? '' : ' open'), title: collapsed[s.id] ? t('Expand') : t('Collapse'),
-        onclick: e => { e.stopPropagation(); collapsed[s.id] = !collapsed[s.id]; store.set('collapsed:' + app.topic.slug, collapsed); renderLeft(); } }, icon('chev')) : h('span'),
+        onclick: e => { e.stopPropagation(); e.preventDefault(); collapsed[s.id] = !collapsed[s.id]; store.set('collapsed:' + app.topic.slug, collapsed); renderLeft(); } }, icon('chev')) : h('span'),
       h('span', { class: 'sid', text: s.id }),
       h('span', { class: 'name', text: s.name }),
       h('span', { class: 'right' }, m.focus === s.id ? h('span', { class: 'focus-tag', text: t('now|focus') }) : null, lvChip(lv)),
@@ -431,7 +432,7 @@ export function renderLeft() {
     group([t('Due for review'), h('span', { class: 'count', text: due.length ? String(due.length) : '' })],
       due.length ? h('div', { class: 'review-list' }, ...due.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
-        h('span', { class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
+        (x.s.id ? (a, ...k) => navLink(hrefTo('wiki', 'skill', x.s.id), a, ...k) : (a, ...k) => h('span', a, ...k))({ class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
         h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a review question on this'), onclick: () => learn.quickAction(x.note
           ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), t('Quiz me')),
         h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))))
