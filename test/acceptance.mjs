@@ -6518,7 +6518,11 @@ async function main() {
       // (the app's own storage: the test before may have left the page elsewhere, about:blank has none)
       if (!(await page.eval('location.href')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 600);
       await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox'); localStorage['learn:trackStay:${slug}'] = 'true'; for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k);`);
+      // (a fresh load: a page that booted before the topic existed keeps its old topic list, and a
+      // change of hash alone left it on the topic it was on; it failed one full run in three)
+      await page.nav('about:blank', 100);
       await page.nav(`${BASE}/#/${slug}/learn`, 1200);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === '${slug}')`, { timeout: 30000 });
       // (what the page sends is written to the journal, not put in a tutor's inbox)
       await page.eval(`(() => { window.__sent = []; const of = window.fetch; window.fetch = async (u, o) => {
         if (!String(u).endsWith('/api/send')) return of(u, o);
