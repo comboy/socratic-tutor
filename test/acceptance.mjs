@@ -2215,6 +2215,8 @@ async function main() {
     const r2 = await answer('ctx two');
     const folded = await ctxOf(r2.reply.id);
     assert(folded.handle === `re: Fake follow-up question after ${r1.sent.id}?` && !folded.open, 'adjacent: folded to a handle: ' + JSON.stringify(folded));
+    // (settled first: a handoff divider or a late message arriving moves the conversation under a click)
+    await page.eval(`document.querySelector('[id="m-${r2.reply.id}"] .re-handle').scrollIntoView({ block: 'center' })`); await sleep(300);
     await page.click(`[id="m-${r2.reply.id}"] .re-handle`);
     const opened = await ctxOf(r2.reply.id);
     assert(opened.open && /^Question Fake follow-up question after/.test(opened.rows[0]) && /^You said ✓ Correct ctx two$/.test(opened.rows[1]), 'opened by hand: ' + JSON.stringify(opened));
