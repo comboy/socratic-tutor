@@ -678,6 +678,16 @@ function readJournalFile(slug, file) {
 function readJournal(slug) {
   return applyCorrections(journalFiles(slug).flatMap(f => readJournalFile(slug, f)));
 }
+// On the phone now (journal.js onPhoneNow), read from the newest day file back, one at a time,
+// until one decides: the server's answer must be the browser's, which reads the whole journal (it
+// read the last two files only, and after two days without a send they disagreed, #240).
+function onPhoneIn(slug) {
+  for (const f of journalFiles(slug).reverse()) {
+    const v = onPhoneNow(readJournalFile(slug, f), { undecided: null });
+    if (v !== null) return v;
+  }
+  return false;
+}
 // Append entries (without ids) to a topic journal; assigns ids "<date>.<n>". Returns entries.
 function appendJournal(slug, entries, date = null) {
   ensureDir(journalDir(slug));
@@ -1136,6 +1146,6 @@ module.exports = {
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
-  journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow,
+  journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath, appendFeedback, openFeedback, feedbackItems, noteFeedback,
 };

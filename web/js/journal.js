@@ -303,15 +303,17 @@ export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
 const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';
 // On the phone now, as the journal says (queueState): the last of the learner's sends and the
-// app's notes that the phone was opened or the computer used again decides.
-export function onPhoneNow(J) {
+// app's notes that the phone was opened or the computer used again decides. { undecided: null }:
+// what to answer when nothing in J decides (a reader of the journal's last day files only goes on
+// to the file before: store.js onPhoneIn).
+export function onPhoneNow(J, { undecided = false } = {}) {
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
     if (isPhoneTag(e)) return true;
     if (isDeskTag(e)) return false;
     if (isSend(e)) return e.via === 'phone';
   }
-  return false;
+  return undecided;
 }
 export function queueState(J, meta = metaIds(J)) {
   const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map(), unseen: new Map(), phone: false };

@@ -6591,6 +6591,26 @@ async function main() {
     assert(r.desk.join() === 'true,false,true,true' && r.deskTag.join() === 'false,true', 'a send from the computer, or the desk\'s note, ends the phone: ' + JSON.stringify(r));
     assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
   });
+  // #240: the server read only the last two day files for the phone's state, the browser the whole journal
+  await test('the phone\'s state on the server: day files are read back until one decides (#240)', async () => {
+    // #240: the phone's note three day files back, two days of nothing since: the server reads back to it
+    const T2 = path.join(HOME, 'topics/phonedays');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T2, { recursive: true });
+    fs.rmSync(path.join(T2, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T2, 'journal'));
+    const day = (d, es) => fs.writeFileSync(path.join(T2, 'journal', `2026-03-0${d}.jsonl`), es.map(e => JSON.stringify({ ts: `2026-03-0${d}T10:00:00.000Z`, ...e })).join('\n') + '\n');
+    try {
+      day(1, [{ id: '2026-03-01.1', role: 'user', kind: 'ask', text: 'from the desk' }, { id: '2026-03-01.2', role: 'system', kind: 'tag', tag: 'phone' }]);
+      day(2, [{ id: '2026-03-02.1', role: 'tutor', kind: 'message', text: 'a reply' }]);
+      day(3, [{ id: '2026-03-03.1', role: 'tutor', kind: 'message', text: 'another' }]);
+      const on = () => execFileSync(process.execPath, ['-e', `process.stdout.write(String(require('./app/store').onPhoneIn('phonedays')))`], { env: ENV, cwd: CODE, encoding: 'utf8' });
+      assert(on() === 'true', 'the phone\'s note three files back decides: ' + on());
+      day(2, [{ id: '2026-03-02.1', role: 'user', kind: 'ask', text: 'desk again' }]);
+      assert(on() === 'false', 'a send from the computer after it decides: ' + on());
+      // the desk's key with the journal at the desk already: nothing noted (the server agrees with the browser)
+      const r2 = await api('/api/desk', { topic: 'phonedays' });
+      assert(r2.marked === false, 'the desk is not noted when the journal has them at the desk: ' + JSON.stringify(r2));
+    } finally { fs.rmSync(T2, { recursive: true, force: true }); }
+  });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });

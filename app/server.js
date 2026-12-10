@@ -459,7 +459,7 @@ const routes = {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw new Error('unknown topic');
     let marked = false;
-    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) {
+    if (!S.onPhoneIn(b.topic)) {
       primeSeen(b.topic);
       const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'phone' }]);
       announce(b.topic, saved);
@@ -488,7 +488,7 @@ const routes = {
   'POST /api/desk': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
-    if (!S.onPhoneNow(S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)))) return { marked: false };
+    if (!S.onPhoneIn(b.topic)) return { marked: false };
     primeSeen(b.topic);
     const saved = S.appendJournal(b.topic, [{ role: 'system', kind: 'tag', tag: 'desk' }]);
     announce(b.topic, saved);
