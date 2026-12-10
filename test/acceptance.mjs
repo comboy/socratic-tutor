@@ -6099,8 +6099,9 @@ async function main() {
     assert(r.legacy[0] === true && r.legacy[1] === 1, 'a queued question without hold goes as before; with hold it waits for a send: ' + JSON.stringify(r));
   });
   // The phone shows b alone, and a's desk question held b's reviews and replies back there (#220,
-  // physics 12-09: "mobile button didnt work")
-  await test('held replies on the phone (journal.js queueState): from the phone\'s note or its sends, only b\'s questions hold b back; a\'s desk question no longer does, until a send from the computer', async () => {
+  // physics 12-09: "mobile button didnt work"); a correction of a question never shown showed
+  // "Corrected" the first time it appeared (#214)
+  await test('held replies on the phone (journal.js queueState): from the phone\'s note or its sends, only b\'s questions hold b back; a\'s desk question no longer does, until a send from the computer; corrections made while a question was held are not the learner\'s to see', async () => {
     const code = "const S = require('./app/store'); let n = 0, s = 0; const id = () => 'p.' + (++n); const ts = () => '2026-01-01T00:' + String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s++ % 60).padStart(2, '0') + '.000Z';"
       + " const T = { id: id(), kind: 'tracks', open: true, ts: ts() };"
       + " const m = (track, x = {}) => ({ id: id(), ts: ts(), role: 'tutor', kind: 'message', track, hold: true, text: 'm', ...x }); const q = (t, x = {}) => m(t, { question: true, ...x });"
@@ -6120,12 +6121,16 @@ async function main() {
       // back at the desk: a send from the computer ends it, and a's question holds b's review back again
       + " { const qa = q('a', { hold: undefined }), p = tag(), ask = u('a', 'ask'), r = m('a', { replyTo: ask.id }), qa2 = q('a'), rq = q('b', { queue: true }); const J = [T, qa, p, ask, r, qa2, rq];"
       + "   out.desk = [S.onPhoneNow([T, qa, p]), S.onPhoneNow(J), ids(st(J).held) === rq.id, ids(st([T, qa, p, { ...ask, via: 'phone' }, r, qa2, rq]).open) === rq.id]; }"
+      // #214: corrected while held, then once more after it was shown: only the second is theirs
+      + " { const qa = q('a', { hold: undefined }), rq = q('b', { queue: true }), c = () => ({ id: id(), ts: ts(), role: 'tutor', kind: 'correction', target: rq.id, newText: 'x', note: 'Replaced with x' }); const c1 = c(), p = tag(), c2 = c();"
+      + "   out.unseen = [st([T, qa, rq, c1]).unseen.get(rq.id), st([T, qa, rq, c1, p, c2]).unseen.get(rq.id), st([T, qa, rq, tag(), c()]).unseen.get(rq.id) || 0]; }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.opened.join() === '1,true,true,true', 'opened on the phone: b\'s review held behind a\'s desk question comes at the note: ' + JSON.stringify(r));
     assert(r.ask.join() === 'true,1,true,true,0,2', 'the phone\'s ask: its reviews come one at a time though a\'s question is open (at the desk they wait); a grade waits behind b\'s next review: ' + JSON.stringify(r));
     assert(r.reply.join() === 'false,true', 'on the phone the reply to their answer comes at once; at the desk it waits for their next send: ' + JSON.stringify(r));
     assert(r.desk.join() === 'true,false,true,true', 'a send from the computer ends the phone: ' + JSON.stringify(r));
+    assert(r.unseen.join() === '1,1,0', 'corrections made while held are counted as unseen, later ones not: ' + JSON.stringify(r));
   });
   await test('a long conversation: a jump to an old message (a search hit) draws a window around it, not every message since; it fills in as the learner scrolls, both ways; what arrives meanwhile is offered, and "Go to the latest" goes there', async () => {
     const T = path.join(HOME, 'topics/longread');

@@ -668,7 +668,8 @@ export function messageNode(e, opts = {}) {
   const { compact = false, pinnable = false } = opts;
   const tutor = e.role === 'tutor';
   const note = noteOnly(e), appTalk = e._meta && !note;
-  const nV = e.versions?.length || 0;
+  // (the versions the learner saw: corrections made while it was held are not theirs to see, #214)
+  const vers = (e.versions || []).slice(e._unseen || 0), nV = vers.length, corr = nV ? e.corrected : null;
   const vi = nV && shownVersion.has(e.id) ? Math.min(shownVersion.get(e.id), nV - 1) : -1;   // -1: the current text
   const showVersion = i => { if (i < 0 || i >= nV) shownVersion.delete(e.id); else shownVersion.set(e.id, i); art.replaceWith(messageNode(e, opts)); if (!compact) takeAnchor(); };
   const folded = appTalk && !compact && !openMeta.has(e.id);
@@ -707,7 +708,7 @@ export function messageNode(e, opts = {}) {
   const wd = tutor && e.question && app.d.withdrawn?.get(e.id);
   if (wd) art.classList.add('q-withdrawn');
   if (wd) head.append(h('span', { class: 'badge badge-withdrawn', title: t('The tutor withdrew this question at {time}: it no longer waits for an answer', { time: fmtTime(wd.ts) }) + (wd.note ? '. ' + wd.note : ''), text: t('withdrawn') }));
-  if (e.corrected) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(e.corrected.ts) }) + (e.corrected.note ? ': ' + e.corrected.note : ''), text: t('corrected') }));
+  if (corr) head.append(h('span', { class: 'badge badge-corrected', title: t('The tutor corrected this message at {time}', { time: fmtTime(corr.ts) }) + (corr.note ? ': ' + corr.note : ''), text: t('corrected') }));
   for (const sid of e._meta ? [] : e._skills || []) {   // app talk belongs to no skill
     const s = skillById(app.topic.meta, sid);
     // about a foundation (knowledge from outside the topic): it lives in the tree, not in a skill panel
@@ -735,14 +736,14 @@ export function messageNode(e, opts = {}) {
     const q = app.d.byId.get(e.quote);
     if (q) art.append(h('button', { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
   }
-  if (e.corrected) {
+  if (corr) {
     const when = ts => `${ts.slice(0, 10) === e.ts.slice(0, 10) ? '' : fmtDate(ts.slice(0, 10)) + ', '}${fmtTime(ts)}`;
     art.classList.toggle('showing-prev', vi >= 0);
     art.append(vi < 0
-      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(e.corrected.ts) }) }), e.corrected.note ? h('span', { class: 'corrected-note', text: e.corrected.note }) : null,
+      ? h('div', { class: 'corrected-line' }, h('b', { text: t('Corrected {when}', { when: when(corr.ts) }) }), corr.note ? h('span', { class: 'corrected-note', text: corr.note }) : null,
         h('button', { class: 'btn btn-tiny prev-version', title: t('Show what this message said before the correction'), onclick: () => showVersion(nV - 1) }, nV > 1 ? t('Earlier versions ({n})', { n: nV }) : t('Earlier version')))
       : h('div', { class: 'corrected-line prev' }, h('b', { text: nV > 1 ? t('Earlier version {i} of {n}', { i: vi + 1, n: nV }) : t('Earlier version') }),
-        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(e.versions[vi].ts) }) + (e.corrected.note ? ': ' + e.corrected.note : '') }),
+        h('span', { class: 'corrected-note', text: t('as posted {when}; the tutor corrected it since', { when: when(vers[vi].ts) }) + (corr.note ? ': ' + corr.note : '') }),
         vi > 0 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi - 1) }, t('Older')) : null,
         vi < nV - 1 ? h('button', { class: 'btn btn-tiny', onclick: () => showVersion(vi + 1) }, t('Newer')) : null,
         h('button', { class: 'btn btn-tiny btn-primary cur-version', onclick: () => showVersion(-1) }, t('Back to the corrected one'))));
@@ -750,7 +751,7 @@ export function messageNode(e, opts = {}) {
   if (e.kind !== 'action' && !note) {
     const body = h('div', { class: 'md msg-body' });
     art.append(body);
-    const src = (vi >= 0 ? e.versions[vi].text : e.text) || '';
+    const src = (vi >= 0 ? vers[vi].text : e.text) || '';
     // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
     // violet where it stands in the message (journal.js splitToTutor)
     const own = ownAsks(e, src);

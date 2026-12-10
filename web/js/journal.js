@@ -280,11 +280,15 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    (a { kind: "tag", tag: "phone" } entry, server.js /api/phone-open), until a send from the
 //    computer.
 // One thread: nothing is held (they wait on that one thread); "hold" means nothing there.
+// A correction (`post --corrects`) of a message the learner has not been shown yet (held, or
+// queued) changes nothing they saw: `unseen` counts those, so the message shows no "Corrected"
+// line for them (#214: a held review question showed "Replaced with …" the first time it appeared).
 // -> { open: revealed queued questions not closed yet (at most one per thread), held: queued ones
 //      waiting their turn, oldest first, holding: held replies and grades not shown yet, in post
 //      order, hidden: Set of ids the learner has never been shown (held or dropped), after: Map id
 //      -> id of the entry that released it (it is shown right after that entry, not where it was
-//      posted; absent when it was shown where it was posted), phone: on the phone now }
+//      posted; absent when it was shown where it was posted), unseen: Map message id -> how many
+//      of its first corrections were made before the learner saw it, phone: on the phone now }
 export const IGNORED = 2;
 export const BURST_MS = 3 * 60e3;
 const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
@@ -302,7 +306,7 @@ export function onPhoneNow(J) {
   return false;
 }
 export function queueState(J, meta = metaIds(J)) {
-  const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map(), phone: false };
+  const out = { open: [], held: [], holding: [], hidden: new Set(), after: new Map(), unseen: new Map(), phone: false };
   if (!J.some(e => e.queue || e.hold)) { out.phone = onPhoneNow(J); return out; }
   const { hidden, after } = out;
   const st = { a: { pending: null, lastQ: null, shown: null, held: [], past: 0 }, b: { pending: null, lastQ: null, shown: null, held: [], past: 0 } };
@@ -378,6 +382,8 @@ export function queueState(J, meta = metaIds(J)) {
     // opened on the phone: a's question stays at the desk, and what it held in b comes now
     if (isPhoneTag(e)) { phone = true; if (tracksOpen && !blocking()) releaseAll(e); continue; }
     if (isSend(e)) phone = e.via === 'phone';
+    // (a correction made while its message was still held: the learner never saw the first text)
+    if (e.kind === 'correction' && hidden.has(e.target)) out.unseen.set(e.target, (out.unseen.get(e.target) || 0) + 1);
     // (an instruction only, an app remark: a send all the same)
     if (meta.has(e.id)) { if (isSend(e)) sent(e, tracksOpen); continue; }
     const t = trackOf(e), s = st[t];
