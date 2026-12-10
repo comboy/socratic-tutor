@@ -1,6 +1,6 @@
-// Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, progress
-// (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of you, the
-// tutor's notes.
+// Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, the recaps,
+// progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
+// you, books to read, the tutor's notes.
 //
 // Why a view of its own: the wiki is the learner's Wikipedia of what they know ("wiki should be like
 // personal wikipedia based on my own knowledge (already stated many times), separate everything that
@@ -20,15 +20,17 @@ import { printPage, printButton } from './print.js';
 import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
+import { recapsByChapter } from './recaps.js';
 
 export const routeAlways = true;
-export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['notes', 'Tutor notes', 'compose']];
+export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
-// a read-only copy leaves out the tutor's picture of the learner and its notes, unless it was made
-// with them (bin/learn readonly --learner): those tabs aren't in it
-const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes'] : []);
+// a read-only copy leaves out the tutor's picture of the learner and its notes, and the reading list
+// (made from their own reading history), unless it was made with them (bin/learn readonly
+// --learner): those tabs aren't in it
+const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes', 'reading'] : []);
 
 export function render(center, _app, args) {
   let [page, arg] = args;
@@ -44,7 +46,7 @@ export function render(center, _app, args) {
   P[page](body, arg);
 }
 export function onTopic() { render(document.getElementById('center'), app, app.args); }
-export function onLearner() { if (['you', 'progress'].includes(app.args[0] || store.get('notebookTab', 'cheatsheet'))) onTopic(); }
+export function onLearner() { if (['you', 'progress', 'reading'].includes(app.args[0] || store.get('notebookTab', 'cheatsheet'))) onTopic(); }
 const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
 const printBtn = what => printButton(t('Print'), t('Print this {what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now', { what }), printPage, 'print-btn');
 const more = (n, sep = '') => n > 0 ? sep + t('+{n} more', { n }) : '';
@@ -73,8 +75,10 @@ const P = {
         g ? navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', g.term) }, icon('book'), g.term) : h('span'),
         h('span', { class: 'vlg-key', title: t('key: {{text|key}} in messages, ctx.color(key) in drawings'), text: x.key })); }))));
   },
+  recaps(el) { recaps(el); },
   progress(el) { progress(el); },
   you(el) { you(el); },
+  reading(el) { reading(el); },
   notes(el) {
     el.append(sheet(group(t('Tutor’s hand-over notes (progress.md)')),
       h('div', { class: 'sheet-pad' }, rich(app.topic.progress || '', 'wiki-md notes-md hl-scope', { terms: false }))));
@@ -134,6 +138,70 @@ const P = {
       th));
   },
 };
+
+// ---------------------------------------------------------------- Recaps: the complete picture of each chapter
+// Every :::recap the tutor gave, by chapter, newest first (web/js/recaps.js derives them from the
+// journal, so nothing keeps this list by hand). The learner asked for "a complete picture somewhere"
+// of each system, given each time a piece completes it (#210): this is where they find them again.
+// The newest recap of a chapter is shown whole (it is the picture as it stands); older ones fold.
+// A chapter taught since its last recap, or never recapped, offers to ask the tutor for one.
+const RECAP_ACTION = c => `recap ${c.id} (${c.name}): the whole chapter so far in one recap, linking the earlier explanations`;
+function recaps(el) {
+  const { chapters } = recapsByChapter(app.topic.journal, app.topic.meta.skills, { skillsOf: e => e._skills || e.skills || [], skip: e => e._meta || e._held });
+  const done = chapters.filter(c => c.recaps.length), none = chapters.filter(c => !c.recaps.length);
+  const askBtn = c => h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a recap of everything this chapter has covered so far, in one block'), onclick: () => learnView.quickAction(RECAP_ACTION(c)) }, icon('notes'), t('Recap this chapter'));
+  // (shown whole, a recap without a title of its own needs none: its first line, the title made for it, is right below)
+  const head = (r, open) => [h('b', { class: 'rc-date', text: fmtDate(r.ts.slice(0, 10), { month: 'short', day: 'numeric' }) }), h('span', { class: 'rc-title', text: open && !r.titled ? '' : r.title || t('Recap'), title: r.title || '' }),
+    navLink(hrefTo('learn', 'm', r.id), { class: 'linkish small rc-from', title: t('Open the message it was in'), onclick: ev => { ev.preventDefault(); ev.stopPropagation(); openDock('msg', r.id); } }, icon('link'), t('in the lesson'))];
+  const item = (r, open) => open
+    ? h('div', { class: 'rc-item rc-open' }, h('div', { class: 'rc-head' }, ...head(r, true)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')))
+    : h('details', { class: 'rc-item' }, h('summary', { class: 'rc-head' }, ...head(r)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')));
+  el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('Every recap the tutor gave, by chapter: the whole picture as it stood, newest first.') }), done.length ? printBtn(t('recaps|print')) : null)));
+  for (const c of done) {
+    const since = c.since.n ? tn(c.since.n, '{n} lesson since the last recap', '{n} lessons since the last recap') : t('nothing taught since the last recap');
+    el.append(sheet({ class: 'rc-chapter' }, group([icon('notes'), h('span', { class: 'sid', text: c.id }), h('span', { class: 'rc-chname', text: c.name, title: c.name }), h('span', { class: 'count', text: String(c.recaps.length) }), h('span', { class: 'spacer' }),
+      h('span', { class: 'group-note one-line', text: since, title: since }), c.since.n ? askBtn(c) : null]),
+    ...c.recaps.map((r, i) => item(r, i === 0))));
+  }
+  if (!chapters.length) el.append(sheet(h('div', { class: 'empty-row', text: t('No lessons yet: recaps appear here as the tutor gives them.') })));
+  else if (none.length) el.append(sheet({ class: 'rc-none' }, group([t('Chapters with no recap yet'), h('span', { class: 'count', text: String(none.length) })]),
+    h('div', { class: 'ov-list' }, ...none.map(c => h('div', { class: 'ov-row rc-row' }, h('span', { class: 'sid', text: c.id }), h('span', { class: 'ov-name', text: c.name, title: c.name }),
+      h('span', { class: 'muted small', text: tn(c.lessons, '{n} lesson', '{n} lessons') }), askBtn(c))))));
+}
+
+// ---------------------------------------------------------------- Books: what to read next
+// learner/reading.md, kept by the maintenance run (docs/jobs/maintain.md) from what the lessons show
+// and the learner's own reading history (#209: "a page they can open; maintenance adds/updates
+// entries"). Plain markdown, one "## " section per topic and one for the rest (docs/formats.md); the
+// open topic's section comes first, and an entry added in the last two weeks says "new".
+const NEW_DAYS = 14;
+async function reading(el) {
+  const box = h('div');
+  el.append(box);
+  let l;
+  try { l = await learner(); } catch (e) { box.append(h('div', { class: 'error', text: t('Could not load the learner files: ') + ts(e.message) })); return; }
+  const text = String(l.reading || '').replace(/^# [^\n]*\n/, '');
+  const at = l.readingAt;
+  box.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('Books for you, on your topics and beyond, picked from your lessons and your reading. The maintenance run keeps the list current.') }),
+    at ? h('span', { class: 'muted small cs-at', title: new Date(at).toLocaleString(LOCALE), text: t('updated {when}', { when: relDays(at) }) }) : null)));
+  if (!text.trim()) { box.append(sheet(h('div', { class: 'empty-row', text: t('No reading list yet. The next maintenance run writes one (learner/reading.md).') }))); return; }
+  // the sections, the open topic's first (its heading is the topic's title or slug)
+  const parts = text.split(/^(?=## )/m), lead = parts[0].startsWith('## ') ? '' : parts.shift();
+  const mine = x => { const hd = (x.match(/^## +(.*)/) || [])[1]?.trim().toLowerCase() || ''; return hd === String(app.topic.meta.title || '').trim().toLowerCase() || hd === app.topic.slug; };
+  const ordered = [...parts.filter(mine), ...parts.filter(x => !mine(x))];
+  const md = rich([lead.trim(), ...ordered].filter(Boolean).join('\n\n'), 'wiki-md reading-md', { terms: false });
+  const today = Date.now();
+  for (const li of md.querySelectorAll('li')) {
+    const own = [...li.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join(' ');   // (not a nested item's)
+    const d = own.match(/\badded (\d{4}-\d{2}-\d{2})\b/);
+    if (d && today - Date.parse(d[1]) < NEW_DAYS * 86400e3) { li.classList.add('rd-new'); (li.querySelector(':scope > p') || li).prepend(h('span', { class: 'chip rd-new-chip', text: t('new') })); }
+  }
+  // "· added 2026-12-10" is bookkeeping: said quietly
+  const ADDED = /\s*·?\s*added \d{4}-\d{2}-\d{2}\b/, hits = [], walk = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) if (ADDED.test(n.textContent) && n.parentElement.closest('li')) hits.push(n);
+  for (const n of hits) { const m = n.textContent.match(ADDED), mid = n.splitText(m.index); mid.splitText(m[0].length); mid.replaceWith(h('span', { class: 'rd-added', text: m[0] })); }
+  box.append(sheet(h('div', { class: 'sheet-pad' }, md)));
+}
 
 // ---------------------------------------------------------------- Progress: where you stand, what's next, the numbers
 const leaves = () => flatSkills(app.topic.meta.skills).filter(s => !s.children?.length);

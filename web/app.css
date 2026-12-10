@@ -653,6 +653,16 @@ details.callout.callout-nitty .nitty-title { color: var(--fg); font-weight: 600;
 details.callout.callout-nitty .nitty-note { margin-left: auto; font-size: 11px; font-style: italic; color: var(--faint); }
 details.callout.callout-nitty[open] > summary { border-bottom: 1px dashed var(--line-soft); }
 details.callout.callout-nitty > .callout-body { font-size: .95em; }
+/* :::refresh: something already learned, restated because the new step leans on it (#228). Quiet:
+   no band, no colour of its own, the text a shade softer, and the label says it is a reminder, so
+   the eye can tell what to learn now from what to recall, and skim it when it is still fresh. */
+.callout-refresh { background: transparent; border: 1px solid var(--line-soft); border-left: 3px solid var(--line); }
+.callout-refresh .callout-label { flex-wrap: wrap; row-gap: 2px; background: transparent; border-bottom: 1px dashed var(--line-soft); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.callout-refresh .refresh-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.callout-refresh .refresh-label::before { content: "↺"; margin-right: 5px; font-size: 12px; letter-spacing: 0; }
+.callout-refresh .refresh-title { color: var(--fg); font-weight: 600; min-width: 0; }
+.callout-refresh .refresh-note { margin-left: auto; font-size: 11px; font-style: italic; color: var(--faint); }
+.callout-refresh > .callout-body { font-size: .95em; color: var(--muted); }
 /* :::private (personal health content): exactly like the text around it on screen */
 .private-part { display: contents; }
 details.callout summary { cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 650; color: var(--fg); list-style: none; display: flex; align-items: center; gap: 6px; background: var(--band); }
@@ -1045,6 +1055,9 @@ svg text { -webkit-user-select: none; user-select: none; }
 .tab:hover { color: var(--fg); background: var(--hover); }
 .tab.on { background: var(--main); border-color: var(--line); color: var(--fg-strong); font-weight: 650; }
 .tab.on .ico { color: var(--accent); }
+/* the Notebook's eight tabs: where they would wrap to a second row, words only (the words say more) */
+.notebook > .view-bar.tabbed { container: nbtabs / inline-size; }
+@container nbtabs (max-width: 760px) { .tab .ico { display: none; } .tab { padding: 0 9px; } }
 .sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: hidden; }
 .sheet-pad { padding: 16px 26px 24px; }
 .sheet > .group:last-child { border-bottom: 0; }
@@ -1321,6 +1334,26 @@ body.no-topics #leftToggle, body.no-topics #dockBtn, body.no-topics #searchBtn {
 /* the Notebook (notebook.js): its pages are stacks of sheets, close together like the wiki's main page */
 .notebook .sheet { margin-bottom: 14px; } .notebook .sheet + .sheet { margin-top: 0; }
 .sheet > .actions .cs-at { white-space: nowrap; }
+/* Notebook → Recaps (#210): a chapter per sheet, its newest recap whole, older ones folded under a
+   one-line head (date, title, a link to the lesson it was in) */
+.rc-chapter .group-h .rc-chname { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-transform: none; letter-spacing: 0; font-size: 13px; color: var(--fg); }
+.rc-chapter .group-h .btn, .rc-row .btn { flex: none; } .rc-chapter .group-h > .ico, .rc-chapter .group-h .sid, .rc-chapter .group-h .count { flex: none; }
+.rc-item { border-bottom: 1px solid var(--line-soft); } .rc-item:last-child { border-bottom: 0; }
+.rc-head { display: flex; align-items: baseline; gap: 10px; padding: 7px 16px; min-width: 0; }
+details.rc-item > summary.rc-head { cursor: pointer; list-style: none; } details.rc-item > summary.rc-head::-webkit-details-marker { display: none; }
+details.rc-item > summary.rc-head::before { content: "▸"; color: var(--muted); font-size: 11px; width: 10px; flex: none; } details.rc-item[open] > summary.rc-head::before { content: "▾"; }
+details.rc-item > summary.rc-head:hover { background: var(--hover); }
+.rc-date { flex: none; min-width: 52px; font-size: 12.5px; color: var(--muted); }
+.rc-title { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rc-open .rc-title { white-space: normal; }
+.rc-from { flex: none; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; }
+.rc-body { padding: 0 26px 14px; }
+.rc-body > .md > :first-child { margin-top: 0; }
+.rc-row { cursor: default; } .rc-row:hover { background: none; } .rc-row:last-child { border-bottom: 0; }
+/* Notebook → Reading (#209): learner/reading.md as written; an entry added lately says "new" */
+.reading-md li { margin: .45em 0; } .reading-md li > p { margin: .2em 0; } .reading-md li > p:first-child { margin-top: .6em; }
+.reading-md .rd-added { font-size: .85em; color: var(--faint); white-space: nowrap; }
+.rd-new-chip { margin-right: 6px; padding: 0 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--answer); border-color: var(--accent-line); background: var(--answer-soft); vertical-align: 1px; }
 .mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
 .mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
 .mp-links .count { color: var(--faint); font-weight: 600; margin-left: 2px; }

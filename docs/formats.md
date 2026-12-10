@@ -28,6 +28,7 @@ never contains any. Layout:
 | `learner/profile.md` | who the learner is, how they like to be taught (all topics) | tutors, reviewer job, the learner |
 | `learner/knowledge.md` | knowledge across topics: islands, shaky foundations, connections, suggested topics | tutors, reviewer job |
 | `learner/pills/<slug>.md` | the knowledge pill: what the learner knows in a topic as one portable file | generated: `bin/learn pill --all` (the reviewer job) |
+| `learner/reading.md` | books recommended to the learner, on their topics and beyond: the Notebook's Books tab (format below) | the maintenance run |
 | `feedback.md` | queue of remarks about the app and process, for the builder job | UI "Change the app" page, `bin/learn feedback`, builder |
 | `reports/*.md` | reports from background jobs (`bin/learn away`) | the jobs |
 | `config.json` | optional settings (below) | the learner |
@@ -51,7 +52,7 @@ Standard GitHub-flavoured markdown (except that a single `~` is always the word 
     Why would post-norm weaken the residual benefit?
     :::
 
-    :::recap         (also: note, warn, insight, aside, fog, details <Title>, nitty <Title>, private)
+    :::recap         (also: note, warn, insight, aside, fog, details <Title>, nitty <Title>, refresh <Title>, private)
     …
     :::
 
@@ -112,6 +113,24 @@ info will stick". So what holds it to that:
 - It folds away, so it doesn't count toward a reply's length in `bin/learn signals` and the
   maintenance snapshot (counted apart, with `:::details`), and `recent`/`resume` fold it to a
   line first when they shorten a message. Long is fine inside; outside, the usual brevity holds.
+
+`refresh <Title>` (title optional) is a reminder: something the learner has already been taught,
+restated because the step in hand leans on it. Drawn quiet (no band, softer text) and labelled
+"↺ Reminder · <Title> · learned earlier", so the learner can tell what to learn now from what to
+recall, and skim it when it is still fresh. They asked for it (#228): "provide everything on the
+plate when needed, perhaps add some markup to distinguish new stuff from what you are including in
+the message to refresh user knowledge". Keep it to what the new step needs (a line to a short
+table, a link back to where it was taught: `[taught here](msg:…)`), and nothing new inside: a new
+fact in a reminder is read as known and skimmed. It is not a `recap`, which pulls a whole system
+together as a reference to keep (below); a reminder is the few pieces this message stands on.
+
+A `recap` with a title (`:::recap The attention layer so far`) names the whole it pulls together; the
+Notebook's Recaps tab lists every recap of a topic by chapter (from the message's skills and the
+`skill:` links inside it, newest first), titled by that line or, without one, by the block's first
+line, and `resume` says per chapter when the last one was and what was taught since, so the next
+one comes when a piece completes a picture (the learner, #210: "for everything I have a complete
+picture somewhere"). A recap of a system is the complete picture as it stands: every part met so
+far, with what is not covered yet said as such, not only the last step.
 
 `private` marks personal health content: the learner's illnesses, medication, supplements they
 take, symptoms (their lab results are fine to share, their own words, 2026-12-03). It is drawn
@@ -483,6 +502,43 @@ person. Made by `app/pill.js`, so nobody edits it by hand: improve the sources i
 skill names that read well on their own, closing a misconception note once it's re-checked).
 `bin/learn pill [t]` prints it, `--write` / `--all` saves it; the UI shows it under Notebook → You with
 a Copy button.
+
+### learner/reading.md
+
+Books for the learner to read, on the topics they study and beyond them, shown as it is written in
+the Notebook's Books tab (the learner asked for "a page they can open", kept current by the
+maintenance run, #209). Plain markdown, so any agent writes it by hand:
+
+    # Reading
+
+    ## <a topic's title>
+    - **<Title>**, <Author> (<year>) · added 2026-12-10
+
+      Why you: two or three sentences tying it to what the lessons show (the chapter it deepens,
+      a question they asked, a misconception it answers) and to what they have read.
+
+    ## Beyond your topics
+    - **…**, … · added 2026-12-10
+
+      Why you: …
+
+    ## Read
+    - **…**, …: what they said about it (optional: ones they have read since)
+
+- One `## ` section per topic, headed with the topic's title (or its slug): the tab puts the
+  section of the topic open in the app first, the rest in the file's order. "Beyond your topics"
+  holds the ones unrelated to any topic, and anything else (a section per theme) is fine.
+- An entry is a list item: the title in bold, the author, the year, and `added <YYYY-MM-DD>` on its
+  first line (the tab marks an entry "new" for two weeks after that date and says the date
+  quietly), then, after a blank line and indented two spaces, so it is a paragraph of its own,
+  why it is for them. The why is what makes it a recommendation rather than a list: it comes from evidence (the
+  journal, knowledge.md, the profile, and their reading history where there is one, such as a
+  `learner/books.md` summarising an export of what they read and how they rated it), never from
+  a guess about their taste.
+- What they read is input, not a recommendation: nothing they have read goes in again. An entry they say they read moves to `## Read` (or
+  goes); one they turned down goes, with the reason in the profile if it says something about them.
+- Keep it to what they could start this month: a handful per topic and a handful beyond, the best
+  first. Replace rather than pile up (git keeps the history).
 
 ### feedback.md
 

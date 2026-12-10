@@ -387,6 +387,11 @@ commands.resume = () => {
   });
   const round = S.roundState(meta);
   sec(`Skill tree (target ${meta.target}${round ? `; ${S.roundLine(round)}` : ''}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n') + (round ? '\n' + roundSummary(meta) : ''));
+  // Recaps by chapter, from the :::recap blocks in the journal (web/js/recaps.js; the Notebook's
+  // Recaps tab lists them): the learner asked for the whole picture of a system each time a piece
+  // completes it (#210), and nothing else tells a tutor when the last one was. One line a chapter.
+  try { sec('Recaps by chapter: the learner\'s complete pictures (`:::recap <Title>`, docs/formats.md). When a step completes a piece of a system, give the whole system so far in one, what isn\'t covered yet named as such',
+    recapLines(slug, meta, J, appTalk)); } catch (e) { sec('Recaps by chapter', `(could not be listed: ${e.message})`); }
 
   const tracks = S.tracksState(J);
   if (tracks.open) sec('Two threads are open (experiment against latency: docs/method.md "Two threads")',
@@ -1321,6 +1326,17 @@ commands.focus = () => {
   if (r && !r.done && !sk.children?.length && (Number(sk.level) || 0) >= r.level)
     console.log(`note: ${sk.id} is at ${sk.level}, already at round ${r.n}'s level (${r.level}), while ${r.below.length} skill(s) are still below it (${belowList(r, 6)}): fine if the learner asked for it; otherwise the round comes first.`);
 };
+
+// resume's recap lines (web/js/recaps.js): per chapter taught, the last recap and what came since.
+// "lessons": the tutor's lesson messages tagged with the chapter's skills (tags.json included, as the UI counts them).
+function recapLines(slug, meta, J, appTalk) {
+  const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
+  const { chapters } = require('../web/js/recaps.js').recapsByChapter(J, meta.skills, { skillsOf: e => [...(e.skills || []), ...(tags[e.id] || [])], skip: e => appTalk.has(e.id) });
+  const list = xs => xs.length > 6 ? `${xs.slice(0, 6).join(', ')} +${xs.length - 6}` : xs.join(', ');
+  return chapters.map(c => `  ${c.id} ${c.name}: ${c.last
+    ? `last ${c.last.id}${c.last.title ? ` "${firstLine(c.last.title, 80)}"` : ''}${c.recaps.length > 1 ? ` (${c.recaps.length} in all)` : ''}; since: ${c.since.n ? `${c.since.n} lesson${c.since.n > 1 ? 's' : ''} on ${list(c.since.skills)}` : 'nothing'}`
+    : `none yet; ${c.lessons} lesson${c.lessons > 1 ? 's' : ''} on ${list(c.since.skills)}`}`).join('\n');
+}
 
 // Rounds (web/js/rounds.js, docs/protocol.md "Rounds"): the topic in passes, every skill to a level
 // before any goes deeper; the last round's level is the target.

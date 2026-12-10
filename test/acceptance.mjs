@@ -3191,9 +3191,73 @@ async function main() {
     await page.eval(`document.activeElement?.blur()`);
     await page.key('5');
     await page.waitFor(`location.hash === '#/demo/notebook' && document.querySelector('.view .tab.on')?.textContent === 'You'`, { timeout: 3000 });
-    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Progress|Skills|Sessions|You|Tutor notes', 'notebook tabs');
+    assert((await page.eval(`[...document.querySelectorAll('.view .tab')].map(t => t.textContent)`)).join('|') === 'Cheat sheet|Recaps|Progress|Skills|Sessions|You|Books|Tutor notes', 'notebook tabs');
     await page.shot('notebook');
     await page.nav(`${BASE}/#/demo/notebook/cheatsheet`, 900);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('recaps (#210): the :::recap blocks of a topic by chapter, titled, with what was taught since; the Notebook lists them (newest open, older folded, chapters with none offer to ask) and resume says it per chapter in one line each', async () => {
+    // the reader (web/js/recaps.js): own title, else the first line in plain words; a nested block and a fence stay in the body
+    const code = "import('./web/js/recaps.js').then(R => { const b = R.recapBlocks(['x', ':::recap The pump so far', 'body [s](skill:4.2)', ':::note', 'n', ':::', '```', ':::', '```', 'end', ':::', '', ':::recap', '**Kept short** (a note)', ':::', ':::recap', '- [first](msg:1) item {{q|q}}', ':::'].join('\\n'));"
+      + " const J = [{ id: 'a', ts: '1', role: 'tutor', kind: 'message', text: 'lesson', skills: ['1.1'] }, { id: 'b', ts: '2', role: 'tutor', kind: 'message', text: ':::recap One\\nx\\n:::', skills: ['1.2'] }, { id: 'c', ts: '3', role: 'tutor', kind: 'message', text: 'more', skills: ['1.3'] }, { id: 'd', ts: '4', role: 'tutor', kind: 'message', text: 'app talk :::recap', skills: ['2.1'], meta: true }, { id: 'e', ts: '5', role: 'tutor', kind: 'message', text: 'on 2', skills: ['2.1'] }];"
+      + " const S = [{ id: '1', name: 'One', children: [{ id: '1.1' }, { id: '1.2' }, { id: '1.3' }] }, { id: '2', name: 'Two', children: [{ id: '2.1' }] }, { id: '3', name: 'Three' }];"
+      + " const c = R.recapsByChapter(J, S, { skip: e => e.meta }).chapters.map(c => ({ id: c.id, n: c.recaps.length, lessons: c.lessons, since: c.since }));"
+      + " process.stdout.write(JSON.stringify({ b: b.map(x => [x.title, x.links.join(), /:::note[\\s\\S]*```[\\s\\S]*end$/.test(x.body)]), c })); })";
+    const u = JSON.parse(execFileSync(process.execPath, ['--input-type=module', '-e', code], { cwd: CODE, encoding: 'utf8' }));
+    assert(JSON.stringify(u.b) === JSON.stringify([['The pump so far', '4.2', true], ['Kept short', '', false], ['first item q', '', false]]), 'blocks: ' + JSON.stringify(u.b));
+    assert(JSON.stringify(u.c) === JSON.stringify([{ id: '1', n: 1, lessons: 3, since: { n: 1, skills: ['1.3'] } }, { id: '2', n: 0, lessons: 1, since: { n: 1, skills: ['2.1'] } }]), 'chapters: ' + JSON.stringify(u.c));
+    // resume: one line per chapter taught
+    const r = learn('resume', 'demo'), sec = r.slice(r.indexOf('## Recaps by chapter'), r.indexOf('\n## ', r.indexOf('## Recaps by chapter') + 5));
+    assert(/^  3 Next-token prediction: last 2026-01-05\.16 "Text → tokens → IDs; the ID is only a row number"; since: \d+ lessons? on 3\./m.test(sec)
+      && /^  4 Attention: last 2026-01-06\.17 "Attention: q · k scores → softmax → weighted sum of v"; since: /m.test(sec)
+      && /^  1 Tokenization: none yet; \d+ lessons? on [\d., ]*1\.1/m.test(sec) && sec.split('\n').length <= 8 && sec.length < 1200, sec);
+    // the Notebook's tab: a sheet per chapter with recaps, in tree order, the newest whole; the rest offer to ask for one
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    const v = await page.waitFor(`(() => { const ch = [...document.querySelectorAll('.rc-chapter')]; if (ch.length < 2) return null;
+      return { ch: ch.map(c => c.querySelector('.group-h .sid').textContent), open: ch.map(c => !!c.querySelector('.rc-open .rc-body .md li')), title: ch[1].querySelector('.rc-title').textContent,
+        link: ch[0].querySelector('a.rc-from')?.getAttribute('href'), none: [...document.querySelectorAll('.rc-none .rc-row .sid')].map(x => x.textContent), ask: !!document.querySelector('.rc-none .rc-row .btn.writes') }; })()`, { timeout: 4000 });
+    assert(v.ch.join() === '3,4' && v.open.every(Boolean) && v.title === '' && /#\/demo\/learn\/m\/2026-01-05\.16$/.test(v.link) && v.none.includes('1') && v.ask, JSON.stringify(v));   // (shown whole and untitled: its first line is the title)
+    await page.shot('notebook-recaps');
+    // a newer one with a title of its own: first, whole, titled; the older one folds under its first line
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.1'], { env: ENV, stdio: 'pipe', input: ':::recap\n- The membrane is **two layers** of lipid.\n:::', encoding: 'utf8' });
+    execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.2'], { env: ENV, stdio: 'pipe', input: 'Where we are.\n\n:::recap Cell structure so far\n| part | does |\n|---|---|\n| membrane | keeps the inside in |\n:::', encoding: 'utf8' });
+    await page.nav(`${BASE}/#/cells/notebook/recaps`, 1200);
+    const w = await page.waitFor(`(() => { const c = document.querySelector('.rc-chapter'), it = c && [...c.querySelectorAll('.rc-item')]; if (!it || it.length < 2) return null;
+      return { titles: it.map(x => x.querySelector('.rc-title').textContent), open: it[0].matches('.rc-open') && !!it[0].querySelector('table'), folded: it[1].matches('details') && !it[1].open, since: c.querySelector('.group-h .group-note').textContent, ask: !!c.querySelector('.group-h .btn') }; })()`, { timeout: 4000 });
+    assert(w.titles.join('|') === 'Cell structure so far|The membrane is two layers of lipid' && w.open && w.folded && w.since === 'nothing taught since the last recap' && !w.ask, JSON.stringify(w));
+    await page.dark(false); await sleep(250);
+    await page.shot('notebook-recaps-light');
+    await page.dark(true);
+    // a narrow screen: nothing runs off it sideways (the chapter's band shortens its note, the tabs lose their icons)
+    try {
+      await page.size(380, 800); await sleep(500);
+      const n = await page.eval(`({ wide: Math.max(...[...document.querySelectorAll('.rc-chapter, .rc-chapter .group-h, .view-bar .tabs')].map(e => e.scrollWidth - e.clientWidth)), icons: [...document.querySelectorAll('.view .tab .ico')].filter(i => i.checkVisibility()).length })`);
+      assert(n.wide <= 1 && n.icons === 0, JSON.stringify(n));
+      await page.shot('notebook-recaps-narrow');
+    } finally { await page.size(1400, 900); await sleep(300); }
+    await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+    // asking for one sends the action the tutor reads
+    const before = journal().length;
+    await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
+    const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
+    assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+  });
+  await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
+    const f = path.join(HOME, 'learner', 'reading.md');
+    fs.rmSync(f, { force: true });
+    try {
+      await page.nav(`${BASE}/#/demo/notebook/reading`, 1200);
+      assert(await page.waitFor(`/No reading list yet/.test(document.querySelector('.view-body')?.innerText || '')`, { timeout: 4000 }), 'empty state');
+      const today = new Date().toISOString().slice(0, 10);
+      fs.writeFileSync(f, ['# Reading', '', 'Picked for a synthetic learner.', '', '## Beyond your topics', '- **A Made-up Atlas**, A. Writer (2001) · added 2020-01-01', '', '  Why you: an old entry.', '',
+        '## How LLMs work (demo)', `- **Invented Machines**, B. Author (2019) · added ${today}`, '', '  Why you: it deepens the attention chapter.', ''].join('\n'));
+      const v = await page.waitFor(`(() => { const md = document.querySelector('.reading-md'); if (!md) return null;
+        return { heads: [...md.querySelectorAll('h2')].map(x => x.textContent), lead: /Picked for a synthetic learner/.test(md.querySelector('p')?.textContent || ''), news: [...md.querySelectorAll('li.rd-new')].map(li => li.querySelector('strong')?.textContent), at: document.querySelector('.cs-at')?.textContent,
+          added: [...md.querySelectorAll('.rd-added')].map(x => x.textContent.trim()), why: [...md.querySelectorAll('li > p')].filter(p => /^Why you/.test(p.textContent)).length }; })()`, { timeout: 5000 });
+      assert(v.heads.join('|') === 'How LLMs work (demo)|Beyond your topics' && v.lead && v.news.join() === 'Invented Machines' && /updated/.test(v.at || '') && v.added.join('|') === `· added ${today}|· added 2020-01-01` && v.why === 2, JSON.stringify(v));
+      await page.shot('notebook-books');
+    } finally { fs.rmSync(f, { force: true }); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
@@ -5059,6 +5123,21 @@ async function main() {
     assert(r.labels.join('|') === 'Aside|A number' && r.smaller && r.dimmed && !r.raw, JSON.stringify(r));
     await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
     await page.shot('aside');
+  });
+  await test('refresh callout: a reminder of what was learned, labelled so and drawn quieter than the new text, with its title when given', async () => {
+    post('cells', ['New today: how the pump sets the resting voltage.', '', ':::refresh The membrane', 'The bilayer keeps ions out unless a channel lets them through ([taught here](msg:demo/2026-01-05.5)).', ':::', '', ':::refresh', 'Potassium is high inside.', ':::', '', 'Now the new part: the pump trades three for two.'].join('\n'));
+    const id = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"] .msg-body'), a = m && [...m.querySelectorAll('.callout-refresh')]; if (!a || a.length < 2) return null;
+      const l = a[0].querySelector('.callout-label');
+      return { label: l.querySelector('.refresh-label')?.textContent, title: l.querySelector('.refresh-title')?.textContent, note: l.querySelector('.refresh-note')?.textContent, untitled: !a[1].querySelector('.refresh-title'),
+        quieter: getComputedStyle(a[0].querySelector('.callout-body')).color !== getComputedStyle(m.querySelector(':scope > p')).color, link: !!a[0].querySelector('a[href*="2026-01-05.5"]'), raw: /:::/.test(m.textContent) }; })()`, { timeout: 5000 });
+    assert(r.label === 'Reminder' && r.title === 'The membrane' && r.note === 'learned earlier' && r.untitled && r.quieter && r.link && !r.raw, JSON.stringify(r));
+    await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
+    await page.shot('refresh');
+    await page.dark(false); await sleep(250);
+    await page.shot('refresh-light');
+    await page.dark(true);
   });
   await test('nitty-gritty: folded, its fold names what is inside and that nothing is to be remembered; not counted in a reply\'s length, folded first when shortened', async () => {
     const steps = Array.from({ length: 60 }, (_, i) => `step${i}`).join(' ');

@@ -60,6 +60,10 @@ recipe:
 - The wiki is written by the tutors during the lessons; its editor pays after it has grown or the
   lessons have moved past what pages say (the snapshot's "wiki to review" line).
 - Visuals are made days ahead, for skills the lessons are heading into or that tutors asked for.
+- The learner's reading list (`learner/reading.md`, the Notebook's Books tab; format in
+  `docs/formats.md`) is kept by these runs and nobody else, at their request (#209): when the
+  lessons have reached somewhere a book would deepen, or a new interest shows, add one with why it
+  is for them; drop what they read or turned down. A light touch most runs, nothing when nothing moved.
 - Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
 - Doing little is fine when little is waiting. Say so.
 
