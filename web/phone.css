@@ -9,18 +9,26 @@ html.phone body { display: flex; flex-direction: column; font-size: 15px; oversc
 html.phone .layout { flex: 1; min-height: 0; height: auto; }
 
 /* ---------- toolbar: the controls on one row, the six views on a second, each its icon and its word */
-html.phone .toolbar { flex: none; height: auto; flex-wrap: wrap; gap: 6px; padding: 6px 8px 5px; }
+html.phone .toolbar { flex: none; height: auto; flex-wrap: wrap; gap: 5px; padding: 6px 8px 5px; }
 html.phone .toolbar > * { flex-shrink: 0; }
-html.phone .tb-icon, html.phone .toolbar .search-field { width: 36px; height: 34px; }
+html.phone .tb-icon, html.phone .toolbar .search-field { width: 34px; height: 34px; }   /* (34 wide, not 36: the topic's name has the room, below) */
 html.phone .topic-pick { flex: 1 1 0; min-width: 0; order: 1; }
 html.phone .topic-pick select { width: 100%; max-width: none; height: 34px; font-size: 14px; }
+/* the topic's name: the select cut it at its edge ("How LLMs v", seven controls share the row), so
+   on the phone the name is drawn over it, on two lines when it needs them; the select is still what a tap opens */
+html.phone .topic-pick { position: relative; }
+html.phone .topic-pick select { color: transparent; }
+html.phone .topic-pick option { color: var(--fg); }
+html.phone .topic-pick::after { content: ""; position: absolute; right: 10px; top: 50%; width: 6px; height: 6px; border: solid var(--muted); border-width: 0 2px 2px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }   /* (its own arrow went with its colour) */
+html.phone .topic-name { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere;
+  position: absolute; left: 9px; right: 21px; top: 50%; transform: translateY(-50%); pointer-events: none; font: 600 13.5px/1.12 var(--sans); color: var(--fg); }
 html.phone #leftToggle { order: 0; }
 html.phone .toolbar .spacer { display: none; }
 html.phone #searchBtn { order: 2; justify-content: center; padding: 0; }
 html.phone #reloadBtn { order: 2; height: 34px; }
 /* the tutor's pill is its light alone here (a tap opens it, with the words): its words left the
    topic's name three letters at 390px */
-html.phone #status { order: 2; width: 36px; height: 34px; padding: 0; justify-content: center; }
+html.phone #status { order: 2; width: 34px; height: 34px; padding: 0; justify-content: center; }
 html.phone #status > :not(.dot) { display: none; }
 html.phone #status .dot { width: 10px; height: 10px; }
 html.phone #awayBtn, html.phone #systemBtn, html.phone #dockBtn { order: 2; }
@@ -57,6 +65,8 @@ html.phone .gl-item { padding-top: 9px; padding-bottom: 9px; }
 
 /* ---------- text a phone can read, inputs it won't zoom into (under 16px, iOS zooms on focus) */
 html.phone .input, html.phone textarea.input, html.phone select, html.phone .ta-back-in { font-size: 16px; }
+/* the empty answer box's hint: one line (learn.js phoneHint), cut rather than wrapped if a language makes it longer */
+html.phone .ta-back .ta-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.phone .md { font-size: 16px; line-height: 1.55; }
 html.phone .btn { min-height: 36px; }
 html.phone .btn-small, html.phone .btn-tiny { min-height: 32px; }
@@ -102,11 +112,23 @@ html.phone .view-body { padding-left: 10px; padding-right: 10px; }
 html.phone img, html.phone svg, html.phone table, html.phone pre { max-width: 100%; }
 html.phone .md table { display: block; overflow-x: auto; }
 html.phone .md pre { overflow-x: auto; }
+/* the map at Fit is as wide as the screen and a third of its height: in the middle of the canvas, not
+   on top of two thirds of empty dots (zoomed in past the screen, the margins are nothing) */
+html.phone .map-canvas { display: flex; }
+html.phone .map-svg { margin: auto; }
 html.phone .tree-legend { flex-wrap: wrap; row-gap: 4px; border-right: 0; }
 html.phone .tree-key { font-size: 12px; }
 /* a header with a note under its name: the note on a line of its own, not squeezed into the band */
 html.phone .group-h { height: auto; min-height: 34px; flex-wrap: wrap; row-gap: 0; padding-top: 5px; padding-bottom: 5px; }
 html.phone .group-h .group-note:not(.one-line) { flex: 1 1 100%; line-height: 1.35; }
+/* a recap chapter's band, the same in every chapter (it wrapped where its text ran out: "n lessons since…"
+   left in one, right in the next, the button on two lines): the chapter on the first line, what was
+   taught since and the button to ask on the second */
+html.phone .rc-chapter .group-h { row-gap: 4px; }
+html.phone .rc-chapter .group-h .rc-chname { max-width: calc(100% - 90px); }
+html.phone .rc-chapter .group-h .spacer { flex: 1 0 100%; height: 0; }
+html.phone .rc-chapter .group-h .group-note { flex: 1 1 0; }
+html.phone .rc-chapter .group-h .btn { white-space: nowrap; }
 html.phone .sheet { margin: 10px 0 24px; }
 html.phone .sheet-pad { padding: 12px 14px 18px; }
 /* the box's header: its controls on two lines rather than cut at the edge */

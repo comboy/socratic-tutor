@@ -307,6 +307,7 @@ export default {
   'No questions kept yet. Add one above, or ask in the conversation: something bigger than the lesson at hand, the tutor keeps here with what it builds on, and comes back to it when those blocks are in place.': 'Nie ma jeszcze zachowanych pytań. Dodaj jedno powyżej albo zapytaj w rozmowie: pytanie większe niż bieżąca lekcja nauczyciel zachowa tutaj razem z tym, na czym się opiera, i wróci do niego, gdy te cegiełki będą na miejscu.',
   'Answered ({n})': 'Wyjaśnione ({n})',
   'A question of your own: kept here, for the tutor to take up when the lesson gets there…': 'Twoje własne pytanie: zostanie tutaj, a nauczyciel zajmie się nim, gdy lekcja do tego dojdzie…',
+  'A question of your own…': 'Twoje własne pytanie…',
   'Keep this question on the list (Enter)': 'Zachowaj to pytanie na liście (Enter)',
   'Keep it': 'Zachowaj',
   'That one is on the list already.': 'To pytanie już jest na liście.',

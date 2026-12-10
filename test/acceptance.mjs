@@ -3493,6 +3493,11 @@ async function main() {
         link: ch[0].querySelector('a.rc-from')?.getAttribute('href'), none: [...document.querySelectorAll('.rc-none .rc-row .sid')].map(x => x.textContent), ask: !!document.querySelector('.rc-none .rc-row .btn.writes') }; })()`, { timeout: 4000 });
     assert(v.ch.join() === '3,4' && v.open.every(Boolean) && v.title === '' && /#\/demo\/learn\/m\/2026-01-05\.16$/.test(v.link) && v.none.includes('1') && v.ask, JSON.stringify(v));   // (shown whole and untitled: its first line is the title)
     await page.shot('notebook-recaps');
+    // a link chip in parentheses hugs them: its padding read as spaces, "( ↩ tokens , …)"
+    const hug = await page.eval(`(() => { const a = [...document.querySelectorAll('.rc-chapter .ref-msg')].find(a => /\\($/.test(a.previousSibling?.textContent || '')); if (!a) return null;
+      const c = getComputedStyle(a), r = document.createRange(), t = a.previousSibling; r.setStart(t, t.length - 1); r.setEnd(t, t.length);
+      return { pad: parseFloat(c.paddingLeft) + parseFloat(c.paddingRight), gap: Math.round(a.getBoundingClientRect().left - r.getBoundingClientRect().right), before: getComputedStyle(a, '::before').content }; })()`);
+    assert(hug && hug.pad <= 6 && hug.gap <= 1 && !/ "$/.test(hug.before), 'a link chip in parentheses: ' + JSON.stringify(hug));
     // a newer one with a title of its own: first, whole, titled; the older one folds under its first line
     execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.1'], { env: ENV, stdio: 'pipe', input: ':::recap\n- The membrane is **two layers** of lipid.\n:::', encoding: 'utf8' });
     execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.2'], { env: ENV, stdio: 'pipe', input: 'Where we are.\n\n:::recap Cell structure so far\n| part | does |\n|---|---|\n| membrane | keeps the inside in |\n:::', encoding: 'utf8' });
@@ -3509,6 +3514,14 @@ async function main() {
       const n = await page.eval(`({ wide: Math.max(...[...document.querySelectorAll('.rc-chapter, .rc-chapter .group-h, .view-bar .tabs')].map(e => e.scrollWidth - e.clientWidth)), icons: [...document.querySelectorAll('.view .tab .ico')].filter(i => i.checkVisibility()).length })`);
       assert(n.wide <= 1 && n.icons === 0, JSON.stringify(n));
       await page.shot('notebook-recaps-narrow');
+      // every chapter's band laid out alike: the name on the first line, what was taught since on the second at its
+      // left, the button to ask on that line at the right and on one line itself (it went by the text's length)
+      await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
+      const bands = await page.eval(`[...document.querySelectorAll('.rc-chapter .group-h')].map(g => { const r = e => e && e.getBoundingClientRect(), n = r(g.querySelector('.rc-chname')), s = r(g.querySelector('.group-note')), b = r(g.querySelector('.btn')), G = r(g);
+        return { name: Math.round(n.top - G.top), noteLeft: Math.round(s.left - G.left), below: s.top >= n.bottom - 1, btn: b ? { right: Math.round(G.right - b.right), sameLine: Math.abs((b.top + b.bottom) - (s.top + s.bottom)) < 4, oneLine: b.height < 40 } : null }; })`);
+      assert(bands.length >= 2 && bands.every(x => x.below && x.noteLeft === bands[0].noteLeft && x.name === bands[0].name && (!x.btn || (x.btn.sameLine && x.btn.oneLine && x.btn.right === bands.find(y => y.btn)?.btn.right))) && bands.some(x => x.btn),
+        'the recap chapters\' bands on a narrow screen: ' + JSON.stringify(bands));
+      await page.shot('notebook-recaps-narrow-demo');
     } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
     // asking for one sends the action the tutor reads
@@ -7995,6 +8008,10 @@ async function main() {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
       assert(await page.eval(`document.documentElement.classList.contains('phone')`), 'the phone layout is on');
+      // the topic's name reads whole: drawn over the select, on two lines if need be (the select cut it at "How LLMs v")
+      const tn = await page.eval(`(() => { const n = document.querySelector('.topic-name'), s = document.querySelector('#topicSel'), b = n.getBoundingClientRect(), sb = s.getBoundingClientRect();
+        return { text: n.textContent, opt: s.selectedOptions[0]?.text, whole: n.scrollHeight <= n.clientHeight + 1, inside: b.left >= sb.left && b.right <= sb.right && b.top >= sb.top && b.bottom <= sb.bottom, color: getComputedStyle(s).color }; })()`);
+      assert(tn.text && tn.text === tn.opt && tn.whole && tn.inside && tn.color === 'rgba(0, 0, 0, 0)', 'the topic\'s name on a phone: ' + JSON.stringify(tn));
       // a glossary word has no href on a touch screen: a long press on a link opens the link menu, not a
       // selection for "Ask about this"; a link to a message keeps its own (#202)
       const words = await page.eval(`(() => { const t = [...document.querySelectorAll('.thread .term')]; return { n: t.length, href: t.filter(a => a.hasAttribute('href')).length }; })()`);
@@ -8012,11 +8029,20 @@ async function main() {
         assert(r.w === 390 && r.sw <= 390, `${v}: the page is wider than the phone (${r.sw}px in ${r.w})`);
         assert(!r.out.length && (r.label || v === 'system'), `${v}: the bar's controls are not all on the screen, whole: ${r.out.join(', ')} (${r.label})`);
         await page.shot('phone-' + v);
+        // the box for a question of their own: its placeholder whole in the box (it was cut at "kept here,")
+        if (v === 'questions') {
+          const ph = await page.eval(`(() => { const i = document.querySelector('#qAdd'), c = getComputedStyle(i), x = document.createElement('canvas').getContext('2d'); x.font = c.font;
+            return { text: i.placeholder, need: Math.ceil(x.measureText(i.placeholder).width), room: i.clientWidth - parseFloat(c.paddingLeft) - parseFloat(c.paddingRight) }; })()`);
+          assert(ph.text && ph.need <= ph.room, 'the kept question\'s placeholder fits the phone: ' + JSON.stringify(ph));
+        }
         // the map opens at Fit: the whole of it on the screen (at 100% it was three screens wide),
         // and the desktop's zoom is left as it was
         if (v === 'map') {
-          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(); return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null }; })()`);
+          const m = await page.eval(`(() => { const b = document.querySelector('.map-svg').getBoundingClientRect(), v = document.querySelector('.map-canvas').parentElement.getBoundingClientRect();
+            return { left: b.left, right: b.right, w: innerWidth, lvl: document.querySelector('#zoomLvl').textContent, stored: localStorage['learn:mapZoom'] ?? null, mid: Math.round((b.top + b.bottom) / 2 - (v.top + v.bottom) / 2), short: b.height < v.height / 2 }; })()`);
           assert(m.left >= 0 && m.right <= m.w && parseInt(m.lvl) < 100 && m.stored === deskZoom, 'the map on a phone starts at Fit: ' + JSON.stringify({ m, deskZoom }));
+          // and in the middle of the canvas, not at its top over two thirds of empty dots
+          assert(m.short && Math.abs(m.mid) <= 2, 'the map at Fit, in the middle of the screen: ' + JSON.stringify(m));
           // zoomed in, the map drawn again (map.json changed; a node's card closed by Back) keeps
           // the zoom and the place: it went back to Fit each time (#190)
           const zin = () => page.eval(`document.querySelector('.zoom button[title="Zoom in"]').click()`);
@@ -8050,6 +8076,10 @@ async function main() {
       // (#askBox: an earlier test can leave the box in Ask mode, which renames it)
       const box = await page.eval(`(() => { const t = document.querySelector('#answerBox, #askBox'), b = document.querySelector('.send-btn').getBoundingClientRect(); return { font: parseFloat(getComputedStyle(t).fontSize), send: [b.right <= innerWidth, b.bottom <= innerHeight, b.height >= 40], md: parseFloat(getComputedStyle(document.querySelector('.thread .md')).fontSize) }; })()`);
       assert(box.font >= 16 && box.send.every(Boolean) && box.md >= 15, 'the input and the text on a phone: ' + JSON.stringify(box));
+      // the empty box's hint is one line (the desk's three took most of the box with the keyboard up), naming the markup
+      const hl = await page.eval(`(() => { const hs = [...document.querySelectorAll('#composer .ta-back .ta-hint')], lh = hs[0] && parseFloat(getComputedStyle(hs[0]).lineHeight);
+        return { n: hs.length, text: hs.map(x => x.textContent).join('|'), one: hs.every(x => x.getBoundingClientRect().height <= lh * 1.2 && x.scrollWidth <= x.clientWidth + 1) }; })()`);
+      assert(hl.n === 1 && hl.one && /> /.test(hl.text), 'the empty box\'s hint on a phone: ' + JSON.stringify(hl));
       // the search: its results, without the keyboard line (arrows, Enter, Tab, Esc: nothing to a finger)
       await page.tap('#searchBtn', 400);
       await page.type('softmax'); await sleep(300);

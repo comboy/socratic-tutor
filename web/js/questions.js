@@ -6,7 +6,7 @@
 // it is in the tree right now, so "how far am I from understanding this" is computed, never typed.
 // Below: "Asked along the way", every question put in an Ask or inside an answer, derived from the
 // journal with a link to the tutor's reply. Nothing on this page is kept by hand (web/js/asked.js).
-import { h, lvChip, fmtDate, store, navLink } from './util.js';
+import { h, lvChip, fmtDate, store, navLink, phoneLayout } from './util.js';
 import { t, tn, ts } from './i18n.js';
 import { md } from './md.js';
 import { icon } from './icons.js';
@@ -89,7 +89,8 @@ function kept(el) {
 let addDraft = '', addSaid = '';
 function addBox() {
   const inp = h('input', { class: 'input', type: 'text', id: 'qAdd', maxlength: '2000', value: addDraft,
-    placeholder: t('A question of your own: kept here, for the tutor to take up when the lesson gets there…') });
+    // (a phone's box holds about 25 letters: the long one was cut at "kept here,"; the band above says the rest)
+    placeholder: phoneLayout() ? t('A question of your own…') : t('A question of your own: kept here, for the tutor to take up when the lesson gets there…') });
   const btn = h('button', { class: 'btn btn-small', id: 'qAddBtn', title: t('Keep this question on the list (Enter)') }, icon('ask'), t('Keep it'));
   const said = h('div', { class: 'q-add-said small', role: 'status', text: addSaid });
   const busy = on => { btn.disabled = on; inp.disabled = on; };
