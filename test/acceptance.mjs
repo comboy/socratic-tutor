@@ -8278,6 +8278,22 @@ async function main() {
       await page.shot('phone-opened-corner');
       await page.tap('.corner-answer', 400);
       assert(corner && corner.left >= 0 && corner.right <= corner.w, 'the asks in the corner fit: ' + JSON.stringify(corner));
+      // the notes under the conversation say it in a line or two on the phone (#235): a reply held in b
+      // behind b's review, and a phone message the tutor was given and hasn't answered
+      await page.waitFor(`!!document.querySelector('#answerBox')`, { timeout: 3000 });
+      const one = sel => page.eval(`(() => { const n = document.querySelector('${sel}'); return n ? { text: n.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(n.getBoundingClientRect().height) } : null; })()`);
+      post('A reply held while b\'s review is on the phone.', '--track', 'b', '--force');
+      await page.waitFor(`!!document.querySelector('.held-note')`, { timeout: 5000 });
+      const notes = { held: await one('.held-note') };
+      await page.shot('phone-held-note');
+      await api('/api/send', { topic: 'demo', kind: 'ask', text: 'A phone ask left unanswered. FAKE-NEVER', track: 'b', via: 'phone' });
+      const ask = journal().filter(e => e.role === 'user').at(-1);
+      await page.waitFor(`!document.querySelector('.held-note')`, { timeout: 5000 });
+      await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'); app.status = { ...app.status, phase: 'listening', inbox: [], stalled: ['demo/${ask.id}'] }; L.onStatus(); })()`);
+      notes.stalled = await one('.typing.stalled');
+      await page.eval(`import('/js/app.js').then(async ({ app }) => { const L = await import('/js/learn.js'); app.status = { ...app.status, stalled: [] }; L.onStatus(); })`);
+      assert(notes.held && /^A reply ready in B: it comes with your next send\./.test(notes.held.text) && notes.held.h <= 84, 'the held note in a line (and its button): ' + JSON.stringify(notes));
+      assert(notes.stalled && /^No reply yet\. Given to the tutor /.test(notes.stalled.text) && !/If one should have come/.test(notes.stalled.text) && notes.stalled.h <= 84, 'the stalled note in a line (and its buttons): ' + JSON.stringify(notes));
     } finally {
       await page.size(1400, 900);
     }

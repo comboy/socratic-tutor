@@ -909,7 +909,7 @@ function drawTyping() {
   thread.querySelector('.held-note')?.remove();
   if (shownTo != null) return;   // (a window back in the conversation: it is about the end)
   if (RO) return;   // (a read-only copy: no tutor, nothing is being written or held, nothing to write below)
-  const s = app.status, m = merged(), tk = m ? null : curTrack();
+  const s = app.status, m = merged(), tk = m ? null : curTrack(), ph = phoneLine();
   // (one conversation: the learner's latest message still waiting for its reply, in either thread)
   const waiting = m ? [awaitingReply(app.topic.journal, 'a'), awaitingReply(app.topic.journal, 'b')].filter(Boolean).sort((x, y) => (x.ts < y.ts ? 1 : -1))[0] || null
     : awaitingReply(app.topic.journal, tk);
@@ -931,12 +931,16 @@ function drawTyping() {
   else if (!queued && s.phase === 'thinking') node = h('div', { class: 'typing' + (nextUp ? ' next-up' : '') }, dots(), nextUp ? t('The tutor is reading your last answer. The next question is already here.') : t('The tutor is thinking…'));
   // the tutor was given this message, is not working on it and hasn't replied (the server's view,
   // app/server.js "stalled"): say so. A thread that just sat there is what a lost message looked like.
-  else if (!queued && (s.stalled || []).includes(`${app.topic.slug}/${waiting.id}`)) node = h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }),
+  // (on a phone these notes say it in a line: under a short conversation the desk's sentences took
+  // three or four lines of the screen, #235)
+  else if (!queued && (s.stalled || []).includes(`${app.topic.slug}/${waiting.id}`)) node = ph ? h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }), t('Given to the tutor {when}. ', { when: sinceText(waiting.ts) }), s.launcher ? restart() : '')
+    : h('div', { class: 'typing offline stalled' }, h('b', { text: t('No reply yet. ') }),
     t('The tutor was given this message {when} and hasn’t answered it. ', { when: sinceText(waiting.ts) }), s.launcher ? t('If one should have come: ') : '', s.launcher ? restart() : '');
   else if (!queued) node = null;
   else if (s.phase === 'starting') node = h('div', { class: 'typing' }, dots(), t('The tutor is starting up; your message will be picked up in a moment…'));
   else if (s.phase === 'thinking') node = h('div', { class: 'typing' }, dots(), t('The tutor is answering another message; yours is next in line.'));
   else if (s.phase === 'listening' && !stuck) node = h('div', { class: 'typing' }, dots(), t('Delivering…'));
+  else if (s.launcher && ph) node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }), t('Not picked up yet; it restarts by itself in a few minutes. '), restart());
   else if (s.launcher) node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }),
     s.phase === 'listening' ? t('The tutor hasn’t picked it up yet. ') : t('The tutor isn’t listening right now. '), t('If it stays quiet for a few minutes it is restarted by itself; or do it now: '), restart());
   else node = h('div', { class: 'typing offline' }, h('b', { text: t('Queued. ') }), t('No tutor is running. Start one in a terminal with '), h('code', { text: 'bin/learn' }), t('; your message will be delivered then.'));
@@ -964,9 +968,12 @@ function heldNote() {
   const H = app.d.holding || [];
   if (!H.length) return null;
   const tks = [...new Set(H.map(trackOf))].sort(), where = tks.map(x => x.toUpperCase()).join(t(' and '));
+  // (on a phone, in a line: #235)
+  const say = phoneLine() ? (H.length > 1 ? t('Replies ready in {where}: they come with your next send.', { where }) : t('A reply ready in {where}: it comes with your next send.', { where }))
+    : H.length > 1 ? t('Replies in thread {where} are ready: they appear when you send your next message, so nothing lands while you work on this one.', { where })
+    : t('A reply in thread {where} is ready: it appears when you send your next message, so nothing lands while you work on this one.', { where });
   const n = h('div', { class: 'held-note', role: 'status' },
-    h('span', { text: H.length > 1 ? t('Replies in thread {where} are ready: they appear when you send your next message, so nothing lands while you work on this one.', { where })
-      : t('A reply in thread {where} is ready: it appears when you send your next message, so nothing lands while you work on this one.', { where }) }),
+    h('span', { text: say }),
     h('button', { class: 'btn btn-small', title: t('Show it in the conversation now, without sending anything'), onclick: async ev => { ev.currentTarget.disabled = true; try { await revealHeld(); } catch { ev.currentTarget.disabled = false; } } }, t('Show it now')));
   return n;
 }
