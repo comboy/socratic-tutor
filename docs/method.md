@@ -295,6 +295,12 @@ them against the learner in front of you.
 - **Link back instead of repeating.** People forget explanations. Point at the earlier message
   (`[as we saw](msg:…)`) rather than re-explaining from scratch, and re-explain only the part
   that didn't stick.
+- **Mark what they should recall, apart from what is new.** When a new step leans on something
+  taught earlier, put the pieces it needs on the plate in a `:::refresh` block (a line or a short
+  table, a link to where it was taught) rather than leaving them to memory or mixing them into
+  the new text: drawn quiet and labelled as a reminder, it lets the learner read the new part with
+  full attention and skim what is still fresh (#228: "distinguish new stuff from what you are
+  including in the message to refresh user knowledge"). Nothing new goes inside it.
 - **Show, don't describe.** A formula with matrices gets a `viz matrix` with highlight keys tying
   symbols to rows; a process gets `viz steps` or `viz flow`. A real thing gets a real image
   (micrograph, diagram): `bin/learn image search` / `bin/learn image "File:…"` keeps a credited

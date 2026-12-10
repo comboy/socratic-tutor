@@ -5,6 +5,7 @@
 //   :::aside  a fun or interesting fact off the main line, drawn small and dimmed (a book's [i] box)
 //   :::fog  what's beyond what the learner has covered, drawn faded ("Not covered yet")
 //   :::nitty Title  how it actually works, in full detail: folded, optional, nothing in it to remember
+//   :::refresh Title  earlier material restated because a new step leans on it: quiet, "Reminder · learned earlier"
 //   :::private  personal health content: drawn exactly like the text around it; a shared view leaves it out
 //   ```viz <type>``` visualization blocks (mounted after insertion via mountViz)
 //   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed),
@@ -38,7 +39,7 @@ export function esc(s) {
   return String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
-const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'details', 'example', 'tip', 'fog', 'aside', 'nitty', 'private']);
+const CONTAINERS = new Set(['question', 'note', 'recap', 'insight', 'warn', 'details', 'example', 'tip', 'fog', 'aside', 'nitty', 'refresh', 'private']);
 const LABELS = { question: tr('Question'), note: tr('Note'), recap: tr('Recap'), insight: tr('Insight'), warn: tr('Careful'), example: tr('Example'), tip: tr('Tip'), fog: tr('Not covered yet'), aside: tr('Aside') };
 
 const CLOSE = { details: '</div></details>', nitty: '</div></details>', private: '</div>' };
@@ -89,6 +90,9 @@ function containers(src, { question = false } = {}) {
       else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">${esc(tr('Nitty-gritty'))}</span><span class="nitty-title">${esc(title)}</span><span class="nitty-note">${esc(tr('optional · nothing here to remember'))}</span></summary><div class="callout-body">`, '');
       // personal health content: nothing on screen says so (display: contents); a shared view drops it (markup.js withoutPrivate)
       else if (type === 'private') out.push('', '<div class="private-part">', '');
+      // a reminder (#228): what the learner already learned, restated because the new step leans on
+      // it. Quiet, and saying so on its label, so they can tell what to learn now from what to recall
+      else if (type === 'refresh') out.push('', `<div class="callout callout-refresh"><div class="callout-label"><span class="refresh-label">${esc(tr('Reminder'))}</span>${title ? `<span class="refresh-title">${esc(title)}</span>` : ''}<span class="refresh-note">${esc(tr('learned earlier'))}</span></div><div class="callout-body">`, '');
       else out.push('', `<div class="callout callout-${type}"><div class="callout-label">${esc(title || LABELS[type])}</div><div class="callout-body">`, '');
       continue;
     }

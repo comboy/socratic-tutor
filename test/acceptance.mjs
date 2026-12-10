@@ -5060,6 +5060,21 @@ async function main() {
     await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
     await page.shot('aside');
   });
+  await test('refresh callout: a reminder of what was learned, labelled so and drawn quieter than the new text, with its title when given', async () => {
+    post('cells', ['New today: how the pump sets the resting voltage.', '', ':::refresh The membrane', 'The bilayer keeps ions out unless a channel lets them through ([taught here](msg:demo/2026-01-05.5)).', ':::', '', ':::refresh', 'Potassium is high inside.', ':::', '', 'Now the new part: the pump trades three for two.'].join('\n'));
+    const id = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"] .msg-body'), a = m && [...m.querySelectorAll('.callout-refresh')]; if (!a || a.length < 2) return null;
+      const l = a[0].querySelector('.callout-label');
+      return { label: l.querySelector('.refresh-label')?.textContent, title: l.querySelector('.refresh-title')?.textContent, note: l.querySelector('.refresh-note')?.textContent, untitled: !a[1].querySelector('.refresh-title'),
+        quieter: getComputedStyle(a[0].querySelector('.callout-body')).color !== getComputedStyle(m.querySelector(':scope > p')).color, link: !!a[0].querySelector('a[href*="2026-01-05.5"]'), raw: /:::/.test(m.textContent) }; })()`, { timeout: 5000 });
+    assert(r.label === 'Reminder' && r.title === 'The membrane' && r.note === 'learned earlier' && r.untitled && r.quieter && r.link && !r.raw, JSON.stringify(r));
+    await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
+    await page.shot('refresh');
+    await page.dark(false); await sleep(250);
+    await page.shot('refresh-light');
+    await page.dark(true);
+  });
   await test('nitty-gritty: folded, its fold names what is inside and that nothing is to be remembered; not counted in a reply\'s length, folded first when shortened', async () => {
     const steps = Array.from({ length: 60 }, (_, i) => `step${i}`).join(' ');
     post('cells', ['What to keep: the signal crosses the membrane by a relay.', '', ':::nitty The relay, step by step', `${steps}.`, '', ':::note', 'A nested note inside.', ':::', '', 'Nobody knows yet how the last step is switched off.', ':::', '', 'Back on the main line.'].join('\n'));

@@ -212,7 +212,7 @@ export default {
   // ---- md.js
   'Question': 'Pytanie',
   'Note': 'Notatka',
-  'Recap': 'Przypomnienie',
+  'Recap': 'Podsumowanie',
   'Insight': 'Odkrycie',
   'Careful': 'Uwaga',
   'Example': 'Przykład',
@@ -221,6 +221,9 @@ export default {
   'More': 'Więcej',
   'Nitty-gritty': 'Szczegóły',
   'optional · nothing here to remember': 'dla chętnych · nie trzeba tego pamiętać',
+  // :::refresh (a reminder of what was learned before; 'Recap' above is a summary of a whole, so it is "Podsumowanie")
+  'Reminder': 'Przypomnienie',
+  'learned earlier': 'to już było',
   'Drawing': 'Rysunek',
   'Diagram ({type})': 'Schemat ({type})',
   'Animation': 'Animacja',

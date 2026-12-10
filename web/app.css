@@ -653,6 +653,16 @@ details.callout.callout-nitty .nitty-title { color: var(--fg); font-weight: 600;
 details.callout.callout-nitty .nitty-note { margin-left: auto; font-size: 11px; font-style: italic; color: var(--faint); }
 details.callout.callout-nitty[open] > summary { border-bottom: 1px dashed var(--line-soft); }
 details.callout.callout-nitty > .callout-body { font-size: .95em; }
+/* :::refresh: something already learned, restated because the new step leans on it (#228). Quiet:
+   no band, no colour of its own, the text a shade softer, and the label says it is a reminder, so
+   the eye can tell what to learn now from what to recall, and skim it when it is still fresh. */
+.callout-refresh { background: transparent; border: 1px solid var(--line-soft); border-left: 3px solid var(--line); }
+.callout-refresh .callout-label { flex-wrap: wrap; row-gap: 2px; background: transparent; border-bottom: 1px dashed var(--line-soft); text-transform: none; letter-spacing: 0; font-size: 13px; font-weight: 500; color: var(--muted); }
+.callout-refresh .refresh-label { font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--faint); }
+.callout-refresh .refresh-label::before { content: "↺"; margin-right: 5px; font-size: 12px; letter-spacing: 0; }
+.callout-refresh .refresh-title { color: var(--fg); font-weight: 600; min-width: 0; }
+.callout-refresh .refresh-note { margin-left: auto; font-size: 11px; font-style: italic; color: var(--faint); }
+.callout-refresh > .callout-body { font-size: .95em; color: var(--muted); }
 /* :::private (personal health content): exactly like the text around it on screen */
 .private-part { display: contents; }
 details.callout summary { cursor: pointer; padding: 6px 12px; font-size: 13px; font-weight: 650; color: var(--fg); list-style: none; display: flex; align-items: center; gap: 6px; background: var(--band); }

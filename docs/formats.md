@@ -51,7 +51,7 @@ Standard GitHub-flavoured markdown (except that a single `~` is always the word 
     Why would post-norm weaken the residual benefit?
     :::
 
-    :::recap         (also: note, warn, insight, aside, fog, details <Title>, nitty <Title>, private)
+    :::recap         (also: note, warn, insight, aside, fog, details <Title>, nitty <Title>, refresh <Title>, private)
     …
     :::
 
@@ -112,6 +112,16 @@ info will stick". So what holds it to that:
 - It folds away, so it doesn't count toward a reply's length in `bin/learn signals` and the
   maintenance snapshot (counted apart, with `:::details`), and `recent`/`resume` fold it to a
   line first when they shorten a message. Long is fine inside; outside, the usual brevity holds.
+
+`refresh <Title>` (title optional) is a reminder: something the learner has already been taught,
+restated because the step in hand leans on it. Drawn quiet (no band, softer text) and labelled
+"↺ Reminder · <Title> · learned earlier", so the learner can tell what to learn now from what to
+recall, and skim it when it is still fresh. They asked for it (#228): "provide everything on the
+plate when needed, perhaps add some markup to distinguish new stuff from what you are including in
+the message to refresh user knowledge". Keep it to what the new step needs (a line to a short
+table, a link back to where it was taught: `[taught here](msg:…)`), and nothing new inside: a new
+fact in a reminder is read as known and skimmed. It is not a `recap`, which pulls a whole system
+together as a reference to keep (below); a reminder is the few pieces this message stands on.
 
 `private` marks personal health content: the learner's illnesses, medication, supplements they
 take, symptoms (their lab results are fine to share, their own words, 2026-12-03). It is drawn
