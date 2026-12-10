@@ -262,7 +262,9 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    something else first or find "Show it now" (#175: "show progress" while the same send revealed a
 //    review question in b; #176: an "ask about this" in a with b's review question on screen). Only
 //    the first message that replies to it (and its burst); "skip" on a review question is no such
-//    request: the next one is what it brings;
+//    request: the next one is what it brings. So is the reply to an answer sent with "Stay here" on
+//    at the desk ("stay": true, learn.js doSend): they stay in that thread and wait for it there, so
+//    the other thread's question doesn't hold it, only a review question the send showed in its own (#232);
 //  - what is held is shown at their next send, in either thread (any message of theirs: an
 //    instruction or an app remark too), right after it, in post order, its grade mark with it; or
 //    the moment nothing is open any more (a withdrawal, a grade closing the last open question);
@@ -334,9 +336,11 @@ export function queueState(J, meta = metaIds(J)) {
   let burst = { a: null, b: null };   // the tutor's last lesson message per thread since the learner's last send
   const decided = new Map();   // a message its grade decided for (they go together): id -> held
   const awaited = new Map();   // the learner's asks and buttons not replied to yet: id -> its thread
+  const stayed = new Map();   // their answers sent with "Stay here" not replied to yet: id -> its thread
   let phone = false;   // on the phone: only b's questions are on the screen they have in hand
   const onScreen = () => (phone ? [st.b.pending, st.b.shown] : [st.a.pending, st.b.pending, st.a.shown, st.b.shown]).filter(Boolean);
-  const blocking = () => onScreen().some(q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED);
+  const blocks = q => !before.has(q) && !passedBy.has(q) && (past.get(q.id) || 0) < IGNORED;
+  const blocking = () => onScreen().some(blocks);
   // a send of the learner: where they are now (what was on screen in that thread is behind them), then what is held comes
   const sent = (e, all) => { passedBy = new Set(onScreen().filter(q => trackOf(q) === trackOf(e))); burst = { a: null, b: null }; if (all) releaseAll(e); };
   const show = (x, by) => { hidden.delete(x.id); if (by.id !== x.id && !hidden.has(by.id)) after.set(x.id, by.id); };
@@ -372,7 +376,11 @@ export function queueState(J, meta = metaIds(J)) {
   const holds = x => {
     const b = burst[trackOf(x)];
     if (b && Date.parse(x.ts) - Date.parse(b.ts) <= BURST_MS) return hidden.has(b.id);
-    if (x.replyTo && awaited.get(x.replyTo) === trackOf(x)) return false;
+    const to = x.kind === 'grade' ? x.target : x.replyTo;
+    if (to && awaited.get(to) === trackOf(x)) return false;
+    // (the reply to an answer sent with "Stay here": only something new to answer in its own thread, a
+    // review question the send showed there, holds it; the other thread's question does not, #232)
+    if (to && stayed.get(to) === trackOf(x)) return onScreen().some(q => trackOf(q) === trackOf(x) && blocks(q));
     return blocking();
   };
   for (let i = 0; i < J.length; i++) {
@@ -429,7 +437,7 @@ export function queueState(J, meta = metaIds(J)) {
         if (held) { hidden.add(e.id); holding.push(e); }
         else if (e.question && !gone.has(e.id)) { s.pending = s.lastQ = e; past.set(e.id, 0); }
         if (tracksOpen) burst[t] = e;
-        if (e.replyTo) awaited.delete(e.replyTo);
+        if (e.replyTo) { awaited.delete(e.replyTo); stayed.delete(e.replyTo); }
       }
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
@@ -446,6 +454,8 @@ export function queueState(J, meta = metaIds(J)) {
       if (e.kind === 'answer' && !e.imported) for (const x of was) if (x !== q && x !== closedBy.get(e.id)) past.set(x.id, (past.get(x.id) || 0) + 1);
       if (isSend(e)) sent(e, tracksOpen);
       if (tracksOpen && !e.imported && (e.kind === 'ask' || (e.kind === 'action' && !(q?.queue && /^skip\b/i.test(e.text || ''))))) awaited.set(e.id, t);
+      // (an answer sent with "Stay here" on, at the desk: they stay in this thread and wait for its reply, #232)
+      if (tracksOpen && !e.imported && e.kind === 'answer' && e.stay) stayed.set(e.id, t);
       if (!tracksOpen || !isSend(e)) release(t, e);
     }
     // nothing open on the learner's screen any more: what is held comes now

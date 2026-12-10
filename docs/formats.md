@@ -734,7 +734,10 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`, `choice`, `idk`, `unsure`, `via`). `choice` (an answer): the letters the learner picked in a choice question
+  `toTutor`, `choice`, `idk`, `unsure`, `via`, `stay`). `stay: true` (an answer, two threads): sent
+  with "Stay here" on at the desk: the learner waits in that thread for its reply, which the other
+  thread's question does not hold back
+  (`journal.js queueState`, #232). `choice` (an answer): the letters the learner picked in a choice question
   (above), kept by the server only when they name options of the question in `replyTo`; `idk:
   true`, an answer by the app's "I don't know" to a choice question (no `choice`); `unsure: true`,
   a pick marked "not sure" (only with `choice`). `via: "phone"`:

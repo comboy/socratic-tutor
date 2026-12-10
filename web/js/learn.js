@@ -1776,7 +1776,10 @@ async function doSend(kind, text, extra, box, key) {
   afterSendTo = null;
   const next = merged() && !staying() ? unseenReply(otherTrack(tk)) : null;
   if (next) { expecting = null; afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
-  try { await send(kind, text, { ...extra, ...(tk ? { track: tk } : {}) }); }
+  // (an answer with "Stay here" on at the desk: they wait here for its reply, so the other thread's
+  // question doesn't hold it for their next send: journal.js queueState, #232. The phone has its own rules.)
+  const stay = tk && kind === 'answer' && !phoneLine() && staying();
+  try { await send(kind, text, { ...extra, ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
   catch (e) {
     expecting = null; afterSendTo = null;
     sending = null; sendError = t('Not sent: {error} Your text is still here; send it again when the server is back.', { error: ts(e.message) });
