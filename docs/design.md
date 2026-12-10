@@ -263,7 +263,8 @@ a minimalist "modern web" page.
   15 px and boxes 16 px (smaller ones make iOS zoom in on focus); what is tapped is about 36 px
   high or more. The bar keeps every control, on two rows, the views with icon and word; the
   tutor's pill is its light alone there, its words one tap away (on 360 px they left the topic's
-  name three letters). The box has no row of quick buttons there (icons too small for a thumb,
+  name three letters), and the name is drawn over its select, on two lines if it needs them (a select
+  cuts its text at the edge: "How LLMs v", 2026-12-10). The box has no row of quick buttons there (icons too small for a thumb,
   and a line typed says the same, #219), so Send is big, on the thumb's side, and doesn't move
   when the keyboard comes up (#216). While typing, the keyboard takes half the screen, so the
   views and the phone's asks give way to the text and Send. A popover scrolls inside itself
