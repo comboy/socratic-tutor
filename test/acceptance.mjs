@@ -6813,9 +6813,17 @@ async function main() {
       + " { const qa = q('a', { hold: undefined }), an = u('a', 'answer', qa.id, { text: 'I already answered that' }), tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] };"
       + "   const before = S.pendingQuestion([T, qa, { ...an }], 'a'); const J = S.applyCorrections([T, qa, an, tg]); S.applyCorrections(J);"
       + "   out.remark = [before, an.kind, an.replyTo || null, an.remarkOn === qa.id, S.pendingQuestion(J, 'a')?.id === qa.id, S.metaIds(J).has(tg.id)]; }"
+      // what the learner was shown between the remark and its tag stays shown where it was (b's reply, read already); from the tag on
+      // the question is open again: it holds b's next reply, and the reply to the remark is not held
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { text: 'see above' }), ab = u('b', 'answer', qb.id), rb = m('b', { replyTo: ab.id });"
+      + "   const J0 = [T, qa, qb, an, ab, rb], seen = S.queueState(J0).hidden.has(rb.id);"
+      + "   const tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] }, ra = m('a', { replyTo: an.id }), qb2 = q('b', { hold: undefined }), ab2 = u('b', 'answer', qb2.id), rb2 = m('b', { replyTo: ab2.id });"
+      + "   const J = S.applyCorrections([...J0, tg, ra, qb2, ab2, rb2]), qs = S.queueState(J);"
+      + "   const moved = x => qs.hidden.has(x.id) || qs.after.has(x.id); out.replay = [seen, moved(rb), moved(ra), qs.hidden.has(rb2.id)]; }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.remark.join() === ',ask,,true,true,true', 'a remark-tagged answer reads as an ask, its question open again: ' + JSON.stringify(r));
+    assert(r.replay.join() === 'false,false,false,true', 'the tag changes what comes after it, not what the learner was shown before it: ' + JSON.stringify(r));
   });
   // #240: the server read only the last two day files for the phone's state, the browser the whole journal
   await test('the phone\'s state on the server: day files are read back until one decides (#240)', async () => {

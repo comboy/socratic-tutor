@@ -400,8 +400,26 @@ export function queueState(J, meta = metaIds(J)) {
     if (to && stayed.get(to) === trackOf(x)) return onScreen().some(q => trackOf(q) === trackOf(x) && blocks(q));
     return blocking();
   };
+  // An answer tagged as a remark (`question reopen`, applyCorrections: now an ask) reads as one from
+  // its tag on, not before: up to the tag it is replayed as the answer it was, so what the learner
+  // was shown between the two stays as they saw it (replayed as an ask from the start, it left its
+  // question open back then, and a reply they had read in the other thread went back to held). At
+  // the tag its question is open again, and the remark waits for its reply (#233).
+  const remarked = new Map(), replied = new Set();
+  for (const e of J) if (e.role === 'user' && e.remark && e.kind === 'ask') remarked.set(e.id, e);
+  const asAnswered = e => ({ ...e, kind: 'answer', ...(e.remarkOn ? { replyTo: e.remarkOn } : {}) });
+  const reopen = a => {
+    const q = (a.remarkOn && qById.get(a.remarkOn)) || closedBy.get(a.id);
+    if (q && !gone.has(q.id)) {
+      const s = st[trackOf(q)];
+      if (q.queue) { if (tracksOpen && !s.shown && !s.held.length && !hidden.has(q.id)) { s.shown = q; s.past = 0; past.set(q.id, 0); } }
+      else if (!s.pending && s.lastQ === q) { s.pending = q; past.set(q.id, 0); }
+    }
+    if (tracksOpen && !replied.has(a.id)) awaited.set(a.id, trackOf(a));
+  };
   for (let i = 0; i < J.length; i++) {
-    const e = J[i];
+    const e = remarked.has(J[i].id) ? asAnswered(J[i]) : J[i];
+    if (e.kind === 'tag' && e.tag === 'remark') { for (const id of e.ids || []) { const a = remarked.get(id); if (a?.remark === e.id) reopen(a); } continue; }
     if (e.kind === 'tracks') {
       const was = tracksOpen; tracksOpen = !!e.open;
       if (!was && tracksOpen) before = new Set([st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean));
@@ -454,7 +472,7 @@ export function queueState(J, meta = metaIds(J)) {
         if (held) { hidden.add(e.id); holding.push(e); }
         else if (e.question && !gone.has(e.id)) { s.pending = s.lastQ = e; past.set(e.id, 0); }
         if (tracksOpen) burst[t] = e;
-        if (e.replyTo) { awaited.delete(e.replyTo); stayed.delete(e.replyTo); }
+        if (e.replyTo) { awaited.delete(e.replyTo); stayed.delete(e.replyTo); replied.add(e.replyTo); }
       }
     } else if (e.role === 'user') {
       const q = e.replyTo && qById.get(e.replyTo);
