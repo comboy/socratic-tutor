@@ -3426,6 +3426,11 @@ async function main() {
         link: ch[0].querySelector('a.rc-from')?.getAttribute('href'), none: [...document.querySelectorAll('.rc-none .rc-row .sid')].map(x => x.textContent), ask: !!document.querySelector('.rc-none .rc-row .btn.writes') }; })()`, { timeout: 4000 });
     assert(v.ch.join() === '3,4' && v.open.every(Boolean) && v.title === '' && /#\/demo\/learn\/m\/2026-01-05\.16$/.test(v.link) && v.none.includes('1') && v.ask, JSON.stringify(v));   // (shown whole and untitled: its first line is the title)
     await page.shot('notebook-recaps');
+    // a link chip in parentheses hugs them: its padding read as spaces, "( ↩ tokens , …)"
+    const hug = await page.eval(`(() => { const a = [...document.querySelectorAll('.rc-chapter .ref-msg')].find(a => /\\($/.test(a.previousSibling?.textContent || '')); if (!a) return null;
+      const c = getComputedStyle(a), r = document.createRange(), t = a.previousSibling; r.setStart(t, t.length - 1); r.setEnd(t, t.length);
+      return { pad: parseFloat(c.paddingLeft) + parseFloat(c.paddingRight), gap: Math.round(a.getBoundingClientRect().left - r.getBoundingClientRect().right), before: getComputedStyle(a, '::before').content }; })()`);
+    assert(hug && hug.pad <= 6 && hug.gap <= 1 && !/ "$/.test(hug.before), 'a link chip in parentheses: ' + JSON.stringify(hug));
     // a newer one with a title of its own: first, whole, titled; the older one folds under its first line
     execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.1'], { env: ENV, stdio: 'pipe', input: ':::recap\n- The membrane is **two layers** of lipid.\n:::', encoding: 'utf8' });
     execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--skill', '1.2'], { env: ENV, stdio: 'pipe', input: 'Where we are.\n\n:::recap Cell structure so far\n| part | does |\n|---|---|\n| membrane | keeps the inside in |\n:::', encoding: 'utf8' });
