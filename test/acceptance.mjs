@@ -9066,6 +9066,11 @@ async function main() {
       out = blearn('anatomy', 'fetch', '--from', src);
       assert(/wrote \d+ organs/.test(out), 'fetch: ' + out);
       assert(!fs.existsSync(path.join(path.dirname(src), 'escape.obj')) && !fs.existsSync(path.join(bhome, '..', 'escape.obj')), 'an entry outside its folder was written');
+      // what the part files inflate to, all together, is capped (one is capped by itself): a source that is a zip bomb stops
+      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'app', 'anatomy.js'))});
+        (async () => { const s = await A.opener(${JSON.stringify(src)}, A.ZIP), ix = await A.zipIndex(s);
+          try { await A.zipRead(s, ix, null, { max: 600 }); console.log('read it all'); } catch (e) { console.log(e.message); } finally { s.close(); } })()`], { env: benv, encoding: 'utf8' });
+      assert(/more than \d+ MB uncompressed/.test(bomb), 'the cap on all the part files: ' + bomb);
       assert(/^cache\/$/m.test(fs.readFileSync(path.join(bhome, '.gitignore'), 'utf8')), 'the cache is not gitignored in the data home');
       const meta = JSON.parse(fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8'));
       const ids = meta.organs.map(o => o.id);

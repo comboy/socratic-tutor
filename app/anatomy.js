@@ -33,6 +33,9 @@ const CREDIT = {
   changes: 'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).',
 };
 const MAX_FILE = 30e6, MAX_VERTS = 2e6;   // one OBJ inside the zip; anything bigger is not what we asked for
+// all the OBJs read, uncompressed (they are held in memory until parsed): BodyParts3D 4.0's 1,463 parts
+// come to 218 MB (2026-12-11; the biggest 14.5 MB), so a source that inflates to more is not it
+const MAX_TOTAL = 1e9;
 
 const cacheDir = () => path.join(S.ROOT, 'cache', 'anatomy');
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
@@ -99,9 +102,9 @@ async function zipIndex(src, shape = /^FJ\d+M?\.obj$/) {
   return out;
 }
 // The entries' bytes, uncompressed: neighbours in the archive are fetched in one request.
-async function zipRead(src, entries, onProgress) {
+async function zipRead(src, entries, onProgress, { max = MAX_TOTAL } = {}) {
   const list = [...entries].sort((a, b) => a[1].at - b[1].at), out = new Map();
-  let done = 0;
+  let done = 0, total = 0;
   for (let i = 0; i < list.length;) {
     let j = i, end = list[i][1].at + list[i][1].csize + 30 + 600;
     while (j + 1 < list.length && list[j + 1][1].at - end < 200e3 && end - list[i][1].at < 8e6) { j++; end = list[j][1].at + list[j][1].csize + 30 + 600; }
@@ -114,6 +117,7 @@ async function zipRead(src, entries, onProgress) {
       if (raw.length !== e.csize) throw new Error(`zip entry ${id} cut short`);
       const data = e.method === 0 ? raw : e.method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: MAX_FILE }) : null;
       if (!data) throw new Error(`zip entry ${id}: unknown compression ${e.method}`);
+      if ((total += data.length) > max) throw new Error(`the part files come to more than ${Math.round(max / 1e6)} MB uncompressed: not the BodyParts3D this was made for`);
       out.set(id, data);
       done++;
     }
