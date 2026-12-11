@@ -574,7 +574,8 @@ the feedback item the decision is about). Asked in lessons, as `--meta` messages
 put app talk into the lesson and still waited for days; the owner asked for the page instead
 (2026-12-03). So `resume` only says, in one line, how many wait there. If you need one yourself
 (a change to how they work in the app, proposed before it is built: their rule for changes),
-`bin/learn ask-learner "what changes for them, your recommendation and why" [--item <n>]`; if the
+`bin/learn ask-learner "what changes for them, your recommendation and why" [--item <n>] [--options "A|B"]`
+(the options, when it's a choice between named things, are the buttons); if the
 learner raises it in the conversation, answer it there and close it with
 `bin/learn ask-learner --done <n> "what they said, in <message id>"`.
 

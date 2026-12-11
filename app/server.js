@@ -173,7 +173,7 @@ function waitingPayload() {
   const all = S.questions(), today = S.localDate();
   let items = []; try { items = S.feedbackItems(); } catch {}
   const about = q => { const it = q.item && items.find(x => x.n === q.item); return it ? { date: it.date, mine: /^learner\b/.test(it.source), text: it.text.slice(0, 1500) } : null; };
-  const ask = q => ({ n: q.n, date: q.date, by: q.by, text: q.text, later: S.isLater(q, today) ? S.laterUntil(q) : null, about: about(q), answer: q.answer });
+  const ask = q => ({ n: q.n, date: q.date, by: q.by, text: q.text, options: q.options, later: S.isLater(q, today) ? S.laterUntil(q) : null, about: about(q), answer: q.answer });
   return { asks: { open: all.filter(q => q.open).map(ask), answered: all.filter(q => !q.open).slice(-5).reverse().map(ask) }, needs: needsPayload() };
 }
 
@@ -250,16 +250,19 @@ const routes = {
     broadcast({ type: 'needs' });
     return waitingPayload();
   },
-  // A decision (questions.md): yes / no close it (and note it on the feedback item it is about, so
-  // the next run sees it there); later ("Not now") keeps it open, out of the count for a few days.
+  // A decision (questions.md): yes / no, one of its options (picked, with pick), or their line
+  // alone (replied) close it (and note it on the feedback item it is about, so the next run sees
+  // it there); later ("Not now") keeps it open, out of the count for a few days.
   'POST /api/asks/answer': async (req) => {
     const b = await readBody(req);
-    if (!['yes', 'no', 'later'].includes(b.how)) throw new Error('how: yes, no or later');
-    const r = S.answerQuestion(b.n, b.how, b.text || '', 'learner');
-    if (!r && S.questions().some(x => x.n === Number(b.n) && !x.open && x.answer?.how === b.how && x.answer.by === 'learner')) return waitingPayload();
+    if (!['yes', 'no', 'picked', 'replied', 'later'].includes(b.how)) throw new Error('how: yes, no, picked, replied or later');
+    const pick = b.how === 'picked' ? String(b.pick || '') : null;
+    const r = S.answerQuestion(b.n, b.how, b.text || '', 'learner', pick);
+    if (!r && S.questions().some(x => x.n === Number(b.n) && !x.open && x.answer?.how === b.how && (b.how !== 'picked' || x.answer.pick === pick) && x.answer.by === 'learner')) return waitingPayload();
     if (!r) throw new Error('that question is not open any more');
-    log(`decision ${r.q.n}: ${b.how} by the learner${r.item ? ` (noted on feedback #${r.item.n})` : ''}`);
-    try { S.commitData(`Decision ${r.q.n}: ${b.how === 'later' ? 'not now' : b.how} in the UI${r.item ? `, noted on feedback #${r.item.n}` : ''}`, [S.QUESTIONS, ...(r.item ? [S.FEEDBACK] : [])]); } catch (e) { log('decision commit: ' + e.message); }
+    const said = b.how === 'later' ? 'not now' : b.how === 'picked' ? `picked "${pick}"` : b.how;
+    log(`decision ${r.q.n}: ${said} by the learner${r.item ? ` (noted on feedback #${r.item.n})` : ''}`);
+    try { S.commitData(`Decision ${r.q.n}: ${said} in the UI${r.item ? `, noted on feedback #${r.item.n}` : ''}`, [S.QUESTIONS, ...(r.item ? [S.FEEDBACK] : [])]); } catch (e) { log('decision commit: ' + e.message); }
     broadcast({ type: 'needs' });
     return waitingPayload();
   },

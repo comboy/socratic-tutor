@@ -6061,6 +6061,52 @@ async function main() {
     learn('ask-learner', '--done', recapN, 'test over');
     await page.waitFor(`!document.querySelector('#waitMark')`, { timeout: 3000 });
   });
+  // #238: "why put yes no buttons here and describe them when you can put options to select
+  // directly on the buttons", and a typed line wanted a send of its own
+  await test('waiting on you: a decision with --options shows its choices as the buttons (no Yes / No) and the pick is written like an answer; Send sends a typed line alone, closing the decision', async () => {
+    const item = Number(learn('feedback', 'Synthetic: the tap options appear twice').match(/#(\d+)/)[1]);
+    const bad = spawnSync(process.execPath, [BIN, 'ask-learner', 'x', '--options', 'Only one'], { env: ENV, encoding: 'utf8' });
+    assert(bad.status !== 0 && /at least two choices/.test(bad.stderr), 'one option is refused: ' + bad.stderr);
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'The tap options show twice at the desk. I recommend showing them once, in the message.', '--item', String(item), '--options', 'Show once|Keep both'], { env: { ...ENV, LEARN_JOB: 'maintain' }, encoding: 'utf8' });
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'Synthetic: a longer pause before the recap? I recommend yes.'], { env: { ...ENV, LEARN_JOB: 'maintain' }, encoding: 'utf8' });
+    assert(/\[options: Show once \| Keep both\]/.test(learn('ask-learner')), 'the list shows the options');
+    await page.nav(`${BASE}/#/demo/waiting`, 900);
+    const row = re => `[...document.querySelectorAll('.wt-ask')].find(e => ${re}.test(e.innerText))`;
+    await page.waitFor(`document.querySelectorAll('.wt-ask').length === 2`, { timeout: 4000 });
+    const optN = await page.eval(`${row('/tap options/')}.dataset.n`), plainN = await page.eval(`${row('/longer pause/')}.dataset.n`);
+    assert(JSON.stringify(await page.eval(`[...${row('/tap options/')}.querySelectorAll('.wt-acts .btn')].map(b => b.textContent.trim())`)) === JSON.stringify(['Show once', 'Keep both', 'Not now']), 'its choices and Not now: ' + await page.eval(`${row('/tap options/')}.querySelector('.wt-acts').innerText`));
+    assert(await page.eval(`!!${row('/longer pause/')}.querySelector('.wt-yes') && !!${row('/longer pause/')}.querySelector('.wt-no')`), 'no options: Yes / No as before');
+    // Send: there, off until something is typed
+    assert(await page.eval(`[...document.querySelectorAll('.wt-send')].every(b => b.disabled)`), 'Send is off with nothing typed');
+    await page.shot('waiting-options');
+    await page.size(390, 760); await sleep(300); await page.shot('waiting-options-phone');
+    assert(await page.eval(`(() => { const w = innerWidth; return [...document.querySelectorAll('.wt-acts .btn, .wt-say .btn, .wt-line')].every(b => { const r = b.getBoundingClientRect(); return r.right <= w + 1 && r.left >= -1; }); })()`), 'the choices and Send fit a phone');
+    await page.size(1400, 900); await sleep(200);
+    // a pick with a line
+    await page.eval(`${row('/tap options/')}.querySelector('.wt-line').focus()`);
+    await page.type('the message is enough');
+    await page.click(`.wt-ask[data-n="${optN}"] .wt-pick:nth-child(1)`);
+    await page.waitFor(`document.querySelectorAll('.wt-ask').length === 1`, { timeout: 4000 });
+    const qs = fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8');
+    assert(/^- \[x\] .*tap options show twice.* \[options: Show once \| Keep both\] → \d{4}-\d\d-\d\d picked "Show once" \(learner\): the message is enough$/m.test(qs), qs);
+    const fl = fs.readFileSync(path.join(HOME, 'feedback.md'), 'utf8').split('\n')[item - 1];
+    assert(new RegExp(`→ learner, \\d{4}-\\d\\d-\\d\\d: picked "Show once": the message is enough \\(decision ${optN}\\)$`).test(fl), 'on the feedback item: ' + fl);
+    assert(new RegExp(`- ${optN}\\. answered: picked "Show once"`).test(learn('away', '--snapshot')), 'the next run is told the pick');
+    // a line alone: Send (here with Ctrl+Enter, as the box offers)
+    await page.eval(`${row('/longer pause/')}.querySelector('.wt-line').focus()`);
+    await page.type('only after a week away');
+    assert(await page.eval(`!${row('/longer pause/')}.querySelector('.wt-send').disabled`), 'Send is on once something is typed');
+    await page.click(`.wt-ask[data-n="${plainN}"] .wt-send`);
+    await page.waitFor(`!document.querySelector('.wt-ask') && !document.querySelector('#waitMark')`, { timeout: 4000 });
+    assert(/^- \[x\] .*longer pause.* → \d{4}-\d\d-\d\d replied \(learner\): only after a week away$/m.test(fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8')), 'replied in their words');
+    await page.waitFor(`/in your words/.test(document.querySelector('.wt-done')?.textContent || '')`, { timeout: 3000 });
+    // refused: a pick that isn't one of the choices, Yes on a decision with choices
+    execFileSync(process.execPath, [BIN, 'ask-learner', 'Synthetic: A or B?', '--options', 'A|B'], { env: ENV, encoding: 'utf8' });
+    const abN = Number(learn('ask-learner').match(/^(\d+)\. .*Synthetic: A or B\?/m)[1]);
+    await api('/api/asks/answer', { n: abN, how: 'picked', pick: 'C' }).then(() => assert(false, 'picked a choice it does not have'), e => assert(/not one of its choices/.test(e.message), e.message));
+    await api('/api/asks/answer', { n: abN, how: 'yes' }).then(() => assert(false, 'Yes on a decision with choices'), e => assert(/answered with its choices/.test(e.message), e.message));
+    learn('ask-learner', '--done', String(abN), 'test over');
+  });
   await test("I'm going away: one button starts one maintenance session, shown while it runs with its newest progress line live and its whole log a click away, then its report and log; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
     await api('/api/feedback', { text: 'something for the builder', topic: 'demo', view: 'learn' });
     // a learner line that reads like a miss: the signals and the session's snapshot name it, with the message it answers

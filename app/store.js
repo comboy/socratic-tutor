@@ -839,12 +839,35 @@ function noteFeedback(n, note, { tick = false } = {}) {
 //   - [ ] … → 2026-12-03 not now (learner)          still open; out of the count for LATER_DAYS
 //   - [x] … → 2026-12-04 yes (learner): their line  answered (yes / no)
 //   - [x] … → 2026-12-04: what happened             closed by an agent (`ask-learner --done`)
+// A decision can name its choices (`--options "Show once|Keep both"`, #238): they are the buttons
+// instead of Yes / No, so the learner picks the thing itself instead of reading which one "yes"
+// means. Written at the end of the text, and the pick like an answer:
+//   - [ ] 2026-12-11 (maintain, #238): what changes … [options: Show once | Keep both]
+//   - [x] … [options: …] → 2026-12-11 picked "Keep both" (learner): their line
+// Their line alone, sent without a button (Send), when neither fits:
+//   - [x] … → 2026-12-11 replied (learner): their line
 // n: the decision's place among all ever written, so it stays the same while others are closed or added.
 const QUESTIONS = path.join(ROOT, 'questions.md');
-const QUESTIONS_HEAD = `# Decisions for the learner\n\nLeft by the agents (\`bin/learn ask-learner "what changes, your recommendation and why" [--item <n>]\`).\nThe app shows the open ones behind the away button, with Yes / No / Not now; the answer is written\nhere and on the feedback item it is about. \`- [ ]\` open, \`- [x]\` answered or closed.\n\n`;
+const QUESTIONS_HEAD = `# Decisions for the learner\n\nLeft by the agents (\`bin/learn ask-learner "what changes, your recommendation and why" [--item <n>] [--options "A|B"]\`).\nThe app shows the open ones behind the away button, with their options (or Yes / No) and Not now; the answer\nis written here and on the feedback item it is about. \`- [ ]\` open, \`- [x]\` answered or closed.\n\n`;
 const Q_LINE = /^- \[([ x])\] (\d{4}-\d\d-\d\d) \(([^)]*)\): (.*)$/;
 const Q_LATER = / → (\d{4}-\d\d-\d\d) not now \(learner\)$/;
-const Q_ANSWER = /^(.*) → (\d{4}-\d\d-\d\d) (yes|no) \(([^)]*)\)(?:: (.*))?$/;
+const Q_ANSWER = /^(.*) → (\d{4}-\d\d-\d\d) (yes|no|replied|picked "([^"]*)") \(([^)]*)\)(?:: (.*))?$/;
+const Q_OPTIONS = /\s*\[options: ([^\]]*)\]$/;
+const OPTIONS_MAX = 5, OPTION_LEN = 60;
+// --options "A|B": the choices, checked; [] when none given
+function parseOptions(v) {
+  if (v == null || v === '') return [];
+  const list = (Array.isArray(v) ? v : String(v).split('|')).map(o => String(o).replace(/\s+/g, ' ').trim()).filter(Boolean);
+  if (list.length < 2) throw new Error('--options: at least two choices, separated by | ("Show once|Keep both")');
+  if (list.length > OPTIONS_MAX) throw new Error(`--options: at most ${OPTIONS_MAX} choices (the learner picks between a few)`);
+  for (const o of list) {
+    if (o.length > OPTION_LEN) throw new Error(`--options: "${o.slice(0, 30)}…" is long for a button (${OPTION_LEN} characters at most): name the choice, the question says the rest`);
+    if (/["\[\]→]/.test(o)) throw new Error(`--options: no quotes, brackets or arrows in a choice ("${o}")`);
+    if (/^not now$/i.test(o)) throw new Error('--options: "Not now" is always there, leave it out');
+  }
+  if (new Set(list.map(o => o.toLowerCase())).size < list.length) throw new Error('--options: two choices are the same');
+  return list;
+}
 const Q_DONE = /^(.*) → (\d{4}-\d\d-\d\d): (.*)$/;
 const LATER_DAYS = 3;
 function questions() {
@@ -852,14 +875,16 @@ function questions() {
   readText(QUESTIONS, '').split('\n').forEach((l, i) => {
     const m = l.replace(/\r$/, '').match(Q_LINE); if (!m) return;
     const [by, ...rest] = m[3].split(/,\s*/), item = (rest.join(' ').match(/#(\d+)/) || [])[1];
-    const q = { n: out.length + 1, line: i, date: m[2], by, item: item ? Number(item) : null, open: m[1] === ' ', text: m[4], later: null, answer: null };
+    const q = { n: out.length + 1, line: i, date: m[2], by, item: item ? Number(item) : null, open: m[1] === ' ', text: m[4], options: null, later: null, answer: null };
     if (q.open) { const lm = q.text.match(Q_LATER); if (lm) { q.later = lm[1]; q.text = q.text.slice(0, lm.index); } }
     else {
       const a = q.text.match(Q_ANSWER), d = !a && q.text.match(Q_DONE);
-      if (a) { q.text = a[1]; q.answer = { date: a[2], how: a[3], by: a[4], note: a[5] || '' }; }
+      if (a) { q.text = a[1]; q.answer = { date: a[2], how: a[4] != null ? 'picked' : a[3], ...(a[4] != null ? { pick: a[4] } : {}), by: a[5], note: a[6] || '' }; }
       else if (d) { q.text = d[1]; q.answer = { date: d[2], how: 'closed', by: '', note: d[3] }; }
       else q.answer = { date: q.date, how: 'closed', by: '', note: '' };
     }
+    const om = q.text.match(Q_OPTIONS);
+    if (om) { q.options = om[1].split('|').map(o => o.trim()).filter(Boolean); q.text = q.text.slice(0, om.index); }
     out.push(q);
   });
   return out;
@@ -870,9 +895,11 @@ const laterUntil = q => q.later ? localDate(new Date(Date.parse(q.later + 'T12:0
 const isLater = (q, today = localDate()) => !!q.later && laterUntil(q) > today;
 // item: the feedback item (its line number) the decision is about; it must be an open one.
 // The same open question again is not added twice.
-function addQuestion(text, by = 'cli', { item = null } = {}) {
+// options: the choices, shown as the buttons (--options "A|B"); none: Yes / No.
+function addQuestion(text, by = 'cli', { item = null, options = null } = {}) {
   text = String(text).replace(/\s+/g, ' ').trim();
   if (!text) throw new Error('ask-learner: say what changes for them, your recommendation and why');
+  const opts = parseOptions(options);
   by = String(by).replace(/[(),#\s]+/g, ' ').trim() || 'cli';
   if (item != null) {
     const it = feedbackItems().find(x => x.n === Number(item));
@@ -884,32 +911,40 @@ function addQuestion(text, by = 'cli', { item = null } = {}) {
     if (same) return { ...same, added: false };
     const cur = readText(QUESTIONS, null);
     ensureDir(ROOT);
-    fs.appendFileSync(QUESTIONS, (cur == null ? QUESTIONS_HEAD : cur && !cur.endsWith('\n') ? '\n' : '') + `- [ ] ${localDate()} (${by}${item != null ? `, #${Number(item)}` : ''}): ${text}\n`);
+    fs.appendFileSync(QUESTIONS, (cur == null ? QUESTIONS_HEAD : cur && !cur.endsWith('\n') ? '\n' : '') + `- [ ] ${localDate()} (${by}${item != null ? `, #${Number(item)}` : ''}): ${text}${opts.length ? ` [options: ${opts.join(' | ')}]` : ''}\n`);
     return { ...questions().pop(), added: true };
   });
 }
-// The learner's answer from the app: how is yes, no or later ("not now"); note: their line of text.
-// yes/no close it and, when it is about a feedback item, append the answer to that item.
+// The learner's answer from the app: how is yes, no, picked (one of the decision's options: pick),
+// replied (their line alone) or later ("not now"); note: their line of text. All but later close
+// it and, when it is about a feedback item, append the answer to that item.
 // -> { q, item } (item: the feedback item noted, if any), or null when it isn't open.
-function answerQuestion(n, how, note = '', by = 'learner') {
-  if (!['yes', 'no', 'later'].includes(how)) throw new Error('answer: yes, no or later');
+const ANSWER_HOW = ['yes', 'no', 'picked', 'replied', 'later'];
+function answerQuestion(n, how, note = '', by = 'learner', pick = null) {
+  if (!ANSWER_HOW.includes(how)) throw new Error('answer: yes, no, picked, replied or later');
   // one line (a line break they typed becomes ' / '), and no '→' in it: it separates the closing
   // from the text, in this file and on the feedback item
   note = String(note || '').replace(/\s*\n\s*/g, ' / ').replace(/\s+/g, ' ').replace(/→/g, '->').trim().slice(0, 4000);   // web/js/waiting.js ANSWER_MAX
+  if (how === 'replied' && !note) throw new Error('nothing written to send');
   const q = withLock(QUESTIONS, () => {
     const q = openQuestions().find(x => x.n === Number(n));
     if (!q) return null;
+    // a pick is one of its options, and only a decision with options has picks (or yes / no)
+    if (how === 'picked' && !(q.options || []).includes(pick)) throw new Error('that is not one of its choices');
+    if ((how === 'yes' || how === 'no') && q.options) throw new Error('this one is answered with its choices');
     const L = readText(QUESTIONS, '').split('\n');
     const line = L[q.line].replace(/\r$/, '').replace(Q_LATER, '');
+    const said = how === 'picked' ? `picked "${pick}"` : how;
     L[q.line] = how === 'later' ? `${line} → ${localDate()} not now (learner)`
-      : line.replace('- [ ]', '- [x]') + ` → ${localDate()} ${how} (${String(by).replace(/[()]/g, '')})${note ? ': ' + note : ''}`;
+      : line.replace('- [ ]', '- [x]') + ` → ${localDate()} ${said} (${String(by).replace(/[()]/g, '')})${note ? ': ' + note : ''}`;
     writeText(QUESTIONS, L.join('\n'));
     return q;
   });
   if (!q) return null;
   let item = null;
   if (how !== 'later' && q.item) {
-    try { item = noteFeedback(q.item, `→ learner, ${localDate()}: ${how}${note ? ': ' + note : ''} (decision ${q.n})`); } catch {}
+    const said = how === 'picked' ? `picked "${pick}"` : how;
+    try { item = noteFeedback(q.item, `→ learner, ${localDate()}: ${said}${note ? ': ' + note : ''} (decision ${q.n})`); } catch {}
   }
   return { q, item };
 }
@@ -931,8 +966,8 @@ function questionsBrief(since = localDate(new Date(Date.now() - 14 * 864e5))) {
   const open = all.filter(q => q.open), answered = all.filter(q => !q.open && q.answer && q.answer.date >= since).slice(-8);
   if (!open.length && !answered.length) return '';
   const about = q => q.item ? ` (about feedback #${q.item})` : '';
-  return [...open.map(q => `- ${q.n}. open since ${q.date}${isLater(q) ? `, put off by the learner on ${q.later}` : ''} (${q.by})${about(q)}: ${q.text}`),
-    ...answered.map(q => `- ${q.n}. ${q.answer.how === 'closed' ? 'closed' : `answered ${q.answer.how.toUpperCase()}`} ${q.answer.date}${q.answer.note ? `: "${q.answer.note}"` : ''}${about(q)}, was: ${q.text}`)].join('\n');
+  return [...open.map(q => `- ${q.n}. open since ${q.date}${isLater(q) ? `, put off by the learner on ${q.later}` : ''} (${q.by})${about(q)}: ${q.text}${q.options ? ` [options: ${q.options.join(' | ')}]` : ''}`),
+    ...answered.map(q => `- ${q.n}. ${q.answer.how === 'closed' ? 'closed' : q.answer.how === 'picked' ? `answered: picked "${q.answer.pick}"` : q.answer.how === 'replied' ? 'answered in their own words' : `answered ${q.answer.how.toUpperCase()}`} ${q.answer.date}${q.answer.note ? `: "${q.answer.note}"` : ''}${about(q)}, was: ${q.text}`)].join('\n');
 }
 // Things only the learner can fix, from any agent (needs-you.md in the data home): a login that
 // expired, a permission the agent wasn't given, something to install or pay for. Not questions

@@ -65,8 +65,8 @@ humans.
 - **When something needs you:** an agent that needs your OK on a change (a decision about your
   goals or your taste), or runs into what only you can fix (a login that expired, a permission, a
   tool to install), leaves a few lines, and the away button shows a number. Clicking it opens
-  "Waiting on you": each decision with the agent's recommendation and Yes / No / Not now (plus a
-  line of your own if you like), each fix with Done / Dismiss. Your answer goes back to the agents
+  "Waiting on you": each decision with the agent's recommendation and its choices as buttons (or
+  Yes / No), Not now, and a line of your own if you like (Send sends it alone), each fix with Done / Dismiss. Your answer goes back to the agents
   by itself. Everything else the agents decide and fix themselves.
 - The UI picks up code changes by itself when you're idle, or shows an "Updated · reload" button,
   so it never blinks while you read.
