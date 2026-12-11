@@ -38,6 +38,7 @@ function topic(slug, { among } = {}) {
     nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
     cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),
+    cheatsheetArchive: S.readText(path.join(d, 'cheatsheet-archive.md'), ''),   // what the sheet dropped, kept (#247)
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
     pages: S.readPages(slug),
@@ -61,7 +62,7 @@ const glossaries = (slugs = S.listTopics()) => slugs.map(slug => {
   return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => {
     const p = S.pageForTerm(g, pages);
     return { term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
-      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
+      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, role: g.role, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
   }) };
 });
 

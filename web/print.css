@@ -76,6 +76,11 @@
   .sc-text { background: none; }
   .sc-svg, .viz > svg, .viz img, .md img { max-height: 225mm; }
 
+  /* ---- a part printed only when asked (the cheat sheet's archive: its own Print, print.js printOnly),
+     and then alone */
+  .print-on-request:not(.print-only) { display: none !important; }
+  html.print-only-on .view-body > .sheet:not(.print-only) { display: none !important; }
+
   /* ---- one picture alone ("print this" on a visual, print.js): a copy of it as it stands, on one
      sheet; everything else is off the paper */
   html.print-solo-on body > :not(.print-solo) { display: none !important; }

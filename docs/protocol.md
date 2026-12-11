@@ -399,7 +399,8 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn note update <id> [--needs ids] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] ["new text"]   # change a note in place
     bin/learn note questions · note show <id>      # the learner's questions with their blocks as they stand
     bin/learn summary [t] <skill> "- what was covered ([explained](msg:…))"
-    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y]
+    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y] [--context]
+    bin/learn term set [t] "name" --context|--core  # context: named so they can follow, not to learn (docs/method.md, "Say which words")
     bin/learn terms-missing [t]                    # bold phrases in recent messages that aren't terms yet
     bin/learn term pages [t]                       # term pages (terms/<name>.md): which exist, which are stale
     bin/learn image [t] "File:…" · image search "words"   # a Commons image into the topic, for media:
@@ -474,7 +475,12 @@ lessons, and the learner noticed (2026-12-04: "very nice but not up to date, the
 such that they are up to date, these are useful as I'm learning about the topic"). So it is yours
 like the term pages: when a skill rises a level, something new is known well enough to be worth a
 glance; at the next pause, add its one line, row or embed (a `visual:` or `msg:#table` already
-made, not a copy), and drop what has become second nature. `level` prints the sheet's state when
+made, not a copy), and drop what has become second nature. Dropping is a move, not a delete: put
+the item at the top of `cheatsheet-archive.md` (newest first, under its heading, with the day it
+left the sheet), and make sure what it said is on a wiki page too. The learner asked for this
+(#247): "if I stop using the system for some time old ones might become useful". The Notebook
+shows the archive folded under the sheet, and prints it only from its own Print button, so the
+printed sheet stays short. `level` prints the sheet's state when
 it is behind, `resume` always does ("Cheat sheet: last changed …, BEHIND: …"), and the wiki job
 brings it current when a run finds it behind (`docs/jobs/wiki.md`). Keep it short enough to print
 on a sheet or two: the wiki is where the whole story goes.

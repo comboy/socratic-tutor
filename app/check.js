@@ -129,6 +129,7 @@ function checkTopic(slug) {
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
     if (nativeTail && !g.native && nativeTail.test(g.short)) warn(`glossary "${g.term}"`, `the definition ends with the name in ${lang}: move it to a "native:" line, so it is shown in its own style and found when typed`);
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
+    if (g.role && !S.TERM_ROLES.includes(g.role)) warn(`glossary "${g.term}"`, `role: "${g.role}" is neither core nor context, so it counts as core (\`bin/learn term set "${g.term}" --context|--core\`)`);
     for (const s of g.see) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `see: "${s}" is not a term`);
     for (const s of g.parts) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `parts: "${s}" is not a term`);
     // an unknown key ends the metadata block, so it silently becomes the definition
@@ -163,6 +164,7 @@ function checkTopic(slug) {
   for (const s of skills.values()) { links(`skill ${s.id} summary`, s.summary); links(`skill ${s.id} notes`, s.notes); }
   for (const g of glossary) links(`glossary "${g.term}"`, g.short + '\n' + g.body);
   links('cheatsheet.md', S.readText(file('cheatsheet.md'), ''));
+  links('cheatsheet-archive.md', S.readText(file('cheatsheet-archive.md'), ''));
   links('progress.md', S.readText(file('progress.md'), ''));
   for (const r of staleNoteRefs(slug)) warn('progress.md', `line ${r.line} mentions ${r.id}, closed ${r.closed || ''}${r.outcome ? ': ' + r.outcome.slice(0, 100) : ''} (update "Resume here" so a fresh tutor doesn't read it as still to do)`);
   for (const n of map?.nodes || []) links(`map node ${n.id}`, n.desc);

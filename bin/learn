@@ -183,7 +183,9 @@ bin/learn note update <id> [--needs ids|none] [--ref msg] [--answer msg] [--shor
                                          change a note in place (--ref / --answer add: asked again, another answer)
 bin/learn note done <id> ["outcome"] [--by msg]  ·  note list [--all]  ·  note show <id>  ·  note questions [--all]
 bin/learn summary [t] <skill> "- bullet with (msg:…) links"   append to a skill's summary
-bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--body "…" | --body - < file]
+bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--context] [--body "…" | --body - < file]
+                                         --context: named so the learner can follow, not to learn (no level shown)
+bin/learn term set [t] "name" --context | --core   change it later (core, to learn, is the default)
 bin/learn term show [t] <name>  ·  terms [t]  ·  terms-missing [t] [--last n | --all]   bold phrases not in the glossary
 bin/learn names [t] [--skill id] [--last n] [--json]     the real names hung on simplified wording with [x](more:name | detail)
 bin/learn term pages [t]                 terms with their own page (terms/<name>.md), and the most-mentioned ones without
@@ -526,7 +528,10 @@ commands.resume = () => {
 
   const G = S.readGlossary(slug), gl = G.map(g => g.term);
   const lang = S.nativeLanguage(slug), nat = G.filter(g => g.native).length;
-  sec(`Glossary terms (${gl.length}; add with \`bin/learn term add\`, see one with \`term show\`)`, (gl.join(', ') || '(none yet)')
+  const ctx = G.filter(g => g.role === 'context').length;
+  sec(`Glossary terms (${gl.length}${ctx ? `, ${ctx} of them context` : ''}; add with \`bin/learn term add\`, see one with \`term show\`)`, (gl.join(', ') || '(none yet)')
+    + (!gl.length ? '' : ctx ? `\nCore or context: \`term add --context\` for a word named so the learner can follow, not to learn; \`term set "name" --context|--core\` to change one.`
+      : `\nCore or context: a word you name so the learner can follow but don't expect them to learn (a molecule in a chain, a structure in passing) is added with \`--context\` (or \`term set "name" --context\`; \`--core\` back). Learners want "mentioned" told apart from "expected to become part of my knowledge": context terms are marked, filtered and shown without a level. None here is marked yet: worth a look down the list.`)
     + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : '')
     + unexplainedLine(slug, J, G) + boxWordsLine(slug, J) + unplacedLine(slug, J, G));
   // term pages: the learner's encyclopedia, written during the lesson (docs/protocol.md "Term pages")
@@ -1178,7 +1183,7 @@ commands.post = async () => {
     // and names new to the topic used in passing, which no reminder caught (app/check.js newNames, #245)
     let names = [];
     try { names = require('../app/check').newNames(topic, text, { msg: saved.find(e => e.kind === 'message') }).map(w => `"${w}"`); } catch {}
-    if (miss.length || names.length) console.log(`glossary: ${[miss.length ? `bold here but not in the glossary: ${miss.join(', ')}` : '', names.length ? `${miss.length ? 'and ' : ''}name${names.length > 1 ? 's' : ''} new to this topic, not in bold, with no term: ${names.join(', ')}` : ''].filter(Boolean).join('; ')}. Add the real terms afterwards (\`bin/learn term add\`): a name with no card can't be looked up, even one given only for orientation; ignore emphasis and everyday words.`);
+    if (miss.length || names.length) console.log(`glossary: ${[miss.length ? `bold here but not in the glossary: ${miss.join(', ')}` : '', names.length ? `${miss.length ? 'and ' : ''}name${names.length > 1 ? 's' : ''} new to this topic, not in bold, with no term: ${names.join(', ')}` : ''].filter(Boolean).join('; ')}. Add the real terms afterwards (\`bin/learn term add\`; \`--context\` for one named for orientation, not to learn): a name with no card can't be looked up, even one given only for orientation; ignore emphasis and everyday words.`);
     // what the learner will see underlined as a term in the question, though the message never gives its full name
     const short = require('../app/check').shortFormLinks(topic, text);
     if (short.length) console.log(`auto-links: ${short.map(x => `"${x.text}" → ${x.term}`).join(', ')}: in the question, short for the term's name, which this message never gives in full. Meant in another sense here? The learner will read it as that term: reword it and \`bin/learn post --corrects ${saved.find(e => e.kind === 'message')?.id || '<id>'} --note "…"\`.`);
@@ -1223,7 +1228,7 @@ function postNudges(topic, text, msg, question) {
   const J = S.readJournal(topic);
   // words this lesson keeps using that are no term: listed once, by the message that makes it three
   const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
-  if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\`; a word in passing, leave it.`);
+  if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\` (\`--context\` if they need it to follow, not to learn); a word in passing, leave it.`);
   // glossary terms the question box leans on that no lesson explained (app/check.js unexplainedUse)
   const unexpl = C.unexplainedUse(topic, msg, { J });
   // what the rubric leans on that this message gives only in passing: a table cell about something else, a fold (app/check.js mentionedOnly)
@@ -1601,14 +1606,14 @@ function unplacedLine(slug, J, G) {
 // a path relative to the working directory when it's inside it (shorter to read), else absolute
 const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };
 commands.term = () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string' });
+  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string', context: 'bool', core: 'bool' });
   const sub = f._.shift();
   const topic = topicOf(f);
   const name = f._.join(' ');
   if (sub === 'show') {
     const g = S.findTerm(S.readGlossary(topic), name);
     if (!g) die(`no term "${name}"`);
-    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`,
+    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`, g.role && `role: ${g.role}`,
       g.parts.length && `parts: ${g.parts.join(', ')}`, g.see.length && `see: ${g.see.join(', ')}`, g.refs.length && `refs: ${g.refs.join(', ')}`, g.short, g.body && '\n' + g.body].filter(Boolean).join('\n'));
     const pg = S.pageForTerm(g, S.readTermPages(topic));
     const st = require('../app/check').termStatuses(topic).find(x => x.term === g.term);
@@ -1641,10 +1646,16 @@ commands.term = () => {
     if (/^##\s/m.test(body)) die(`not added: the body has a heading line, and it goes into ${topic}/glossary.md, where "## …" starts another term. A term's own page is a file: write it as ${rel(S.termPagePath(topic, name))} (docs/protocol.md, Term pages), and keep --body to a few lines without headings.`);
     // every form is linked wherever it stands in a message, so an alias has to mean this term in any sentence
     for (const al of list(f.aliases)) if (require('../app/check').articleAlias(al)) die(`not added: the alias "${al}" begins with an article, and the UI would link every "${al}" to this term, whatever it means there (it happened: a protein's chain read as the respiratory chain). Give the fuller name as the alias, or leave it out.`);
-    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
+    if (f.context && f.core) die('not added: --context or --core, not both');
+    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, role: f.context ? 'context' : null, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
     const missing = list(f.parts).filter(p => !S.readGlossary(topic).some(g => [g.term, ...g.aliases].some(x => x.toLowerCase() === p.toLowerCase())));
-    console.log(`added "${name}" to ${topic}/glossary.md${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);
-  } else die('usage: term add|show|pages …');
+    console.log(`added "${name}" to ${topic}/glossary.md${f.context ? ' as context (named for orientation, not to learn)' : ''}${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);
+  } else if (sub === 'set') {
+    // core (to learn) or context (named so they can follow, not to learn): the learner's distinction (#245)
+    if (!name || !!f.context === !!f.core) die('usage: term set [t] "name" --context | --core');
+    let r; try { r = S.setTermRole(topic, name, f.context ? 'context' : 'core'); } catch (e) { die(e.message); }
+    console.log(r.was === r.role ? `"${r.term}" is already ${r.role}` : `"${r.term}" is now ${r.role === 'context' ? 'context: named for orientation, not to learn (the learner sees it marked so, without a level)' : 'core: to learn'}`);
+  } else die('usage: term add|set|show|pages …');
 };
 // The topic's visual language: one colour per recurring thing, in topic.json "legend".
 const legendLines = meta => (Array.isArray(meta.legend) ? meta.legend : []).map(x => `  ${String(x.key).padEnd(16)} ${String(x.color).padEnd(9)} ${x.label || ''}${x.term ? `  (term: ${x.term})` : ''}`).join('\n');
@@ -1737,7 +1748,7 @@ commands['terms-missing'] = () => {
   const span = f.all ? 'all tutor messages' : r.scanned === 1 ? 'the last tutor message' : `the last ${r.scanned} tutor messages`;
   if (!r.missing.length && !r.partial.length) { console.log(`${topic}: every bold phrase in ${span} is a glossary term or alias.`); return; }
   console.log(`${topic}: bold phrases in ${span} that are no glossary term or alias (newest first).
-Add the real terms (\`bin/learn term add "name" --short "…"\`, or --aliases on an existing one); ignore emphasis.`);
+Add the real terms (\`bin/learn term add "name" --short "…"\`, \`--context\` for one named for orientation, not to learn; or --aliases on an existing one); ignore emphasis.`);
   const w = Math.min(32, Math.max(...r.missing.map(g => g.phrase.length), 8));
   for (const g of r.missing) console.log(`  ${g.phrase.padEnd(w)}  ${g.ids.slice(-3).join(', ')}${g.ids.length > 3 ? ` (+${g.ids.length - 3})` : ''}`);
   if (r.partial.length) console.log(`Contain a known term (add only if it's a term of its own): ${r.partial.map(g => `${g.phrase} (${g.has.join(', ')})`).join(' · ')}`);

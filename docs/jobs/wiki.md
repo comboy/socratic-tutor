@@ -80,8 +80,8 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   changed and, when skills rose a level or many terms were first taught since, "BEHIND" with
   which. The learner uses it while learning and found it stale (2026-12-04), so a sheet marked
   behind is brought current in this run, before the least pressing pages: a line, a row or an
-  embed for each thing now known well enough to be worth a glance, and out with what has become
-  second nature (`docs/protocol.md`, "The cheat sheet"). Tutors keep it during the lessons too;
+  embed for each thing now known well enough to be worth a glance, and what has become second
+  nature moved to `cheatsheet-archive.md`, not deleted (`docs/protocol.md`, "The cheat sheet"). Tutors keep it during the lessons too;
   this is the net under them.
 - The header lists the chapter pages with the skills they link and each skill's level now,
   taught skills that no chapter page links, a top-level chapter taught over 10 lessons or more

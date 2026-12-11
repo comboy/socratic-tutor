@@ -252,4 +252,5 @@ export default {
   'Checks': 'Odpowiedzi',
   'Last checked': 'Ostatnio sprawdzane',
   'Last taught': 'Ostatnio na lekcji',
+  'For context': 'Dla kontekstu',
 };

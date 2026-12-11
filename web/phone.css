@@ -212,3 +212,5 @@ html.phone .viz-shrunk:not(.viz-big) > .viz-big-row { display: flex; justify-con
 html.phone .viz-big svg.viz-own { width: var(--own-w); max-width: none !important; height: auto; }
 html.phone .viz-js.viz-big > .visual-big-head { left: -10px; }   /* (sticky stops at the padding: the box's 10px) */
 html.phone.viz-big-on body { overflow: hidden; }
+html.phone .gl-filter { flex-wrap: wrap; }
+html.phone .gl-filter .input { flex-basis: 100%; }

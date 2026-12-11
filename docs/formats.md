@@ -14,6 +14,7 @@ never contains any. Layout:
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
 | `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), the Notebook's first tab; kept current by the tutor as skills rise and by the wiki job (`docs/protocol.md`, "The cheat sheet"); the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
+| `topics/<slug>/cheatsheet-archive.md` | what the cheat sheet dropped once the learner held it well, newest first, each under its heading with the day it left (markdown like the sheet); shown folded under the sheet, printed only from its own button | moved there by whoever trims the sheet (`docs/protocol.md`, "The cheat sheet") |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
@@ -859,7 +860,7 @@ skill: 7.2
 An RL algorithm that improves the policy in small, clipped steps.
 ```
 - `## term` starts an entry. Metadata lines (`aliases`, `skill`, `size`, `see`, `refs`,
-  `full`, `parts`, `native`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
+  `full`, `parts`, `native`, `role`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
   hover tooltip), so keep it to 1–2 sentences. Everything after that is the long body.
 - `aliases`: other names that mean this term in any sentence, because every form is linked
   wherever it stands. A short form that is also an everyday word ("chain" for the electron
@@ -888,6 +889,12 @@ An RL algorithm that improves the policy in small, clipped steps.
   language can spell an everyday English one. The language's name, for labels, is
   `"nativeLanguage"` in config.json (or in a topic's topic.json); `resume` reminds you while it
   is set, and `check` warns about a definition that still ends with "<Language>: name.".
+- `role: context`: a word named so the learner can follow, not one they are expected to learn
+  (`term add … --context`, `term set "name" --context|--core`); no line means core, to learn.
+  The learner asked for the two kept apart (#245): the UI tags a context term "context" on its
+  glossary row, card and hover card, shows a dash where its skill's level would be, makes it
+  quieter on the wiki's main page, and the Glossary filters All / To learn / For context. It is
+  another axis than explained / only mentioned, which is derived from the lessons.
 - An unknown key (a typo like `ful:`) ends the metadata block and becomes the definition;
   `bin/learn check` warns about it.
 - The glossary can be sorted A–Z or newest first. "Newest" is derived from the first message

@@ -6,7 +6,7 @@ import { icon } from './icons.js';
 
 // Folded text (<details>) is printed open, and folded again afterwards. For any print, the
 // browser's own Ctrl+P included.
-let opened = [], solo = null;
+let opened = [], solo = null, only = null;
 window.addEventListener('beforeprint', () => {
   for (const d of document.querySelectorAll('details:not([open])')) { d.open = true; opened.push(d); }
 });
@@ -15,9 +15,19 @@ window.addEventListener('afterprint', () => {
   opened = [];
   solo?.remove(); solo = null;
   document.documentElement.classList.remove('print-solo-on');
+  only?.classList.remove('print-only'); only = null;
+  document.documentElement.classList.remove('print-only-on');
 });
 
 export function printPage() { window.print(); }
+// One part of the page alone (the cheat sheet's archive, which the page's own print leaves out:
+// `.print-on-request` in web/print.css): the rest of the page is off the paper for this print.
+export function printOnly(el) {
+  only?.classList.remove('print-only');
+  only = el; el.classList.add('print-only');
+  document.documentElement.classList.add('print-only-on');
+  window.print();
+}
 
 // One picture alone, on one sheet: a copy of it as it stands now (the step on screen, its title,
 // legend, caption and note), set beside the app for the print and taken away after it. A copy, so

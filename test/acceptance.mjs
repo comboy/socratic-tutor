@@ -5144,6 +5144,49 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('the cheat sheet\'s archive (#247): what the sheet dropped, folded under it, staying open across a redraw; the sheet\'s Print leaves it out, its own Print puts it on paper alone; check reads its links', async () => {
+    const file = path.join(HOME, 'topics/cells/cheatsheet-archive.md');
+    try {
+      await page.nav(`${BASE}/#/cells/notebook/cheatsheet`, 900);
+      assert(await page.eval(`!document.querySelector('.cs-archive') && !!document.querySelector('.sheet .wiki-md')`), 'no archive file, no archive');
+      fs.writeFileSync(file, '## Old table (left the sheet 2026-12-10)\n\n| a | b |\n|---|---|\n| ARCHIVED-ROW | 1 |\n\n## Older line (2026-12-01)\n\nThe [cell membrane](term:cell membrane) keeps the inside in.\n');
+      await page.waitFor(`!!document.querySelector('.cs-archive')`, { timeout: 5000 });   // (live: a new file in the topic)
+      const st = () => page.eval(`(() => { const d = document.querySelector('.cs-archive details'), row = [...document.querySelectorAll('.cs-archive td')].find(x => x.textContent === 'ARCHIVED-ROW'), cs = e => getComputedStyle(e);
+        return { open: d.open, count: d.querySelector('summary .count')?.textContent, rowShown: !!row && row.checkVisibility(), archive: cs(document.querySelector('.cs-archive')).display, sheet: cs(document.querySelector('.view-body > .sheet')).display, main: !!document.querySelector('.view-body > .sheet .wiki-md') && cs(document.querySelector('.view-body > .sheet')).display !== 'none' }; })()`);
+      let r = await st();
+      assert(!r.open && r.count === '2' && !r.rowShown && r.archive !== 'none', 'folded, with its count: ' + JSON.stringify(r));
+      await page.click('.cs-archive summary', 200);
+      r = await st();
+      assert(r.open && r.rowShown, 'opens: ' + JSON.stringify(r));
+      await page.shot('cheatsheet-archive');
+      // a topic file changing redraws the tab: the archive stays open
+      fs.appendFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), '\nA line added while the archive is open.\n');
+      await page.waitFor(`/added while the archive/.test(document.querySelector('.view-body > .sheet .wiki-md')?.textContent || '')`, { timeout: 5000 });
+      assert((await st()).open, 'the archive closed on a redraw');
+      // the sheet's own print: no archive on paper
+      await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('beforeprint')); }`);
+      await page.click('.view-body > .sheet > .actions .print-btn', 200);
+      await page.print(true, false); await sleep(200);
+      r = await st();
+      assert(r.archive === 'none' && r.main, 'the sheet printed with its archive: ' + JSON.stringify(r));
+      await page.print(false); await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      // the archive's Print: it alone, open, and the page as it was afterwards
+      await page.click('.cs-archive summary', 150);   // (folded first: its Print does not unfold it on screen, nor fold it)
+      await page.click('.cs-archive .cs-archive-print', 200);
+      await page.print(true, false); await sleep(200);
+      r = await st();
+      assert(await page.eval(`window.__printed`) === 2 && r.archive !== 'none' && r.rowShown && r.sheet === 'none', 'the archive alone on paper: ' + JSON.stringify(r));
+      await page.print(false); await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      r = await st();
+      assert(!r.open && r.sheet !== 'none' && await page.eval(`!document.documentElement.classList.contains('print-only-on') && !document.querySelector('.print-only')`), 'after the print: ' + JSON.stringify(r));
+      fs.appendFileSync(file, '\n[gone](wiki:page/nope)\n');
+      assert(/cheatsheet-archive\.md: broken link wiki:page\/nope/.test(learn('check', 'cells')), 'check reads the archive\'s links');
+    } finally {
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), fs.readFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), 'utf8').replace('\nA line added while the archive is open.\n', ''));
+      await page.print(false).catch(() => {});
+    }
+  });
   await test('print one picture alone: the copy has ids of its own, so its arrowheads and gradients do not point at the original (hidden on paper)', async () => {
     await page.nav(`${BASE}/#/demo/wiki`, 700);
     try {
@@ -5466,6 +5509,57 @@ async function main() {
       const all = await filter(box, '', SEL, HEAD);
       assert(all.heads[0] === 'A' && all.names.length > 10, `${where}: an empty filter is the A–Z list again`);
     }
+  });
+  await test('core or context (#245): term add --context and term set mark a term; the glossary tags it, shows no level for it and filters by it (remembered); its card says so without a level; check warns about another role', async () => {
+    const file = path.join(HOME, 'topics/demo/glossary.md'), was = fs.readFileSync(file, 'utf8');
+    try {
+      assert(/"softmax" is now context/.test(learn('term', 'set', 'demo', 'soft-max', '--context')), 'term set by an alias');
+      assert(/is already context/.test(learn('term', 'set', 'demo', 'softmax', '--context')), 'set twice');
+      assert(/added "gating unit" to demo\/glossary\.md as context/.test(learn('term', 'add', 'demo', 'gating unit', '--short', 'A part named in passing.', '--skill', '3.2', '--context')), 'term add --context');
+      const after = fs.readFileSync(file, 'utf8');
+      assert(after.split('\n').length === was.split('\n').length + 6, 'term set adds one line and term add its entry, nothing else moves: ' + (after.split('\n').length - was.split('\n').length));
+      assert(/^## softmax\naliases: soft-max\nskill: 3\.2, 4\.1\nsee: [^\n]+\nrefs: [^\n]+\nrole: context\n/m.test(after), 'the role line goes at the end of the metadata: ' + after.slice(after.indexOf('## softmax'), after.indexOf('## softmax') + 200));
+      assert(/^role: context$/m.test(learn('term', 'show', 'demo', 'softmax')), 'term show says it');
+      assert(/^demo: ok$/m.test(learn('check', 'demo')), 'check is clean with role lines');
+      assert(/, 2 of them context;/.test(learn('resume', 'demo')), 'resume counts them');
+      const g = (await api('/api/topic/demo')).glossary;
+      assert(g.find(x => x.term === 'softmax').role === 'context' && g.find(x => x.term === 'token').role === null && /^A way to build/.test(g.find(x => x.term === 'BPE').short), 'served: ' + JSON.stringify(g.find(x => x.term === 'softmax')));
+      await page.eval(`localStorage.removeItem('learn:glossaryRole'); localStorage.removeItem('learn:glossarySort'); localStorage.removeItem('learn:glossaryOthers')`);
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.querySelectorAll('.sheet .gl-row').length > 10 && document.querySelector('.sheet .gl-role')`, { timeout: 4000 });
+      const rows = () => page.eval(`[...document.querySelectorAll('.sheet .gl-row .gl-name')].map(b => ({ name: [...b.childNodes].find(n => n.nodeType === 3).textContent.trim(), ctx: !!b.querySelector('.gl-ctx'), lv: b.querySelector('.lv')?.className, dash: !!b.querySelector('.lv.lv-ctx') }))`);
+      let r = await rows();
+      const sm = r.find(x => x.name === 'softmax'), tok = r.find(x => x.name === 'token');
+      assert(sm?.ctx && sm.dash && tok && !tok.ctx && !tok.dash && /\bl\d\b/.test(tok.lv), 'tagged, a dash for the level: ' + JSON.stringify([sm, tok]));
+      assert(await page.eval(`[...document.querySelectorAll('.sheet .gl-role button')].map(b => b.dataset.role + ':' + b.classList.contains('on') + ':' + (b.querySelector('.count')?.textContent || '')).join()`) === `all:true:,core:false:${r.length - 2},context:false:2`, 'the filter, on All, with counts');
+      await page.shot('glossary-context');
+      await page.click('.sheet .gl-role [data-role="context"]');
+      r = await rows();
+      assert(r.map(x => x.name).sort().join() === 'gating unit,softmax' && r.every(x => x.ctx), 'For context: ' + JSON.stringify(r));
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      r = await rows();
+      assert(r.length === 2 && await page.eval(`document.querySelector('.sheet .gl-role button.on').dataset.role`) === 'context', 'remembered after a reload');
+      await page.click('.sheet .gl-role [data-role="core"]');
+      r = await rows();
+      assert(r.length > 10 && !r.some(x => x.ctx || x.name === 'softmax'), 'To learn: ' + r.length);
+      // the side panel's list is not filtered (it has no control for it), but tags them too
+      const dock = await page.eval(`(() => { const i = [...document.querySelectorAll('#dock .gl-item')].find(x => /^softmax/.test(x.querySelector('.gl-term')?.textContent || '')); return i ? { dash: !!i.querySelector('.lv.lv-ctx'), tag: !!i.querySelector('.gl-ctx') } : null; })()`);
+      assert(dock?.dash && dock.tag, 'dock: ' + JSON.stringify(dock));
+      await page.click('.sheet .gl-role [data-role="all"]');
+      // the card: said in words, the skill without a level
+      await page.nav(`${BASE}/#/demo/wiki/term/softmax`, 900);
+      await page.waitFor(`document.querySelector('.sheet .title-meta')`, { timeout: 3000 });
+      const card = await page.eval(`(() => { const m = document.querySelector('.sheet .title-meta'); return { said: m.querySelector('.chip-ctx')?.textContent, lv: m.querySelectorAll('.lv').length, skills: [...m.querySelectorAll('a.chip')].map(a => a.textContent) }; })()`);
+      assert(card.said === 'For context, not to learn' && card.lv === 0 && card.skills.length === 2 && /^3\.2 /.test(card.skills[0]), 'card: ' + JSON.stringify(card));
+      await page.nav(`${BASE}/#/demo/wiki/term/token`, 900);
+      await page.waitFor(`document.querySelector('.sheet .title-meta')`, { timeout: 3000 });
+      assert(await page.eval(`!document.querySelector('.sheet .title-meta .chip-ctx') && document.querySelectorAll('.sheet .title-meta .lv').length > 0`), 'a core term keeps its level');
+      // back to core: the line goes; a role that is neither is warned about
+      assert(/"softmax" is now core/.test(learn('term', 'set', 'demo', 'softmax', '--core')) && !/## softmax\n(?:[a-z]+: [^\n]*\n)*role:/.test(fs.readFileSync(file, 'utf8')), 'term set --core removes the line');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('## token\n', '## token\nrole: maybe\n'));
+      assert(/role: "maybe" is neither core nor context/.test(learn('check', 'demo')), 'check warns about another role');
+      assert(/"token" is now core/.test(learn('term', 'set', 'demo', 'token', '--core')) && !/role: maybe/.test(fs.readFileSync(file, 'utf8')), 'term set --core rewrites a stray role');
+    } finally { fs.writeFileSync(file, was); await page.eval(`localStorage.removeItem('learn:glossaryRole')`); }
   });
   await test('the toolbar button opens the System page on the tab used last: instructions, and changes to the app (saved for the builder, the tutor not interrupted, open items listed); again goes back; the old /tell links still work', async () => {
     const jl = journal().length;
