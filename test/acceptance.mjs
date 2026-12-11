@@ -4638,15 +4638,16 @@ async function main() {
       const p = path.join(copy, 'topics/demo/pages/notes-on-softmax.md');
       fs.appendFileSync(p, '\nA temperature of 2 means softmax halves every gap between the logits, so the output is flatter.\n');
       fs.appendFileSync(path.join(copy, 'topics/demo/glossary.md'), '\n## logit gap\nThe difference between two logits; softmax halves every gap between the logits at a temperature of 2.\n');
+      fs.appendFileSync(path.join(copy, 'topics/demo/cheatsheet.md'), '\n- T = 2: softmax halves every gap between the logits.\n');
       fs.appendFileSync(f, `\nFlatter output at a higher temperature ([lesson](msg:${c})).\n`);
       for (const x of [p, f]) fs.utimesSync(x, old, old);
       r = run(['post', '--topic', 'demo', '--corrects', c, '--note', 'divides by 2: the gaps shrink to half'], 'With a temperature of 2, softmax divides each logit by 2, so the gaps between them shrink to half, before it exponentiates them.');
       assert(r.status === 0, r.stderr);
-      assert(new RegExp(`^wiki: 2 texts may still say what ${c.replace('.', '\\.')} said before: (pages/notes-on-softmax\\.md|the glossary card "logit gap") \\("[^"]*halves every gap`, 'm').test(r.stdout)
-        && r.stdout.includes('pages/notes-on-softmax.md (') && r.stdout.includes('the glossary card "logit gap" (') && !/^wiki:.*terms\/temperature\.md/m.test(r.stdout), r.stdout);
+      assert(new RegExp(`^wiki: 3 texts may still say what ${c.replace('.', '\\.')} said before: (pages/notes-on-softmax\\.md|the glossary card "logit gap"|the cheat sheet \\(cheatsheet\\.md\\)) \\("[^"]*halves every gap`, 'm').test(r.stdout)
+        && r.stdout.includes('pages/notes-on-softmax.md (') && r.stdout.includes('the glossary card "logit gap" (') && r.stdout.includes('the cheat sheet (cheatsheet.md) (') && !/^wiki:.*terms\/temperature\.md/m.test(r.stdout), r.stdout);
       const o = run(['wiki', 'demo', '--only', 'old', '--all']).stdout;
       assert(new RegExp(`pages/notes-on-softmax\\.md[^\\n]*\\n\\s+· still has what ${c.replace('.', '\\.')} said before it was corrected \\([^)]*divides by 2[^)]*\\): "[^"]*halves every gap`).test(o), o);
-      assert(/Glossary cards that may still say [^\n]*\n\s+"logit gap": /.test(o) && !/terms\/temperature\.md/.test(o), o);
+      assert(/Glossary cards \(and the cheat sheet\) that may still say /.test(o) && /^\s+the glossary card "logit gap": /m.test(o) && /^\s+the cheat sheet \(cheatsheet\.md\): /m.test(o) && !/terms\/temperature\.md/.test(o), o);
       // the page put right: no longer said
       fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('softmax halves every gap between the logits', 'softmax divides each logit by 2'));
       { const again = run(['wiki', 'demo', '--only', 'old', '--all']).stdout; assert(!/still has what/.test(again), 'a page put right is not listed again: ' + again); }

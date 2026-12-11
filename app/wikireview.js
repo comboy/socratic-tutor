@@ -211,8 +211,9 @@ function reviewTopic(slug) {
     if (!e.versions?.length || !e.corrected) continue;
     const c = { id: e.corrected.ids.at(-1), ts: e.corrected.ts, note: e.corrected.note };
     for (const x of oldWordingOn(W, e)) {
-      // (a card has no date of its own, glossary.md changes with every new term: said for two weeks)
-      if (x.card) { if (Date.now() - Date.parse(c.ts) < CARD_DAYS * 86400e3) cards.push({ card: x.card, id: e.id, c, phrases: x.phrases }); continue; }
+      // (a card has no date of its own, glossary.md changes with every new term, and so does the
+      // cheat sheet as it grows: said for two weeks)
+      if (x.card || x.sheet) { if (Date.now() - Date.parse(c.ts) < CARD_DAYS * 86400e3) cards.push({ card: x.card || null, file: x.file, where: whereSaid(x), id: e.id, c, phrases: x.phrases }); continue; }
       if (!oldOn.has(x.file)) oldOn.set(x.file, []);
       oldOn.get(x.file).push({ id: e.id, c, phrases: x.phrases });
     }
@@ -453,11 +454,13 @@ function removedWording(e) {
   return [...out];
 }
 // The wiki's texts with their runs, and on how many texts each run stands: chapter pages, term
-// pages and each glossary card. -> { texts: [{ file, card?, text, grams }], df }
+// pages, each glossary card and the cheat sheet. -> { texts: [{ file, card?, sheet?, text, grams }], df }
 function wikiTexts(slug, { docs = null, G = null } = {}) {
   docs ||= [...S.readPages(slug).map(p => ({ file: `pages/${p.name}.md`, text: p.text })), ...S.readTermPages(slug).map(p => ({ file: `terms/${p.name}.md`, text: p.text }))];
   G ||= S.readGlossary(slug);
   const texts = [...docs.map(d => ({ file: d.file, text: d.text })), ...G.map(g => ({ file: 'glossary.md', card: g.term, text: `${g.short || ''}\n\n${g.body || ''}` }))];
+  const sheet = S.readText(path.join(S.topicDir(slug), 'cheatsheet.md'), '');
+  if (sheet.trim()) texts.push({ file: 'cheatsheet.md', sheet: true, text: sheet });
   const df = new Map();
   for (const x of texts) { x.grams = gramsOf(x.text); for (const g of x.grams) df.set(g, (df.get(g) || 0) + 1); }
   return { texts, df };
@@ -471,7 +474,7 @@ function oldWordingOn(W, e, removed = removedWording(e)) {
     const hits = rare.filter(g => x.grams.has(g));
     if (hits.length < 3) continue;
     const phrases = phrasesIn(x.text, hits);
-    if (phrases[0]?.split(' ').length >= 5) out.push({ file: x.file, ...(x.card ? { card: x.card } : {}), cites: cite.test(x.text), hits, phrases });
+    if (phrases[0]?.split(' ').length >= 5) out.push({ file: x.file, ...(x.card ? { card: x.card } : {}), ...(x.sheet ? { sheet: true } : {}), cites: cite.test(x.text), hits, phrases });
   }
   return out.sort((a, b) => b.hits.length - a.hits.length);
 }
@@ -481,7 +484,7 @@ function oldWording(slug, id, { J = null } = {}) {
   const removed = removedWording(e);
   return removed.length ? oldWordingOn(wikiTexts(slug), e, removed) : [];
 }
-const whereSaid = x => (x.card ? `the glossary card "${x.card}"` : x.file);
+const whereSaid = x => (x.card ? `the glossary card "${x.card}"` : x.sheet ? 'the cheat sheet (cheatsheet.md)' : x.file);
 
 const weight = d => d.findings.reduce((n, f) => n + (f.weight || f.n || 0), 0);
 // How many of each kind, as a reader would count them: findings that share a key are one (a fog line
@@ -564,8 +567,8 @@ function report(r, { all = false, limit = 40 } = {}) {
   for (const c of r.lonely || []) L.push('', `Chapter ${c.id} ${c.name} taught over ${c.lessons} lessons has no chapter page of its own (no page sits under it on the main page: a page goes under the chapter most of its skill links point into)`);
   if (r.noPage.length) L.push('', `Terms from the lessons without a page (${r.noPage.length}): ${r.noPage.slice(0, all ? Infinity : 30).map(t => `${t.term} (${t.lessons})`).join(', ')}${!all && r.noPage.length > 30 ? `, … ${r.noPage.length - 30} more with --all` : ''}`);
   if (r.cards?.length) {
-    L.push('', `Glossary cards that may still say what a lesson said before its correction (${r.cards.length}; corrections of the last two weeks, while the card has the old words):`);
-    for (const x of r.cards) L.push(`  "${x.card}": ${x.id} (${x.c.id}, ${x.c.ts.slice(0, 10)}: ${clip(x.c.note || '', 80)}): "${x.phrases.slice(0, 2).map(p => clip(p, 70)).join('", "')}"`);
+    L.push('', `Glossary cards (and the cheat sheet) that may still say what a lesson said before its correction (${r.cards.length}; corrections of the last two weeks, while the text has the old words):`);
+    for (const x of r.cards) L.push(`  ${x.where}: ${x.id} (${x.c.id}, ${x.c.ts.slice(0, 10)}: ${clip(x.c.note || '', 80)}): "${x.phrases.slice(0, 2).map(p => clip(p, 70)).join('", "')}"`);
   }
   if (r.openQuestions?.length) {
     L.push('', `Open questions (${r.openQuestions.length}): what they ask is not to be written on a page yet, not even as a hint, or the page answers them for the learner. Each with its rubric and the pages near it:`);
@@ -604,7 +607,7 @@ function cli(argv, { flags, topicOf }) {
   for (const slug of topics) {
     const r = reviewTopic(slug);
     if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); if (!want.has('old')) r.cards = []; }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, cards: r.cards.map(x => ({ card: x.card, id: x.id, correction: x.c.id, ts: x.c.ts, note: x.c.note, phrases: x.phrases })), pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, cards: r.cards.map(x => ({ card: x.card, file: x.file, id: x.id, correction: x.c.id, ts: x.c.ts, note: x.c.note, phrases: x.phrases })), pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));
