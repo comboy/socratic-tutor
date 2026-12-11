@@ -204,6 +204,20 @@ function reviewTopic(slug) {
   // written was taught after it, even when the lessons had mentioned it before (the matcher's "first
   // taught" is its first mention, often in passing)
   const termPage = new Map(); for (const d of docs) if (d.kind === 'term' && d.term) termPage.set(d.term.term, d);
+  // what corrected lessons said before, still on a page or a card (oldWordingOn below; question boxes
+  // count here: the premise of one carried a wrong share onto a term page)
+  const oldOn = new Map(), cards = [], W = wikiTexts(slug, { docs, G }), CARD_DAYS = 14;
+  for (const e of J) {
+    if (!e.versions?.length || !e.corrected) continue;
+    const c = { id: e.corrected.ids.at(-1), ts: e.corrected.ts, note: e.corrected.note };
+    for (const x of oldWordingOn(W, e)) {
+      // (a card has no date of its own, glossary.md changes with every new term, and so does the
+      // cheat sheet as it grows: said for two weeks)
+      if (x.card || x.sheet) { if (Date.now() - Date.parse(c.ts) < CARD_DAYS * 86400e3) cards.push({ card: x.card || null, file: x.file, where: whereSaid(x), id: e.id, c, phrases: x.phrases }); continue; }
+      if (!oldOn.has(x.file)) oldOn.set(x.file, []);
+      oldOn.get(x.file).push({ id: e.id, c, phrases: x.phrases });
+    }
+  }
 
   for (const d of docs) {
     const f = d.findings = [];
@@ -262,7 +276,9 @@ function reviewTopic(slug) {
     if (d.kind === 'term' && !d.term) f.push({ type: 'orphan', text: 'no glossary term or alias has this name, so it is not shown' });
     // a lesson this page cites was corrected after the page was written: the page may still give
     // what the lesson said before (a term page kept both versions side by side, 2026-12-06)
-    for (const [id, c] of corrected) if (c.ts > d.seen && new RegExp(`msg:${id.replace(/\./g, '\\.')}(?![0-9])`).test(d.text)) f.push({ type: 'stale', n: 1, text: `cites ${id}, corrected since this page was ${d.read ? 'last read' : 'written'} (${c.id}: ${clip(c.note || '', 80)}): does the page still say what it said before?` });
+    const old = (oldOn.get(d.file) || []).filter(o => o.c.ts > d.seen);
+    for (const o of old) f.push({ type: 'old', text: `still has what ${o.id} said before it was corrected (${o.c.id}, ${o.c.ts.slice(0, 10)}: ${clip(o.c.note || '', 80)}): "${o.phrases.slice(0, 3).map(p => clip(p, 70)).join('", "')}"` });
+    for (const [id, c] of corrected) if (!old.some(o => o.id === id) && c.ts > d.seen && new RegExp(`msg:${id.replace(/\./g, '\\.')}(?![0-9])`).test(d.text)) f.push({ type: 'stale', n: 1, text: `cites ${id}, corrected since this page was ${d.read ? 'last read' : 'written'} (${c.id}: ${clip(c.note || '', 80)}): does the page still say what it said before?` });
     if (d.kind === 'term' && d.term) {
       // Taught again, not merely named: a lesson on the term's own skill (or one above or below it)
       // that names it twice or more. Every lesson that named it once flagged 152 of a topic's 244
@@ -352,7 +368,7 @@ function reviewTopic(slug) {
     const key = !q.expect && q.answerKey?.length ? (c => q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '?'}`).join('; '))(S.CHOICE.choiceOf(q.text)) : '';
     return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || (key ? `the right option: ${key}` : ''), pages: on.map(d => d.file) };
   });
-  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, lonely, noPage, openQuestions, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
+  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, lonely, noPage, openQuestions, cards, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
 }
 
 // ---------- what the wiki owes the lessons, while they go on
@@ -392,6 +408,83 @@ function debt(slug, ids, { J = null } = {}) {
   }
   return out;
 }
+
+// ---------- a corrected lesson's old wording, still on the wiki
+// A correction (`post --corrects`) puts the lesson right where it stands, and nothing pointed at the
+// pages that had copied what it said: on 2026-12-11 the wiki job found a fact-check's corrections
+// of the day before (cortisol levels, hypoglycaemia thresholds, inhaler droplet sizes, the airway
+// mucus's speed) still on four pages, a term page and a glossary card (#253). What a correction took
+// out is told by its three-word runs: those of the earlier versions the text no longer has. A text
+// holding three of the rarer of them (found on 5 of the wiki's texts at most: "a third of", "at
+// the same" are everywhere), five words of it in a row, probably still says the old thing.
+// Replayed on the human-body wiki as it stood before that pass, with the 8 corrections of 12-09 to
+// 12-11 (37 pages and cards cite those lessons): it named every text the pass mended (levels,
+// hormones, cortisol, hypoglycaemia, immune, the mucus card), one it hadn't (a term page with the
+// inhaler's old share: "on the airway lining, and part of each puff is swallowed"), and one that
+// was right (a card sharing words with a hint taken out of a question). Two runs, or runs not in a
+// row, also named a page saying a puff is mostly swallowed, three naming "COX within hours"
+// rightly (for aspirin) and one with "third of the". On the whole wiki today (4 topics, every
+// correction ever): 1 page and 2 cards, each a phrase still true where it stands.
+// Question boxes count: the inhaler's wrong share was in one, as the premise of the question.
+const GRAM_STOP = new Set('a an and are as at be by for from how in into is it its no not of on one or so that the their this to two was what when where which who why with'.split(' '));
+const RARE_RUN = 5;
+const runWords = t => noCode(String(t || '')).toLowerCase().replace(/\]\([^)\s]*\)/g, ']').replace(/[–—−]/g, '-')
+  .match(/[\p{L}\p{N}](?:[\p{L}\p{N}.,'’%-]*[\p{L}\p{N}%])?/gu) || [];
+const runAt = (w, i) => (w.slice(i, i + 3).some(x => !GRAM_STOP.has(x)) ? w.slice(i, i + 3).join(' ') : null);
+function gramsOf(t) {
+  const w = runWords(t), out = new Set();
+  for (let i = 0; i + 3 <= w.length; i++) { const g = runAt(w, i); if (g) out.add(g); }
+  return out;
+}
+// the runs found, joined back into the phrases of the text they stand in, longest first
+function phrasesIn(text, hits) {
+  const w = runWords(text), want = new Set(hits), spans = [];
+  for (let i = 0; i + 3 <= w.length; i++) {
+    if (!want.has(runAt(w, i))) continue;
+    const last = spans.at(-1);
+    if (last && i <= last[1]) last[1] = i + 3; else spans.push([i, i + 3]);
+  }
+  return [...new Set(spans.map(([a, b]) => w.slice(a, b).join(' ')))].sort((a, b) => b.split(' ').length - a.split(' ').length);
+}
+// -> the runs a message's corrections took out (none for a message never corrected)
+function removedWording(e) {
+  if (!e?.versions?.length) return [];
+  const now = gramsOf(e.text), out = new Set();
+  for (const v of e.versions) for (const g of gramsOf(v.text)) if (!now.has(g)) out.add(g);
+  return [...out];
+}
+// The wiki's texts with their runs, and on how many texts each run stands: chapter pages, term
+// pages, each glossary card and the cheat sheet. -> { texts: [{ file, card?, sheet?, text, grams }], df }
+function wikiTexts(slug, { docs = null, G = null } = {}) {
+  docs ||= [...S.readPages(slug).map(p => ({ file: `pages/${p.name}.md`, text: p.text })), ...S.readTermPages(slug).map(p => ({ file: `terms/${p.name}.md`, text: p.text }))];
+  G ||= S.readGlossary(slug);
+  const texts = [...docs.map(d => ({ file: d.file, text: d.text })), ...G.map(g => ({ file: 'glossary.md', card: g.term, text: `${g.short || ''}\n\n${g.body || ''}` }))];
+  const sheet = S.readText(path.join(S.topicDir(slug), 'cheatsheet.md'), '');
+  if (sheet.trim()) texts.push({ file: 'cheatsheet.md', sheet: true, text: sheet });
+  const df = new Map();
+  for (const x of texts) { x.grams = gramsOf(x.text); for (const g of x.grams) df.set(g, (df.get(g) || 0) + 1); }
+  return { texts, df };
+}
+// -> [{ file, card?, cites, hits: [runs], phrases }], most runs first: where a corrected message's old wording may still stand
+function oldWordingOn(W, e, removed = removedWording(e)) {
+  const rare = removed.filter(g => (W.df.get(g) || 0) > 0 && W.df.get(g) <= RARE_RUN);
+  if (!rare.length) return [];
+  const cite = new RegExp(`msg:(?:[a-z0-9-]+/)?${e.id.replace(/\./g, '\\.')}(?![0-9])`), out = [];
+  for (const x of W.texts) {
+    const hits = rare.filter(g => x.grams.has(g));
+    if (hits.length < 3) continue;
+    const phrases = phrasesIn(x.text, hits);
+    if (phrases[0]?.split(' ').length >= 5) out.push({ file: x.file, ...(x.card ? { card: x.card } : {}), ...(x.sheet ? { sheet: true } : {}), cites: cite.test(x.text), hits, phrases });
+  }
+  return out.sort((a, b) => b.hits.length - a.hits.length);
+}
+// For `post --corrects`: the texts that may still say what message `id` said before. -> as oldWordingOn
+function oldWording(slug, id, { J = null } = {}) {
+  const e = (J || S.readJournal(slug)).find(x => x.id === id);
+  const removed = removedWording(e);
+  return removed.length ? oldWordingOn(wikiTexts(slug), e, removed) : [];
+}
+const whereSaid = x => (x.card ? `the glossary card "${x.card}"` : x.sheet ? 'the cheat sheet (cheatsheet.md)' : x.file);
 
 const weight = d => d.findings.reduce((n, f) => n + (f.weight || f.n || 0), 0);
 // How many of each kind, as a reader would count them: findings that share a key are one (a fog line
@@ -457,7 +550,7 @@ function cheatsheetLine(c) {
     + ' Add what they made worth a glance (docs/protocol.md, "The cheat sheet").';
 }
 
-const ORDER = ['link', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
+const ORDER = ['link', 'old', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
 function report(r, { all = false, limit = 40 } = {}) {
   const L = [];
   const total = r.docs.reduce((n, d) => n + d.words, 0);
@@ -473,6 +566,10 @@ function report(r, { all = false, limit = 40 } = {}) {
   if (r.uncovered.length) L.push('', `Skills at level 2+ that no chapter page links (${r.uncovered.length}): ${r.uncovered.map(s => `${s.id} ${s.name} (level ${s.level}, ${s.lessons} lessons)`).join('; ')}`);
   for (const c of r.lonely || []) L.push('', `Chapter ${c.id} ${c.name} taught over ${c.lessons} lessons has no chapter page of its own (no page sits under it on the main page: a page goes under the chapter most of its skill links point into)`);
   if (r.noPage.length) L.push('', `Terms from the lessons without a page (${r.noPage.length}): ${r.noPage.slice(0, all ? Infinity : 30).map(t => `${t.term} (${t.lessons})`).join(', ')}${!all && r.noPage.length > 30 ? `, … ${r.noPage.length - 30} more with --all` : ''}`);
+  if (r.cards?.length) {
+    L.push('', `Glossary cards (and the cheat sheet) that may still say what a lesson said before its correction (${r.cards.length}; corrections of the last two weeks, while the text has the old words):`);
+    for (const x of r.cards) L.push(`  ${x.where}: ${x.id} (${x.c.id}, ${x.c.ts.slice(0, 10)}: ${clip(x.c.note || '', 80)}): "${x.phrases.slice(0, 2).map(p => clip(p, 70)).join('", "')}"`);
+  }
   if (r.openQuestions?.length) {
     L.push('', `Open questions (${r.openQuestions.length}): what they ask is not to be written on a page yet, not even as a hint, or the page answers them for the learner. Each with its rubric and the pages near it:`);
     for (const q of r.openQuestions) {
@@ -484,14 +581,14 @@ function report(r, { all = false, limit = 40 } = {}) {
   const flagged = r.docs.filter(d => d.findings.length).map(d => ({ d, rank: Math.min(...d.findings.map(f => ORDER.indexOf(f.type))) }))
     .sort((a, b) => a.rank - b.rank || weight(b.d) - weight(a.d) || b.d.findings.length - a.d.findings.length || a.d.file.localeCompare(b.d.file));
   const n = counts(r.docs);
-  const NAMES = { link: 'broken links', orphan: 'pages no term owns', fog: 'fog lines that may have lifted', ahead: 'links to untaught skills outside fog', dup: 'possible duplicates (a block on several pages counted once)', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'terms taught again since', nofog: 'term pages without fog' };
+  const NAMES = { link: 'broken links', old: 'what a corrected lesson said before', orphan: 'pages no term owns', fog: 'fog lines that may have lifted', ahead: 'links to untaught skills outside fog', dup: 'possible duplicates (a block on several pages counted once)', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'terms taught again since', nofog: 'term pages without fog' };
   L.push('', flagged.length ? `To look at: ${flagged.length} of ${r.docs.length} pages (${ORDER.filter(t => n[t]).map(t => `${n[t]} ${NAMES[t]}`).join(', ')})` : `Nothing flagged in ${r.docs.length} pages.`);
   const shown = all ? flagged : flagged.slice(0, limit);
   for (const { d } of shown) {
     L.push(`  ${d.file}${d.kind === 'term' && d.term ? ` ("${d.term.term}")` : ''} · ${d.words} w · ${d.mtime.slice(0, 10)}${d.read ? ` (read ${d.read.slice(0, 10)})` : ''}`);
     for (const f of d.findings.slice().sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))) L.push(`    · ${f.text}`);
   }
-  if (shown.length < flagged.length) L.push(`  … ${flagged.length - shown.length} more pages (the least pressing kinds last): --all lists every one, --only fog|ahead|link|dup|size|behind|stale|nofog one kind`);
+  if (shown.length < flagged.length) L.push(`  … ${flagged.length - shown.length} more pages (the least pressing kinds last): --all lists every one, --only old|fog|ahead|link|dup|size|behind|stale|nofog one kind`);
   return L.join('\n');
 }
 
@@ -509,11 +606,11 @@ function cli(argv, { flags, topicOf }) {
   const out = [];
   for (const slug of topics) {
     const r = reviewTopic(slug);
-    if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); if (!want.has('old')) r.cards = []; }
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, cards: r.cards.map(x => ({ card: x.card, file: x.file, id: x.id, correction: x.c.id, ts: x.c.ts, note: x.c.note, phrases: x.phrases })), pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));
 }
 
-module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, debt, LEAD, READ_FILE, cheatsheetState, cheatsheetLine, cheatsheetBehind: behind };
+module.exports = { reviewTopic, report, counts, cli, markRead, splitFog, teaches, debt, oldWording, oldWordingOn, wikiTexts, whereSaid, LEAD, READ_FILE, cheatsheetState, cheatsheetLine, cheatsheetBehind: behind };

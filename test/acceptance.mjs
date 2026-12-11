@@ -2540,6 +2540,12 @@ async function main() {
       assert(c.t === 'codex' && c.j === 'claude' && c.tm === null && c.jm === 'opus', 'tutorAgent: ' + JSON.stringify(c));
       assert(c.i.at(-1) === 'P' && c.i.includes('--approve-for-me') && !c.i.includes('-s') && c.i[c.i.indexOf('--model') + 1] === 'gpt-x' && c.i.includes('sandbox_workspace_write.network_access=true'), 'codex interactive: ' + JSON.stringify(c.i));
       assert(c.h[0] === 'exec' && c.h.includes('--skip-git-repo-check') && c.h.at(-1) === 'P', 'codex headless: ' + JSON.stringify(c.h));
+      // an idle Codex tutor polls bin/learn wait, each poll a model turn with its whole context: polls an hour long, and the prompt says so (#252)
+      assert(c.i.includes('background_terminal_max_timeout=3600000') && c.i[c.i.indexOf('background_terminal_max_timeout=3600000') - 1] === '-c', 'codex long polls: ' + JSON.stringify(c.i));
+      const cp = q({ tutorAgent: 'codex' }, `return ['fresh', 'handoff', 'resume'].map(k => L.prompts(k, 'demo', 'http://x', 0, { A: A.agent('tutor') }))`);
+      assert(cp.every(p => /write_stdin \(chars ""\) and yield_time_ms 3600000/.test(p)), 'codex prompts ask for long polls: ' + JSON.stringify(cp));
+      const cl = q({}, `return L.prompts('fresh', null, 'http://x', 0, { A: A.agent('tutor') })`);
+      assert(!/write_stdin/.test(cl), 'a Claude tutor is not told about Codex polls: ' + cl);
       assert(c.fg && !c.fgc, 'an agent other than Claude is told it may run wait in the foreground, Claude is not');
       const f = q({ tutorAgent: 'codex', tutorModel: 'gpt-y', tutorPermissionMode: 'full' }, `return [A.agent('tutor').interactive({ prompt: 'P', model: A.modelFor('tutor') }), A.modelFor('tutor')]`);
       assert(f[0].includes('--dangerously-bypass-approvals-and-sandbox') && !f[0].includes('--approve-for-me') && f[1] === 'gpt-y', 'codex without its sandbox, tutorModel: ' + JSON.stringify(f));
@@ -4557,6 +4563,22 @@ async function main() {
       // the same skill, another idea: not a repeat
       out = q(':::question\nWhy does training usually shuffle the data into a new order at every pass?\n- [ ] so that no run of similar examples pulls the weights one way for many steps\n- [ ] to make each pass faster\n- [ ] so the loss is computed on fewer examples\n:::', '--key', 'a', '--skill', '6.2');
       assert(!/^asked before:/m.test(out), 'a new idea on the same skill: ' + out);
+      // the old answer inside a rubric written twice as long, the scene partly the same (#254: a
+      // transplanted heart asked again with a rubric twice as long scored 0.30 and 0.20 and passed)
+      // (on a day of its own, so it isn't the learner's last message, which a post answers)
+      fs.writeFileSync(path.join(copy, 'topics', 'demo', 'journal', '2026-01-07.jsonl'), [
+        { id: '2026-01-07.4', ts: '2026-01-07T12:10:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', expect: 'Dropout switches off random units at every training step, so no unit can count on any particular other unit being there; each learns something useful on its own, and the network memorizes less.', text: ':::question\nA network trained with dropout does better on new data than the same network trained without it. Why?\n:::' },
+        { id: '2026-01-07.5', ts: '2026-01-07T12:12:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-07.4', text: 'random units off, so none can rely on another', topic: 'demo' },
+        { id: '2026-01-07.6', ts: '2026-01-07T12:13:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-07.5', questionId: '2026-01-07.4', verdict: 'correct', skill: '6.2', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      const lesson = (text, ...a) => { const r = run(['post', '--topic', 'demo', '--track', 'a', ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      out = lesson('Back to dropout.\n\n:::question\nYou train the same network twice, once with dropout and once without, and test both on new pictures. Which does better, and why?\n:::', '--skill', '6.2', '--expect',
+        'With dropout: during training it switches off random units at every step, so no unit can count on any particular other unit being there. Each unit has to learn something useful on its own, and the network memorizes the training pictures less, so it does better on new ones. At test time every unit is on, their outputs scaled down to match the smaller crowd seen in training, which works like averaging thousands of thinned networks. The price: training needs more epochs before the loss settles, and a rate around half for hidden layers is usual, lower for inputs. Wrong: "dropout makes training faster", "the network with more units active learns more", or "it removes weights permanently".');
+      assert(/^asked before: the learner already answered this idea: 2026-01-07\.4 /m.test(out), 'the old answer inside a longer rubric: ' + out);
+      // the old answer as a step inside a new question (another scene): what the method wants, no warning
+      out = lesson('On ensembles.\n\n:::question\nAn ensemble averages the answers of many separately trained models. Why is a network trained with dropout sometimes described as a cheap ensemble?\n:::', '--skill', '6.2', '--expect',
+        'Every training step uses a different random subset of units, a different thinned network; switches off random units so no unit can count on any particular other unit; at test time all units on, scaled, is like averaging all those thinned networks. Wrong: it trains many full models.');
+      assert(!/^asked before:/m.test(out), 'the old answer as a step in a new scene: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
@@ -4602,7 +4624,7 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
-  await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not', async () => {
+  await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not; what the lesson said before, copied onto a page or a card, is named by post --corrects and the review (#253)', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-corr-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
@@ -4624,6 +4646,26 @@ async function main() {
       const w = run(['wiki', 'demo', '--only', 'stale', '--all']).stdout;
       assert(new RegExp(`cites ${b.replace('.', '\\.')}, corrected since`).test(w) && !new RegExp(`cites ${a.replace('.', '\\.')}, corrected`).test(w), w);
       assert((w.match(/corrected since/g) || []).length === 1, 'only the page that cites it, not one citing a longer id: ' + w);
+      // what a corrected lesson said before, copied onto a page that doesn't cite it and onto a glossary
+      // card: post --corrects names them, and so does the review (#253: a fact-check's numbers stayed
+      // on five pages and a card for a day after the lessons were put right)
+      const c = post('With a temperature of 2, softmax halves every gap between the logits before it exponentiates them.');
+      const p = path.join(copy, 'topics/demo/pages/notes-on-softmax.md');
+      fs.appendFileSync(p, '\nA temperature of 2 means softmax halves every gap between the logits, so the output is flatter.\n');
+      fs.appendFileSync(path.join(copy, 'topics/demo/glossary.md'), '\n## logit gap\nThe difference between two logits; softmax halves every gap between the logits at a temperature of 2.\n');
+      fs.appendFileSync(path.join(copy, 'topics/demo/cheatsheet.md'), '\n- T = 2: softmax halves every gap between the logits.\n');
+      fs.appendFileSync(f, `\nFlatter output at a higher temperature ([lesson](msg:${c})).\n`);
+      for (const x of [p, f]) fs.utimesSync(x, old, old);
+      r = run(['post', '--topic', 'demo', '--corrects', c, '--note', 'divides by 2: the gaps shrink to half'], 'With a temperature of 2, softmax divides each logit by 2, so the gaps between them shrink to half, before it exponentiates them.');
+      assert(r.status === 0, r.stderr);
+      assert(new RegExp(`^wiki: 3 texts may still say what ${c.replace('.', '\\.')} said before: (pages/notes-on-softmax\\.md|the glossary card "logit gap"|the cheat sheet \\(cheatsheet\\.md\\)) \\("[^"]*halves every gap`, 'm').test(r.stdout)
+        && r.stdout.includes('pages/notes-on-softmax.md (') && r.stdout.includes('the glossary card "logit gap" (') && r.stdout.includes('the cheat sheet (cheatsheet.md) (') && !/^wiki:.*terms\/temperature\.md/m.test(r.stdout), r.stdout);
+      const o = run(['wiki', 'demo', '--only', 'old', '--all']).stdout;
+      assert(new RegExp(`pages/notes-on-softmax\\.md[^\\n]*\\n\\s+· still has what ${c.replace('.', '\\.')} said before it was corrected \\([^)]*divides by 2[^)]*\\): "[^"]*halves every gap`).test(o), o);
+      assert(/Glossary cards \(and the cheat sheet\) that may still say /.test(o) && /^\s+the glossary card "logit gap": /m.test(o) && /^\s+the cheat sheet \(cheatsheet\.md\): /m.test(o) && !/terms\/temperature\.md/.test(o), o);
+      // the page put right: no longer said
+      fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('softmax halves every gap between the logits', 'softmax divides each logit by 2'));
+      { const again = run(['wiki', 'demo', '--only', 'old', '--all']).stdout; assert(!/still has what/.test(again), 'a page put right is not listed again: ' + again); }
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {

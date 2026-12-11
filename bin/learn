@@ -214,7 +214,7 @@ bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
 bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…   open it live, press and drag in that order, a PNG after each
 bin/learn check [t]                      validate topic files (JSON, skill ids, links, map) after editing
-bin/learn wiki [t] [--all] [--only fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
+bin/learn wiki [t] [--all] [--only old,fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
                                          and sizes, fog that may have lifted (review questions don't count), untaught skills outside fog, broken
                                          links, likely duplicates, chapter pages behind the lessons
 bin/learn wiki <t> --read <file>…        pages read against the lessons and rightly left as they are: what came
@@ -1323,6 +1323,14 @@ async function postCorrection(f, key = null) {
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
   if (unseen) console.log(`corrected ${id} in place (${saved.id}) before the learner saw it (held, not on their screen yet): they will see only the new version, with no "corrected" mark; your note stays in the journal. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   else console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);
+  // pages and cards that copied what it said before (app/wikireview.js oldWording): a correction
+  // reached the lesson and none of them, and the wiki job found them a day later (#253)
+  let old = [];
+  try { old = require('../app/wikireview').oldWording(topic, id); } catch {}
+  if (old.length) {
+    const W = require('../app/wikireview'), clipped = p => (p.length > 70 ? p.slice(0, 69) + '…' : p);
+    console.log(`wiki: ${old.length === 1 ? 'one text' : old.length + ' texts'} may still say what ${id} said before: ${old.slice(0, 8).map(x => `${W.whereSaid(x)} ("${x.phrases.slice(0, 2).map(clipped).join('", "')}")`).join('; ')}${old.length > 8 ? `; and ${old.length - 8} more` : ''}. If ${old.length === 1 ? 'it repeats' : 'they repeat'} what you corrected, put ${old.length === 1 ? 'it' : 'them'} right too (in a lesson, after re-arming wait; a card is its entry in glossary.md): the learner reads the wiki long after the lesson, and nothing else points there.`);
+  }
   vizReminder(text, id);
 }
 

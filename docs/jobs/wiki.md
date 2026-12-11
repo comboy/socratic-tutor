@@ -39,6 +39,14 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   tells what one of them asks answers it for the learner: one such sentence was found on a page
   on 2026-12-01. Leave that out until the question is answered, and take out any you find.
 
+- **What a corrected lesson said before.** A page (or a glossary card or the cheat sheet, listed
+  apart) that still holds a run of five words or more that a correction took out of a lesson it
+  learned from: a fact-check's numbers stayed on five pages and a card for a day after the
+  lessons were put right (#253). Read the correction (`bin/learn show <id>`; `--previous` for what it said) and
+  mend the page in its words; a run that is still true where it stands (said of another thing)
+  is a `--read`. `post --corrects` names these to the tutor too, so most should be gone by the
+  time you look. Pages that cite a corrected lesson without its old words are listed under
+  `stale` ("does the page still say what it said before?").
 - **Fog that may have lifted.** Line by line: a fog line names a skill that had lessons since the
   page was written, a term first taught since, or a term whose own page was begun since (and
   that the page doesn't use outside its fog: then it was known when the page was written).

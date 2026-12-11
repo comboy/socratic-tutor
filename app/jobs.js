@@ -213,7 +213,7 @@ function snapshot({ needs = true } = {}) {
       // what a wiki run would find to review (app/wikireview.js; `bin/learn wiki <topic>` has the pages)
       // (counted as a reader counts them: a fog line once, a block pasted on five pages once)
       const WR = require('./wikireview'), wr = WR.reviewTopic(slug), n = WR.counts(wr.docs);
-      const parts = [[n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicates (a block on several pages once)'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'], [n.behind, 'chapter pages behind the lessons'],
+      const parts = [[n.old, 'pages that may still say what a corrected lesson said before'], [wr.cards.length, 'glossary cards that may (corrections of two weeks)'], [n.fog, 'fog lines that may have lifted'], [n.ahead, 'links to untaught skills outside fog'], [n.link, 'broken links'], [n.dup, 'possible duplicates (a block on several pages once)'], [n.size, 'long or stub pages'], [n.stale, 'term pages whose term was taught again since'], [n.behind, 'chapter pages behind the lessons'],
         [wr.uncovered.length, 'taught skills no chapter page links'], [wr.lonely.length, 'chapters taught at length with no chapter page of their own'], [wr.lead ? 0 : wr.pages.length >= 2 ? 1 : 0, 'main page without a lead']].filter(([c]) => c).map(([c, t]) => `${c} ${t}`);
       if (parts.length) out.push(`- wiki to review: ${parts.join(', ')}`);
     } catch {}
