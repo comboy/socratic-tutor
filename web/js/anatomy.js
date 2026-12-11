@@ -94,7 +94,7 @@ export const ORGANS = [
 
   // ---- hormone glands
   { id: 'pituitary', name: 'Pituitary gland', system: 'glands', color: '#b977a6', parts: /^pituitary gland$/, budget: 500, names: ['pituitary gland', 'pituitary', 'hypophysis'], also: ['acth', 'tsh', 'adh', 'growth hormone'], pl: ['przysadka', 'przysadka mózgowa'] },
-  { id: 'thyroid', name: 'Thyroid gland', system: 'glands', color: '#a8506a', make: 'thyroid', names: ['thyroid gland', 'thyroid'], also: ['thyroid hormone', 'thyroxine', 'levothyroxine', 't4', 't3'], pl: ['tarczyca', 'gruczoł tarczowy'], approx: 'thyroid' },
+  { id: 'thyroid', name: 'Thyroid gland', system: 'glands', color: '#a8506a', make: 'thyroid', names: ['thyroid gland', 'thyroid'], also: ['thyroid hormone', 'thyroxine', 't4', 't3'], pl: ['tarczyca', 'gruczoł tarczowy'], approx: 'thyroid' },
   { id: 'adrenals', name: 'Adrenal glands', system: 'glands', color: '#d9a441', parts: /^(left|right) adrenal gland$/, budget: 1400, names: ['adrenal gland', 'adrenal glands', 'adrenal', 'adrenals', 'suprarenal gland'], also: ['adrenal cortex', 'adrenal medulla', 'cortisol', 'aldosterone'], pl: ['nadnercze', 'nadnercza'] },
   { id: 'pineal', name: 'Pineal gland', system: 'glands', color: '#b48bb3', parts: /^pineal body$/, budget: 200, names: ['pineal gland', 'pineal body', 'pineal'], also: ['melatonin'], pl: ['szyszynka'] },
   { id: 'testes', name: 'Testes', system: 'glands', color: '#d1a2b0', parts: /^(left|right) testis$/, budget: 500, names: ['testis', 'testes', 'testicle', 'testicles'], also: ['testosterone'], pl: ['jądro', 'jądra'] },
