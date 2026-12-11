@@ -414,7 +414,8 @@ async function runAll(names) {
       // the agent's events become progress lines; an agent without such a stream: its output as it comes
       const R = A.progress ? A.progress({ role: name, cwd: S.CODE }) : null;
       const put = ls => { for (const l of ls) logLine(logFile, l.role, l.text); };
-      const child = spawn(A.cmd(), A.headless({ prompt, id: sid, model: asked }), { cwd: S.CODE, env: agentEnv({ LEARN_JOB: name, LEARN_HOME: S.ROOT }, A), stdio: ['ignore', 'pipe', log] });
+      const env = { LEARN_JOB: name, LEARN_HOME: S.ROOT };
+      const child = spawn(A.cmd(), A.headless({ prompt, id: sid, model: asked, env }), { cwd: S.CODE, env: agentEnv(env, A), stdio: ['ignore', 'pipe', log] });
       fs.closeSync(log);   // (the child has its own copy)
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', d => { if (R) put(R.feed(d)); else { out += d; fs.appendFileSync(logFile, d); } });

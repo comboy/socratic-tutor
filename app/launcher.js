@@ -155,14 +155,16 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     let A; try { A = agent('tutor', agentName); } catch (e) { console.error('learn: ' + e.message); return shutdown(1); }
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
     const model = claudeArgs.includes('--model') || claudeArgs.includes('-m') ? null : modelName || modelFor('tutor', A);
-    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, prompt: prompts(kind, topic, url, prevTokens, { quick, A }) }), ...claudeArgs];
+    // env: what the agent's environment adds (a CLI whose commands may not inherit it sets it its own way: app/agent.js, codexEnv)
+    const env = { LEARN_SESSION: id };
+    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, env, prompt: prompts(kind, topic, url, prevTokens, { quick, A }) }), ...claudeArgs];
     // move the prompt (last arg of interactive()) after any extra args
     if (claudeArgs.length) args.push(args.splice(args.length - claudeArgs.length - 1, 1)[0]);
     // (which agent and model, for the divider's tooltip in the thread: the model asked for, or the agent's own default when it says)
     const runs = model || (A.name === 'claude' ? null : A.modelOf?.({}) || null);
     if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}) }]);
     const startedAt = Date.now();
-    const run = runOnce(A.cmd(), args, agentEnv({ LEARN_SESSION: id }, A));
+    const run = runOnce(A.cmd(), args, agentEnv(env, A));
     current = run.child;
     T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), ...(quick ? { quick: true } : {}) });
     const r = await run.done;

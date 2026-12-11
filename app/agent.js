@@ -125,13 +125,23 @@ function codexPerms(role) {
     : ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'];   // (--approve-for-me sets the sandbox: with -s it is refused)
 }
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
+// The commands Codex runs may not get the environment codex itself was started with: codex-cli
+// 0.171 can hand them to a shared app-server process started earlier, elsewhere, with its own
+// environment (seen 2026-12-11: the tutor's `bin/learn wait` ran without LEARN_HOME, LEARN_PORT
+// and LEARN_SESSION, so it listened on another data home and the learner's message sat unanswered).
+// So the LEARN_* variables (the ones the launcher or job runner adds: env) are also set through
+// Codex's own shell_environment_policy, which applies wherever the command runs.
+function codexEnv(env = {}) {
+  const v = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^LEARN_/.test(k))), LEARN_HOME: S.ROOT, LEARN_PORT: String(S.PORT), ...env };
+  return Object.entries(v).filter(([k, x]) => /^LEARN_[A-Z_]+$/.test(k) && x != null).flatMap(([k, x]) => ['-c', `shell_environment_policy.set.${k}=${JSON.stringify(String(x))}`]);
+}
 const codex = {
   name: 'codex',
   cmd: () => process.env.LEARN_CODEX || 'codex',
   sessions: false,
-  interactive: ({ prompt, model }) => [...modelArgs(model), ...codexPerms('tutor'), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  interactive: ({ prompt, model, env }) => [...modelArgs(model), ...codexPerms('tutor'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   // `exec` prints its last message on stdout (the report) and its progress on stderr (the log)
-  headless: ({ prompt, model }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  headless: ({ prompt, model, env }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   contextTokens: () => null,
   // asked for, else the default in its config.toml (a top-level `model = "…"`)
