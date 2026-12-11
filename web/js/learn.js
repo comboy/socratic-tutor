@@ -1434,6 +1434,9 @@ function drawComposer(keepFocus) {
   const old = composer.querySelector(':scope > .composer-inner > .box');
   let wrap = old?.querySelector(':scope > .ta-wrap'), ta = wrap?.querySelector('textarea');
   const reuse = !!ta && ta.dataset.key === key;
+  // (the child's "to send, click the button" stays through a redraw: a reply arriving or the window
+  // crossing the phone's width redraws everything around the text box; typing takes it away)
+  const hinted = reuse && !!old.querySelector('.send-hint');
   if (!reuse) { ta = textBox(key); wrap = h('div', { class: 'ta-wrap' }, ta._back, ta); }
   else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
   ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
@@ -1666,6 +1669,7 @@ function drawComposer(keepFocus) {
   }
   att.wire(composer.querySelector(':scope > .composer-inner > .box'));   // (once per box: it is kept across redraws)
   what();
+  if (hinted) sendHint();
   if (g.parentNode !== composer) composer.prepend(g);
   parts();
   if (keepFocus && active && document.activeElement?.id !== active) {
