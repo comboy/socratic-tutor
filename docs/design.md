@@ -109,7 +109,9 @@ a minimalist "modern web" page.
   buttons in the corner; `a` / `q` or those buttons bring it back. The box grows with its text
   only while the conversation keeps 30% of the height, then it scrolls (dragging its top edge is
   the learner's way to a taller one): a ten-line draft used to leave the reply being read a strip
-  of 90px on a laptop.
+  of 90px on a laptop. A choice question's cards are drawn once, in its message, with their Send,
+  "Not sure" and "I don't know"; the box says the question in one line, "Go to question" and the
+  pick (four cards repeated above the box took half a 900px window, #242).
 - **A thought had while reading is one click to keep.** The learner types their reply while they
   read the tutor's, "because otherwise I forget what I wanted to ask/clarify before I get to the
   end of it", and then the rest of the reply often answers it (2026-12-01; they called it "not a
@@ -267,7 +269,8 @@ a minimalist "modern web" page.
   cuts its text at the edge: "How LLMs v", 2026-12-10). The box has no row of quick buttons there (icons too small for a thumb,
   and a line typed says the same, #219), so Send is big, on the thumb's side, and doesn't move
   when the keyboard comes up (#216); its header is one row, Answer and Ask without their icons
-  and Hide question as an eye (#234), and the notes under the conversation say in a line what the
+  and Hide question as an eye (#234), the question's copy hidden until the eye shows it (it
+  repeats the lines right above; the choice is kept per device, #243), and the notes under the conversation say in a line what the
   desk says in three (#235). While typing, the keyboard takes half the screen, so the
   views and the phone's asks give way to the text and Send. A popover scrolls inside itself
   rather than run off a short screen (#225). The panels' open/closed state is not

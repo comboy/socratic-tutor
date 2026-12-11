@@ -1406,7 +1406,10 @@ function drawComposer(keepFocus) {
   if (hidden) { composer.replaceChildren(h('div', { class: 'composer-corner' }, welcomeBack(), h('div', { class: 'corner-row' }, trackBar, cornerButtons(pend)))); return; }
 
   const qtext = pend ? questionText(pend.text) : null;
-  const qCollapsed = store.get('qcollapsed', false);
+  // the question's copy above the box, hidden or shown as the learner last chose on this device;
+  // never chosen, a phone starts with it hidden: there it repeats the two or three lines right
+  // above it, in a box that has a third of the screen (#243, decision 12)
+  const qCollapsed = store.get('qcollapsed', phoneLayout());
   const wd = pend && app.d.withdrawn?.get(pend.id);   // the draft's question was withdrawn after it was begun (curPending)
   // One draft per thread and mode, whatever question the box points at: the text in the box never
   // changes because the target did. (It used to be kept per review question, so a question
@@ -1600,7 +1603,9 @@ function drawComposer(keepFocus) {
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
-      pend && (mode !== 'answer' || qCollapsed || choiceQ) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
+      // (on a phone with the question's copy hidden, the eye beside it is the way to it: both left the
+      // header two rows high at 390 px, and the question is a few lines up anyway)
+      pend && (mode !== 'answer' || (qCollapsed && !phoneLayout()) || choiceQ) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
       // (on a phone its eye alone, so the header is one row at 390 px: phone.css, #234)
       pend && mode === 'answer' && !choiceQ ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
         icon(qCollapsed ? 'eye' : 'eyeoff'), h('span', { class: 'hq-label', text: qCollapsed ? t('Show question') : t('Hide question') })) : null,
