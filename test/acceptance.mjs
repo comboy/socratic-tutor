@@ -6221,7 +6221,10 @@ async function main() {
     await page.eval(`${row('/longer pause/')}.querySelector('.wt-line').focus()`);
     await page.type('only after a week away');
     assert(await page.eval(`!${row('/longer pause/')}.querySelector('.wt-send').disabled`), 'Send is on once something is typed');
-    await page.click(`.wt-ask[data-n="${plainN}"] .wt-send`);
+    // (AltGr+Enter, Ctrl+Alt to the page on Windows, is a Polish letter's key, not Send: util.js isSendKey)
+    await page.key('Enter', { ctrl: true, alt: true }); await sleep(400);
+    assert(await page.eval(`!!${row('/longer pause/')}`), 'AltGr+Enter sends nothing');
+    await page.key('Enter', { ctrl: true });
     await page.waitFor(`!document.querySelector('.wt-ask') && !document.querySelector('#waitMark')`, { timeout: 4000 });
     assert(/^- \[x\] .*longer pause.* → \d{4}-\d\d-\d\d replied \(learner\): only after a week away$/m.test(fs.readFileSync(path.join(HOME, 'questions.md'), 'utf8')), 'replied in their words');
     await page.waitFor(`/in your words/.test(document.querySelector('.wt-done')?.textContent || '')`, { timeout: 3000 });

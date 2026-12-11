@@ -11,7 +11,7 @@
 // system (2026-12-03: decisions "in the GUI", "NOT a ticket system"); questions asked by the tutor
 // in the lesson waited for days and put app talk into lessons. So the away button carries a count
 // (app.js), clicking it brings them here while something is waiting, and each entry is a click.
-import { h, $, fmtDate } from './util.js';
+import { h, $, fmtDate, isSendKey } from './util.js';
 import { t, ts } from './i18n.js';
 import { icon } from './icons.js';
 import { app, go, postJSON, setWaiting, loadWaiting } from './app.js';
@@ -89,7 +89,7 @@ function askRow(q) {
   const send = h('button', { class: 'btn btn-primary wt-send', title: t('Send what you wrote, without picking a button. The agents read it as your answer.'), onclick: e => answer('replied')(e) }, icon('send'), t('Send'));
   const line = h('textarea', { class: 'wt-line', rows: '1', maxlength: String(ANSWER_MAX), placeholder: q.options ? t('Anything to add, or your own answer (optional, as long as you like)') : t('Anything to add for the agents (optional, as long as you like)'),
     oninput: e => { drafts.set(key, e.target.value); grow(e.target); send.disabled = !e.target.value.trim(); },
-    onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && line.value.trim()) { e.preventDefault(); send.click(); } } });
+    onkeydown: e => { if (isSendKey(e) && line.value.trim()) { e.preventDefault(); send.click(); } } });   // (util.js: not AltGr+Enter, a Polish letter's key)
   line.value = drafts.get(key) || '';
   send.disabled = !line.value.trim();
   const answer = (how, pick) => async e => {
