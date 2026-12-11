@@ -324,6 +324,17 @@ a minimalist "modern web" page.
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.
 
+- **The body in 3D is real anatomy, filtered to what was learned.** The learner asked for a 3D
+  body "only things already covered", by system, with where each organ is (#248). So the Notebook's
+  Body tab (`web/js/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
+  in colour, with the skin as a faint outline to find one's way; "Everything" adds the rest in pale
+  grey (the fog of the wiki), each system switches off, and an organ, clicked in the picture or the
+  list, says its name with the glossary's words and page. An organ picked stays visible through
+  what is in front of it (drawn faint through it): where it sits is the point. The model is
+  BodyParts3D (real, verified anatomy, CC BY 4.0, credited on the page); what it lacks and was
+  drawn here (thyroid, spinal cord, the lungs' surface) is marked approximate. A message arriving
+  never redraws the picture, so a view the learner turned stays turned. Our own WebGL viewer
+  (`body3d.js`), not three.js: the page is ~2 MB on a phone, not 3.
 - **Experiments say so.** Two threads (`docs/method.md`) is marked "experiment" in the UI: the
   learner should know it may be changed or dropped, and that their impression is the evidence.
 

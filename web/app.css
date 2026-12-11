@@ -1575,3 +1575,52 @@ button.mp-ch-h, a.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover, a.mp-ch-h:h
 .aq-found { font-size: 12px; color: var(--muted); overflow-wrap: anywhere; }
 .aq-meta { display: inline-flex; gap: 6px; align-items: center; white-space: nowrap; }
 @media (max-width: 760px) { .q-needs { flex-wrap: wrap; } .q-dist, .q-remark { padding-left: 0; } .q-block-name { max-width: 150px; } .aq-meta .chip { display: none; } }
+
+/* Notebook → Body: the body in 3D (web/js/body.js, body3d.js) */
+.body-sheet { max-width: 1280px; }
+.body-bar { flex-wrap: wrap; gap: 8px 12px; }
+.body-views { display: inline-flex; gap: 4px; flex-wrap: wrap; }
+.body-exp { align-self: center; color: var(--muted); border-style: dashed; }
+.body-hint { margin-left: auto; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.body-main { position: relative; display: grid; grid-template-columns: minmax(0, 1fr) 270px; border-top: 1px solid var(--line); }
+.body-main > .body-card { grid-column: 1; grid-row: 1; }
+.body-stage { position: relative; height: min(76vh, 900px); min-height: 380px; background: var(--well); overflow: hidden; }
+.body-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
+.body-canvas:active { cursor: grabbing; }
+.body-tip { position: absolute; pointer-events: none; padding: 2px 7px; border-radius: 4px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 12px; color: var(--fg-strong); white-space: nowrap; }
+.body-side { border-left: 1px solid var(--line); overflow: auto; height: min(76vh, 900px); min-height: 380px; background: var(--card); }
+.body-sum { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
+.body-sys { border-bottom: 1px solid var(--line-soft); }
+.body-sys-h { display: flex; align-items: center; gap: 7px; padding: 6px 10px; background: var(--band); cursor: pointer; font-size: 12.5px; font-weight: 600; }
+.body-sys-h input { margin: 0; }
+.body-sys-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body-sys .count { color: var(--muted); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+.body-sys .count.none { color: var(--faint); }
+.body-sys.off .body-sys-h { color: var(--faint); background: var(--well); }
+.body-sw { display: inline-block; width: 10px; height: 10px; border-radius: 3px; flex: none; border: 1px solid rgba(0, 0, 0, .15); }
+.body-sw.small { width: 8px; height: 8px; border-radius: 2px; }
+.body-organs { display: flex; flex-direction: column; padding: 2px 0 4px; }
+.body-organ { display: flex; align-items: center; gap: 7px; padding: 3px 10px 3px 26px; border: 0; background: none; color: var(--fg); text-align: left; font-size: 12.5px; cursor: pointer; min-height: 24px; }
+.body-organ:hover { background: var(--hover); }
+.body-organ.on { background: var(--sel); color: var(--fg-strong); }
+.body-organ.fog { color: var(--faint); }
+.body-organ.fog .body-sw { opacity: .45; }
+.body-organ-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.body-approx { color: var(--faint); font-size: 12px; }
+.body-card { position: absolute; left: 12px; bottom: 12px; width: min(380px, calc(100% - 300px)); max-height: calc(100% - 24px); overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-pop); padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.body-card-h { display: flex; align-items: center; gap: 8px; }
+.body-card-name { font-size: 15px; color: var(--fg-strong); }
+.body-card .spacer { flex: 1; }
+.body-def { font-size: 13px; line-height: 1.45; }
+.body-def p { margin: 0; }
+.body-card .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.body-approx-note { margin: 0; line-height: 1.4; }
+.body-card-acts { display: flex; flex-wrap: wrap; gap: 6px; }
+.body-credit { padding: 7px 12px; border-top: 1px solid var(--line); line-height: 1.4; }
+.body-credit a { color: var(--muted); }
+.body-cmd { font-family: var(--mono); background: var(--well); border: 1px solid var(--line); border-radius: 6px; padding: 8px 12px; }
+@media (max-width: 900px) { .body-main { grid-template-columns: minmax(0, 1fr) 210px; } .body-hint { display: none; } }
+.body-def .body-term { float: left; margin: 1px 6px 0 0; }
+.body-terms .muted { align-self: center; }
+.body-approx-note summary { cursor: pointer; }
+.body-approx-note p { margin: 4px 0 0; }

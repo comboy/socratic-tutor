@@ -835,6 +835,28 @@ of the learning record: wiki, session pages, stats, term mentions, `msgs`, `grep
 the pending question. (`resume` and `recent` do show a past instruction, as one marked line, so a
 tutor taking over doesn't miss what the learner asked for two messages ago.)
 
+### anatomy.json (optional): the topic's organs in the 3D body
+
+Its presence gives the topic the Notebook's Body tab (web/js/body.js), the human body in 3D with
+the organs the lessons covered in colour. Kept by the maintenance run, never the tutor (feedback
+#248); `bin/learn anatomy init <topic>` writes the first one, `bin/learn anatomy status` checks it,
+and `bin/learn check` warns about a link that leads nowhere.
+
+```json
+{
+  "terms": { "kidney-left": ["kidney tubule"], "lung-right": ["gas exchange"] },
+  "skills": { "ventricles": ["2.1"], "thyroid": ["6.2"] },
+  "seen": ["aorta", "liver"]
+}
+```
+
+An organ is covered when the glossary has a term for it or for something in it (the names in
+`web/js/anatomy.js`, matched like any lookup: term, alias or native name), when `terms` links a
+glossary term to it, or when a skill `skills` links to it is at level 1 or more. Organ ids:
+`bin/learn anatomy organs`. `seen`: the organs a run has reported already (`status --mark`), so
+the next one says what is new. The model itself is not in the topic: it is built into the data
+home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0).
+
 ### tags.json (optional)
 
 `{"2026-11-12.27": ["4", "4.1"], ...}`: skill tags for journal entries that were posted

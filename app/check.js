@@ -147,6 +147,11 @@ function checkTopic(slug) {
     }
     for (const e of map.edges || []) for (const end of [e.from, e.to]) if (!nodes.has(end)) bad('map.json', `edge ${e.from} → ${e.to}: no node ${end}`);
   }
+  // the organs the 3D body links to this topic (web/js/anatomy.js; kept by the maintenance run): a link
+  // that leads nowhere is a warning, as the page still draws; JSON that doesn't parse is a problem
+  if (fs.existsSync(file('anatomy.json'))) {
+    try { for (const p of require('./anatomy').topicState(slug).problems) (/^anatomy\.json:/.test(p) ? bad('anatomy.json', p.replace(/^anatomy\.json: /, '')) : warn('anatomy.json', p)); } catch (e) { bad('anatomy.json', e.message); }
+  }
   try { S.readJSON(file('tags.json'), null); } catch (e) { bad('tags.json', e.message); }
   try { S.readJSON(file('wiki-read.json'), null); } catch (e) { bad('wiki-read.json', e.message); }   // (bin/learn wiki would read it as empty)
   let notes = null;

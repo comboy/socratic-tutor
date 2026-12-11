@@ -638,6 +638,16 @@ async function handle(req, res) {
       const src = require('./visuals').serve(p);
       return src == null ? send(res, 404, 'no such visual', 'text/plain') : send(res, 200, src, 'text/javascript; charset=utf-8');
     }
+    // the body in 3D (app/anatomy.js builds it into the data home's cache; web/js/body.js shows it):
+    // our own files only, by these two names; the model is gzipped ahead for whoever takes gzip
+    if ((p === '/anatomy/body.json' || p === '/anatomy/body.bin') && req.method === 'GET') {
+      const dir = require('./anatomy').cacheDir(), file = path.join(dir, path.basename(p));
+      if (!fs.existsSync(file)) return send(res, 404, { error: 'no body model yet: bin/learn anatomy fetch' });
+      const gz = p.endsWith('.bin') && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(file + '.gz');
+      res.writeHead(200, { 'content-type': p.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'x-content-type-options': 'nosniff',
+        'cache-control': p.endsWith('.json') ? 'no-store' : 'private, max-age=604800', ...(gz ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
+      return fs.createReadStream(gz ? file + '.gz' : file).pipe(res);
+    }
     if (p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (p === '/js/settings.js') return send(res, 200, P.settingsJs({ choose: S.setupOpen() }), 'text/javascript; charset=utf-8');
     // static

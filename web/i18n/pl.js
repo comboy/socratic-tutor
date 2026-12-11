@@ -9,6 +9,7 @@ import learn from './pl/learn.js';
 import panels from './pl/panels.js';
 import wiki from './pl/wiki.js';
 import system from './pl/system.js';
+import body from './pl/body.js';
 
-const parts = [shell, app, learn, panels, wiki, system];
+const parts = [shell, app, learn, panels, wiki, system, body];
 export default { ...Object.assign({}, ...parts), __patterns: parts.flatMap(p => p.__patterns || []) };
