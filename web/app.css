@@ -1152,6 +1152,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .tile-label { padding: 5px 12px; font-size: 11px; font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; background: var(--band); border-bottom: 1px solid var(--line-soft); }
 .tile-value { padding: 8px 12px 8px; } .tile-value span:first-child { font: 700 24px var(--sans); color: var(--fg-strong); font-variant-numeric: tabular-nums; }
 .tile-sub { font-size: 12px; color: var(--muted); }
+.kept-marks { white-space: nowrap; font-weight: 700; letter-spacing: .12em; } .kept-marks > span { background: none; } .kept-none { white-space: nowrap; }
 .tile .meter { margin: 0 12px 12px; width: calc(100% - 24px); }
 .panel { margin-top: 16px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); overflow: hidden; }
 .panel-h { display: flex; align-items: baseline; gap: 10px; padding: 7px 14px; background: var(--band); border-bottom: 1px solid var(--line); }

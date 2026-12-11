@@ -3610,6 +3610,29 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 600);
     }
   });
+  await test('kept: answers to questions asked half a day or more after the skill was last taught, as a Progress tile, a column per skill and a line in the jobs\' snapshot', async () => {
+    // the same count the page shows, from the journal the server serves (web/js/kept.js)
+    const K = await import(path.join(CODE, 'web/js/kept.js')), Jm = await import(path.join(CODE, 'web/js/journal.js'));
+    const dir = path.join(HOME, 'topics/demo/journal'), all = fs.readdirSync(dir).sort().flatMap(f => fs.readFileSync(path.join(dir, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const raw = Jm.applyCorrections(all), meta = Jm.metaIds(raw), hidden = Jm.queueState(raw, meta).hidden, J = raw.filter(e => !meta.has(e.id) && !hidden.has(e.id));
+    const tags = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/demo/tags.json'), 'utf8'));
+    const r = K.laterChecks(J, Jm.finalGrades(J), { skillsOf: e => [...new Set([...(e.skills || []), ...(tags[e.id] || [])].map(String))] }), right = r.checks.filter(c => c.grade.verdict === 'correct').length;
+    assert(r.checks.length >= 1 && r.bySkill.has('3.2'), 'the demo journal has a check on a later day: ' + JSON.stringify([...r.bySkill]));
+    await page.nav(`${BASE}/#/demo/notebook/progress`, 900);
+    const tile = await page.waitFor(`[...document.querySelectorAll('.tile')].find(t => /^Kept/.test(t.textContent))?.textContent`);
+    assert(tile === `Kept${right}/${r.checks.length} fully right when asked half a day or more after the lesson`, 'the tile: ' + tile);
+    const cell = id => page.eval(`(() => { const tr = [...document.querySelectorAll('.stats .tbl tbody tr')].find(tr => tr.cells[0].textContent.startsWith(${JSON.stringify(id + ' ')})); return tr && tr.cells[3].textContent; })()`);
+    assert(await page.eval(`[...document.querySelectorAll('.stats .tbl thead th')].map(t => t.textContent).join('|')`) === 'Skill|Level|Checks|Kept|Last checked|Last taught', 'the column');
+    assert(await cell('3.2') === r.bySkill.get('3.2').map(v => ({ correct: '✓', partial: '½', wrong: '✗', skipped: '?' })[v]).join(''), '3.2: ' + await cell('3.2'));
+    const never = [...r.taught].find(id => !r.bySkill.has(id) && /^\d+\.\d+$/.test(id));
+    if (never) assert(await cell(never) === 'not yet', `${never}, taught, never asked on a later day: ` + await cell(never));
+    await page.eval(`document.querySelector('.stats .tiles').scrollIntoView()`);
+    await page.shot('kept-progress');
+    await page.eval(`document.querySelector('.stats .tbl').scrollIntoView()`);
+    await page.shot('kept-progress-table');
+    const snap = learn('away', '--snapshot').split('## Topic demo')[1] || '';
+    assert(new RegExp(`\\n- kept \\(answers to questions asked 12 h or more after the skill was last taught\\): ${right} of ${r.checks.length} fully right`).test(snap), 'the snapshot: ' + snap.slice(0, 1500));
+  });
   await test('wiki main page: the lead on top; every skill, page and term once, under its chapter of the tree; what was not reached is fog; the questions link', async () => {
     const T = path.join(HOME, 'topics/demo'), topicJson = fs.readFileSync(path.join(T, 'topic.json'), 'utf8');
     const served = fn => until(async () => fn(await api('/api/topic/demo')), 'the server serves the change');

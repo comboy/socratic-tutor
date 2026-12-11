@@ -3,6 +3,7 @@ import { h, flatSkills, levelOf, overall, skillById, levelBar, lvChip, fmtLevel,
 import { app, hrefTo } from './app.js';
 import { openDock } from './panels.js';
 import { t, tn, LOCALE } from './i18n.js';
+import { laterChecks, teaches } from './kept.js';
 /* global d3 */
 
 const VERDICTS = [['correct', t('✓ correct')], ['partial', t('◐ partial')], ['wrong', t('✗ not quite')], ['skipped', t('↷ skipped')]];
@@ -26,6 +27,9 @@ export function statsBody(into) {
   const answers = J.filter(e => e.role === 'user' && (e.kind === 'answer' || (e.imported && e.kind === 'message')));
   const asks = J.filter(e => e.role === 'user' && e.kind === 'ask');
   const correct = grades.filter(g => g.verdict === 'correct').length;
+  // kept: answers to questions asked on a later day than the skill's last lesson (kept.js)
+  const later = laterChecks(J, grades, { skillsOf: e => e._skills || e.skills || [], skip: e => e._held });
+  const kept = later.checks.filter(c => c.grade.verdict === 'correct').length;
   const streak = (() => { let s = 0; const set = new Set(days.keys()); for (let d = new Date(); ; d.setDate(d.getDate() - 1)) { const k = d.toISOString().slice(0, 10); if (set.has(k)) s++; else if (s || k !== new Date().toISOString().slice(0, 10)) break; } return s; })();
 
   el.append(h('div', { class: 'tiles' },
@@ -34,6 +38,7 @@ export function statsBody(into) {
     tile(t('Time learning'), minutes >= 90 ? (LOCALE ? (minutes / 60).toLocaleString(LOCALE, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) : (minutes / 60).toFixed(1)) : Math.round(minutes), minutes >= 90 ? t('hours (est.)') : t('minutes (est.)')),
     tile(t('Your messages'), answers.length + asks.length, tn(asks.length, '{n} side questions', '{n} side questions')),
     tile(t('Graded checks'), grades.length ? `${correct}/${grades.length}` : '—', grades.length ? t('{n}% fully correct', { n: Math.round(correct / grades.length * 100) }) : t('grading started with the web UI')),
+    tile(t('Kept'), later.checks.length ? `${kept}/${later.checks.length}` : '—', later.checks.length ? t('fully right when asked half a day or more after the lesson') : t('nothing asked half a day after a lesson yet')),
     tile(t('Terms'), app.topic.glossary.length, t('in the glossary')),
   ));
 
@@ -63,23 +68,34 @@ export function statsBody(into) {
   const last = new Map(), count = new Map();
   for (const g of grades) { const k = String(g.skill); last.set(k, g.ts); count.set(k, (count.get(k) || 0) + 1); }
   const lastTaught = new Map();
-  for (const e of J) if (e.role === 'tutor' && e.kind === 'message') for (const s of e._skills || []) lastTaught.set(s, e.ts);
+  // (taught as "Kept" counts it: a review question or a "right, next one" teaches nothing; kept.js)
+  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && !e._held && teaches(e)) for (const s of e._skills || []) lastTaught.set(s, e.ts);
   const age = r => (r.last ? daysAgo(r.last) : 1e4);
-  el.append(section(t('Skill freshness'), t('Oldest “last checked” first: these are the ones to review.'), box => {
+  el.append(section(t('Skill freshness'), t('Oldest “last checked” first: these are the ones to review. “Kept”: your answers when it was asked half a day or more after its lesson.'), box => {
     const rows = leaf.filter(s => !s.children?.length).map(s => ({ s, lv: levelOf(s.node), last: last.get(s.id), taught: lastTaught.get(s.id), n: count.get(s.id) || 0 }))
       .sort((a, b) => (a.lv === 0) - (b.lv === 0) || age(b) - age(a));
     box.style.padding = '0';
-    const tbl = h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ...[t('Skill'), t('Level'), t('Checks'), t('Last checked'), t('Last taught')].map(x => h('th', { text: x })))),
+    const tbl = h('table', { class: 'tbl' }, h('thead', {}, h('tr', {}, ...[t('Skill'), t('Level'), t('Checks'), t('Kept'), t('Last checked'), t('Last taught')].map(x => h('th', { text: x })))),
       h('tbody', {}, ...rows.map(r => h('tr', { class: r.lv === 0 ? 'fog' : '' },
         h('td', {}, navLink(hrefTo('wiki', 'skill', r.s.id), { class: 'linkish', text: `${r.s.id} ${r.s.name}`, onclick: () => openDock('skill', r.s.id) })),
         h('td', {}, h('span', { class: 'lvcell' }, lvChip(r.lv), levelBar(r.lv))),
         h('td', { text: r.n || '—' }),
+        laterCell(later.bySkill.get(String(r.s.id)), later.taught.has(String(r.s.id))),
         h('td', { text: r.last ? relDays(r.last) : '—' }),
         h('td', { text: r.taught ? relDays(r.taught) : '—' })))));
     box.append(tbl);
   }));
 }
 
+// a skill's answers on a later day, oldest first, as marks in the verdicts' colours; a taught skill
+// with none says so, since a same-day pass is weak evidence and that is where a review pays (kept.js)
+// (½ and ?, not ◐ and ↷: those drew as a dot in the table's font)
+const MARK = { correct: '✓', partial: '½', wrong: '✗', skipped: '?' };
+function laterCell(vs, taught) {
+  if (!vs?.length) return h('td', { class: taught ? 'muted small kept-none' : '', text: taught ? t('not yet') : '—' });
+  return h('td', { class: 'kept-marks', title: vs.map(v => VERDICTS.find(([k]) => k === v)?.[1] || v).join(' · ') },
+    ...vs.slice(-6).map(v => h('span', { class: `verdict-${v}`, text: MARK[v] || '?' })));
+}
 function tile(label, value, sub, extra) {
   return h('div', { class: 'tile' }, h('div', { class: 'tile-label', text: label }), h('div', { class: 'tile-value' }, h('span', { text: value }), h('span', { class: 'tile-sub', text: ' ' + sub })), extra || null);
 }
