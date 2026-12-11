@@ -9073,6 +9073,14 @@ async function main() {
       assert(/more than \d+ MB uncompressed/.test(bomb), 'the cap on all the part files: ' + bomb);
       assert(/^cache\/$/m.test(fs.readFileSync(path.join(bhome, '.gitignore'), 'utf8')), 'the cache is not gitignored in the data home');
       const meta = JSON.parse(fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8'));
+      // a source that changed under its address (here: a part's line gone from the lists) gives fewer organs: the model here is kept
+      const src2 = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-bp3d-'));
+      for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(src2, f));
+      fs.writeFileSync(path.join(src2, 'isa_element_parts.txt'), fs.readFileSync(path.join(src, 'isa_element_parts.txt'), 'utf8').split('\n').filter(l => !/\tspleen\t/.test(l)).join('\n'));
+      let poorer = '';
+      try { blearn('anatomy', 'fetch', '--from', src2); } catch (e) { poorer = String(e.stderr || e.message); }
+      fs.rmSync(src2, { recursive: true, force: true });
+      assert(/kept that one/.test(poorer) && /spleen/.test(poorer) && fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8') === JSON.stringify(meta, null, 1), 'a poorer model replaced the one there: ' + poorer);
       const ids = meta.organs.map(o => o.id);
       for (const id of ['kidney-left', 'kidney-right', 'stomach', 'spleen', 'ventricles', 'skin', 'trachea', 'lung-left', 'lung-right', 'thyroid']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
       assert(meta.credit.license === 'CC BY 4.0' && /DBCLS|Database Center/.test(meta.credit.by), 'the credit');

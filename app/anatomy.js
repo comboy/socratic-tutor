@@ -390,7 +390,7 @@ function assign(lists, ORGANS) {
   }
   return by;
 }
-async function build({ from = SOURCE, log = () => {} } = {}) {
+async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   const C = require('../web/js/anatomy.js');
   const t0 = Date.now();
   log(`reading the parts lists from ${from}`);
@@ -441,6 +441,13 @@ async function build({ from = SOURCE, log = () => {} } = {}) {
   }
   const order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
   organs.sort((a, b) => order.get(a.id) - order.get(b.id));
+  // a source that changed under its address (LATEST/: new lists, new names) gives fewer organs, not an
+  // error: the model already here is not replaced by a poorer one without being asked
+  const prev = model();
+  if (prev && !force && organs.length < (prev.organs?.length || 0)) {
+    const lost = prev.organs.map(o => o.id).filter(id => !organs.some(o => o.id === id));
+    throw new Error(`this build has ${organs.length} organs, the model in ${cacheDir()} has ${prev.organs.length} (missing now: ${lost.join(', ')}): kept that one. The source may have changed; --force writes the new one`);
+  }
   const r = writeModel(cacheDir(), organs, { built: new Date().toISOString(), source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0' } });
   log(`wrote ${r.organs} organs, ${r.triangles} triangles, ${(r.bytes / 1e6).toFixed(2)} MB to ${cacheDir()} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   return r;
