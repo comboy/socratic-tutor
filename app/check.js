@@ -710,6 +710,16 @@ function vizProblems(text) {
 //   rubric) found in an earlier box with its right option and rubric, on the same skill: 0.5, 3
 //   words at least. This is what catches a new scene for an old idea (the sunburn photon asked
 //   with a lamp, then with a fire; sound round a corner asked with a car, then with a doorway).
+// - the old answer inside the new one: the earlier box's right option or rubric found in the new
+//   box (all of it): 0.6 of its weight, 4 words at least, same skill, and the scene at least a
+//   quarter the same. The idea score is measured against the new rubric, so a rubric written twice
+//   as long hid a re-ask: human-body 2026-12-10.76 re-asked 12-07.88 (the transplanted heart that
+//   still speeds up) at scene 0.30 and idea 0.20, with 0.67 of the old rubric in the new box (#254).
+//   The scene quarter is what keeps out a new question that builds on the old answer as a step
+//   (fasting glucose with no insulin, after "which hormone is high after dinner": 0.71 contained,
+//   scene 0.20), which the method wants. Replayed on the real journals (2026-12-11, two weeks, 585
+//   boxes): this way adds that one box and nothing else; without the scene quarter, at 0.5, it
+//   added 8, of which 1 a re-ask.
 // Weight: a word counts by how few of the topic's question boxes use it. On the real journals,
 // each box as of its own time (2026-12-10): physics fires on 13 of 237 boxes (10 re-asks, 1 close
 // call, 2 not: the same mechanism in another domain), human-body 27 of 233 (about 19, 5, 3),
@@ -762,12 +772,13 @@ function repeatedQuestion(slug, msg, { J } = {}) {
     const theirs = new Set([...(e.skills || []), ...(g?.skill ? [g.skill] : [])].map(String));
     const same = !theirs.size || !skills.length || skills.some(s => theirs.has(s));
     const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same ? [...mine.idea].filter(w => p.full.has(w)) : [];
-    const sScene = mass(scene) / stemMass, sIdea = mass(idea) / ideaMass;
-    const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - 0.5 : -1];
+    const back = same ? [...p.idea].filter(w => mine.full.has(w)) : [];
+    const sScene = mass(scene) / stemMass, sIdea = mass(idea) / ideaMass, sBack = mass(back) / (mass([...p.idea]) || 1);
+    const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - 0.5 : -1, back.length >= 4 && sScene >= 0.25 ? sBack - 0.6 : -1];
     if (Math.max(...over) < 0) continue;
-    const how = over[0] >= over[1] ? 'scene' : 'idea';
-    hits.push({ id: e.id, ts: e.ts || '', answer: a.id, verdict: g?.verdict || null, score: how === 'scene' ? sScene : sIdea, over: Math.max(...over),
-      shared: how === 'scene' ? scene : idea, how, text: S.questionText(e.text) });
+    const k = over.indexOf(Math.max(...over)), how = ['scene', 'idea', 'idea'][k];
+    hits.push({ id: e.id, ts: e.ts || '', answer: a.id, verdict: g?.verdict || null, score: [sScene, sIdea, sBack][k], over: Math.max(...over), by: ['scene', 'idea', 'contain'][k],
+      shared: [scene, idea, back][k], how, text: S.questionText(e.text) });
   }
   if (!hits.length) return null;
   const best = hits.reduce((x, y) => (y.over > x.over ? y : x));

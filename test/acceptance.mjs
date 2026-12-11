@@ -4542,6 +4542,22 @@ async function main() {
       // the same skill, another idea: not a repeat
       out = q(':::question\nWhy does training usually shuffle the data into a new order at every pass?\n- [ ] so that no run of similar examples pulls the weights one way for many steps\n- [ ] to make each pass faster\n- [ ] so the loss is computed on fewer examples\n:::', '--key', 'a', '--skill', '6.2');
       assert(!/^asked before:/m.test(out), 'a new idea on the same skill: ' + out);
+      // the old answer inside a rubric written twice as long, the scene partly the same (#254: a
+      // transplanted heart asked again with a rubric twice as long scored 0.30 and 0.20 and passed)
+      // (on a day of its own, so it isn't the learner's last message, which a post answers)
+      fs.writeFileSync(path.join(copy, 'topics', 'demo', 'journal', '2026-01-07.jsonl'), [
+        { id: '2026-01-07.4', ts: '2026-01-07T12:10:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', expect: 'Dropout switches off random units at every training step, so no unit can count on any particular other unit being there; each learns something useful on its own, and the network memorizes less.', text: ':::question\nA network trained with dropout does better on new data than the same network trained without it. Why?\n:::' },
+        { id: '2026-01-07.5', ts: '2026-01-07T12:12:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-07.4', text: 'random units off, so none can rely on another', topic: 'demo' },
+        { id: '2026-01-07.6', ts: '2026-01-07T12:13:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-07.5', questionId: '2026-01-07.4', verdict: 'correct', skill: '6.2', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      const lesson = (text, ...a) => { const r = run(['post', '--topic', 'demo', '--track', 'a', ...a], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      out = lesson('Back to dropout.\n\n:::question\nYou train the same network twice, once with dropout and once without, and test both on new pictures. Which does better, and why?\n:::', '--skill', '6.2', '--expect',
+        'With dropout: during training it switches off random units at every step, so no unit can count on any particular other unit being there. Each unit has to learn something useful on its own, and the network memorizes the training pictures less, so it does better on new ones. At test time every unit is on, their outputs scaled down to match the smaller crowd seen in training, which works like averaging thousands of thinned networks. The price: training needs more epochs before the loss settles, and a rate around half for hidden layers is usual, lower for inputs. Wrong: "dropout makes training faster", "the network with more units active learns more", or "it removes weights permanently".');
+      assert(/^asked before: the learner already answered this idea: 2026-01-07\.4 /m.test(out), 'the old answer inside a longer rubric: ' + out);
+      // the old answer as a step inside a new question (another scene): what the method wants, no warning
+      out = lesson('On ensembles.\n\n:::question\nAn ensemble averages the answers of many separately trained models. Why is a network trained with dropout sometimes described as a cheap ensemble?\n:::', '--skill', '6.2', '--expect',
+        'Every training step uses a different random subset of units, a different thinned network; switches off random units so no unit can count on any particular other unit; at test time all units on, scaled, is like averaging all those thinned networks. Wrong: it trains many full models.');
+      assert(!/^asked before:/m.test(out), 'the old answer as a step in a new scene: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
