@@ -4603,7 +4603,7 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
-  await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not', async () => {
+  await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not; what the lesson said before, copied onto a page or a card, is named by post --corrects and the review (#253)', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-corr-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
@@ -4625,6 +4625,25 @@ async function main() {
       const w = run(['wiki', 'demo', '--only', 'stale', '--all']).stdout;
       assert(new RegExp(`cites ${b.replace('.', '\\.')}, corrected since`).test(w) && !new RegExp(`cites ${a.replace('.', '\\.')}, corrected`).test(w), w);
       assert((w.match(/corrected since/g) || []).length === 1, 'only the page that cites it, not one citing a longer id: ' + w);
+      // what a corrected lesson said before, copied onto a page that doesn't cite it and onto a glossary
+      // card: post --corrects names them, and so does the review (#253: a fact-check's numbers stayed
+      // on five pages and a card for a day after the lessons were put right)
+      const c = post('With a temperature of 2, softmax halves every gap between the logits before it exponentiates them.');
+      const p = path.join(copy, 'topics/demo/pages/notes-on-softmax.md');
+      fs.appendFileSync(p, '\nA temperature of 2 means softmax halves every gap between the logits, so the output is flatter.\n');
+      fs.appendFileSync(path.join(copy, 'topics/demo/glossary.md'), '\n## logit gap\nThe difference between two logits; softmax halves every gap between the logits at a temperature of 2.\n');
+      fs.appendFileSync(f, `\nFlatter output at a higher temperature ([lesson](msg:${c})).\n`);
+      for (const x of [p, f]) fs.utimesSync(x, old, old);
+      r = run(['post', '--topic', 'demo', '--corrects', c, '--note', 'divides by 2: the gaps shrink to half'], 'With a temperature of 2, softmax divides each logit by 2, so the gaps between them shrink to half, before it exponentiates them.');
+      assert(r.status === 0, r.stderr);
+      assert(new RegExp(`^wiki: 2 texts may still say what ${c.replace('.', '\\.')} said before: (pages/notes-on-softmax\\.md|the glossary card "logit gap") \\("[^"]*halves every gap`, 'm').test(r.stdout)
+        && r.stdout.includes('pages/notes-on-softmax.md (') && r.stdout.includes('the glossary card "logit gap" (') && !/^wiki:.*terms\/temperature\.md/m.test(r.stdout), r.stdout);
+      const o = run(['wiki', 'demo', '--only', 'old', '--all']).stdout;
+      assert(new RegExp(`pages/notes-on-softmax\\.md[^\\n]*\\n\\s+· still has what ${c.replace('.', '\\.')} said before it was corrected \\([^)]*divides by 2[^)]*\\): "[^"]*halves every gap`).test(o), o);
+      assert(/Glossary cards that may still say [^\n]*\n\s+"logit gap": /.test(o) && !/terms\/temperature\.md/.test(o), o);
+      // the page put right: no longer said
+      fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('softmax halves every gap between the logits', 'softmax divides each logit by 2'));
+      { const again = run(['wiki', 'demo', '--only', 'old', '--all']).stdout; assert(!/still has what/.test(again), 'a page put right is not listed again: ' + again); }
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {

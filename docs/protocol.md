@@ -269,7 +269,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   the corrected text from then on. The learner sees the message change where it stands, marked
   "corrected" with your note, and the earlier version is one click away (`show <id> --previous`
   for you). Use it for a wrong drawing, a wrong fact, a broken formula: anything where the old
-  text should no longer be read. Don't repost as a new message (four reposted drawings in one
+  text should no longer be read. When wiki pages or glossary cards still hold the words the
+  correction took out, `post` lists them (`wiki: … may still say what <id> said before`): mend
+  those too, after re-arming wait, since the learner reads the wiki long after the lesson. Don't repost as a new message (four reposted drawings in one
   evening read as eight drawings; the learner asked for in-place, clearly marked, 2026-11-25),
   and don't use it to continue the lesson: new material is a new message. The note is required
   because it tells the learner whether to re-read ("the arrow pointed the wrong way; nothing
