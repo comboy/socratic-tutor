@@ -165,6 +165,7 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   `(t) => { … }` and getting the harness (`test`, `learn`, `api`, `page`, `HOME`, `ENV`) from the
   runner. Order matters today (later tests read what earlier ones posted), so the first step is
   only the split, same order; making sections independent (`--only` by file) can follow.
+  2026-12-11: 8800 lines, 236 tests, 30 minutes with other agents' runs going.
   2026-12-01: 4137 lines, 146 tests, about 12 minutes for a full run, of which the
   prepared-visuals test is close to 3 and the viz-check one close to 1. Three things seen that
   day make the split worth more than it was: a full run no longer fits a shell tool's 10-minute
@@ -184,7 +185,8 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   "lost Chrome under load", not proven). A full run took about 40 minutes on 12-03 with five
   agents testing at once (load ~25-29); alone, prepared visuals takes ~3 min and viz-check ~1, a
   Chrome launch ~0.65 s. The split into sections run in parallel is still what would cut it.
-- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01).** The tutor's loop (`resume`, `wait`, `post`
+- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01, 2400 on
+  12-11, of which `resume`, `wait` and `post` are about 330, 320 and 310).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a
   mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the
   loop to `app/tutor-cli.js` (and leaving `bin/learn` as flags, help and dispatch) would make the
