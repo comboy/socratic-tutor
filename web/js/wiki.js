@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go, hrefTo } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -106,7 +106,7 @@ const P = {
     const q = h('input', { class: 'input', type: 'search', placeholder: tn(app.topic.glossary.length, 'Filter {n} terms…', 'Filter {n} terms…') });
     const list = h('div');
     const draw = () => {
-      const items = filteredGlossary(q.value);
+      const items = filteredGlossary(q.value, { role: true });
       // (the loop below names its term `t`: the texts it needs are made here)
       const ownPage = t('Has its own page'), msgs = n => t('{n} msg', { n }), openIn = course => t('Open it in {course}’s wiki', { course });
       let section = null;
@@ -118,8 +118,8 @@ const P = {
         // a term of another course (the "Other courses" switch): its page is in that course's wiki
         const open = () => t.from ? (location.hash = `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}`) : go('wiki', 'term', t.term);
         list.append(h('div', { class: 'gl-row' + (t.from ? ' gl-other' : '') },
-          navLink(termHref(t), { class: 'gl-name', title: t.from ? openIn(t.from.title) : '', onclick: open }, lvChip(t.from ? t.level : sk ? levelOf(sk.node) : 0), t.term,
-            hasPage(t) ? h('span', { class: 'gl-has-page', title: ownPage }, icon('page')) : null, untaughtMark(t)),
+          navLink(termHref(t), { class: 'gl-name', title: t.from ? openIn(t.from.title) : '', onclick: open }, termLv(t, t.from ? t.level : sk ? levelOf(sk.node) : 0), t.term,
+            hasPage(t) ? h('span', { class: 'gl-has-page', title: ownPage }, icon('page')) : null, ctxMark(t), untaughtMark(t)),
           h('div', { class: 'gl-def-col' },
             t.full || t.native ? h('div', { class: 'gl-full-line' }, t.full ? h('span', { html: md(t.full, { inline: true }) }) : null, t.native ? nativeName(t.native) : null) : null,
             rich(t.short, 'gl-def hl-scope', { terms: false })),
@@ -130,7 +130,7 @@ const P = {
     q.addEventListener('input', draw);
     q.addEventListener('keydown', ev => { if (ev.key === 'Enter' && q.value.trim()) list.querySelector('.gl-name')?.click(); });
     el.append(sheet(group([t('Glossary'), h('span', { class: 'count', text: String(app.topic.glossary.length) }), sortToggle(draw), othersToggle(draw), h('span', { class: 'spacer' }), h('span', { class: 'group-note one-line', title: t('the coloured chip is your level on the skill the term belongs to'), text: t('the coloured chip is your level on the skill the term belongs to') })]),
-      h('div', { class: 'group-b' }, q), list));
+      h('div', { class: 'group-b gl-filter' }, q, roleToggle(draw)), list));
     draw(); q.focus(); ensureOthers(draw);
   },
   term(el, name) { const d = sheet(); termPanel(d, name, { full: true }); el.append(d); },
@@ -161,7 +161,8 @@ function pageChapter(pg, chapterOf) {
 // Where the learner's questions are: the Questions view once the app has one, else a page a tutor
 // wrote under that name.
 const questionsLink = () => P.questions ? ['questions'] : listedPages().some(p => p.name === 'questions') ? ['page', 'questions'] : null;
-const termChip = t => navLink(termHref(t), { class: 'chip chip-btn', text: t.term, title: plain(t.short, 160), onclick: () => go('wiki', 'term', t.term) });
+// (a term named for context is quieter: it is on the page, but not something they learned, #245)
+const termChip = g => navLink(termHref(g), { class: 'chip chip-btn' + (isContext(g) ? ' chip-ctx' : ''), text: g.term, title: (isContext(g) ? t('For context') + ': ' : '') + plain(g.short, 160), onclick: () => go('wiki', 'term', g.term) });
 const pageRow = pg => navLink(hrefTo('wiki', 'page', pg.name), { class: 'ov-row mp-page', title: pageSummary(pg.text), onclick: () => go('wiki', 'page', pg.name) }, icon('page'), h('span', { class: 'ov-name', text: pg.title }));
 function contents() {
   const m = app.topic.meta, G = app.topic.glossary, pages = listedPages();

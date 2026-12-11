@@ -61,7 +61,7 @@ const glossaries = (slugs = S.listTopics()) => slugs.map(slug => {
   return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => {
     const p = S.pageForTerm(g, pages);
     return { term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
-      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
+      level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, role: g.role, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
   }) };
 });
 

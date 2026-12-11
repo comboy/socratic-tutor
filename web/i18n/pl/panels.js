@@ -339,4 +339,15 @@ export default {
   'Your knowledge pill': 'Twoja pigułka wiedzy',
   'Where you stand in this topic, as one short markdown file: skills by level, foundations, what was corrected recently, your background and how you learn. Attach it to any chat or agent so it talks to you at the right level. Made fresh from your data each time; ': 'Co już umiesz w tym temacie, w jednym krótkim pliku markdown: umiejętności z poziomami, podstawy, co ostatnio zostało poprawione, co wiesz skądinąd i jak się uczysz. Dołącz ją do dowolnego czatu albo agenta, żeby rozmawiał z tobą na właściwym poziomie. Za każdym razem powstaje na świeżo z twoich danych; ',
   ' saves every topic’s to ': ' zapisuje pigułki wszystkich tematów w ',
+  // core / context terms (#245)
+  'For context: named so you can follow, not something you are expected to learn': 'Dla kontekstu: nazwane, żeby dało się śledzić wątek, nie do nauczenia się',
+  'context': 'kontekst',
+  'For context, not to learn': 'Dla kontekstu, nie do nauki',
+  'Came up in {skill}': 'Pojawiło się w: {skill}',
+  'All': 'Wszystkie',
+  'Every term': 'Wszystkie pojęcia',
+  'To learn': 'Do nauki',
+  'The terms you are expected to make your own': 'Pojęcia, które masz opanować',
+  'For context': 'Dla kontekstu',
+  'Show the terms to learn, the ones named for context, or all': 'Pokaż pojęcia do nauki, te dla kontekstu albo wszystkie',
 };

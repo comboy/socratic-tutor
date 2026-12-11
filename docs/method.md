@@ -273,6 +273,14 @@ them against the learner in front of you.
   counts as explained once a lesson gives it in bold (or it has its page): one added to the
   glossary in passing, or only ever used, shows on the learner's card as "mentioned, not
   explained yet", and `resume` lists the ones the lessons use most.
+- **Say which words are theirs to learn.** A word named so the learner can follow (the thymus in
+  passing, the fourth molecule in a signalling chain) still gets its card, since they want every
+  word they meet in the glossary, with its translation; add it with `term add … --context`
+  (`term set "name" --context|--core` later). The learner asked several times to see "mentioned"
+  apart from "expected to become part of my knowledge" (#245): a context term is marked so on its
+  row and card, filtered apart in the glossary, and shows no level, since its skill's level says
+  nothing about "some molecule present in a specific chain". Don't quiz a context term; if it
+  turns out to matter, teach it and set it `--core`.
 - **Where you simplify, hang the real name on the phrase.** Plain words and analogies are the
   right way in ("the sensors", "the spot at the fork"), but a learner who wants the actual name
   or the mechanism behind the simplification had to ask, and said so: "asking is slow and is

@@ -86,6 +86,18 @@ export function renderDock() {
   el.scrollTop = 0;
 }
 
+// Core or context: whether the learner is expected to make the word their own, or it was named so
+// they can follow (a molecule in a chain, a structure in passing). The tutor's call, glossary
+// `role: context` (`bin/learn term add --context`, `term set`). The learner asked for the two kept
+// apart, several times (#245: "mentioned vs expected to be becoming part of my knowledge"), and
+// for no level on a context term: the one it would inherit from its skill means nothing for "some
+// molecule present in a specific chain". A different axis from explained / only mentioned (below).
+export const isContext = t => t?.role === 'context';
+const CTX_WHY = tr('For context: named so you can follow, not something you are expected to learn');
+export const ctxMark = t => isContext(t) ? h('span', { class: 'gl-ctx', title: CTX_WHY, text: tr('context') }) : null;
+// a term's level chip, or for a context term a plain dash in its place
+export const termLv = (t, lv, title) => isContext(t) ? h('span', { class: 'lv lv-ctx', title: CTX_WHY, text: '–' }) : lvChip(lv, title);
+
 let dockFilter = '';
 function dockGlossary(body) {
   const q = h('input', { class: 'input', type: 'search', placeholder: tn(app.topic.glossary.length, 'Filter {n} terms…', 'Filter {n} terms…'), value: dockFilter });
@@ -100,8 +112,8 @@ function dockGlossary(body) {
       const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
       const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
       list.append(navLink(t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term), { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
-        lvChip(lv, t.from ? tr('your level in {course}: {l}', { course: t.from.title, l: fmtLevel(lv) }) : sk ? tr('{skill}: level {l}', { skill: `${sk.id} ${sk.name}`, l: fmtLevel(lv) }) : tr('no skill')),
-        h('span', { class: 'gl-term' }, t.term, courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: tr('Has its own page') }, icon('page')) : null, untaughtMark(t)),
+        termLv(t, lv, t.from ? tr('your level in {course}: {l}', { course: t.from.title, l: fmtLevel(lv) }) : sk ? tr('{skill}: level {l}', { skill: `${sk.id} ${sk.name}`, l: fmtLevel(lv) }) : tr('no skill')),
+        h('span', { class: 'gl-term' }, t.term, ctxMark(t), courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: tr('Has its own page') }, icon('page')) : null, untaughtMark(t)),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
     if (!items.length) list.append(h('div', { class: 'empty-row', text: tr('No matching terms.') }));
@@ -162,7 +174,7 @@ function foreignTerm(body, id) {
   body.append(h('div', { class: 'title-block' },
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
-    h('div', { class: 'title-meta' }, lvChip(t.level, tr('your level in {course}', { course: t.from.title })), courseTag(t), t.aliases?.length ? h('span', { text: tr('also: {names}', { names: t.aliases.join(', ') }) }) : null),
+    h('div', { class: 'title-meta' }, termLv(t, t.level, tr('your level in {course}', { course: t.from.title })), ctxMark(t), courseTag(t), t.aliases?.length ? h('span', { text: tr('also: {names}', { names: t.aliases.join(', ') }) }) : null),
     navLink(`#/${slug}/wiki/term/${encodeURIComponent(t.term)}`, { class: 'btn btn-small term-read', title: tr('Open it in {course}’s wiki (switches the course)', { course: t.from.title }), onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? tr('Read its page in {course}', { course: t.from.title }) : tr('Open in {course}', { course: t.from.title }))));
   body.append(group(tr('Definition'), h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
 }
@@ -202,10 +214,32 @@ export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own 
 // description, similar spelling) with the tier as the section title. The ranking leads because
 // with A–Z leading, "RNA" listed "A site" (a description match) first; the chosen order still
 // decides inside a tier.
-export function filteredGlossary(query) {
-  const all = sortedGlossary();
+// role: apply the wiki glossary's To learn / Context filter (roleToggle)
+export function filteredGlossary(query, { role = false } = {}) {
+  const r = role ? roleNow() : 'all', keep = r === 'all' ? null : r === 'context' ? isContext : t => !isContext(t);
+  const all = keep ? sortedGlossary().filter(x => keep(x.t)) : sortedGlossary();
   if (!String(query || '').trim()) return all;
   return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000)).map(({ t, tier }) => ({ t, tier, section: tr(TERM_TIERS[tier]) }));
+}
+// The glossary filtered by role (#245): all, the words to learn, the words named for context.
+// Remembered; offered only while the course has a context term (else it would filter nothing,
+// and a filter left on "Context" would show an empty glossary).
+const ROLES = [['all', tr('All'), tr('Every term')], ['core', tr('To learn'), tr('The terms you are expected to make your own')], ['context', tr('For context'), CTX_WHY]];
+const hasContext = () => app.topic.glossary.some(isContext);
+const roleNow = () => hasContext() ? store.get('glossaryRole', 'all') : 'all';
+export function roleToggle(redraw) {
+  if (!hasContext()) return null;
+  const mode = roleNow(), n = { all: app.topic.glossary.length, context: app.topic.glossary.filter(isContext).length };
+  n.core = n.all - n.context;
+  const seg = h('div', { class: 'seg seg-small gl-role', title: tr('Show the terms to learn, the ones named for context, or all') });
+  for (const [id, label, title] of ROLES) {
+    seg.append(h('button', { class: mode === id ? 'on' : '', 'data-role': id, title, 'aria-pressed': String(mode === id), onclick: () => {
+      store.set('glossaryRole', id);
+      for (const b of seg.children) { b.classList.toggle('on', b.dataset.role === id); b.setAttribute('aria-pressed', String(b.dataset.role === id)); }
+      redraw();
+    } }, label, id === 'all' ? null : h('span', { class: 'count', text: String(n[id]) })));
+  }
+  return seg;
 }
 const SORTS = [['alpha', tr('A–Z'), tr('Alphabetical')], ['new', tr('Newest'), tr('Newest first: by the first message that used the term')],
   ['recent', tr('Recent'), tr('Most recently mentioned first: by the latest message that used the term')]];
@@ -322,14 +356,15 @@ export function termPanel(body, name, { full = false } = {}) {
   const t = termEntry(name);
   if (!t) { body.append(h('div', { class: 'empty-row', text: tr('No glossary entry for “{name}”.', { name }) })); return; }
   const sk = t.skill ? skillById(app.topic.meta, t.skill) : null;
-  const lv = sk ? levelOf(sk.node) : 0;
+  const lv = sk ? levelOf(sk.node) : 0, ctx = isContext(t);
   const page = termPage(t);
   body.append(h('div', { class: 'title-block' },
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
     h('div', { class: 'title-meta' },
-      sk ? navLink(hrefTo('wiki', 'skill', sk.id), { class: 'chip chip-btn', onclick: () => see(full, 'skill', sk.id) }, lvChip(lv), `${sk.id} ${sk.name}`) : null,
-      ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? navLink(hrefTo('wiki', 'skill', s2.id), { class: 'chip chip-btn', title: s2.name, onclick: () => see(full, 'skill', s2.id) }, lvChip(levelOf(s2.node)), s2.id) : null; }),
+      ctx ? h('span', { class: 'chip chip-ctx', title: CTX_WHY, text: tr('For context, not to learn') }) : null,
+      sk ? navLink(hrefTo('wiki', 'skill', sk.id), { class: 'chip chip-btn', title: ctx ? tr('Came up in {skill}', { skill: `${sk.id} ${sk.name}` }) : '', onclick: () => see(full, 'skill', sk.id) }, ctx ? null : lvChip(lv), `${sk.id} ${sk.name}`) : null,
+      ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? navLink(hrefTo('wiki', 'skill', s2.id), { class: 'chip chip-btn', title: s2.name, onclick: () => see(full, 'skill', s2.id) }, ctx ? null : lvChip(levelOf(s2.node)), s2.id) : null; }),
       t.size ? h('span', { class: 'chip', title: tr('size in Llama-2-7B'), text: t.size }) : null,
       ...legendEntries().filter(x => x.term && termEntry(x.term) === t).map(x => h('span', { class: 'chip chip-legend', title: tr('Its colour in diagrams (key "{key}")', { key: x.key }) },
         h('span', { class: 'vl-sw', style: { background: x.color } }), x.label && x.label !== t.term ? tr('{label} in diagrams', { label: x.label }) : tr('in diagrams'))),
@@ -376,15 +411,15 @@ export function termPanel(body, name, { full = false } = {}) {
 }
 function termChip(g, full) {
   const sk = g.skill ? skillById(app.topic.meta, g.skill) : null;
-  return navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', title: plain(g.short, 1000), onclick: () => see(full, 'term', g.term) }, lvChip(sk ? levelOf(sk.node) : 0), g.term, termPage(g) ? icon('page') : null);
+  return navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', title: plain(g.short, 1000), onclick: () => see(full, 'term', g.term) }, termLv(g, sk ? levelOf(sk.node) : 0), g.term, termPage(g) ? icon('page') : null);
 }
 // a sub-term from `parts:`: level chip, name, its short definition
 function partRow(name, full) {
   const p = termEntry(name);
   if (!p) return h('div', { class: 'part missing', title: tr('No glossary entry yet') }, lvChip(0), h('span', { class: 'gl-term', text: name }), h('span', { class: 'gl-short', text: tr('not in the glossary yet') }));
   const sk = p.skill ? skillById(app.topic.meta, p.skill) : null;
-  return navLink(hrefTo('wiki', 'term', p.term), { class: 'part', onclick: () => see(full, 'term', p.term) }, lvChip(sk ? levelOf(sk.node) : 0),
-    h('span', { class: 'gl-term' }, p.term, p.full ? h('span', { class: 'gl-full', text: plain(p.full, 80) }) : null),
+  return navLink(hrefTo('wiki', 'term', p.term), { class: 'part', onclick: () => see(full, 'term', p.term) }, termLv(p, sk ? levelOf(sk.node) : 0),
+    h('span', { class: 'gl-term' }, p.term, ctxMark(p), p.full ? h('span', { class: 'gl-full', text: plain(p.full, 80) }) : null),
     h('span', { class: 'gl-short', text: plain(p.short, 1000) }));
 }
 export function msgLine(e, needle, badge) {
@@ -573,7 +608,7 @@ export function hoverCard(t) {
     const occ = occurrences(e);
     const sk = e.skill ? skillById(app.topic.meta, e.skill) : null;
     return h('div', {},
-      h('div', { class: 'hc-head' }, sk ? lvChip(levelOf(sk.node)) : null, h('b', { text: e.term }),
+      h('div', { class: 'hc-head' }, isContext(e) ? null : sk ? lvChip(levelOf(sk.node)) : null, h('b', { text: e.term }), ctxMark(e),
         e.full ? h('span', { class: 'hc-full', html: '— ' + md(e.full, { inline: true }) }) : null,
         h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null),
       rich(e.short, 'hc-body hl-scope', { terms: false }),

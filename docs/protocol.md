@@ -394,7 +394,8 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn note update <id> [--needs ids] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] ["new text"]   # change a note in place
     bin/learn note questions · note show <id>      # the learner's questions with their blocks as they stand
     bin/learn summary [t] <skill> "- what was covered ([explained](msg:…))"
-    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y]
+    bin/learn term add [t] "name" --short "1–2 sentences" [--skill id] [--full "**E**xpansion"] [--native "name in the learner's language"] [--aliases a,b] [--parts x,y] [--context]
+    bin/learn term set [t] "name" --context|--core  # context: named so they can follow, not to learn (docs/method.md, "Say which words")
     bin/learn terms-missing [t]                    # bold phrases in recent messages that aren't terms yet
     bin/learn term pages [t]                       # term pages (terms/<name>.md): which exist, which are stale
     bin/learn image [t] "File:…" · image search "words"   # a Commons image into the topic, for media:
