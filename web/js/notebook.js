@@ -16,7 +16,7 @@ import { app, go, hrefTo, learner, getJSON } from './app.js';
 import { group, noteRow, NOTE_KIND, openDock, termEntry } from './panels.js';
 import * as learnView from './learn.js';
 import { messageNode } from './learn.js';
-import { printPage, printButton } from './print.js';
+import { printPage, printButton, printOnly } from './print.js';
 import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
@@ -59,6 +59,7 @@ function noteCount(k, c) {
     : `${c} ${NOTE_KIND[k][0].toLowerCase()}${c > 1 ? 's' : ''}`;
 }
 
+let archiveOpen = false;   // (the archive stays open across redraws: a topic file changing redraws the tab)
 const P = {
   cheatsheet(el) {
     // the page worth having on paper: it prints as it is (web/print.css), so there is one copy of the knowledge.
@@ -68,12 +69,27 @@ const P = {
     el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('The short reference for this topic: its key pictures, tables and formulas.') }),
       at ? h('span', { class: 'muted small cs-at', title: new Date(at).toLocaleString(LOCALE), text: t('updated {when}', { when: relDays(at) }) }) : null, printBtn(t('cheat sheet|print'))),
     h('div', { class: 'sheet-pad' }, rich(app.topic.cheatsheet || t('*No cheat sheet yet.*'), 'wiki-md hl-scope'))));
+    const A = String(app.topic.cheatsheetArchive || '').trim();
     const L = legendEntries();
     if (L.length) el.append(sheet(group([icon('palette'), t('Colours in diagrams'), h('span', { class: 'count', text: String(L.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('one colour per thing, the same in every diagram and highlight') })]),
       h('div', { class: 'vlg-list hl-scope' }, ...L.map(x => { const g = x.term ? termEntry(x.term) : null; return h('div', { class: 'vlg-row', 'data-k': x.key },
         h('span', { class: 'vl-sw', style: { background: x.color } }), h('span', { text: x.label || x.key }),
         g ? navLink(hrefTo('wiki', 'term', g.term), { class: 'chip chip-btn', onclick: () => go('wiki', 'term', g.term) }, icon('book'), g.term) : h('span'),
         h('span', { class: 'vlg-key', title: t('key: {{text|key}} in messages, ctx.color(key) in drawings'), text: x.key })); }))));
+    // What the sheet dropped once the learner held it well, kept within reach: "if I stop using the
+    // system for some time old ones might become useful" (#247). Tutors move trimmed items to
+    // cheatsheet-archive.md rather than delete them (docs/protocol.md, "The cheat sheet"). Folded,
+    // and left out of the sheet's print; its own Print button puts it on paper alone.
+    if (A) {
+      const n = (A.match(/^##\s/gm) || []).length;
+      const box = sheet({ class: 'cs-archive print-on-request' });
+      box.append(h('details', { class: 'cs-archive-fold', ...(archiveOpen ? { open: '' } : {}), ontoggle: ev => { archiveOpen = ev.target.open; } },
+        h('summary', { class: 'group-h' }, icon('sheet'), t('Archive'), n ? h('span', { class: 'count', text: String(n) }) : null,
+          h('span', { class: 'group-note one-line', text: t('what the sheet dropped once you held it well, in case it is useful again') }), h('span', { class: 'spacer' }),
+          printButton(t('Print'), t('Print the archive alone (the cheat sheet’s own Print leaves it out)'), ev => { ev.preventDefault(); ev.stopPropagation(); printOnly(box); }, 'cs-archive-print')),
+        h('div', { class: 'sheet-pad' }, rich(A, 'wiki-md hl-scope'))));
+      el.append(box);
+    }
   },
   recaps(el) { recaps(el); },
   progress(el) { progress(el); },

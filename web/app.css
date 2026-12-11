@@ -1228,6 +1228,15 @@ svg text { -webkit-user-select: none; user-select: none; }
 .vlg-row .vl-sw { width: 18px; height: 14px; }
 .vlg-key { font: 11.5px var(--mono); color: var(--faint); }
 .chip-legend .vl-sw { width: 11px; height: 9px; }
+/* the cheat sheet's archive (notebook.js, #247): one folded group under the sheet */
+.cs-archive-fold > summary { cursor: pointer; list-style: none; }
+.cs-archive-fold > summary::-webkit-details-marker { display: none; }
+.cs-archive-fold > summary::before { content: "▸"; font-size: 11px; width: 10px; flex: none; }
+.cs-archive-fold[open] > summary::before { content: "▾"; }
+.cs-archive-fold:not([open]) > summary { border-bottom: 0; }
+.cs-archive-fold > summary:hover { color: var(--fg); }
+.cs-archive-fold > summary .group-note { text-transform: none; letter-spacing: 0; font-weight: 400; min-width: 0; }
+.cs-archive-fold > summary .btn { text-transform: none; letter-spacing: 0; flex: none; }
 
 /* ============ term pages (terms/<name>.md) ============ */
 .gl-has-page { display: inline-flex; margin-left: 6px; color: var(--r3); vertical-align: -2px; }

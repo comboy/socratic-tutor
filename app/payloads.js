@@ -38,6 +38,7 @@ function topic(slug, { among } = {}) {
     nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
     cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),
+    cheatsheetArchive: S.readText(path.join(d, 'cheatsheet-archive.md'), ''),   // what the sheet dropped, kept (#247)
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
     pages: S.readPages(slug),

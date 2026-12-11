@@ -350,4 +350,8 @@ export default {
   'The terms you are expected to make your own': 'Pojęcia, które masz opanować',
   'For context': 'Dla kontekstu',
   'Show the terms to learn, the ones named for context, or all': 'Pokaż pojęcia do nauki, te dla kontekstu albo wszystkie',
+  // the cheat sheet's archive (#247)
+  'Archive': 'Archiwum',
+  'what the sheet dropped once you held it well, in case it is useful again': 'co wypadło ze ściągi, gdy już to dobrze znasz, na wypadek gdyby znów się przydało',
+  'Print the archive alone (the cheat sheet’s own Print leaves it out)': 'Wydrukuj samo archiwum (zwykłe Drukuj ściągi je pomija)',
 };

@@ -5127,6 +5127,49 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('the cheat sheet\'s archive (#247): what the sheet dropped, folded under it, staying open across a redraw; the sheet\'s Print leaves it out, its own Print puts it on paper alone; check reads its links', async () => {
+    const file = path.join(HOME, 'topics/cells/cheatsheet-archive.md');
+    try {
+      await page.nav(`${BASE}/#/cells/notebook/cheatsheet`, 900);
+      assert(await page.eval(`!document.querySelector('.cs-archive') && !!document.querySelector('.sheet .wiki-md')`), 'no archive file, no archive');
+      fs.writeFileSync(file, '## Old table (left the sheet 2026-12-10)\n\n| a | b |\n|---|---|\n| ARCHIVED-ROW | 1 |\n\n## Older line (2026-12-01)\n\nThe [cell membrane](term:cell membrane) keeps the inside in.\n');
+      await page.waitFor(`!!document.querySelector('.cs-archive')`, { timeout: 5000 });   // (live: a new file in the topic)
+      const st = () => page.eval(`(() => { const d = document.querySelector('.cs-archive details'), row = [...document.querySelectorAll('.cs-archive td')].find(x => x.textContent === 'ARCHIVED-ROW'), cs = e => getComputedStyle(e);
+        return { open: d.open, count: d.querySelector('summary .count')?.textContent, rowShown: !!row && row.checkVisibility(), archive: cs(document.querySelector('.cs-archive')).display, sheet: cs(document.querySelector('.view-body > .sheet')).display, main: !!document.querySelector('.view-body > .sheet .wiki-md') && cs(document.querySelector('.view-body > .sheet')).display !== 'none' }; })()`);
+      let r = await st();
+      assert(!r.open && r.count === '2' && !r.rowShown && r.archive !== 'none', 'folded, with its count: ' + JSON.stringify(r));
+      await page.click('.cs-archive summary', 200);
+      r = await st();
+      assert(r.open && r.rowShown, 'opens: ' + JSON.stringify(r));
+      await page.shot('cheatsheet-archive');
+      // a topic file changing redraws the tab: the archive stays open
+      fs.appendFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), '\nA line added while the archive is open.\n');
+      await page.waitFor(`/added while the archive/.test(document.querySelector('.view-body > .sheet .wiki-md')?.textContent || '')`, { timeout: 5000 });
+      assert((await st()).open, 'the archive closed on a redraw');
+      // the sheet's own print: no archive on paper
+      await page.eval(`window.__printed = 0; window.print = () => { window.__printed++; window.dispatchEvent(new Event('beforeprint')); }`);
+      await page.click('.view-body > .sheet > .actions .print-btn', 200);
+      await page.print(true, false); await sleep(200);
+      r = await st();
+      assert(r.archive === 'none' && r.main, 'the sheet printed with its archive: ' + JSON.stringify(r));
+      await page.print(false); await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      // the archive's Print: it alone, open, and the page as it was afterwards
+      await page.click('.cs-archive summary', 150);   // (folded first: its Print does not unfold it on screen, nor fold it)
+      await page.click('.cs-archive .cs-archive-print', 200);
+      await page.print(true, false); await sleep(200);
+      r = await st();
+      assert(await page.eval(`window.__printed`) === 2 && r.archive !== 'none' && r.rowShown && r.sheet === 'none', 'the archive alone on paper: ' + JSON.stringify(r));
+      await page.print(false); await page.eval(`window.dispatchEvent(new Event('afterprint'))`); await sleep(150);
+      r = await st();
+      assert(!r.open && r.sheet !== 'none' && await page.eval(`!document.documentElement.classList.contains('print-only-on') && !document.querySelector('.print-only')`), 'after the print: ' + JSON.stringify(r));
+      fs.appendFileSync(file, '\n[gone](wiki:page/nope)\n');
+      assert(/cheatsheet-archive\.md: broken link wiki:page\/nope/.test(learn('check', 'cells')), 'check reads the archive\'s links');
+    } finally {
+      fs.rmSync(file, { force: true });
+      fs.writeFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), fs.readFileSync(path.join(HOME, 'topics/cells/cheatsheet.md'), 'utf8').replace('\nA line added while the archive is open.\n', ''));
+      await page.print(false).catch(() => {});
+    }
+  });
   await test('print one picture alone: the copy has ids of its own, so its arrowheads and gradients do not point at the original (hidden on paper)', async () => {
     await page.nav(`${BASE}/#/demo/wiki`, 700);
     try {

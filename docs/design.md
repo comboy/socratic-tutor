@@ -211,7 +211,8 @@ a minimalist "modern web" page.
   the few important reference pictures on paper, but "a single base of knowledge" rather than
   repetition. So nothing is kept for printing: the Notebook's Cheat sheet (the page that embeds the key
   visuals and tables) and every wiki page have a Print button, a prepared visual has a small
-  "Print" of its own (that picture alone, on one sheet), and `web/print.css` makes any of it,
+  "Print" of its own (that picture alone, on one sheet), the cheat sheet's archive (what the sheet
+dropped once known, #247) is folded under it and printed only from its own Print, and `web/print.css` makes any of it,
   Ctrl+P included, a document: light colours on white whatever the theme (a dark page wastes
   ink and reads badly), the content alone at the width of the sheet, no figure, table or callout
   cut by a page break, headings kept with what follows, folded text printed open, links as

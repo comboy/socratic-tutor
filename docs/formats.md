@@ -14,6 +14,7 @@ never contains any. Layout:
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
 | `topics/<slug>/log.md` | dated session log, append-only, read on demand | `bin/learn log` |
 | `topics/<slug>/cheatsheet.md` | reference sheet (pipeline, formulas, the key pictures), the Notebook's first tab; kept current by the tutor as skills rise and by the wiki job (`docs/protocol.md`, "The cheat sheet"); the page the learner prints (its Print button), so embed the visuals and tables worth having on paper here rather than copying them anywhere | you |
+| `topics/<slug>/cheatsheet-archive.md` | what the cheat sheet dropped once the learner held it well, newest first, each under its heading with the day it left (markdown like the sheet); shown folded under the sheet, printed only from its own button | moved there by whoever trims the sheet (`docs/protocol.md`, "The cheat sheet") |
 | `topics/<slug>/map.json` | concept map: how the subject works, as far as the learner knows | you (or a subagent) |
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |

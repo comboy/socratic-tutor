@@ -470,7 +470,12 @@ lessons, and the learner noticed (2026-12-04: "very nice but not up to date, the
 such that they are up to date, these are useful as I'm learning about the topic"). So it is yours
 like the term pages: when a skill rises a level, something new is known well enough to be worth a
 glance; at the next pause, add its one line, row or embed (a `visual:` or `msg:#table` already
-made, not a copy), and drop what has become second nature. `level` prints the sheet's state when
+made, not a copy), and drop what has become second nature. Dropping is a move, not a delete: put
+the item at the top of `cheatsheet-archive.md` (newest first, under its heading, with the day it
+left the sheet), and make sure what it said is on a wiki page too. The learner asked for this
+(#247): "if I stop using the system for some time old ones might become useful". The Notebook
+shows the archive folded under the sheet, and prints it only from its own Print button, so the
+printed sheet stays short. `level` prints the sheet's state when
 it is behind, `resume` always does ("Cheat sheet: last changed …, BEHIND: …"), and the wiki job
 brings it current when a run finds it behind (`docs/jobs/wiki.md`). Keep it short enough to print
 on a sheet or two: the wiki is where the whole story goes.

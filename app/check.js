@@ -164,6 +164,7 @@ function checkTopic(slug) {
   for (const s of skills.values()) { links(`skill ${s.id} summary`, s.summary); links(`skill ${s.id} notes`, s.notes); }
   for (const g of glossary) links(`glossary "${g.term}"`, g.short + '\n' + g.body);
   links('cheatsheet.md', S.readText(file('cheatsheet.md'), ''));
+  links('cheatsheet-archive.md', S.readText(file('cheatsheet-archive.md'), ''));
   links('progress.md', S.readText(file('progress.md'), ''));
   for (const r of staleNoteRefs(slug)) warn('progress.md', `line ${r.line} mentions ${r.id}, closed ${r.closed || ''}${r.outcome ? ': ' + r.outcome.slice(0, 100) : ''} (update "Resume here" so a fresh tutor doesn't read it as still to do)`);
   for (const n of map?.nodes || []) links(`map node ${n.id}`, n.desc);
