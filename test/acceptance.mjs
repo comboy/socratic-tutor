@@ -13,6 +13,7 @@ import http from 'node:http';
 import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { launch, chromePath, reapOrphans } from './lib/chrome.mjs';
 
 const CODE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -56,7 +57,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -8759,6 +8760,144 @@ async function main() {
       assert(!v.big && !v.vizBig, 'Esc closes it: ' + JSON.stringify(v));
       assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     } finally { await page.size(1400, 900); }
+  });
+
+  console.log('\nBody (3D)');
+  // Notebook → Body (web/js/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
+  // BodyParts3D (a zip of a few boxes and its parts lists, written here: no test fetches anything),
+  // in a home of its own with one topic about the body.
+  await test('Body: anatomy fetch builds the model from the source, status and init per topic, the page draws and filters it', async () => {
+    const bhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-body-')), src = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-bp3d-'));
+    const benv = { ...ENV, LEARN_HOME: bhome, LEARN_PORT: SPARE[205] };
+    const blearn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: benv, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    // the source: OBJ boxes in a zip, as BodyParts3D's are (millimetres, +z up, -y front, +x the body's left)
+    const box = (name, [cx, cy, cz], [sx, sy, sz]) => {
+      const v = [], f = [];
+      for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) v.push(`v ${cx + x * sx / 2} ${cy + y * sy / 2} ${cz + z * sz / 2}`);
+      for (const q of [[1, 3, 4, 2], [5, 6, 8, 7], [1, 2, 6, 5], [3, 7, 8, 4], [1, 5, 7, 3], [2, 4, 8, 6]]) f.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`);
+      return `#\n# English name : ${name}\n#\n${v.join('\n')}\n${f.join('\n')}\n`;
+    };
+    const crc32 = b => { let c = ~0; for (const x of b) { c ^= x; for (let k = 0; k < 8; k++) c = c & 1 ? 0xedb88320 ^ (c >>> 1) : c >>> 1; } return ~c >>> 0; };
+    const zip = (file, entries) => {
+      const loc = [], cd = []; let off = 0;
+      for (const [name, text] of entries) {
+        const data = Buffer.from(text), comp = zlib.deflateRawSync(data), nm = Buffer.from(name);
+        const hd = Buffer.alloc(30); hd.writeUInt32LE(0x04034b50, 0); hd.writeUInt16LE(20, 4); hd.writeUInt16LE(8, 8); hd.writeUInt32LE(crc32(data), 14); hd.writeUInt32LE(comp.length, 18); hd.writeUInt32LE(data.length, 22); hd.writeUInt16LE(nm.length, 26);
+        const c = Buffer.alloc(46); c.writeUInt32LE(0x02014b50, 0); c.writeUInt16LE(20, 4); c.writeUInt16LE(20, 6); c.writeUInt16LE(8, 10); c.writeUInt32LE(crc32(data), 16); c.writeUInt32LE(comp.length, 20); c.writeUInt32LE(data.length, 24); c.writeUInt16LE(nm.length, 28); c.writeUInt32LE(off, 42);
+        loc.push(hd, nm, comp); cd.push(c, nm); off += 30 + nm.length + comp.length;
+      }
+      const dir = Buffer.concat(cd), end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0); end.writeUInt16LE(entries.length, 8); end.writeUInt16LE(entries.length, 10); end.writeUInt32LE(dir.length, 12); end.writeUInt32LE(off, 16);
+      fs.writeFileSync(path.join(src, file), Buffer.concat([...loc, dir, end]));
+    };
+    const parts = [['FJ1', 'left kidney', 'Left kidney', [60, -80, 1030], [50, 40, 110]], ['FJ2', 'right kidney', 'Right kidney', [-60, -80, 1020], [50, 40, 110]],
+      ['FJ3', 'stomach', 'Stomach', [40, -150, 1100], [90, 60, 110]], ['FJ4', 'spleen', 'Spleen', [100, -60, 1090], [40, 30, 100]],
+      ['FJ5', 'wall of ventricle', 'Wall of ventricle', [20, -130, 1220], [90, 80, 90]], ['FJ6', 'skin', 'Skin', [0, -100, 800], [420, 260, 1700]], ['FJ7', 'trachea', 'Trachea', [0, -100, 1340], [22, 18, 110]]];
+    const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
+    fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list(parts.flatMap(([fj, c]) => [['FMA0', c, fj], ['FMA1', 'organ', fj]])));
+    fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([['FMA2', 'heart', 'FJ5']]));
+    // (an entry whose name tries to leave its folder is not one of the part files: never read, never written)
+    zip('isa_BP3D_4.0_obj_99.zip', [...parts.map(([fj, , name, c, sz]) => [`isa_BP3D_4.0_obj_99/${fj}.obj`, box(name, c, sz)]), ['../../escape.obj', box('x', [0, 0, 0], [1, 1, 1])]]);
+    zip('BodyParts3D_3.0_obj_99.zip', [['FMA7370', [60, -110, 1260]], ['FMA7371', [60, -100, 1180]], ['FMA7333', [-60, -110, 1260]], ['FMA7383', [-60, -130, 1200]], ['FMA7337', [-60, -100, 1170]]]
+      .map(([id, c]) => [`BodyParts3D_3.0_obj_99/${id}.obj`, box('lobe', c, [80, 90, 100])]));
+    // the topic: a glossary that names the kidney, the stomach and an alveolus (in a lung), and a map that links the heart to a skill
+    const tdir = path.join(bhome, 'topics', 'body');
+    fs.mkdirSync(tdir, { recursive: true });
+    fs.writeFileSync(path.join(tdir, 'topic.json'), JSON.stringify({ title: 'The body', target: 4, skills: [{ id: '1', name: 'Organs', children: [{ id: '1.1', name: 'The heart', level: 2 }, { id: '1.2', name: 'The kidneys', level: 0 }] }] }));
+    fs.writeFileSync(path.join(tdir, 'glossary.md'), '# Glossary\n\n## kidney\nnative: nerka\nskill: 1.2\nOne of two bean-shaped organs that filter the blood.\n\n## stomach\nskill: 1.1\nThe bag the food waits in.\n\n## alveolus\nskill: 1.1\nA tiny air sac of a lung.\n');
+    fs.writeFileSync(path.join(tdir, 'map.json'), JSON.stringify({ title: 't', cols: 4, groups: [], nodes: [{ id: 'h', label: 'Heart', col: 0, row: 0, skill: '1.1' }], edges: [] }));
+    const srv = serveOwn(benv);
+    try {
+      await srv.up(() => fetch(`http://localhost:${SPARE[205]}/api/ping`).then(r => r.ok).catch(() => false), 'body server');
+      const B = `http://localhost:${SPARE[205]}`;
+      // before the fetch: no model, the page says how to get it; no anatomy.json, no Body tab
+      assert((await fetch(B + '/anatomy/body.json')).status === 404, 'a model before the fetch');
+      assert(/not fetched yet/.test(blearn('anatomy', 'status')), 'status before the fetch');
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      assert(!(await page.eval(`[...document.querySelectorAll('.view .tab')].some(t => t.dataset.tab === 'body')`)), 'a Body tab without anatomy.json');
+      let out = blearn('anatomy', 'init', 'body');
+      assert(/ventricles 1\.1/.test(out) && fs.existsSync(path.join(tdir, 'anatomy.json')), 'init: ' + out);
+      assert(JSON.parse(fs.readFileSync(path.join(tdir, 'anatomy.json'), 'utf8')).skills.ventricles?.[0] === '1.1', 'init links the map\'s Heart node to the heart');
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`/bin\\/learn anatomy fetch/.test(document.querySelector('.body-cmd')?.textContent || '')`, { timeout: 5000 });
+      // the fetch
+      out = blearn('anatomy', 'fetch', '--from', src);
+      assert(/wrote \d+ organs/.test(out), 'fetch: ' + out);
+      assert(!fs.existsSync(path.join(path.dirname(src), 'escape.obj')) && !fs.existsSync(path.join(bhome, '..', 'escape.obj')), 'an entry outside its folder was written');
+      assert(/^cache\/$/m.test(fs.readFileSync(path.join(bhome, '.gitignore'), 'utf8')), 'the cache is not gitignored in the data home');
+      const meta = JSON.parse(fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8'));
+      const ids = meta.organs.map(o => o.id);
+      for (const id of ['kidney-left', 'kidney-right', 'stomach', 'spleen', 'ventricles', 'skin', 'trachea', 'lung-left', 'lung-right', 'thyroid']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
+      assert(meta.credit.license === 'CC BY 4.0' && /DBCLS|Database Center/.test(meta.credit.by), 'the credit');
+      const lung = meta.organs.find(o => o.id === 'lung-left');
+      assert(lung.box[2] > 1110 && lung.box[2] < 1118, 'the lungs from release 3.0 are moved by the fit (their lowest point 1130 before): ' + lung.box);
+      // status: covered by name (kidney, stomach), by a thing inside (alveolus: the lungs), by a linked skill (the heart, level 2)
+      let st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      for (const id of ['kidney-left', 'stomach', 'lung-left', 'ventricles']) assert(st.covered.includes(id), `${id} not covered: ${st.covered}`);
+      assert(!st.covered.includes('spleen') && st.fresh.length === st.covered.length && !st.problems.length, 'status: ' + JSON.stringify(st));
+      blearn('anatomy', 'status', 'body', '--mark');
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.fresh.length === 0, 'marked organs still new: ' + st.fresh);
+      // a bad link in anatomy.json is reported, by status and by check
+      const links = JSON.parse(fs.readFileSync(path.join(tdir, 'anatomy.json'), 'utf8'));
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...links, terms: { spleen: ['no such term'], nowhere: ['kidney'] } }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.problems.some(p => /no such term/.test(p)) && st.problems.some(p => /no organ "nowhere"/.test(p)), 'problems: ' + st.problems);
+      assert(/anatomy\.json.*no such term/.test(blearn('check', 'body')), 'bin/learn check says nothing of anatomy.json');
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(links));
+      // the server sends the model gzipped to whoever takes it
+      const r = await fetch(B + '/anatomy/body.bin', { headers: { 'accept-encoding': 'gzip' } });
+      assert(r.ok && (await r.arrayBuffer()).byteLength === meta.bytes, 'body.bin');
+      // the page
+      await page.nav(`${B}/#/body/notebook/body`, 2000);
+      await page.waitFor(`document.querySelector('.body-canvas') && document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      const rows = () => page.eval(`[...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ + (b.classList.contains('fog') ? ':fog' : ''))`);
+      let rs = await rows();
+      assert(rs.includes('kidney-left') && rs.includes('stomach') && rs.includes('lung-left') && rs.includes('skin') && !rs.some(x => x.startsWith('spleen')), 'covered only: ' + rs);
+      // drawn: the middle of the picture is not the background
+      const drawn = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), p = new Uint8Array(4 * 9); let n = 0;
+        for (const [fx, fy] of [[.5, .5], [.45, .55], [.55, .45]]) { g.readPixels(Math.floor(c.width * fx), Math.floor(c.height * fy), 1, 1, g.RGBA, g.UNSIGNED_BYTE, p); n += p[3] > 0 ? 1 : 0; } return n; })()`);
+      assert(await drawn() > 0, 'nothing drawn in the middle of the picture');
+      // a click on an organ in the picture names it, with its glossary term linked
+      const at = await page.eval(`(() => { const v = document.querySelector('.body-canvas'); const r = v.getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; })()`);
+      let picked = null;
+      for (let i = 0; i < 40 && !picked; i++) {
+        const x = at[0] + at[2] * (0.3 + 0.4 * ((i * 7) % 10) / 10), y = at[1] + at[3] * (0.2 + 0.6 * ((i * 3) % 10) / 10);
+        await page.mouse('mousePressed', x, y, { clickCount: 1 }); await page.mouse('mouseReleased', x, y, { clickCount: 1 }); await sleep(120);
+        picked = await page.eval(`document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent || null`);
+      }
+      assert(picked, 'no organ picked by clicking the picture');
+      await page.eval(`document.querySelector('.body-organ[data-organ="kidney-left"]').click()`); await sleep(400);
+      const card = await page.eval(`(() => { const c = document.querySelector('.body-card'); return { hidden: c.hidden, name: c.querySelector('.body-card-name')?.textContent, native: c.querySelector('.native-name')?.textContent, page: c.querySelector('[data-act="page"]')?.getAttribute('href') }; })()`);
+      assert(!card.hidden && card.name === 'Left kidney' && /nerka/.test(card.native || '') && /#\/body\/wiki\/term\/kidney$/.test(card.page || ''), 'the card: ' + JSON.stringify(card));
+      await page.eval(`document.querySelector('.body-organ[data-organ="lung-left"]').click()`); await sleep(400);
+      assert(/alveolus/.test(await page.eval(`document.querySelector('.body-card').innerText`)) && await page.eval(`!!document.querySelector('.body-card .body-approx-note')`), 'the lung: covered through alveolus, marked approximate');
+      // everything: the rest in pale grey; a system off hides its organs
+      await page.eval(`document.querySelector('.body-mode [data-mode="all"]').click()`); await sleep(300);
+      rs = await rows();
+      assert(rs.includes('spleen:fog') && rs.includes('kidney-left'), 'everything: ' + rs);
+      await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(300);
+      assert(!(await rows()).some(x => x.startsWith('kidney')), 'kidneys switched off');
+      await page.shot('body-desk');
+      // the choice is kept; a message arriving does not redraw the picture (a turned view stays turned)
+      await page.eval(`window.__bodyCanvas = document.querySelector('.body-canvas')`);
+      fs.appendFileSync(path.join(tdir, 'glossary.md'), '\n## spleen\nskill: 1.1\nAn organ that filters the blood.\n');
+      await page.waitFor(`document.querySelector('.body-mode [data-mode="all"]').classList.contains('on') && [...document.querySelectorAll('.body-organ')].some(b => b.dataset.organ === 'spleen' && !b.classList.contains('fog'))`, { timeout: 6000 });
+      assert(await page.eval(`window.__bodyCanvas === document.querySelector('.body-canvas')`), 'the picture was rebuilt for a glossary change');
+      await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(200);
+      // a phone: the picture first, the card under it, not over it
+      await page.phone(390, 844);
+      await page.nav(`${B}/#/body/notebook/body`, 2000);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(500);
+      const ph = await page.eval(`(() => { const s = document.querySelector('.body-stage').getBoundingClientRect(), c = document.querySelector('.body-card').getBoundingClientRect(); return { stageH: s.height, below: c.top >= s.bottom - 1, sw: document.documentElement.scrollWidth }; })()`);
+      assert(ph.stageH > 280 && ph.below && ph.sw <= 390, 'phone: ' + JSON.stringify(ph));
+      await page.shot('body-phone');
+      assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
+    } finally {
+      await page.size(1400, 900);
+      srv.kill();
+      fs.rmSync(bhome, { recursive: true, force: true }); fs.rmSync(src, { recursive: true, force: true });
+    }
   });
 
   if (opt.real) {
