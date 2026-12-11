@@ -277,7 +277,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
 - `post` refuses broken `msg:` and `skill:` links (a `msg:` must point at a message, not a grade
   entry), and a message that ends with a question outside `:::question` (`--force` if it's
   rhetorical). `bin/learn msgs --skill 6.5` lists the real message ids for a skill. It also lists
-  bold phrases that aren't in the glossary yet: add the real terms during the bookkeeping.
+  bold phrases that aren't in the glossary yet, and names new to the topic used in passing that
+  look technical ("thymus", "morphine": about one post in ten): add the real terms during the
+  bookkeeping, a name given only for orientation too, so the learner can look it up.
   And the words in your question it linked through a short form of a term's name ("chain",
   "tail") when the message never gives the full name: if you meant another sense, the learner
   will read the term, so reword and `post --corrects`.

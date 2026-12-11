@@ -572,6 +572,38 @@ function mentionedOnly(slug, msg, { J } = {}) {
   return cand.filter(c => before.get(c.g.term)?.status !== 'explained').map(c => ({ term: c.g.term, where: c.where }));
 }
 
+// ---------------------------------------------------------------- names new to the topic, no card
+// A name a lesson uses in passing, not in bold, gets no glossary reminder (missingTerms reads bold
+// phrases only), so it has no card, no translation and nothing to look up: "lymphocyte, thymus,
+// neutropenic fever and many other mentioned things should all be in glossary as soon as they're
+// mentioned" (the learner, human-body 2026-12-10, having asked several times; #245), and "I have
+// no clue what morphine is" under a box that named it for the first time (2026-12-11). `post`
+// lists them with the bold ones. What counts: a word of the message's prose that no earlier lesson
+// of the topic used, no glossary term's name holds, the learner never wrote, no other course has a
+// page for, not everyday English (common-words.txt), seen in lower case (a capital is a name or a
+// sentence start), and shaped like a technical name (the endings below: -itis, -cyte, -ase, -ine,
+// -ogen, -us…). The shape is what makes it quiet enough: replayed on three real topics
+// (2026-12-11, 887 lesson messages over two weeks, each with its glossary as committed before it),
+// every new non-everyday word would have been listed on 58% of posts, a third of them "puddle",
+// "frisbee", "seatbelt"; with the shape, 11% of posts (100), 136 words, most of them names a
+// reader looks up (pancreatitis, amlodipine, testosterone, lymphocyte, thymus, morphine), 48 of
+// them made terms later by hand, some everyday (famine, formula, stimulus). The glossary line
+// was already said on 35% of posts for bold phrases; this adds it to 4% more.
+// -> [word] in the order they stand
+const NAME_SHAPE = /(?:itis|osis|ases?|cytes?|a?emia|ectomy|ology|plasm|blasts?|phages?|phils?|kines?|toxins?|statins?|sterone|olol|pril|sartan|azole|mycin|cillin|amines?|ines?|ones|oids?|ogens?|ides|iums?|ysis|ytes?|omas?|osomes?|ins|thalamus|cortex|ula|uli|ulus|ae|um|us)$/;
+function newNames(slug, text, { J, msg = null } = {}) {
+  J ||= S.readJournal(slug);
+  const lessons = lessonsOf(J).filter(e => !msg || e.id !== msg.id);
+  if (!english([...lessons.slice(-29), { text }])) return [];
+  const m = termMatcher(S.readGlossary(slug)), cand = [...wordsOf(text, m)].filter(([, o]) => o.lower && NAME_SHAPE.test(o.word));
+  if (!cand.length) return [];
+  const bold = new Set(boldPhrases(text).flatMap(p => p.toLowerCase().match(/\p{L}{5,}/gu) || []).map(wordKey));
+  const seen = new Set();
+  for (const e of lessons) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) seen.add(wordKey(w));
+  for (const e of J) if (e.role === 'user' && e.text) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) seen.add(wordKey(w));
+  let elsewhere = new Map(); try { elsewhere = S.explainedElsewhere(slug); } catch {}
+  return cand.filter(([k, o]) => !seen.has(k) && !bold.has(k) && !elsewhere.has(o.word)).map(([, o]) => o.word);
+}
 
 // ---------------------------------------------------------------- words a question box leans on
 // A question box is read alone, and a word in it the learner doesn't have is a question they can't
@@ -835,4 +867,4 @@ function shownLine(ev, J, { max = 8, byId, all = false } = {}) {
   return shown.join(' · ') + (items.length > max ? ` (+${items.length - max} earlier)` : '');
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

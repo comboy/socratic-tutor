@@ -1173,7 +1173,10 @@ commands.post = async () => {
   // a reminder for the bookkeeping step: bold phrases (new terms, usually) not in the glossary yet
   if (text && !f.meta) {
     const miss = require('../app/check').missingTerms(topic, { texts: [{ text }] }).missing.map(g => `"${g.phrase}"`);
-    if (miss.length) console.log(`glossary: bold here but not in the glossary: ${miss.join(', ')}. Add the real terms afterwards (\`bin/learn term add\`); ignore emphasis.`);
+    // and names new to the topic used in passing, which no reminder caught (app/check.js newNames, #245)
+    let names = [];
+    try { names = require('../app/check').newNames(topic, text, { msg: saved.find(e => e.kind === 'message') }).map(w => `"${w}"`); } catch {}
+    if (miss.length || names.length) console.log(`glossary: ${[miss.length ? `bold here but not in the glossary: ${miss.join(', ')}` : '', names.length ? `${miss.length ? 'and ' : ''}name${names.length > 1 ? 's' : ''} new to this topic, not in bold, with no term: ${names.join(', ')}` : ''].filter(Boolean).join('; ')}. Add the real terms afterwards (\`bin/learn term add\`): a name with no card can't be looked up, even one given only for orientation; ignore emphasis and everyday words.`);
     // what the learner will see underlined as a term in the question, though the message never gives its full name
     const short = require('../app/check').shortFormLinks(topic, text);
     if (short.length) console.log(`auto-links: ${short.map(x => `"${x.text}" → ${x.term}`).join(', ')}: in the question, short for the term's name, which this message never gives in full. Meant in another sense here? The learner will read it as that term: reword it and \`bin/learn post --corrects ${saved.find(e => e.kind === 'message')?.id || '<id>'} --note "…"\`.`);

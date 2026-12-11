@@ -4621,6 +4621,11 @@ async function main() {
       assert(/^mentioned, not taught: your --expect leans on "blaze level", which no lesson explained before and this message gives only in a table cell about something else/m.test(out) && !/^mentioned[^\n]*drift cell/m.test(out), out);
       out = post('The **blaze level** is the set temperature the brain holds; drift cell signals raise it.\n\n:::question\nWhat happens to the blaze level when drift cells signal?\n:::', '--expect', 'it rises');
       assert(!/^mentioned, not taught:/m.test(out), 'taught in prose: ' + out);
+      // a name new to the topic, used in passing, gets the glossary reminder too (#245); once used, it is no longer new
+      out = post('The flux body also feeds the zentocytes nearby.');
+      assert(/^glossary: names? new to this topic, not in bold, with no term: "zentocytes"/m.test(out), out);
+      out = post('The zentocytes rest at night.');
+      assert(!/zentocytes/.test(out.match(/^glossary:.*$/m)?.[0] || ''), 'only new to the topic once: ' + out);
       // resume lists it among the terms used and never explained, most used first
       const r = run(['resume', 'cells']).stdout;
       assert(/^Used in lessons, never explained \(no lesson gave it in bold, no page; the learner's card says "mentioned, not explained yet"\), most used first: glimmer gland \(3\)[,.]/m.test(r) && !/never explained[^\n]*(flux body|zarn factor|mote cell)/.test(r), r.slice(r.indexOf('## Glossary'), r.indexOf('## Glossary') + 900));
