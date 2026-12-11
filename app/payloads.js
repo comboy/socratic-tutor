@@ -40,6 +40,7 @@ function topic(slug, { among } = {}) {
     cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),
     progress: S.readText(path.join(d, 'progress.md'), ''),
     map: safe(() => S.readJSON(path.join(d, 'map.json'), null)),
+    anatomy: safe(() => S.readJSON(path.join(d, 'anatomy.json'), null)),   // the organs the 3D body links to lessons (web/js/anatomy.js), when the topic has one
     pages: S.readPages(slug),
     termPages: S.readTermPages(slug),
     explainedElsewhere: (() => { try { return [...S.explainedElsewhere(slug, among)]; } catch { return []; } })(),   // words another course has a page for (web/js/terms.js termStatus)

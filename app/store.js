@@ -113,8 +113,14 @@ function ensureHome() {
 // What a new data home's .gitignore holds. topics/*/uploads/: files the learner attached to a message
 // (app/uploads.js) stay on this computer, out of the data repo and so out of its pushed backup: a
 // photo of a lab sheet is health data, and the learner chose to keep them out (feedback, 2026-12-03).
-const GITIGNORE = 'state/\n.DS_Store\ntopics/*/uploads/\n';
+const GITIGNORE = 'state/\ncache/\n.DS_Store\ntopics/*/uploads/\n';
 const UPLOADS_IGNORE = 'topics/*/uploads/';
+// A line in the data home's .gitignore, added once: cache/ (the body model, app/anatomy.js) is
+// downloaded, not learning data.
+function ignoreLine(line) {
+  const gi = path.join(ROOT, '.gitignore'), g = readText(gi, '');
+  if (!g.split('\n').some(l => l.trim().replace(/^\//, '') === line)) fs.appendFileSync(gi, (g && !g.endsWith('\n') ? '\n' : '') + line + '\n');
+}
 // (a data home made before uploads existed gets the line too: at every start, and before the first upload)
 function ignoreUploads() {
   const gi = path.join(ROOT, '.gitignore');
@@ -1142,7 +1148,7 @@ module.exports = {
   NEEDS, needs, openNeeds, addNeed, closeNeed, needsBrief,
   LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, sendKey, birthYear,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
-  ensureDir, readText, readJSON, writeJSON, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
+  ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, META_KEYS, nativeForms, findTerm, nativeLanguage,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
