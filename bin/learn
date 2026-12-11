@@ -1838,7 +1838,7 @@ commands.feedback = () => {
 };
 
 // A decision only the learner can make (their goals, their taste, a change to a habit), from any
-// agent (app/store.js, questions.md). It reaches them in the app: the away button carries a count,
+// agent (app/checklists.js, questions.md). It reaches them in the app: the away button carries a count,
 // and its page shows each with Yes / No / Not now and a line of text. Not in the lesson (asked there
 // as app talk they waited days and put the app into lessons; 2026-12-03 the owner: "I explicitly
 // asked for something in the GUI") and not in a report (they don't read reports).
@@ -1874,7 +1874,7 @@ commands['ask-learner'] = () => {
     + `Their answer is written to ${S.shown(S.QUESTIONS)}${r.item ? ` and on feedback #${r.item}` : ''}; the next maintenance run is told. Leave the item open meanwhile; don't ask it in a lesson.`);
 };
 
-// Something only the learner can fix (app/store.js, needs-you.md): the app shows the open ones on
+// Something only the learner can fix (app/checklists.js, needs-you.md): the app shows the open ones on
 // its "Waiting on you" page, with the decisions, and counts them on the away button. For any agent: a job, the tutor, a developer.
 commands['needs-you'] = () => {
   const f = flags(argv, { done: 'string', all: 'bool' });

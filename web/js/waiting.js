@@ -65,7 +65,7 @@ function draw() {
   for (const i of root.querySelectorAll('.wt-line')) if (i.value) grow(i);
   if (focusN) { const i = root.querySelector(`.wt-ask[data-n="${focusN}"] .wt-line`); if (i) { i.focus(); if (caret != null) i.setSelectionRange(caret, caret); } }
 }
-const ANSWER_MAX = 4000;   // app/store.js answerQuestion keeps the same
+const ANSWER_MAX = 4000;   // app/checklists.js answerQuestion keeps the same
 // grow the box with its text, up to about ten lines, then it scrolls
 // (measuring shrinks it to one line for a moment: keep the page's scroll where it was, or a tall
 // box near the bottom would pull the page up at every keystroke)
