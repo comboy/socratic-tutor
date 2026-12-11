@@ -64,6 +64,16 @@ recipe:
   `docs/formats.md`) is kept by these runs and nobody else, at their request (#209): when the
   lessons have reached somewhere a book would deepen, or a new interest shows, add one with why it
   is for them; drop what they read or turned down. A light touch most runs, nothing when nothing moved.
+- The body in 3D (the Notebook's Body tab, `bin/learn anatomy`) is kept by these runs, not the
+  tutor, at the learner's request (#248: "let's not bother tutor with updating that, leaving that
+  for maintenance"). The model is fetched once (`bin/learn anatomy fetch`, ~65 MB downloaded into
+  the data home's `cache/`, 2 MB kept); a topic about the body gets its tab with `bin/learn
+  anatomy init <topic>` (an `anatomy.json`, format in `docs/formats.md`). Which organs are covered
+  is worked out from the glossary by itself; `bin/learn anatomy status` says what became covered
+  since the last run and which glossary terms name a body part no organ links to. Link the ones
+  that are an organ (`terms` in anatomy.json: "kidney tubule" means the kidneys), leave the rest
+  (a vagus nerve is not in the model), then `--mark`, and commit anatomy.json with the data. A
+  minute's look when terms were added; nothing when nothing moved.
 - Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
 - Doing little is fine when little is waiting. Say so.
 
