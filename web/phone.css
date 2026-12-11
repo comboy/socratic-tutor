@@ -224,3 +224,4 @@ html.phone .body-sys-h { min-height: 38px; font-size: 14px; }
 html.phone .body-card { position: static; width: auto; max-height: none; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; border-top: 1px solid var(--line); }
 html.phone .body-main > .body-card { grid-row: auto; }
 html.phone .body-card .btn { height: 34px; }
+html.phone .body-views [data-view="home"], html.phone .body-exp { display: none; }   /* (one row of controls above the picture: Whole body and the sides stay) */
