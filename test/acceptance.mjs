@@ -2539,6 +2539,12 @@ async function main() {
       assert(c.t === 'codex' && c.j === 'claude' && c.tm === null && c.jm === 'opus', 'tutorAgent: ' + JSON.stringify(c));
       assert(c.i.at(-1) === 'P' && c.i.includes('--approve-for-me') && !c.i.includes('-s') && c.i[c.i.indexOf('--model') + 1] === 'gpt-x' && c.i.includes('sandbox_workspace_write.network_access=true'), 'codex interactive: ' + JSON.stringify(c.i));
       assert(c.h[0] === 'exec' && c.h.includes('--skip-git-repo-check') && c.h.at(-1) === 'P', 'codex headless: ' + JSON.stringify(c.h));
+      // an idle Codex tutor polls bin/learn wait, each poll a model turn with its whole context: polls an hour long, and the prompt says so (#252)
+      assert(c.i.includes('background_terminal_max_timeout=3600000') && c.i[c.i.indexOf('background_terminal_max_timeout=3600000') - 1] === '-c', 'codex long polls: ' + JSON.stringify(c.i));
+      const cp = q({ tutorAgent: 'codex' }, `return ['fresh', 'handoff', 'resume'].map(k => L.prompts(k, 'demo', 'http://x', 0, { A: A.agent('tutor') }))`);
+      assert(cp.every(p => /write_stdin \(chars ""\) and yield_time_ms 3600000/.test(p)), 'codex prompts ask for long polls: ' + JSON.stringify(cp));
+      const cl = q({}, `return L.prompts('fresh', null, 'http://x', 0, { A: A.agent('tutor') })`);
+      assert(!/write_stdin/.test(cl), 'a Claude tutor is not told about Codex polls: ' + cl);
       assert(c.fg && !c.fgc, 'an agent other than Claude is told it may run wait in the foreground, Claude is not');
       const f = q({ tutorAgent: 'codex', tutorModel: 'gpt-y', tutorPermissionMode: 'full' }, `return [A.agent('tutor').interactive({ prompt: 'P', model: A.modelFor('tutor') }), A.modelFor('tutor')]`);
       assert(f[0].includes('--dangerously-bypass-approvals-and-sandbox') && !f[0].includes('--approve-for-me') && f[1] === 'gpt-y', 'codex without its sandbox, tutorModel: ' + JSON.stringify(f));

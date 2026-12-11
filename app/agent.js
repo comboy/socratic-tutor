@@ -138,11 +138,26 @@ function codexEnv(env = {}) {
   const v = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^LEARN_/.test(k))), LEARN_HOME: S.ROOT, LEARN_PORT: String(S.PORT), ...env };
   return Object.entries(v).filter(([k, x]) => /^LEARN_[A-Z_]+$/.test(k) && x != null).flatMap(([k, x]) => ['-c', `shell_environment_policy.set.${k}=${JSON.stringify(String(x))}`]);
 }
+// An idle Codex tutor is not free (#252). Codex has no "run in the background and tell me when it
+// ends": it starts `bin/learn wait` as a terminal and polls it, and every poll is a model turn that
+// sends its whole context again. In the 2026-12-11 test sessions (~/.codex/sessions, codex-cli
+// 0.171, code mode) a poll was write_stdin with yield_time_ms 60000 inside an exec cell that
+// yields at ~30 s, then a `wait` on the cell: two turns a minute while the learner is away, each
+// 27-32K input tokens there (50-70K in a real lesson), so 3-8M tokens an idle hour, mostly cached,
+// against the learner's ChatGPT allowance. The same sessions show a poll ending as soon as `wait`
+// does (a write_stdin asked for 60 s returned after 3, when the message came; a cell `wait` asked
+// for 20 s, after 14.5), so a long poll costs nothing in speed. Its ceiling is
+// background_terminal_max_timeout (300000 ms by default; a real config key: a string there is
+// refused); an hour here, and the prompt (waitHint, app/launcher.js) asks for polls that long, so
+// an idle hour is a few turns instead of ~120. Not yet seen on a real run: whether the exec cell and
+// its `wait` take an hour too (if they are capped lower, the polls are only less rare).
+const CODEX_POLL_MS = 3600000;
 const codex = {
   name: 'codex',
   cmd: () => process.env.LEARN_CODEX || 'codex',
   sessions: false,
-  interactive: ({ prompt, model, env }) => [...modelArgs(model), ...codexPerms('tutor'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  interactive: ({ prompt, model, env }) => [...modelArgs(model), ...codexPerms('tutor'), ...codexEnv(env), '-c', `background_terminal_max_timeout=${CODEX_POLL_MS}`, ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  waitHint: `Codex: start \`bin/learn wait\` with exec_command (do your bookkeeping meanwhile if any is left), then poll it with write_stdin (chars "") and yield_time_ms ${CODEX_POLL_MS}, an hour, the longest this run allows; in an exec cell, give the cell the same (\`// @exec: {"yield_time_ms": ${CODEX_POLL_MS}}\`), and the same to any \`wait\` tool call on that cell. A poll returns the moment \`bin/learn wait\` ends, so the learner waits no longer; but every poll sends your whole context again against their quota: polls of a minute cost millions of tokens per idle hour.`,
   // `exec` prints its last message on stdout (the report) and its progress on stderr (the log)
   headless: ({ prompt, model, env }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
