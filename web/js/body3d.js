@@ -8,6 +8,7 @@
 //   meta: body.json; buffer: body.bin as an ArrayBuffer
 //   viewer.set(id, { mode: 'full' | 'fog' | 'ghost' | 'hidden', color: '#rrggbb' })
 //   viewer.select(id | null), viewer.look(name | organ id), viewer.onPick(fn(id, ev)), viewer.onHover(fn(id, x, y))
+//   viewer.onLost(fn, fnRestored): the browser took the GPU back / gave it back (draw anew then)
 //   viewer.render(), viewer.destroy()
 // Coordinates are BodyParts3D's: millimetres, +z up, -y the front of the body, +x the body's left.
 
@@ -261,6 +262,11 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   canvas.addEventListener('wheel', wheel, { passive: false });
   canvas.addEventListener('contextmenu', ev => ev.preventDefault());
   const ro = new ResizeObserver(() => render()); ro.observe(canvas);
+  // the GPU taken back (a phone short of memory, a driver reset): every buffer is gone; the page is
+  // told, and told again when it may draw anew (preventDefault asks the browser for that)
+  let onLost = null, onRestored = null;
+  canvas.addEventListener('webglcontextlost', ev => { if (dead) return; ev.preventDefault(); dead = true; ro.disconnect(); cancelAnimationFrame(raf); onLost?.(); });
+  canvas.addEventListener('webglcontextrestored', () => { if (onRestored && canvas.isConnected) onRestored(); });
   fit(box, false); Object.assign(home, { ...cam, target: [...cam.target] });
 
   // where an organ is on screen (for a label): [x, y] in CSS pixels, or null behind the camera
@@ -293,7 +299,8 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     whole() { fit(box, false); render(); },
     pickAt, project, render,
     onPick(fn) { onPick = fn; }, onHover(fn) { onHover = fn; }, onDraw(fn) { after.push(fn); },
+    onLost(lost, restored) { onLost = lost; onRestored = restored; },
     camera: cam,
-    destroy() { dead = true; ro.disconnect(); cancelAnimationFrame(raf); gl.getExtension('WEBGL_lose_context')?.loseContext(); },
+    destroy() { const was = dead; dead = true; onRestored = null; ro.disconnect(); cancelAnimationFrame(raf); if (!was) gl.getExtension('WEBGL_lose_context')?.loseContext(); },
   };
 }

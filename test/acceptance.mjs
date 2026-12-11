@@ -9066,8 +9066,21 @@ async function main() {
       out = blearn('anatomy', 'fetch', '--from', src);
       assert(/wrote \d+ organs/.test(out), 'fetch: ' + out);
       assert(!fs.existsSync(path.join(path.dirname(src), 'escape.obj')) && !fs.existsSync(path.join(bhome, '..', 'escape.obj')), 'an entry outside its folder was written');
+      // what the part files inflate to, all together, is capped (one is capped by itself): a source that is a zip bomb stops
+      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'app', 'anatomy.js'))});
+        (async () => { const s = await A.opener(${JSON.stringify(src)}, A.ZIP), ix = await A.zipIndex(s);
+          try { await A.zipRead(s, ix, null, { max: 600 }); console.log('read it all'); } catch (e) { console.log(e.message); } finally { s.close(); } })()`], { env: benv, encoding: 'utf8' });
+      assert(/more than \d+ MB uncompressed/.test(bomb), 'the cap on all the part files: ' + bomb);
       assert(/^cache\/$/m.test(fs.readFileSync(path.join(bhome, '.gitignore'), 'utf8')), 'the cache is not gitignored in the data home');
       const meta = JSON.parse(fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8'));
+      // a source that changed under its address (here: a part's line gone from the lists) gives fewer organs: the model here is kept
+      const src2 = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-bp3d-'));
+      for (const f of fs.readdirSync(src)) fs.copyFileSync(path.join(src, f), path.join(src2, f));
+      fs.writeFileSync(path.join(src2, 'isa_element_parts.txt'), fs.readFileSync(path.join(src, 'isa_element_parts.txt'), 'utf8').split('\n').filter(l => !/\tspleen\t/.test(l)).join('\n'));
+      let poorer = '';
+      try { blearn('anatomy', 'fetch', '--from', src2); } catch (e) { poorer = String(e.stderr || e.message); }
+      fs.rmSync(src2, { recursive: true, force: true });
+      assert(/kept that one/.test(poorer) && /spleen/.test(poorer) && fs.readFileSync(path.join(bhome, 'cache', 'anatomy', 'body.json'), 'utf8') === JSON.stringify(meta, null, 1), 'a poorer model replaced the one there: ' + poorer);
       const ids = meta.organs.map(o => o.id);
       for (const id of ['kidney-left', 'kidney-right', 'stomach', 'spleen', 'ventricles', 'skin', 'trachea', 'lung-left', 'lung-right', 'thyroid']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
       assert(meta.credit.license === 'CC BY 4.0' && /DBCLS|Database Center/.test(meta.credit.by), 'the credit');
@@ -9086,6 +9099,19 @@ async function main() {
       st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
       assert(st.problems.some(p => /no such term/.test(p)) && st.problems.some(p => /no organ "nowhere"/.test(p)), 'problems: ' + st.problems);
       assert(/anatomy\.json.*no such term/.test(blearn('check', 'body')), 'bin/learn check says nothing of anatomy.json');
+      // a link that is not a list counts for nothing and is reported (the page and status work out coverage from it: a throw
+      // there left the page on "Loading"); a chapter's skill counts as the mean of its skills, as the page reckons it
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...links, terms: { spleen: 'kidney' }, skills: { spleen: ['1'], skull: '1.1' } }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.problems.some(p => /terms\.spleen should be a list/.test(p)) && st.problems.some(p => /skills\.skull should be a list/.test(p)) && st.covered.includes('spleen') && !st.covered.includes('skull'), 'not lists: ' + JSON.stringify(st));
+      // JSON that doesn't parse: the file is there (no "init"), its problem is said, --mark doesn't write over it
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), '{ "terms": ');
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.has && st.problems.some(p => /^anatomy\.json:/.test(p)), 'bad JSON: ' + JSON.stringify(st));
+      let markErr = '';
+      try { blearn('anatomy', 'status', 'body', '--mark'); } catch (e) { markErr = String(e.stderr || e.message); }
+      assert(/anatomy\.json/.test(markErr) && !/anatomy init/.test(markErr), '--mark on a bad anatomy.json: ' + markErr);
+      assert(fs.readFileSync(path.join(tdir, 'anatomy.json'), 'utf8') === '{ "terms": ', 'mark wrote over a bad anatomy.json');
       fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(links));
       // the server sends the model gzipped to whoever takes it
       const r = await fetch(B + '/anatomy/body.bin', { headers: { 'accept-encoding': 'gzip' } });
@@ -9127,6 +9153,29 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-mode [data-mode="all"]').classList.contains('on') && [...document.querySelectorAll('.body-organ')].some(b => b.dataset.organ === 'spleen' && !b.classList.contains('fog'))`, { timeout: 6000 });
       assert(await page.eval(`window.__bodyCanvas === document.querySelector('.body-canvas')`), 'the picture was rebuilt for a glossary change');
       await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(200);
+      // the browser takes the GPU back (a phone short of memory): the picture says so, and comes back drawn when it is given back
+      await page.eval(`(() => { const c = document.querySelector('.body-canvas'); window.__lostCanvas = c; window.__lose = c.getContext('webgl').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()`);
+      await page.waitFor(`!!document.querySelector('.body-stage .body-lost')`, { timeout: 4000 });
+      await page.eval(`window.__lose.restoreContext()`);
+      await page.waitFor(`document.querySelector('.body-canvas') && document.querySelector('.body-canvas') !== window.__lostCanvas && !document.querySelector('.body-lost')`, { timeout: 4000 });
+      await sleep(300);
+      assert(await drawn() > 0, 'nothing drawn after the GPU came back');
+      // the tab drawn again while the model loads (a message arriving, the learner going back and forth): no WebGL
+      // context is left behind for a picture no one sees (each one holds GPU memory, and a page gets only ~16)
+      await page.eval(`(() => { const get = HTMLCanvasElement.prototype.getContext; window.__getContext = get; window.__gls = [];
+        HTMLCanvasElement.prototype.getContext = function (k, o) { const g = get.call(this, k, o); if (k === 'webgl' && g && !window.__gls.some(x => x[1] === g)) window.__gls.push([this, g]); return g; };
+        const tab = id => document.querySelector('.view .tab[data-tab="' + id + '"]').click();
+        tab('cheatsheet'); tab('body'); tab('cheatsheet'); tab('body'); })()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0 && document.querySelector('.body-canvas')`, { timeout: 8000 });
+      await sleep(2600);
+      const gls = await page.eval(`window.__gls.map(([c, g]) => ({ on: c.isConnected, lost: g.isContextLost() }))`);
+      assert(gls.length >= 1 && gls.filter(x => !x.lost).length === 1 && gls.every(x => x.on || x.lost), 'WebGL contexts left behind: ' + JSON.stringify(gls));
+      // no WebGL at all: the picture says so, the list and the cards still work, nothing thrown
+      await page.eval(`HTMLCanvasElement.prototype.getContext = function (k, o) { return /webgl/.test(k) ? null : window.__getContext.call(this, k, o); }; document.querySelector('.view .tab[data-tab="cheatsheet"]').click(); document.querySelector('.view .tab[data-tab="body"]').click()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      const noGl = await page.eval(`(() => { document.querySelector('.body-organ[data-organ="stomach"]').click(); return { msg: document.querySelector('.body-stage')?.innerText || '', canvas: !!document.querySelector('.body-stage canvas'), card: !document.querySelector('.body-card').hidden }; })()`);
+      await page.eval(`HTMLCanvasElement.prototype.getContext = window.__getContext`);
+      assert(/cannot draw 3D/.test(noGl.msg) && !noGl.canvas && noGl.card, 'without WebGL: ' + JSON.stringify(noGl));
       // a phone: the picture first, the card under it, not over it
       await page.phone(390, 844);
       await page.nav(`${B}/#/body/notebook/body`, 2000);

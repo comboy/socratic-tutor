@@ -56,10 +56,14 @@ export function bodyTab(el) {
   const box = h('div', { class: 'body-page' });
   el.append(box);
   box.append(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
-  loadModel().then(m => draw(box, m), e => box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))));
+  // (an error in drawing as well as in loading is said, not left as "Loading" for ever)
+  loadModel().then(m => draw(box, m)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
 }
 
 function draw(box, model) {
+  // the page was drawn again while the model loaded (a message arrived, the learner moved on): this
+  // box is gone, and a viewer made for it would hold a WebGL context no one sees
+  if (!box.isConnected) return;
   if (!model) {
     box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'sheet-pad' },
       h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 2 MB kept):') }),
@@ -97,10 +101,19 @@ function draw(box, model) {
     h('div', { class: 'body-main' }, stage, card, side), credits));
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
-  try { viewer = createViewer(canvas, meta, model.buf, { background: () => css('--well') || '#f3f1ed' }); } catch (e) { viewer = null; console.warn('body viewer:', e); }
-  if (!viewer) { stage.replaceChildren(h('div', { class: 'empty-row', text: t('This browser cannot draw 3D (WebGL is off or missing).') })); }
+  let failed = null;
+  try { viewer = createViewer(canvas, meta, model.buf, { background: () => css('--well') || '#f3f1ed' }); } catch (e) { viewer = null; failed = e; console.warn('body viewer:', e); }
+  if (!viewer) stage.replaceChildren(h('div', { class: 'empty-row', text: failed ? t('Could not draw the body: ') + failed.message : t('This browser cannot draw 3D (WebGL is off or missing).') }));
   const v = viewer;
-  watch = setInterval(() => { if (!canvas.isConnected) { clearInterval(watch); if (viewer === v) { v?.destroy(); viewer = null; } } }, 2000);
+  // (this timer's own viewer, whichever is the current one: one left behind would keep its GPU memory)
+  const timer = setInterval(() => { if (!canvas.isConnected) { clearInterval(timer); v?.destroy(); if (viewer === v) viewer = null; } }, 2000);
+  watch = timer;
+  // a phone may take the GPU back (memory, the app in the background): the picture goes blank, so
+  // it says so, and draws itself again when the browser gives the GPU back
+  v?.onLost(() => {
+    tip.hidden = true;
+    stage.append(h('div', { class: 'empty-row body-lost', text: t('The 3D picture was put away by the browser (it needed the memory). It comes back by itself; or open the tab again.') }));
+  }, () => { if (canvas.isConnected) draw(box, model); });
 
   // what each organ looks like now
   const shown = o => systemsOf(o).some(s => !off.has(s));

@@ -1588,6 +1588,7 @@ button.mp-ch-h, a.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover, a.mp-ch-h:h
 .body-canvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; outline: none; }
 .body-canvas:active { cursor: grabbing; }
 .body-tip { position: absolute; pointer-events: none; padding: 2px 7px; border-radius: 4px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); font-size: 12px; color: var(--fg-strong); white-space: nowrap; }
+.body-lost { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; padding: 24px; text-align: center; background: var(--well); }
 .body-side { border-left: 1px solid var(--line); overflow: auto; height: min(76vh, 900px); min-height: 380px; background: var(--card); }
 .body-sum { padding: 8px 12px; border-bottom: 1px solid var(--line-soft); }
 .body-sys { border-bottom: 1px solid var(--line-soft); }

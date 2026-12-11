@@ -33,6 +33,9 @@ const CREDIT = {
   changes: 'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).',
 };
 const MAX_FILE = 30e6, MAX_VERTS = 2e6;   // one OBJ inside the zip; anything bigger is not what we asked for
+// all the OBJs read, uncompressed (they are held in memory until parsed): BodyParts3D 4.0's 1,463 parts
+// come to 218 MB (2026-12-11; the biggest 14.5 MB), so a source that inflates to more is not it
+const MAX_TOTAL = 1e9;
 
 const cacheDir = () => path.join(S.ROOT, 'cache', 'anatomy');
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
@@ -99,9 +102,9 @@ async function zipIndex(src, shape = /^FJ\d+M?\.obj$/) {
   return out;
 }
 // The entries' bytes, uncompressed: neighbours in the archive are fetched in one request.
-async function zipRead(src, entries, onProgress) {
+async function zipRead(src, entries, onProgress, { max = MAX_TOTAL } = {}) {
   const list = [...entries].sort((a, b) => a[1].at - b[1].at), out = new Map();
-  let done = 0;
+  let done = 0, total = 0;
   for (let i = 0; i < list.length;) {
     let j = i, end = list[i][1].at + list[i][1].csize + 30 + 600;
     while (j + 1 < list.length && list[j + 1][1].at - end < 200e3 && end - list[i][1].at < 8e6) { j++; end = list[j][1].at + list[j][1].csize + 30 + 600; }
@@ -114,6 +117,7 @@ async function zipRead(src, entries, onProgress) {
       if (raw.length !== e.csize) throw new Error(`zip entry ${id} cut short`);
       const data = e.method === 0 ? raw : e.method === 8 ? zlib.inflateRawSync(raw, { maxOutputLength: MAX_FILE }) : null;
       if (!data) throw new Error(`zip entry ${id}: unknown compression ${e.method}`);
+      if ((total += data.length) > max) throw new Error(`the part files come to more than ${Math.round(max / 1e6)} MB uncompressed: not the BodyParts3D this was made for`);
       out.set(id, data);
       done++;
     }
@@ -386,7 +390,7 @@ function assign(lists, ORGANS) {
   }
   return by;
 }
-async function build({ from = SOURCE, log = () => {} } = {}) {
+async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   const C = require('../web/js/anatomy.js');
   const t0 = Date.now();
   log(`reading the parts lists from ${from}`);
@@ -437,6 +441,13 @@ async function build({ from = SOURCE, log = () => {} } = {}) {
   }
   const order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
   organs.sort((a, b) => order.get(a.id) - order.get(b.id));
+  // a source that changed under its address (LATEST/: new lists, new names) gives fewer organs, not an
+  // error: the model already here is not replaced by a poorer one without being asked
+  const prev = model();
+  if (prev && !force && organs.length < (prev.organs?.length || 0)) {
+    const lost = prev.organs.map(o => o.id).filter(id => !organs.some(o => o.id === id));
+    throw new Error(`this build has ${organs.length} organs, the model in ${cacheDir()} has ${prev.organs.length} (missing now: ${lost.join(', ')}): kept that one. The source may have changed; --force writes the new one`);
+  }
   const r = writeModel(cacheDir(), organs, { built: new Date().toISOString(), source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0' } });
   log(`wrote ${r.organs} organs, ${r.triangles} triangles, ${(r.bytes / 1e6).toFixed(2)} MB to ${cacheDir()} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   return r;
@@ -449,18 +460,22 @@ const linksPath = slug => path.join(S.topicDir(slug), 'anatomy.json');
 function topicState(slug) {
   const C = require('../web/js/anatomy.js');
   const meta = S.loadTopicMeta(slug), glossary = S.readGlossary(slug);
-  const levelOf = id => S.findSkill(meta, id)?.level ?? null;
+  // a skill's level as the page reckons it (web/js/util.js levelOf): a skill with children is the
+  // mean of theirs, so a link to a chapter counts the same here and in the Body tab
+  const avg = s => (s.children?.length ? s.children.reduce((a, c) => a + avg(c), 0) / s.children.length : Number(s.level || 0));
+  const levelOf = id => { const s = S.findSkill(meta, id); return s ? avg(s) : null; };
   let links = null, problems = [];
-  if (fs.existsSync(linksPath(slug))) { try { links = JSON.parse(fs.readFileSync(linksPath(slug), 'utf8')); } catch (e) { problems.push(`anatomy.json: ${e.message}`); } }
+  const has = fs.existsSync(linksPath(slug));   // (one that doesn't parse is there all the same: its problem says so)
+  if (has) { try { links = JSON.parse(fs.readFileSync(linksPath(slug), 'utf8')); } catch (e) { problems.push(`anatomy.json: ${e.message}`); } }
   problems = problems.concat(C.linkProblems(links, glossary, id => !!S.findSkill(meta, id)));
   const cov = C.coverage(glossary, levelOf, links);
   const covered = C.ORGANS.filter(o => cov[o.id].covered && !o.context).map(o => o.id);
-  const seen = new Set(links?.seen || []);
+  const seen = new Set(Array.isArray(links?.seen) ? links.seen : []);
   // glossary terms that name a body part no organ takes: a link to add, or a part the model lacks
   const used = new Set(Object.values(cov).flatMap(c => [...c.terms, ...c.related]).map(e => e.term));
   const PART = /\b(gland|artery|arteries|vein|veins|nerve|nerves|valve|bone|duct|node|organ|muscle|lobe|cortex|medulla|sinus|vessel|tract|cord|lung|heart|kidney|liver|brain|bowel|intestine|stomach|bladder|spleen|thymus|pancreas|trachea|diaphragm|atrium|ventricle|aorta|cava)s?\b/i;
   const unplaced = glossary.filter(e => PART.test(e.term) && !used.has(e.term)).map(e => e.term);
-  return { slug, has: !!links, links, problems, cov, covered, fresh: covered.filter(id => !seen.has(id)), unplaced };
+  return { slug, has, links, problems, cov, covered, fresh: covered.filter(id => !seen.has(id)), unplaced };
 }
 // anatomy.json for a topic that has none: links from its map's nodes whose label names an organ
 // ("Lungs" with skill 2.5 -> both lungs), so its skills count too; the rest is the maintenance run's to add
@@ -480,7 +495,8 @@ function init(slug) {
 function mark(slug) {
   const st = topicState(slug);
   if (!st.has) throw new Error(`${slug} has no anatomy.json (bin/learn anatomy init ${slug})`);
-  st.links.seen = [...new Set([...(st.links.seen || []), ...st.covered])];
+  if (!st.links || typeof st.links !== 'object' || Array.isArray(st.links)) throw new Error(`${slug}/anatomy.json: ${st.problems.join('; ') || 'not an object'}`);
+  st.links.seen = [...new Set([...(Array.isArray(st.links.seen) ? st.links.seen : []), ...st.covered])];
   S.writeJSON(linksPath(slug), st.links);
   return st.fresh;
 }

@@ -135,7 +135,7 @@ bin/learn test [--only text] [--headed] [--keep] [--real]   acceptance tests (fi
                                          headless Chrome; --real also renders your topics, read-only)
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
-bin/learn anatomy fetch [--from dir|url] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs
+bin/learn anatomy fetch [--from dir|url] [--force] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs
                                          the body in 3D (Notebook → Body): the model, fetched once into the data home's cache/
                                          (BodyParts3D, CC BY 4.0), and per topic the organs its lessons covered (anatomy.json;
                                          kept by the maintenance run, not the tutor)
@@ -1719,14 +1719,14 @@ show it: ![caption](media:${r.name})${r.width > 600 ? `   (or media:${r.name}?w=
 // the data home's cache, and per topic the organs its lessons have covered. Kept by the maintenance
 // run, not the tutor (docs/jobs/maintain.md).
 commands.anatomy = async () => {
-  const spec = { topic: 'string', from: 'string', mark: 'bool', json: 'bool' };
-  const f = noStrayFlags(flags(argv, spec), spec, 'anatomy fetch [--from dir|url] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs');
+  const spec = { topic: 'string', from: 'string', mark: 'bool', json: 'bool', force: 'bool' };
+  const f = noStrayFlags(flags(argv, spec), spec, 'anatomy fetch [--from dir|url] [--force] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs');
   const A = require('../app/anatomy');
   const C = require('../web/js/anatomy.js');
   const sub = f._.shift() || 'status';
   if (sub === 'fetch') {
     S.ensureHome(); S.ignoreLine('cache/');
-    const r = await A.build({ from: f.from ? (/^https?:/.test(f.from) ? f.from.replace(/\/?$/, '/') : path.resolve(f.from)) : A.SOURCE, log: m => console.log(m) });
+    const r = await A.build({ from: f.from ? (/^https?:/.test(f.from) ? f.from.replace(/\/?$/, '/') : path.resolve(f.from)) : A.SOURCE, log: m => console.log(m), force: f.force });
     console.log(`The Body tab of the Notebook shows it now (topics with an anatomy.json). Credit: ${A.CREDIT.text}.`);
     return r;
   }
