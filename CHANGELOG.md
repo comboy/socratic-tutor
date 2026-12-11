@@ -23,6 +23,10 @@ history has the details.
   follow ("context"), shows no level for them, and can show All, To learn or For context.
 - **The cheat sheet's Archive.** What the sheet drops once you know it well is kept under it,
   folded, left off the printed sheet, with its own Print.
+- **Corrections reach the wiki.** When a lesson is corrected, the tutor is told which wiki pages,
+  glossary cards or cheat-sheet lines still say the old thing, and the wiki review lists them first.
+- **A Codex tutor waiting for you** checks in about once an hour instead of every minute, which uses
+  far less of your ChatGPT allowance, with no slower replies.
 - **Fewer questions on things only mentioned.** The tutor is warned when a question leans on
   something given only in passing (a clause in a table), and reminded to give every new name a
   glossary card, not only the bold ones.
