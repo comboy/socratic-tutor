@@ -19,6 +19,12 @@ model; doesn't teach.
    a term used loosely, a prerequisite that keeps tripping them), `review` notes for things
    worth re-testing, and close notes the sessions resolved (`bin/learn note done`). Be specific
    and cite message ids. Check the existing notes first: a duplicate splits the evidence in two.
+   The snapshot's "kept" line per topic (web/js/kept.js; the learner sees the same count on the
+   Progress page) says how answers went when a question came half a day or more after the
+   lesson, which skills' last such check missed, and which taught skills never had one: a skill
+   passed only in the sitting that taught it is unchecked, not known, and a `review` note there is
+   worth more than another on a skill already passed on a later day (method.md, "Once shown, it's
+   known").
 2. **Knowledge across topics** (`data/learner/knowledge.md`): update the islands of solid
    knowledge, shaky foundations (e.g. maths the learner keeps needing), connections between
    topics worth making, and suggested topics with the reason. Keep it short, one line per item,

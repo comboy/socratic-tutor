@@ -5,6 +5,10 @@ history has the details.
 
 ## 7–13 December 2026
 
+- **Is it sticking? "Kept" on the Progress page.** How your answers went when a question came
+  half a day or more after its lesson, the honest measure of what stays (most checks come minutes
+  after the explanation). Each skill in the table shows its marks, or "not yet" where nothing has
+  been asked that late, which is where reviews now go.
 - **Tap questions, calmer.** Every one has "I don't know" (counted as skipped, not wrong) and
   "Not sure". A pick is sent with Send, not a second tap. Words typed on a tap question make the
   app ask first whether they are your answer or a remark, so a remark no longer closes it.
