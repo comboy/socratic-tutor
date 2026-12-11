@@ -1167,7 +1167,7 @@ async function main() {
   const cardState = sel => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el && { live: el.classList.contains('live'), answered: el.classList.contains('answered'), multi: el.classList.contains('multi'),
     cards: [...el.querySelectorAll('.choice')].map(b => b.dataset.c + (b.classList.contains('on') ? '+on' : '') + (b.classList.contains('picked') ? '+picked' : '') + (b.classList.contains('right') ? '+right' : '') + (b.classList.contains('wrong') ? '+wrong' : '') + (b.disabled ? '' : '+live')).join(' '),
     send: el.querySelector('.choice-send')?.textContent || null }; })()`);
-  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px; on the phone only in the message), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
+  await test('choice question: options are cards in the message only, the box says the question in one line (a finger\'s size at 380 px), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     const before = journal().length;
     // refused: a key naming no option, an "[x]" in the text, one option, two keys for a pick-one question, a key with no question
@@ -1188,9 +1188,12 @@ async function main() {
     assert(learn('pending', 'demo').includes('rubric: the key is b) softmax, with $e^x$'), 'pending prints the key for the tutor');
     const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'demo', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
     assert(!sh.stdout.includes('key of') && /key of .*\nb\) softmax/.test(sh.stderr), 'show prints the key apart: ' + sh.stderr);
-    // drawn live in the conversation and above the box (it came by the live stream: the page was open)
-    const T = `[id="m-${q.id}"] .choices`, B = '#composer .box-q .choices';
-    await page.waitFor(`document.querySelectorAll('${T}.live .choice:not([disabled])').length === 3 && document.querySelectorAll('${B}.live .choice').length === 3`);
+    // drawn live in the conversation (it came by the live stream: the page was open); the box doesn't
+    // repeat the cards (#242: four options took half a 900 px window), it says the question in a line
+    const T = `[id="m-${q.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${T}.live .choice:not([disabled])').length === 3 && !document.querySelector('#composer .choices')`);
+    const line = await page.eval(`(() => { const l = document.querySelector('#composer .box-q1'); const r = l?.getBoundingClientRect(); return l && { text: l.innerText, h: Math.round(r.height), q: !!document.querySelector('#composer .box-q'), hideq: !!document.querySelector('#composer .hideq'), goq: !!document.querySelector('#composer .goq') }; })()`);
+    assert(line && line.text.trim() === 'Which one turns scores into probabilities?' && line.h <= 32 && !line.q && !line.hideq && line.goq, 'the box at the desk: ' + JSON.stringify(line));
     const seen = await page.eval(`import('/js/app.js').then(m => ({ html: document.documentElement.outerHTML, held: JSON.stringify(m.app.topic.journal) }))`);
     const got = [await api('/api/topic/demo'), await api(`/api/msg/demo/${q.id}`)].map(x => JSON.stringify(x)).join('\n');
     assert(!/answerKey/.test(seen.html + seen.held + got), 'the key reached the browser');
@@ -1215,8 +1218,7 @@ async function main() {
     await tap(`${T} .choice[data-c="a"]`);
     await tap(`${T} .choice[data-c="b"]`);
     c = await cardState(T);
-    const box = await cardState(B);
-    assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b' && box.cards === c.cards, JSON.stringify({ c, box }));
+    assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b', JSON.stringify(c));
     assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && /softmax/.test(document.querySelector('#composer .pick-chip').textContent)`), 'the box says the pick');
     await page.shot('choice-picked');
     // a line of why in the box; a second tap on the same card sends nothing (#215: a slip of the
@@ -1341,14 +1343,14 @@ async function main() {
     assert(k2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["a","c"]', k2.stderr);
     assert(!JSON.stringify(await api('/api/topic/demo')).includes('answerKey'), 'the corrected key reached the browser');
     await page.eval(`(() => { const t = document.querySelector('#answerBox'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } })()`);
-    // the defaults (one box, one conversation): picked above the box, sent with its Send; the pick
+    // the defaults (one box, one conversation): picked in the message, sent with the box's Send; the pick
     // can be taken back, and then what is typed goes alone
     await page.eval(`localStorage['learn:oneBox'] = 'true'; localStorage['learn:threadsView'] = '"one"'`);
     try {
       await page.nav(`${BASE}/#/demo/learn`, 900);
       choicePost(':::question\nOne box: which?\n- [ ] first\n- [ ] second\n:::', '--key', 'a');
-      const q6 = journal().at(-1), B = '#composer .box-q .choices';
-      await page.waitFor(`document.querySelectorAll('${B}.live .choice').length === 2 && document.querySelectorAll('[id="m-${q6.id}"] .choices.live .choice').length === 2`);
+      const q6 = journal().at(-1), B = `[id="m-${q6.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${B}.live .choice').length === 2 && /One box: which\\?/.test(document.querySelector('#composer .box-q1')?.textContent || '')`);
       await tap(`${B} .choice[data-c="b"]`);
       assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && !!document.querySelector('#pickClear')`), 'the one box says the pick');
       await page.click('#pickClear');

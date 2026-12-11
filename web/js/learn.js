@@ -1377,11 +1377,14 @@ function hideComposer() {
   drawComposer();
   document.activeElement?.blur?.();
 }
-// the box is drawn for the layout when a choice question is open (phoneChoice): drawn again then when the window crosses the phone's
-// width (app.js layoutChanged sets html.phone)
+// the box is drawn for the layout when a choice question is open (choiceQ: its one line is the
+// desk's) or the question is shown by default (qCollapsed: hidden on a phone): drawn again when the
+// window crosses the phone's width (app.js layoutChanged sets html.phone)
 let drawnPhone = phoneLayout();
-new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && choiceOf(curPending()?.text || '')) drawComposer(true); } })
+new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && curPending()) drawComposer(true); } })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+// The words of a choice question without its options, on one line (n: at most so many characters)
+const choiceStem = (q, n) => plain((questionText(q.text) || q.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), n);
 function drawComposer(keepFocus) {
   if (!composer) return;
   if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
@@ -1403,6 +1406,7 @@ function drawComposer(keepFocus) {
   if (hidden) { composer.replaceChildren(h('div', { class: 'composer-corner' }, welcomeBack(), h('div', { class: 'corner-row' }, trackBar, cornerButtons(pend)))); return; }
 
   const qtext = pend ? questionText(pend.text) : null;
+  const qCollapsed = store.get('qcollapsed', false);
   const wd = pend && app.d.withdrawn?.get(pend.id);   // the draft's question was withdrawn after it was begun (curPending)
   // One draft per thread and mode, whatever question the box points at: the text in the box never
   // changes because the target did. (It used to be kept per review question, so a question
@@ -1499,12 +1503,15 @@ function drawComposer(keepFocus) {
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
-  // On the phone a choice question isn't repeated above the box: its cards stand whole in the
-  // conversation right above, with their Send, and the copy here was cut to a fifth of the screen,
-  // so the learner kept hiding it to reach the cards ("I fight with trying to hide questions
-  // scrolling to choices which don't always fit", #225). "Go to question" brings them into view.
-  const phoneChoice = !!(pend && mode === 'answer' && phoneLayout() && choiceOf(pend.text));
-  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) && !phoneChoice ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
+  // A choice question isn't repeated above the box: its cards stand whole in the conversation
+  // right above, with their Send, "Not sure" and "I don't know". On the phone the copy here was cut
+  // to a fifth of the screen, so the learner kept hiding it to reach the cards ("I fight with trying
+  // to hide questions scrolling to choices which don't always fit", #225); at the desk four options
+  // took half a 900 px window, the conversation left 370 px (#242, decision 11). So the box says the
+  // question in one line (at the desk; the phone's header is enough there), "Go to question" brings
+  // the cards into view, and "Your pick" says what Send sends.
+  const choiceQ = !!(pend && mode === 'answer' && choiceOf(pend.text));
+  const qBody = pend && mode === 'answer' && !qCollapsed && !choiceQ ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
   if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
   const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
@@ -1577,12 +1584,11 @@ function drawComposer(keepFocus) {
   const askRow = asking ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Answer or remark?') },
     h('div', { class: 'ca-text' }, askPick
       ? h('b', { text: askPick.extra.idk ? t('Send “I don’t know” with these words?') : t('Send {pick} with these words as your why?', { pick: askPick.label }) })
-      : h('b', { text: t('Are these words your answer to “{q}”?', { q: plain((questionText(pend.text) || pend.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), 70) }) }),
+      : h('b', { text: t('Are these words your answer to “{q}”?', { q: choiceStem(pend, 70) }) }),
       h('span', { text: askPick ? t(' Or ask first: the words go to the tutor, your pick waits and the question stays open.') : t(' Or a remark: the words go to the tutor and the question stays open for a pick.') })),
     h('div', { class: 'ca-btns' },
       h('button', { type: 'button', class: 'btn btn-primary ca-answer', onclick: () => sendIt('answer'), ...keepKeys }, askPick ? (askPick.extra.idk ? t('Send: I don’t know') : t('Send {pick}', { pick: askPick.label })) : t('Yes, my answer')),
       h('button', { type: 'button', class: 'btn btn-ask ca-remark', onclick: () => sendIt('remark'), ...keepKeys }, askPick ? t('Ask first') : t('No, a remark')))) : null;
-  const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
   const regions = [
     h('div', { class: 'box-h' },
@@ -1594,9 +1600,9 @@ function drawComposer(keepFocus) {
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
-      pend && (mode !== 'answer' || qCollapsed || phoneChoice) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
+      pend && (mode !== 'answer' || qCollapsed || choiceQ) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
       // (on a phone its eye alone, so the header is one row at 390 px: phone.css, #234)
-      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
+      pend && mode === 'answer' && !choiceQ ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
         icon(qCollapsed ? 'eye' : 'eyeoff'), h('span', { class: 'hq-label', text: qCollapsed ? t('Show question') : t('Hide question') })) : null,
       h('button', { class: 'icon-btn hide-composer', id: 'hideComposer', title: t('Hide the input in the corner, for reading  (Esc · a / q bring it back)'), onclick: hideComposer }, icon('chevd'))),
     // the question is shown only while answering it: an Ask is about something else, and the
@@ -1606,7 +1612,11 @@ function drawComposer(keepFocus) {
       h('span', { class: 'badge badge-withdrawn', text: t('withdrawn') }),
       h('span', { class: 'qw-text', text: t('The tutor withdrew this question after you began your answer{note}. Sent, it still goes to this question.', { note: wd.note ? ` (${wd.note})` : '' }) }),
       qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: t('Your text stays; it then answers the question that is open now'), onclick: () => pickQuestion(curOpen(qs).id, false) }, t('Answer the open question instead')) : null) : null,
-    pend && mode === 'answer' && !qCollapsed && !phoneChoice ? h('div', { class: 'box-q', 'data-q': pend.id },
+    // (a choice question at the desk: its words, one line; the cards are in the message, Go to question)
+    choiceQ && !phoneLayout() ? h('div', { class: 'box-q1', 'data-q': pend.id, title: choiceStem(pend, 400) },
+      mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null,
+      h('span', { class: 'box-q1-t', text: choiceStem(pend, 200) })) : null,
+    pend && mode === 'answer' && !qCollapsed && !choiceQ ? h('div', { class: 'box-q', 'data-q': pend.id },
       h('button', { class: 'q-jump', id: 'qJump', title: t('Scroll the conversation back to the message that asked this'), onclick: () => revealQuestion(pend.id) }, icon('up'),
         mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null, h('span', { text: t('in the conversation') })),
       qBody) : null,
