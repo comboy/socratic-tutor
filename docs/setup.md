@@ -44,8 +44,9 @@ stay on `"agent"` (Claude by default) unless `"jobAgent"` says otherwise, and `"
 only to the agent named by `"agent"`. Each tutor message records the agent and model that wrote
 it (the tooltip on its time; the System page shows the session's). `bin/learn doctor` checks the
 CLI, its login and, for Codex, whether its sandbox can start: on Ubuntu 24.04 it can't (AppArmor
-restricts the user namespaces its bwrap needs), and then `"tutorPermissionMode": "full"` runs
-Codex without a sandbox, a choice for the person whose machine it is. Gemini always runs with
+restricts the user namespaces its bwrap needs), and then `"tutorPermissionMode": { "codex": "full" }`
+runs a Codex tutor without a sandbox (a Claude tutor keeps its own mode), a choice for the person
+whose machine it is. Gemini always runs with
 `--approval-mode yolo`, its only unattended mode. Neither has a context meter here, so the tutor
 is replaced after `"handoffMessages"` (80) messages instead.
 The listen address and port are `"host"` and `"port"` (below, "Running on a server").

@@ -665,7 +665,10 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `--approve-for-me` (its automatic reviewer instead of a person); `"full"` runs it without
   sandbox or approvals, for a machine where the sandbox can't start (`bin/learn doctor` tries
   it). Gemini CLI: `"yolo"` (every action allowed: its other modes stop for a person at each
-  shell command), or another `--approval-mode`.
+  shell command), or another `--approval-mode`. Each CLI has its own modes, so a mode can be set
+  per agent with an object: `"tutorPermissionMode": { "codex": "full" }` takes the sandbox off a
+  Codex tutor only, and a Claude tutor keeps `"auto"` (an agent the object doesn't name gets
+  `"auto"`, or its own default).
 
 
 ### pages/<name>.md (optional)

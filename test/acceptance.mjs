@@ -2540,6 +2540,9 @@ async function main() {
       assert(c.fg && !c.fgc, 'an agent other than Claude is told it may run wait in the foreground, Claude is not');
       const f = q({ tutorAgent: 'codex', tutorModel: 'gpt-y', tutorPermissionMode: 'full' }, `return [A.agent('tutor').interactive({ prompt: 'P', model: A.modelFor('tutor') }), A.modelFor('tutor')]`);
       assert(f[0].includes('--dangerously-bypass-approvals-and-sandbox') && !f[0].includes('--approve-for-me') && f[1] === 'gpt-y', 'codex without its sandbox, tutorModel: ' + JSON.stringify(f));
+      // per agent (#238): Codex without its sandbox, a Claude tutor still in auto mode
+      const pa = q({ tutorPermissionMode: { codex: 'full' } }, `return [A.agent('tutor', 'codex').interactive({ prompt: 'P' }), A.agent('tutor').interactive({ kind: 'fresh', id: 'x', prompt: 'P' }), A.agent('tutor', 'gemini').interactive({ prompt: 'P' }), A.agent('tutor', 'codex').sandboxProblem()]`);
+      assert(pa[0].includes('--dangerously-bypass-approvals-and-sandbox') && pa[1].join(' ').includes('--permission-mode auto') && pa[2].join(' ').includes('--approval-mode yolo') && pa[3] === null, 'per-agent permission mode: ' + JSON.stringify(pa));
       const g = q({ jobAgent: 'gemini' }, `return [A.agent('tutor').name, A.agent('job').interactive({ prompt: 'P' }), A.agent('job').headless({ prompt: 'P' })]`);
       assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
       const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);

@@ -27,7 +27,10 @@ const S = require('./store');
 // mode by default: it allows ordinary work (any tool, e.g. building a visualization) and blocks
 // risky actions, without asking. Config: "tutorPermissionMode" / "jobPermissionMode" pick another
 // mode, "tutorTools" / "jobTools" add an --allowedTools list, "tutorPermissions": "ask" leaves
-// the tutor to Claude Code's own settings.
+// the tutor to Claude Code's own settings. A mode can be given per agent, as an object:
+// "tutorPermissionMode": { "codex": "full" } runs a Codex tutor without its sandbox while a Claude
+// tutor keeps "auto" (#238: each CLI has its own modes, and a machine where Codex's sandbox can't
+// start shouldn't take Claude's guard away with it).
 function perms(mode, tools) {
   return [...(mode ? ['--permission-mode', mode] : []), ...(tools?.length ? ['--allowedTools', ...tools] : [])];
 }
@@ -69,7 +72,7 @@ const claude = {
     const lean = S.config().agentMcp ? [] : ['--strict-mcp-config'];
     const sess = kind === 'resume' ? (resumeId ? ['--resume', resumeId] : ['--continue']) : ['--session-id', id];
     const c = S.config();
-    const p = c.tutorPermissions === 'ask' ? [] : perms(c.tutorPermissionMode || 'auto', c.tutorTools);
+    const p = c.tutorPermissions === 'ask' ? [] : perms(modeOf('tutor', 'claude'), c.tutorTools);
     // "--" ends the options: --allowedTools takes any number of values and would swallow the prompt.
     return [...sess, ...modelArgs(model), ...lean, ...p, '--', prompt];
   },
@@ -78,7 +81,7 @@ const claude = {
   // the final message is the `result` event's text, the same text plain output would print.
   headless({ prompt, id, model }) {
     const c = S.config();
-    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(c.jobPermissionMode || 'auto', c.jobTools),
+    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(modeOf('job', 'claude'), c.jobTools),
       ...(c.agentMcp ? [] : ['--strict-mcp-config'])];
   },
   progress: opts => streamReader(opts),
@@ -101,20 +104,24 @@ const claude = {
 // outside the code checkout they run in.
 const inside = (p, dir) => { const r = path.relative(dir, p); return !r.startsWith('..') && !path.isAbsolute(r); };
 const dataDirs = () => [S.ROOT, ...(S.LEARNER_OUTSIDE ? [S.LEARNER] : [])].map(d => S.realish(d)).filter(d => !inside(d, S.realish(S.CODE)));
-// the permission mode a side asks for (config "tutorPermissionMode" / "jobPermissionMode")
-const modeOf = role => { const c = S.config(); return String((role === 'job' ? c.jobPermissionMode : c.tutorPermissionMode) || 'auto'); };
+// the permission mode a side asks for of an agent (config "tutorPermissionMode" / "jobPermissionMode":
+// one mode for whatever agent runs that side, or { "<agent>": mode } per agent, the rest on "auto")
+const modeOf = (role, name) => {
+  const c = S.config(), m = role === 'job' ? c.jobPermissionMode : c.tutorPermissionMode;
+  return String((m && typeof m === 'object' ? m[name] : m) || 'auto');
+};
 const FULL = /^(full|bypass|bypassPermissions|yolo|danger-full-access)$/i;
 const readText = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 
 // Codex (OpenAI's CLI; flags as of codex-cli 0.171). Permissions: by default its workspace-write
 // sandbox with network on (for the local server) and --approve-for-me, which sends what the
 // sandbox would stop to Codex's automatic reviewer instead of a person: the nearest thing to
-// Claude Code's auto mode. "full" (tutorPermissionMode / jobPermissionMode) runs it without a
-// sandbox or approvals, for machines where the sandbox can't start: on Ubuntu 24.04 its bwrap
-// fails ("setting up uid map: Permission denied"), so every command fails; `bin/learn doctor`
-// tries the sandbox and says so (2026-12-10).
+// Claude Code's auto mode. "full" (tutorPermissionMode / jobPermissionMode, best per agent:
+// { "codex": "full" }) runs it without a sandbox or approvals, for machines where the sandbox can't
+// start: on Ubuntu 24.04 its bwrap fails ("setting up uid map: Permission denied"), so every
+// command fails; `bin/learn doctor` tries the sandbox and says so (2026-12-10).
 function codexPerms(role) {
-  return FULL.test(modeOf(role)) ? ['--dangerously-bypass-approvals-and-sandbox']
+  return FULL.test(modeOf(role, 'codex')) ? ['--dangerously-bypass-approvals-and-sandbox']
     : ['--approve-for-me', '-c', 'sandbox_workspace_write.network_access=true'];   // (--approve-for-me sets the sandbox: with -s it is refused)
 }
 const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.codex');
@@ -131,7 +138,7 @@ const codex = {
   modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
   // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
   sandboxProblem(role = 'tutor') {
-    if (FULL.test(modeOf(role))) return null;
+    if (FULL.test(modeOf(role, 'codex'))) return null;
     const r = require('child_process').spawnSync(this.cmd(), ['sandbox', '-c', 'sandbox_mode="workspace-write"', '-c', 'sandbox_workspace_write.network_access=true', 'true'], { encoding: 'utf8', timeout: 20000, cwd: S.CODE });
     if (r.error || r.status === 0) return null;   // (not found: the check above says so; a codex without `sandbox`: can't tell)
     const why = `${r.stderr || ''}${r.stdout || ''}`.trim().split('\n').pop();
@@ -143,7 +150,7 @@ const codex = {
 // at every shell command for a person, so the tutor runs in "yolo" (every action allowed; set
 // tutorPermissionMode to another --approval-mode to change it). --skip-trust: an untrusted folder
 // would otherwise stop at a question in a terminal nobody watches.
-const geminiMode = role => { const m = modeOf(role); return /^(default|auto_edit|plan|yolo)$/.test(m) ? m : 'yolo'; };
+const geminiMode = role => { const m = modeOf(role, 'gemini'); return /^(default|auto_edit|plan|yolo)$/.test(m) ? m : 'yolo'; };
 const gemini = {
   name: 'gemini',
   cmd: () => process.env.LEARN_GEMINI || 'gemini',
