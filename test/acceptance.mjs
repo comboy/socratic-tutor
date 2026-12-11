@@ -2543,6 +2543,9 @@ async function main() {
       // per agent (#238): Codex without its sandbox, a Claude tutor still in auto mode
       const pa = q({ tutorPermissionMode: { codex: 'full' } }, `return [A.agent('tutor', 'codex').interactive({ prompt: 'P' }), A.agent('tutor').interactive({ kind: 'fresh', id: 'x', prompt: 'P' }), A.agent('tutor', 'gemini').interactive({ prompt: 'P' }), A.agent('tutor', 'codex').sandboxProblem()]`);
       assert(pa[0].includes('--dangerously-bypass-approvals-and-sandbox') && pa[1].join(' ').includes('--permission-mode auto') && pa[2].join(' ').includes('--approval-mode yolo') && pa[3] === null, 'per-agent permission mode: ' + JSON.stringify(pa));
+      // its commands get the LEARN_* variables through its own policy too: a shared app-server may run them without ours (2026-12-11)
+      const ce = q({ tutorAgent: 'codex' }, `return A.agent('tutor').interactive({ prompt: 'P', env: { LEARN_SESSION: 'S9' } })`);
+      assert(ce.includes('shell_environment_policy.set.LEARN_SESSION="S9"') && ce.includes(`shell_environment_policy.set.LEARN_HOME=${JSON.stringify(home)}`) && ce.some(a => /^shell_environment_policy\.set\.LEARN_PORT="\d+"$/.test(a)) && ce.at(-1) === 'P', 'codex env: ' + JSON.stringify(ce));
       const g = q({ jobAgent: 'gemini' }, `return [A.agent('tutor').name, A.agent('job').interactive({ prompt: 'P' }), A.agent('job').headless({ prompt: 'P' })]`);
       assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
       const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);
