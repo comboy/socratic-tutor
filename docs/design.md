@@ -150,7 +150,8 @@ a minimalist "modern web" page.
   opens the page; on the page it opens the away popover as usual, which has a line back to the
   page. Why: the owner doesn't read reports, wanted decisions "in the GUI", and asked for it not
   to be "a ticket system" (2026-12-03): so each decision is a few lines with the agent's
-  recommendation and one click (Yes / No / Not now, and an optional line), the answer goes back
+  recommendation and one click (its choices as the buttons, or Yes / No; Not now; and an optional
+  line, which Send sends alone when no button says it: #238), the answer goes back
   to the agents by itself (written on the feedback item it decides), and "Not now" takes it out
   of the count for three days instead of nagging. A fix has two ways to close, because the agents
   act differently on each: "Done" (they check it works and carry on) and "Dismiss" (they stop

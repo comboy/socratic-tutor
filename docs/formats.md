@@ -18,7 +18,7 @@ never contains any. Layout:
 | `topics/<slug>/pages/<name>.md` | wiki pages: a chapter's story, a worked example, an interactive walkthrough; `index.md` is the main page's lead | you; the wiki job edits (splits, merges, fog) |
 | `topics/<slug>/terms/<name>.md` | a glossary term's own article: what the learner knows about it | you, right after the reply that taught it; the wiki job edits |
 | `needs-you.md` | what only the learner can fix (a login, a permission), one `- [ ]` line per item; the UI shows the open ones on "Waiting on you" (the away button) | `bin/learn needs-you`; the learner closes items in the UI |
-| `questions.md` | decisions for the learner (format below); the UI shows the open ones on "Waiting on you" with Yes / No / Not now | `bin/learn ask-learner`; the learner answers in the UI |
+| `questions.md` | decisions for the learner (format below); the UI shows the open ones on "Waiting on you" with their options (or Yes / No), Not now, and Send for a line alone | `bin/learn ask-learner`; the learner answers in the UI |
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/wiki-read.json` | `{ "terms/dna.md": "<ISO time>", … }`: when an editor last read a page against the lessons and left it as it was; `bin/learn wiki` counts "since the page was written" from that time when it is later than the page's own (docs/jobs/wiki.md) | `bin/learn wiki <t> --read <file>…` |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
@@ -560,7 +560,7 @@ A checklist: `- [ ] 2026-11-21 (learner, llms · learn): text`. Continuation lin
 An item's number is the line it starts on (#105: line 105), so lines are never inserted or
 removed; notes are appended to the item's last line. `bin/learn feedback done <n> "what changed
 (commit)"` turns `- [ ]` into `- [x]` and adds ` → done: what changed (commit)`; the learner's
-answer to a decision about the item adds ` → learner, <date>: yes|no: their line (decision <k>)`.
+answer to a decision about the item adds ` → learner, <date>: yes|no|picked "<choice>"|replied: their line (decision <k>)`.
 
 ### questions.md
 
@@ -571,9 +571,13 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
 - [ ] 2026-12-03 (builder): … → 2026-12-03 not now (learner)      open, out of the count for 3 days
 - [x] 2026-12-03 (builder, #105): … → 2026-12-04 yes (learner): their line
 - [x] 2026-12-03 (builder): … → 2026-12-04: why an agent closed it (ask-learner --done)
+- [ ] 2026-12-11 (maintain, #238): … [options: Show once | Keep both]   its choices are the buttons
+- [x] 2026-12-11 (maintain, #238): … [options: …] → 2026-12-11 picked "Keep both" (learner): their line
+- [x] 2026-12-11 (builder): … → 2026-12-11 replied (learner): their line   sent alone, no button
 ```
 
-`#105` is the feedback item the decision is about (`ask-learner --item 105`).
+`#105` is the feedback item the decision is about (`ask-learner --item 105`); the options come from
+`ask-learner --options "Show once|Keep both"` (2-5, a few words each; without them: Yes / No).
 
 ### config.json (optional)
 
@@ -665,7 +669,10 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `--approve-for-me` (its automatic reviewer instead of a person); `"full"` runs it without
   sandbox or approvals, for a machine where the sandbox can't start (`bin/learn doctor` tries
   it). Gemini CLI: `"yolo"` (every action allowed: its other modes stop for a person at each
-  shell command), or another `--approval-mode`.
+  shell command), or another `--approval-mode`. Each CLI has its own modes, so a mode can be set
+  per agent with an object: `"tutorPermissionMode": { "codex": "full" }` takes the sandbox off a
+  Codex tutor only, and a Claude tutor keeps `"auto"` (an agent the object doesn't name gets
+  `"auto"`, or its own default).
 
 
 ### pages/<name>.md (optional)

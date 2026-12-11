@@ -130,7 +130,8 @@ What the setup depends on, and why:
   and questions asked in lessons waited for days (the owner, 2026-12-03: decisions "in the GUI").
   A decision only they can make (goals, taste, a change to a habit): `bin/learn ask-learner "what
   changes for them, your recommendation and why" --item <n>`, answered there with Yes / No / Not
-  now and a line; the answer is written on feedback item n and the next run is told, so build
+  now and a line (a choice between named things: `--options "A|B"`, and the choices are the
+  buttons, which the learner asked for over describing them for a yes or a no); the answer is written on feedback item n and the next run is told, so build
   what doesn't depend on it and leave the rest to that run. Something only they can fix at the
   computer (a login, a permission, a tool to install): `bin/learn needs-you "what's wrong, what
   it holds up, what to do"`. Try what your own access allows first, and keep both for what they

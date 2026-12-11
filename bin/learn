@@ -117,9 +117,11 @@ commands.help = () => {
                                          (config.json "tutorAgent" / "tutorModel" keep it; the background jobs keep theirs)
                                          --host 0.0.0.0 (all addresses) or one IP: reachable from other machines, with an
                                          access token (bin/learn status prints the link; docs/setup.md, "Running on a server")
-bin/learn ask-learner "what changes, your recommendation and why" [--item n]   a decision for the learner: on their
-                                         "Waiting on you" page (the away button) with Yes / No / Not now; n: the feedback item it
-                                         decides (the answer is written on it). No text: list · --done <n> "why": close it unanswered
+bin/learn ask-learner "what changes, your recommendation and why" [--item n] [--options "A|B"]   a decision for the
+                                         learner: on their "Waiting on you" page (the away button); n: the feedback item it decides
+                                         (the answer is written on it). --options: the choices as the buttons themselves (2-5, a few
+                                         words each), so they pick the thing, not "yes" to a description of it; without: Yes / No.
+                                         Not now is always there. No text: list · --done <n> "why": close it unanswered
 bin/learn needs-you "what's wrong, what it holds up, what to do"   something only the learner can fix (a login, a permission,
                                          an install): on the same page. No text: list · --done <n> "what you saw": it's fixed
 bin/learn allow [code] [--list]          let in the browser from another machine that is waiting (with several: the code on its page); you type this, never an agent
@@ -1845,12 +1847,14 @@ commands.feedback = () => {
 // asked for something in the GUI") and not in a report (they don't read reports).
 const askAge = q => Math.max(0, Math.round((Date.parse(S.localDate()) - Date.parse(q.date)) / 86400e3)) || 0;
 const askWaited = q => { const d = askAge(q); return d ? `waiting ${d} day${d > 1 ? 's' : ''}` : 'new today'; };
-const askLine = q => `${q.n}. (${q.by}, ${q.date}, ${askWaited(q)}${S.isLater(q) ? `, put off by the learner until ${S.laterUntil(q)}` : ''}${q.item ? `, about feedback #${q.item}` : ''}) ${q.text}`;
-const ASK_USAGE = `ask-learner "what changes for them, your recommendation and why" [--item <n>]   (n: the feedback item it decides)
+const askLine = q => `${q.n}. (${q.by}, ${q.date}, ${askWaited(q)}${S.isLater(q) ? `, put off by the learner until ${S.laterUntil(q)}` : ''}${q.item ? `, about feedback #${q.item}` : ''}) ${q.text}${q.options ? ` [options: ${q.options.join(' | ')}]` : ''}`;
+const ASK_USAGE = `ask-learner "what changes for them, your recommendation and why" [--item <n>] [--options "A|B"]
+         n: the feedback item it decides; --options: the choices, which become the buttons (2-5, short:
+         "Show once|Keep both"), instead of Yes / No. Not now is always there, and a line of their own.
        ask-learner                       the open ones
        ask-learner --done <n> "why"      close one without their answer (no longer needed, decided another way)`;
 commands['ask-learner'] = () => {
-  const f = flags(argv, { done: 'string', item: 'string' });
+  const f = flags(argv, { done: 'string', item: 'string', options: 'string' });
   const text = textOrUsage(f, ASK_USAGE);
   if (f.done) {
     if (!text) die('usage: ask-learner --done <n> "why it is closed"');
@@ -1868,10 +1872,10 @@ commands['ask-learner'] = () => {
   if (f.item != null) f.item = String(f.item).replace(/^#/, '');
   if (f.item != null && !/^\d+$/.test(f.item)) die('--item: the number of a feedback item (the line it starts on; bin/learn feedback lists them)');
   let r;
-  try { r = S.addQuestion(text, process.env.LEARN_JOB || (process.env.LEARN_SESSION ? 'tutor' : 'cli'), { item: f.item != null ? Number(f.item) : null }); }
+  try { r = S.addQuestion(text, process.env.LEARN_JOB || (process.env.LEARN_SESSION ? 'tutor' : 'cli'), { item: f.item != null ? Number(f.item) : null, options: f.options }); }
   catch (e) { die(e.message); }
   if (!r.added) { console.log(`already open as decision ${r.n} (since ${r.date}): not added again`); return; }
-  console.log(`shown to the learner on their "Waiting on you" page, behind the away button (decision ${r.n}${r.item ? `, about feedback #${r.item}` : ''}). `
+  console.log(`shown to the learner on their "Waiting on you" page, behind the away button (decision ${r.n}${r.item ? `, about feedback #${r.item}` : ''}${r.options ? `, with the buttons ${r.options.map(o => `"${o}"`).join(', ')}` : ''}). `
     + `Their answer is written to ${S.shown(S.QUESTIONS)}${r.item ? ` and on feedback #${r.item}` : ''}; the next maintenance run is told. Leave the item open meanwhile; don't ask it in a lesson.`);
 };
 

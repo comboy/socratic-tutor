@@ -34,7 +34,7 @@ function agentChecks(A, role) {
     // the sandbox it would run commands in: when it can't start, every command the tutor runs fails
     const why = A.sandboxProblem?.(role);
     if (why) out.push({ name: 'Codex sandbox', ok: false, detail: `can't start on this machine: ${why}`,
-      fix: `set "${role === 'job' ? 'jobPermissionMode' : 'tutorPermissionMode'}": "full" in data/config.json (Codex then runs every command it decides on, with no sandbox and no approvals), or let its sandbox run (on Ubuntu 24.04 unprivileged user namespaces are restricted by AppArmor: kernel.apparmor_restrict_unprivileged_userns)` });
+      fix: `set "${role === 'job' ? 'jobPermissionMode' : 'tutorPermissionMode'}": { "codex": "full" } in data/config.json (Codex then runs every command it decides on, with no sandbox and no approvals; Claude keeps its own mode), or let its sandbox run (on Ubuntu 24.04 unprivileged user namespaces are restricted by AppArmor: kernel.apparmor_restrict_unprivileged_userns)` });
   }
   if (A.name === 'gemini') {
     const home = require('os').homedir(), fs = require('fs');

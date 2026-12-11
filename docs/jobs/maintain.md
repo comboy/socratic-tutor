@@ -130,7 +130,10 @@ is what lets you judge the whole; reading everything yourself spends it.
   proposed before it is built: `bin/learn ask-learner "what changes for them, your recommendation
   and why" --item <n>`, and build what doesn't depend on the answer. It reaches them on the
   "Waiting on you" page (a count on the away button), not in a report or a lesson; a few plain
-  lines they can answer with yes or no.
+  lines. When the choice is between named things, put them on the buttons with
+  `--options "Show once|Keep both"` (a few words each) rather than describing them and asking
+  yes or no: the learner asked why they had to map "Yes" onto a description (#238). Not now and
+  a line of their own are always there.
 - Changes the learner would notice get a line in `CHANGELOG.md` (this week's section, plain words,
   no hashes; refactors, tests and tiny fixes stay out). They asked for a skimmable changelog with
   the details left to git (2026-12-10, #230), and read it in the app (System → What's new).

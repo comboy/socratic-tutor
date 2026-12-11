@@ -1,6 +1,8 @@
 // "Waiting on you": what the agents need from the learner, on one page behind the away button.
-//  - Decisions (questions.md, `bin/learn ask-learner "…" [--item n]`): a few lines on what changes
-//    and the agent's recommendation, answered with Yes / No / Not now and an optional line of text.
+//  - Decisions (questions.md, `bin/learn ask-learner "…" [--item n] [--options "A|B"]`): a few lines
+//    on what changes and the agent's recommendation, answered with its options as the buttons (or
+//    Yes / No when it names none) and Not now, with an optional line of text; or that line alone,
+//    with Send, when no button says it (#238: "there was supposed to be some send button").
 //    The answer goes back by itself: written to questions.md and onto the feedback item the decision
 //    is about, committed, and the next run is told (app/jobs.js). "Not now" keeps it open and out of
 //    the count for a few days.
@@ -53,7 +55,8 @@ function draw() {
   if (needs.open.length) page.append(panel(t('Only you can fix'), t('a login, a permission, something to install'), ...needs.open.map(needRow)));
   if (!now.length && !later.length && !needs.open.length) page.append(h('div', { class: 'wt-empty', id: 'wtNone' }, icon('check'),
     h('div', {}, h('b', { text: t('Nothing waits for you.') }), h('div', { class: 'muted', text: t('When an agent needs your OK on a change, or hits something only you can fix, it shows up here and the away button shows a number.') }))));
-  const done = [...asks.answered.map(q => ({ date: q.answer?.date || q.date, how: q.answer?.how === 'yes' ? t('Yes') : q.answer?.how === 'no' ? t('No') : t('closed|decision'), text: q.text, note: q.answer?.note || '' })),
+  const how = a => a?.how === 'yes' ? t('Yes') : a?.how === 'no' ? t('No') : a?.how === 'picked' ? `“${a.pick}”` : a?.how === 'replied' ? t('in your words') : t('closed|decision');
+  const done = [...asks.answered.map(q => ({ date: q.answer?.date || q.date, how: how(q.answer), text: q.text, note: q.answer?.note || '' })),
     ...needs.closed.map(x => ({ date: x.closed.date, how: { done: t('you did it'), dismissed: t('dismissed'), resolved: t('no longer needed') }[x.closed.how] || x.closed.how, text: x.text, note: x.closed.note }))]
     .sort((a, b) => (b.date || '').localeCompare(a.date || '')).slice(0, 8);
   if (done.length) page.append(h('details', { class: 'wt-done' }, h('summary', { text: t('Settled lately ({n})', { n: done.length }) }),
@@ -81,25 +84,35 @@ function askRow(q) {
   // line (2026-12-03, a learner's answer stopped at the old 600-character cap: "can't type more,
   // limit (why?!)"). It is stored on one line (questions.md and the feedback item), so a line break
   // becomes " / "; the cap only guards against a paste gone wrong.
-  const line = h('textarea', { class: 'wt-line', rows: '1', maxlength: String(ANSWER_MAX), placeholder: t('Anything to add for the agents (optional, as long as you like)'),
-    oninput: e => { drafts.set(key, e.target.value); grow(e.target); } });
+  // Send: the line alone, when none of the buttons says it; there whenever something is typed
+  // (#238: with only Yes / No under a typed line, the learner looked for a way to just send it)
+  const send = h('button', { class: 'btn btn-primary wt-send', title: t('Send what you wrote, without picking a button. The agents read it as your answer.'), onclick: e => answer('replied')(e) }, icon('send'), t('Send'));
+  const line = h('textarea', { class: 'wt-line', rows: '1', maxlength: String(ANSWER_MAX), placeholder: q.options ? t('Anything to add, or your own answer (optional, as long as you like)') : t('Anything to add for the agents (optional, as long as you like)'),
+    oninput: e => { drafts.set(key, e.target.value); grow(e.target); send.disabled = !e.target.value.trim(); },
+    onkeydown: e => { if (e.key === 'Enter' && (e.ctrlKey || e.metaKey) && line.value.trim()) { e.preventDefault(); send.click(); } } });
   line.value = drafts.get(key) || '';
-  const answer = how => async e => {
-    e.currentTarget.closest('.wt-acts').querySelectorAll('button').forEach(b => { b.disabled = true; });
-    try { setWaiting(await postJSON('/api/asks/answer', { n: q.n, how, text: how === 'later' ? '' : line.value })); note = ''; if (how !== 'later') drafts.delete(key); }
+  send.disabled = !line.value.trim();
+  const answer = (how, pick) => async e => {
+    e.currentTarget.closest('.wt-ask').querySelectorAll('button').forEach(b => { b.disabled = true; });
+    try { setWaiting(await postJSON('/api/asks/answer', { n: q.n, how, ...(pick != null ? { pick } : {}), text: how === 'later' ? '' : line.value })); note = ''; if (how !== 'later') drafts.delete(key); }
     catch (err) { note = t('Could not save that: {error}', { error: ts(err.message) }); loadWaiting(); }
     draw();
   };
+  // the asker's choices are the buttons themselves (#238: "why put yes no buttons here and describe
+  // them when you can put options to select directly on the buttons"); none named: Yes / No
+  const choices = q.options?.length
+    ? q.options.map(o => h('button', { class: 'btn wt-pick', title: t('Pick this (with what you wrote, if anything)'), onclick: answer('picked', o) }, o))
+    : [h('button', { class: 'btn wt-yes', title: t('Yes: go ahead'), onclick: answer('yes') }, icon('check'), t('Yes')),
+      h('button', { class: 'btn wt-no', title: t('No: don’t'), onclick: answer('no') }, icon('close'), t('No'))];
   const about = q.about ? h('details', { class: 'wt-about' }, h('summary', { text: q.about.mine ? (q.about.date ? t('What you asked for on {date}', { date: fmtDate(q.about.date) }) : t('What you asked for')) : t('What it is about') }),
     rich(q.about.text, 'wt-about-t', { terms: false })) : null;
   return h('div', { class: 'wt-ask' + (q.later ? ' later' : ''), 'data-n': key },
     rich(q.text, 'wt-text', { terms: false }),
     h('div', { class: 'wt-meta', text: `${from(q.by)} · ${fmtDate(q.date)}${q.later ? t(' · put off until {date}', { date: fmtDate(q.later) }) : ''}` }),
     about,
-    h('div', { class: 'wt-acts' },
-      line,
-      h('button', { class: 'btn wt-yes', title: t('Yes: go ahead'), onclick: answer('yes') }, icon('check'), t('Yes')),
-      h('button', { class: 'btn wt-no', title: t('No: don’t'), onclick: answer('no') }, icon('close'), t('No')),
+    h('div', { class: 'wt-say' }, line, send),
+    h('div', { class: 'wt-acts' + (q.options?.length ? ' wt-picks' : '') },
+      ...choices,
       q.later ? null : h('button', { class: 'btn btn-quiet wt-later', title: t('Ask me again in a few days (it leaves the count meanwhile)'), onclick: answer('later') }, t('Not now'))));
 }
 function needRow(x) {

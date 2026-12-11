@@ -47,8 +47,9 @@ re-reads it (12-02's #92, #118, #125).
    something waiting on the learner, ask with `bin/learn ask-learner "what changes for them, your
    recommendation and why" --item <n>`: it appears on their "Waiting on you" page in the app (a
    count on the away button) with Yes / No / Not now, and their answer is written on the item.
-   They don't read reports and want as little time on the system as possible, so a few plain
-   lines a yes or a no answers. Leave the item open meanwhile. Commit:
+   A choice between named things goes on the buttons themselves, `--options "Show once|Keep
+   both"`, instead of a description and Yes / No (#238). They don't read reports and want as
+   little time on the system as possible, so a few plain lines a click answers. Leave the item open meanwhile. Commit:
    `bin/learn commit "feedback: …" -- feedback.md questions.md`.
 5. Push the code repo when you're done (`git push`; AGENTS.md has why). What stops you and only
    the learner can fix (the push is refused, a login expired, a permission is missing): try what

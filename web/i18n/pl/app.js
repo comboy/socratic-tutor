@@ -264,12 +264,19 @@ export default {
   'No: don’t': 'Nie, lepiej nie',
   'Ask me again in a few days (it leaves the count meanwhile)': 'Zapytaj jeszcze raz za kilka dni (do tego czasu nie wlicza się do liczby)',
   'Not now': 'Nie teraz',
+  'in your words': 'Twoimi słowami',
+  'Send what you wrote, without picking a button. The agents read it as your answer.': 'Wyślij to, co napisałeś, bez wybierania przycisku. Pomocnicy potraktują to jako Twoją odpowiedź.',
+  'Anything to add, or your own answer (optional, as long as you like)': 'Coś do dodania albo własna odpowiedź (nie trzeba; może być dowolnie długie)',
+  'Pick this (with what you wrote, if anything)': 'Wybierz to (razem z tym, co napisałeś, jeśli coś)',
   'You did it. The agents check that it works now and carry on.': 'Zrobione. Pomocnicy sprawdzą, czy teraz działa, i będą pracować dalej.',
   'Done|need': 'Zrobione',
   'You won’t do this. The agents stop asking and work around it.': 'Rezygnujesz z tego. Pomocnicy przestaną o to prosić i poradzą sobie inaczej.',
   // from the server (ts): app/server.js /api/asks/answer, /api/needs/close
   'that item is not open any more': 'ta sprawa nie jest już otwarta',
   'that question is not open any more': 'to pytanie nie jest już otwarte',
+  'that is not one of its choices': 'tego nie ma wśród możliwych wyborów',
+  'this one is answered with its choices': 'tu odpowiada się jednym z podanych wyborów',
+  'nothing written to send': 'nic nie napisano, nie ma czego wysłać',
 
   // ---- questions.js (the Questions page)
   'Open the message': 'Otwórz wiadomość',
