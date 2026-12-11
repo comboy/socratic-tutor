@@ -1899,52 +1899,48 @@ commands['needs-you'] = () => {
     : `the learner dismissed this on ${r.closed.date} (item ${r.n}): not shown again. Work around it.`);
 };
 
-// Tag past entries as app talk ("meta"): an appended { kind: 'tag', tag: 'meta', ids } entry, never
-// an edit. They stay in the journal and the thread (dimmed, collapsed), but out of the learning
-// record: wiki, session pages, stats, msgs, resume. --off appends a tag that takes it back.
-commands.meta = async () => {
+// meta and private: an appended { kind: 'tag', tag, ids } entry over past messages, never an edit
+// (ids as 2026-11-22.33, <topic>/<id> or msg:<id>); --off appends one that takes them back.
+async function tagCommand({ tag, usage, isMessage, tagged, already, line, after }) {
   const f = flags(argv, { topic: 'string', off: 'bool' });
   if (!f.topic) f.topic = (String(f._.find(x => /^[a-z0-9][a-z0-9-]*\/\d/.test(x)) || '').match(/^([a-z0-9-]+)\//) || [])[1];
   const topic = topicOf(f, true);
   const J = S.readJournal(topic), byId = new Map(J.map(e => [e.id, e]));
   const ids = [...new Set(f._.map(x => String(x).replace(/^(msg:|[a-z0-9-]+\/)/, '')))];
-  if (!ids.length) die('usage: meta [topic] <id>… [--off]   (ids like 2026-11-22.33; `bin/learn recent` lists them)');
+  if (!ids.length) die(usage);
   for (const id of ids) {
     const e = byId.get(id);
     if (!e) die(`no entry ${id} in ${topic}`);
-    if (!['message', 'answer', 'ask', 'action', 'start', 'meta'].includes(e.kind)) die(`${id} is a ${e.kind} entry, not a message`);
+    if (!isMessage(e)) die(`${id} is a ${e.kind} entry, not a message`);
   }
-  const was = S.metaIds(J);
-  const todo = ids.filter(id => was.has(id) === !!f.off);
-  if (!todo.length) { console.log(`nothing to do: ${ids.join(', ')} ${f.off ? 'not' : 'already'} tagged as app talk`); return; }
-  const entries = [{ role: 'tutor', kind: 'tag', tag: 'meta', ids: todo, ...(f.off ? { off: true } : {}) }];
+  const was = tagged(J), todo = ids.filter(id => was.has(id) === !!f.off);
+  if (!todo.length) { console.log(`nothing to do: ${ids.join(', ')} ${f.off ? 'not' : 'already'} ${already}`); return; }
+  const entries = [{ role: 'tutor', kind: 'tag', tag, ids: todo, ...(f.off ? { off: true } : {}) }];
   const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
-  for (const id of todo) console.log(`${f.off ? 'untagged' : 'tagged'} ${id} [${byId.get(id).role === 'tutor' ? 'tutor' : byId.get(id).kind}] ${firstLine(byId.get(id).text, 80)}`);
-  console.log(`(${saved.id}: ${f.off ? 'back in' : 'out of'} the learning record: wiki, session pages, stats, msgs, resume)`);
-};
+  for (const id of todo) console.log(line(byId.get(id), f.off));
+  console.log(after(saved, f.off, todo));
+}
 
-// Mark learner messages as personal health content (docs/formats.md, ":::private"): an appended
-// { kind: 'tag', tag: 'private', ids } entry. Nothing changes on screen or in the learning record;
-// a view of their learning that others may see leaves these messages out. --off takes it back.
-commands.private = async () => {
-  const f = flags(argv, { topic: 'string', off: 'bool' });
-  if (!f.topic) f.topic = (String(f._.find(x => /^[a-z0-9][a-z0-9-]*\/\d/.test(x)) || '').match(/^([a-z0-9-]+)\//) || [])[1];
-  const topic = topicOf(f, true);
-  const J = S.readJournal(topic), byId = new Map(J.map(e => [e.id, e]));
-  const ids = [...new Set(f._.map(x => String(x).replace(/^(msg:|[a-z0-9-]+\/)/, '')))];
-  if (!ids.length) die('usage: private [topic] <id>… [--off]   (the learner\'s messages that tell their own health: illnesses, medication, supplements)');
-  for (const id of ids) {
-    const e = byId.get(id);
-    if (!e) die(`no entry ${id} in ${topic}`);
-    if (!e.text) die(`${id} is a ${e.kind} entry, not a message`);
-  }
-  const was = S.privateIds(J), todo = ids.filter(id => was.has(id) === !!f.off);
-  if (!todo.length) { console.log(`nothing to do: ${ids.join(', ')} ${f.off ? 'not' : 'already'} marked private`); return; }
-  const entries = [{ role: 'tutor', kind: 'tag', tag: 'private', ids: todo, ...(f.off ? { off: true } : {}) }];
-  const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
-  for (const id of todo) console.log(`${f.off ? 'unmarked' : 'marked private'} ${id} ${firstLine(byId.get(id).text, 80)}`);
-  console.log(`(${saved.id}: nothing changes for the learner; a shared view of their learning ${f.off ? 'may show' : 'leaves out'} ${todo.length > 1 ? 'these' : 'this one'})`);
-};
+// Tag past entries as app talk ("meta"). They stay in the journal and the thread (dimmed,
+// collapsed), but out of the learning record: wiki, session pages, stats, msgs, resume.
+commands.meta = () => tagCommand({
+  tag: 'meta', tagged: S.metaIds, already: 'tagged as app talk',
+  usage: 'usage: meta [topic] <id>… [--off]   (ids like 2026-11-22.33; `bin/learn recent` lists them)',
+  isMessage: e => ['message', 'answer', 'ask', 'action', 'start', 'meta'].includes(e.kind),
+  line: (e, off) => `${off ? 'untagged' : 'tagged'} ${e.id} [${e.role === 'tutor' ? 'tutor' : e.kind}] ${firstLine(e.text, 80)}`,
+  after: (saved, off) => `(${saved.id}: ${off ? 'back in' : 'out of'} the learning record: wiki, session pages, stats, msgs, resume)`,
+});
+
+// Mark learner messages as personal health content (docs/formats.md, ":::private"). Nothing
+// changes on screen or in the learning record; a view of their learning that others may see
+// leaves these messages out.
+commands.private = () => tagCommand({
+  tag: 'private', tagged: S.privateIds, already: 'marked private',
+  usage: 'usage: private [topic] <id>… [--off]   (the learner\'s messages that tell their own health: illnesses, medication, supplements)',
+  isMessage: e => !!e.text,
+  line: (e, off) => `${off ? 'unmarked' : 'marked private'} ${e.id} ${firstLine(e.text, 80)}`,
+  after: (saved, off, todo) => `(${saved.id}: nothing changes for the learner; a shared view of their learning ${off ? 'may show' : 'leaves out'} ${todo.length > 1 ? 'these' : 'this one'})`,
+});
 
 // `commit "message"` commits everything; `commit "message" -- paths…` only those files/directories
 // (relative to the data home). Use paths when someone else may be writing: a background job while
