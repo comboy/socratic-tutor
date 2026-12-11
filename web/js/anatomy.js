@@ -144,11 +144,13 @@ function find(glossary, name) {
 export function coverage(glossary, levelOf, links) {
   const gl = glossary || [], L = links || {}, out = {};
   for (const o of ORGANS) {
-    const pick = names => [...new Set((names || []).map(n => find(gl, n)).filter(Boolean))];
+    // (anatomy.json is written by hand: a link that is not a list counts for nothing, linkProblems says so)
+    const pick = names => [...new Set((Array.isArray(names) ? names : []).map(n => find(gl, n)).filter(Boolean))];
     const own = pick([...(o.names || []), ...(o.pl || [])]);
     const extra = pick((L.terms || {})[o.id]);
     const related = pick(o.also).filter(e => !own.includes(e) && !extra.includes(e));
-    const skills = ((L.skills || {})[o.id] || []).map(id => ({ id: String(id), level: levelOf ? levelOf(String(id)) : null }));
+    const sk = (L.skills || {})[o.id];
+    const skills = (Array.isArray(sk) ? sk : []).map(id => ({ id: String(id), level: levelOf ? levelOf(String(id)) : null }));
     const taught = skills.filter(s => (s.level || 0) >= 1);
     const terms = [...own, ...extra.filter(e => !own.includes(e))];
     const why = terms.length ? 'term' : related.length ? 'related' : taught.length ? 'skill' : null;

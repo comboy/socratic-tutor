@@ -9086,6 +9086,19 @@ async function main() {
       st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
       assert(st.problems.some(p => /no such term/.test(p)) && st.problems.some(p => /no organ "nowhere"/.test(p)), 'problems: ' + st.problems);
       assert(/anatomy\.json.*no such term/.test(blearn('check', 'body')), 'bin/learn check says nothing of anatomy.json');
+      // a link that is not a list counts for nothing and is reported (the page and status work out coverage from it: a throw
+      // there left the page on "Loading"); a chapter's skill counts as the mean of its skills, as the page reckons it
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...links, terms: { spleen: 'kidney' }, skills: { spleen: ['1'], skull: '1.1' } }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.problems.some(p => /terms\.spleen should be a list/.test(p)) && st.problems.some(p => /skills\.skull should be a list/.test(p)) && st.covered.includes('spleen') && !st.covered.includes('skull'), 'not lists: ' + JSON.stringify(st));
+      // JSON that doesn't parse: the file is there (no "init"), its problem is said, --mark doesn't write over it
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), '{ "terms": ');
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(st.has && st.problems.some(p => /^anatomy\.json:/.test(p)), 'bad JSON: ' + JSON.stringify(st));
+      let markErr = '';
+      try { blearn('anatomy', 'status', 'body', '--mark'); } catch (e) { markErr = String(e.stderr || e.message); }
+      assert(/anatomy\.json/.test(markErr) && !/anatomy init/.test(markErr), '--mark on a bad anatomy.json: ' + markErr);
+      assert(fs.readFileSync(path.join(tdir, 'anatomy.json'), 'utf8') === '{ "terms": ', 'mark wrote over a bad anatomy.json');
       fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(links));
       // the server sends the model gzipped to whoever takes it
       const r = await fetch(B + '/anatomy/body.bin', { headers: { 'accept-encoding': 'gzip' } });

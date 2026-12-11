@@ -449,18 +449,22 @@ const linksPath = slug => path.join(S.topicDir(slug), 'anatomy.json');
 function topicState(slug) {
   const C = require('../web/js/anatomy.js');
   const meta = S.loadTopicMeta(slug), glossary = S.readGlossary(slug);
-  const levelOf = id => S.findSkill(meta, id)?.level ?? null;
+  // a skill's level as the page reckons it (web/js/util.js levelOf): a skill with children is the
+  // mean of theirs, so a link to a chapter counts the same here and in the Body tab
+  const avg = s => (s.children?.length ? s.children.reduce((a, c) => a + avg(c), 0) / s.children.length : Number(s.level || 0));
+  const levelOf = id => { const s = S.findSkill(meta, id); return s ? avg(s) : null; };
   let links = null, problems = [];
-  if (fs.existsSync(linksPath(slug))) { try { links = JSON.parse(fs.readFileSync(linksPath(slug), 'utf8')); } catch (e) { problems.push(`anatomy.json: ${e.message}`); } }
+  const has = fs.existsSync(linksPath(slug));   // (one that doesn't parse is there all the same: its problem says so)
+  if (has) { try { links = JSON.parse(fs.readFileSync(linksPath(slug), 'utf8')); } catch (e) { problems.push(`anatomy.json: ${e.message}`); } }
   problems = problems.concat(C.linkProblems(links, glossary, id => !!S.findSkill(meta, id)));
   const cov = C.coverage(glossary, levelOf, links);
   const covered = C.ORGANS.filter(o => cov[o.id].covered && !o.context).map(o => o.id);
-  const seen = new Set(links?.seen || []);
+  const seen = new Set(Array.isArray(links?.seen) ? links.seen : []);
   // glossary terms that name a body part no organ takes: a link to add, or a part the model lacks
   const used = new Set(Object.values(cov).flatMap(c => [...c.terms, ...c.related]).map(e => e.term));
   const PART = /\b(gland|artery|arteries|vein|veins|nerve|nerves|valve|bone|duct|node|organ|muscle|lobe|cortex|medulla|sinus|vessel|tract|cord|lung|heart|kidney|liver|brain|bowel|intestine|stomach|bladder|spleen|thymus|pancreas|trachea|diaphragm|atrium|ventricle|aorta|cava)s?\b/i;
   const unplaced = glossary.filter(e => PART.test(e.term) && !used.has(e.term)).map(e => e.term);
-  return { slug, has: !!links, links, problems, cov, covered, fresh: covered.filter(id => !seen.has(id)), unplaced };
+  return { slug, has, links, problems, cov, covered, fresh: covered.filter(id => !seen.has(id)), unplaced };
 }
 // anatomy.json for a topic that has none: links from its map's nodes whose label names an organ
 // ("Lungs" with skill 2.5 -> both lungs), so its skills count too; the rest is the maintenance run's to add
@@ -480,7 +484,8 @@ function init(slug) {
 function mark(slug) {
   const st = topicState(slug);
   if (!st.has) throw new Error(`${slug} has no anatomy.json (bin/learn anatomy init ${slug})`);
-  st.links.seen = [...new Set([...(st.links.seen || []), ...st.covered])];
+  if (!st.links || typeof st.links !== 'object' || Array.isArray(st.links)) throw new Error(`${slug}/anatomy.json: ${st.problems.join('; ') || 'not an object'}`);
+  st.links.seen = [...new Set([...(Array.isArray(st.links.seen) ? st.links.seen : []), ...st.covered])];
   S.writeJSON(linksPath(slug), st.links);
   return st.fresh;
 }
