@@ -98,7 +98,7 @@ export default {
   'In a glossary filter: open the first match': 'W filtrze słowniczka: otwórz pierwsze trafienie',
   'On a map node reached with Tab: open it': 'Na ramce mapy wybranej klawiszem Tab: otwórz ją',
   'Questions page, "a question of your own": keep it on the list': 'Strona Pytania, „własne pytanie”: zachowaj je na liście',
-  'Save or send what you wrote on the System page; start a new topic from its form': 'Zapisz albo wyślij to, co jest napisane na stronie System; zacznij nowy temat z jego formularza',
+  'Save or send what you wrote on the System page or on “Waiting on you”; start a new topic from its form': 'Zapisz albo wyślij to, co jest napisane na stronie System albo na „Czeka na ciebie”; zacznij nowy temat z jego formularza',
   'Closing things': 'Zamykanie',
   'Close a hover card, an enlarged picture or a popup (tutor status, “I’m away”, threads, a skill in the tree)': 'Zamknij kartę po najechaniu, powiększony obrazek albo okienko (stan nauczyciela, „Robię przerwę”, wątki, umiejętność w drzewie)',
   'In a narrow window (a phone): close the skills panel or the glossary that covers the screen': 'W wąskim oknie (telefon): zamknij listę umiejętności albo słowniczek, który zasłania ekran',
