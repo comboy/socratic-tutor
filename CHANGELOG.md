@@ -5,6 +5,23 @@ history has the details.
 
 ## 7–13 December 2026
 
+- **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as
+  the buttons themselves, instead of a description and Yes / No. A line you type has its own Send.
+- **The "I'm going away" popover fits** short windows and phones: its contents scroll and the
+  button stays on screen.
+- **A choice question shows its options once**, in the message. At the computer the answer box
+  says the question in one line, with "Go to question" and your pick.
+- **On the phone the answer box starts with its copy of the question hidden** (it repeated the
+  lines right above it). The eye shows it, and your choice is remembered.
+- **Buttons that ask the tutor say so.** They carry a small violet spark, and in the Notebook, the
+  map and the side panels they ask once before sending, so looking around never sends a request.
+- **To learn, or just for context.** The glossary tags words the tutor names only so you can
+  follow ("context"), shows no level for them, and can show All, To learn or For context.
+- **The cheat sheet's Archive.** What the sheet drops once you know it well is kept under it,
+  folded, left off the printed sheet, with its own Print.
+- **Fewer questions on things only mentioned.** The tutor is warned when a question leans on
+  something given only in passing (a clause in a table), and reminded to give every new name a
+  glossary card, not only the bold ones.
 - **Is it sticking? "Kept" on the Progress page.** How your answers went when a question came
   half a day or more after its lesson, the honest measure of what stays (most checks come minutes
   after the explanation). Each skill in the table shows its marks, or "not yet" where nothing has
