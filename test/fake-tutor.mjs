@@ -98,7 +98,7 @@ function wait() {
 function parse(out) {
   const msgs = [];
   // (the text ends where `wait`'s notes about it begin: a reply of ours must not quote a rubric)
-  const re = /^── (\w+)  id=(\S+)  topic=(\S+)(.*?) ──\n([\s\S]*?)(?=^── |\(reply:|^\((?:answers|about) review-queue|$(?![\s\S]))/gm;
+  const re = /^── (\w+)  id=(\S+)  topic=(\S+)(.*?) ──\n([\s\S]*?)(?=^── |\(reply:|^\((?:answers|about) review-queue|^\(first message for topic |$(?![\s\S]))/gm;
   let m;
   while ((m = re.exec(out))) msgs.push({ kind: m[1].toLowerCase(), id: m[2], topic: m[3], extra: m[4].trim(), text: m[5].trim() });
   return msgs.filter(x => x.kind !== 'handoff');
