@@ -5,6 +5,10 @@ history has the details.
 
 ## 7–13 December 2026
 
+- **Notebook → Body (an experiment).** The human body in 3D, from real anatomy (BodyParts3D),
+  with the organs your lessons covered in colour. Turn systems on and off, show everything, turn
+  it around, and click an organ for its name and glossary page. The background runs keep it up to
+  date, so the tutor isn't bothered with it.
 - **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as
   the buttons themselves, instead of a description and Yes / No. A line you type has its own Send.
 - **The "I'm going away" popover fits** short windows and phones: its contents scroll and the
