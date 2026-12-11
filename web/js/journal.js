@@ -88,8 +88,6 @@ export function splitToTutor(raw, { quoted = false } = {}) {
   const tidy = a => a.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return { text: tidy(keep), toTutor: said.join('\n'), lines, asks, askLines, answer: tidy(rest) };
 }
-// the questions of the learner's own in a stored message (its text: the ">" lines are out already)
-export const asksIn = e => (e && e.role === 'user' && ['answer', 'ask'].includes(e.kind) ? splitToTutor(e.text, { quoted: !!e.quote }).asks : []);
 // a learner's message that was only instructions to the tutor: nothing to grade, nothing asked
 // (a file attached makes it a message: a photo of their working is the answer)
 export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim() && !e.files?.length;
