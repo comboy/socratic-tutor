@@ -104,6 +104,13 @@ code { font-family: var(--mono); font-size: .9em; }
 .btn-ask:hover { background: var(--ask); filter: brightness(1.07); }
 .btn-primary kbd, .btn-ask kbd { background: transparent; color: inherit; border-color: currentColor; opacity: .6; }
 .btn-small { height: 24px; padding: 0 8px; font-size: 12px; }
+/* a control that sends something to the tutor or sets an agent to work carries the spark after
+   its words (icons.js tutorMark; docs/design.md "A button that asks the tutor says so", #246);
+   violet as the learner's own questions, in the colour of its button where that is filled */
+.tutor-mark { flex: none; color: var(--ask); margin-left: -1px; }
+.btn .tutor-mark { width: 13px; height: 13px; }
+.btn-primary .tutor-mark, .btn-ask .tutor-mark { color: inherit; opacity: .85; }
+.ask-pop .pop-desc { margin: 0 0 6px; } .ask-pop .pop-b > .pop-hint { margin: 0; }
 .btn-tiny { height: 20px; padding: 0 6px; font-size: 11px; border-radius: 5px; box-shadow: none; }
 .icon-btn { display: inline-grid; place-items: center; width: 26px; height: 24px; border: 1px solid transparent; border-radius: 5px; background: none; color: var(--muted); cursor: pointer; }
 .icon-btn:hover { background: var(--hover); color: var(--fg); border-color: var(--line); }

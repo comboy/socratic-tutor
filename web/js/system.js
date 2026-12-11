@@ -19,7 +19,7 @@
 //    has the same small dot until it is opened after the file changed (nothing on the gear: it can wait).
 import { h, $, store, fmtTime, fmtDate, MOD, navLink } from './util.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
-import { icon } from './icons.js';
+import { icon, tutorMark } from './icons.js';
 import { app, go, hrefTo, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme, waitingCount, waitingAny, loadUpdate, updateOffered, updateSeen, reloadKeepingPlace } from './app.js';
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
@@ -292,7 +292,7 @@ function lightBox() {
       h('b', { text: `${phase} · ${L.head}` }),
       ...(hl.reasons.length ? hl.reasons.map(r => h('div', { class: 'sys-reason', text: ts(r.text) }))
         : [h('div', { class: 'sys-reason muted', text: s.launcher ? t('Nothing suggests restarting the tutor.') : t('No tutor started by bin/learn is running, so there is nothing to restart from here.') })])),
-    s.launcher && hl.level !== 'ok' ? h('button', { class: 'btn btn-primary', id: 'sysFresh', disabled: s.phase === 'handoff', title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')) : null);
+    s.launcher && hl.level !== 'ok' ? h('button', { class: 'btn btn-primary', id: 'sysFresh', disabled: s.phase === 'handoff', title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor'), tutorMark()) : null);
 }
 function tutorPanel(d) {
   const tu = d.tutor, s = tu.session, lim = tu.limits, u = s?.usage;

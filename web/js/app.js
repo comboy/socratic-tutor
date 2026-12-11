@@ -440,8 +440,8 @@ export function renderLeft() {
       due.length ? h('div', { class: 'review-list' }, ...dueShown.map(x => h('div', { class: 'rv' + (x.note ? ' rv-note' : '') },
         lvChip(x.s.level),
         (x.s.id ? (a, ...k) => navLink(hrefTo('wiki', 'skill', x.s.id), a, ...k) : (a, ...k) => h('span', a, ...k))({ class: 'rv-name', text: x.note ? x.note.text : `${x.s.id} ${x.s.name}`, title: x.note ? x.note.text : x.s.name, onclick: () => x.s.id && openDock('skill', x.s.id) }),
-        h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a review question on this'), onclick: () => learn.quickAction(x.note
-          ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question`) }, icon('quiz'), t('Quiz me')),
+        learn.tutorButton({ icon: 'quiz', label: t('Quiz me'), title: t('Ask the tutor for a review question on this'), text: x.note
+          ? `review ${x.s.id}: re-test me on note ${x.note.id} ("${x.note.text}")` : `review ${x.s.id} (${x.s.name}): give me a spaced-review question` }),
         h('span', { class: 'rv-age', text: x.note ? t('tutor’s note · {skill}', { skill: `${x.s.id} ${x.s.name}` }) : x.last ? t('checked {when}', { when: relDays(x.last) }) : t('not checked in the web UI yet') }))),
         due.length > DUE_SHOWN ? h('button', { class: 'rv-more linkish small', id: 'dueMore', onclick: () => { dueAll = !dueAll; renderLeft(); } }, dueAll ? t('Show fewer') : t('Show all {n}', { n: due.length })) : null)
         : h('div', { class: 'empty-row', text: t('Nothing due. Skills at level 2+ appear here after a couple of days without a check.') })),

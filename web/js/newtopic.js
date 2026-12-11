@@ -2,7 +2,7 @@
 // want to learn; the server scaffolds the topic and queues a START message; the tutor maps the topic
 // and starts a short diagnostic (docs/bootstrap.md).
 import { h, $, store, MOD, isSendKey } from './util.js';
-import { icon } from './icons.js';
+import { icon, tutorMark } from './icons.js';
 import { app, refreshTopics, fetchT } from './app.js';
 import { t, ts, LANG, LANGUAGES, CHILD, SETUP } from './i18n.js';
 
@@ -23,7 +23,7 @@ export function renderNewTopic(center, goal0 = '') {
   const save = () => store.set('draft:newtopic', { goal: goal.value, why: why.value, know: know.value });
   for (const el of [goal, why, know]) el.addEventListener('input', save);
   const note = h('div', { class: 'nt-note' });
-  const btn = h('button', { class: 'btn btn-primary nt-start', type: 'submit' }, icon('send'), t('Start learning'));
+  const btn = h('button', { class: 'btn btn-primary nt-start', type: 'submit' }, icon('send'), t('Start learning'), tutorMark());   // (a tutor starts on it: the spark, design.md)
   const submit = async ev => {
     ev?.preventDefault();
     if (goal.value.trim().length < 3) { goal.focus(); note.className = 'nt-note pop-warn'; note.textContent = t('Say what you want to learn, in your own words.'); return; }

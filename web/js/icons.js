@@ -53,6 +53,7 @@ const P = {
   eye: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff: '<path d="M2.5 12s3.5-6.5 9.5-6.5S21.5 12 21.5 12s-3.5 6.5-9.5 6.5S2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/><path d="M4 4l16 16"/>',
   palette: '<path d="M12 3.5a8.5 8.5 0 1 0 0 17c1.1 0 1.7-.8 1.7-1.7 0-1.2-1-1.6-1-2.7 0-1 .8-1.6 1.7-1.6h2.3a3.8 3.8 0 0 0 3.8-3.8c0-4-3.8-7.2-8.5-7.2z"/><circle cx="7.6" cy="11.2" r="1.1"/><circle cx="10.2" cy="7.4" r="1.1"/><circle cx="14.6" cy="7.6" r="1.1"/>',
+  spark: '<path d="M11 3.5l1.9 5.6 5.6 1.9-5.6 1.9L11 18.5l-1.9-5.6L3.5 11l5.6-1.9z"/><path d="M18.5 15.5v5M16 18h5"/>',
 };
 export function icon(name, cls = '') {
   const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -65,3 +66,7 @@ export function icon(name, cls = '') {
 export function hydrateIcons(root = document) {
   for (const el of root.querySelectorAll('[data-icon]')) { if (!el.querySelector('.ico')) el.prepend(icon(el.dataset.icon)); }
 }
+// The mark of a control that sends something to the tutor or sets an agent to work, so it can be
+// told apart from one that only goes somewhere before it is pressed (#246; docs/design.md, "A button
+// that asks the tutor says so"). Violet: a request of the learner's, as their questions are.
+export const tutorMark = () => icon('spark', 'tutor-mark');

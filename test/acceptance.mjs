@@ -3535,11 +3535,29 @@ async function main() {
       await page.shot('notebook-recaps-narrow-demo');
     } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
-    // asking for one sends the action the tutor reads
+    // asking for one sends the action the tutor reads, after a light confirm: the learner pressed it
+    // while looking around, and a request went out (#246). The button says it goes to the tutor (the
+    // spark); the Notebook's links to places don't
+    const marks = await page.eval(`({ asks: [...document.querySelectorAll('.view .asks-tutor')].map(b => !!b.querySelector('.tutor-mark') && /Sends a message to the tutor/.test(b.title)), links: document.querySelectorAll('.view a .tutor-mark, .view .tab .tutor-mark').length })`);
+    assert(marks.asks.length && marks.asks.every(Boolean) && !marks.links, 'the spark on what asks the tutor, and only there: ' + JSON.stringify(marks));
     const before = journal().length;
-    await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
+    const recapBtn = `[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.asks-tutor')`;
+    const popText = () => page.eval(`document.querySelector('.ask-pop')?.innerText || ''`);
+    await page.eval(`${recapBtn}.click()`);
+    assert(/^Recap this chapter\s+Ask the tutor for a recap of everything this chapter[\s\S]*sends a message to the tutor; it answers in the conversation, which opens/.test(await popText()), 'the confirm says what goes: ' + await popText());
+    assert(await page.eval(`document.activeElement?.id === 'askGo' && location.hash.includes('/notebook/')`), 'the confirm has the focus; still in the Notebook');
+    await page.shot('ask-tutor-confirm');
+    await page.dark(false); await sleep(250); await page.shot('ask-tutor-confirm-light'); await page.dark(true); await sleep(150);
+    await page.key('Escape'); await sleep(200);
+    assert(!(await popText()) && await page.eval(`location.hash.includes('/notebook/')`), 'Esc closes it, nothing else');
+    await page.eval(`${recapBtn}.click()`); await sleep(100);
+    await page.click('#askCancel'); await sleep(200);
+    assert(!(await popText()) && !journal().slice(before).some(e => e.role === 'user'), 'Cancel: nothing sent');
+    await page.eval(`${recapBtn}.click()`); await sleep(100);
+    await page.click('#askGo');
     const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
     assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
+    await page.waitFor(`location.hash === '#/demo/learn' && !document.querySelector('.ask-pop')`, { timeout: 3000 });
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {

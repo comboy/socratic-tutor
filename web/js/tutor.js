@@ -6,7 +6,7 @@
 // tooltip and the popover give the reason ("Context 310k of 400k").
 import { h, $ } from './util.js';
 import { t, ts } from './i18n.js';
-import { icon } from './icons.js';
+import { icon, tutorMark } from './icons.js';
 import { app, fetchT } from './app.js';
 
 const PHASES = {
@@ -116,7 +116,7 @@ function fillPopover() {
         h('a', { href: `#/${app.topic.slug}/system/status`, id: 'sysLink', onclick: () => closePopover() }, t('System status')), t(': tokens used, reply times, delivery.')) : null,
       note ? h('div', { class: 'pop-note', text: note }) : null),
     s.launcher ? h('div', { class: 'pop-f' },
-      h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor')),
+      h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor'), tutorMark()),
       h('span', { class: 'spacer' }),
       // (while a "Fresh tutor" waits for the old one to finish its reply, up to three minutes, a restart can still cut it short)
       h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), id: 'restartNow', disabled: busy && !s.waitingIdle, title: t('For a stuck tutor: restart immediately, even in the middle of a reply. Unanswered messages are sent again.'),

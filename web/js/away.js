@@ -9,7 +9,7 @@
 // is stuck, and what it works on (2026-12-03).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { t, tn, ts } from './i18n.js';
-import { icon } from './icons.js';
+import { icon, tutorMark } from './icons.js';
 import { app, go, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
 import { openDock } from './panels.js';
 import { onLogChange, parseLine } from './joblog.js';
@@ -136,7 +136,7 @@ function fill() {
       try { st = await post('/api/away', {}); note = ''; }
       catch (e) { note = t('Could not start: {error}', { error: ts(e.message) }); }
       fill(); renderAwayBtn();
-    } }, icon('away'), t('I’m going away'));
+    } }, icon('away'), t('I’m going away'), tutorMark());   // (it sets agents to work: the spark, design.md)
     body.append(h('p', { class: 'pop-desc' }, t('Step away and the agents ('), h('code', { text: st.agent }), t(') take it from here: one session looks at what cost you time lately and at what’s waiting, decides what’s worth doing, does it with helper agents where it’s big, and leaves a report here.')),
       st.next === 'open' ? h('p', { class: 'pop-hint away-next', text: t('This time it starts with the open look (about once a week): your goals and real conversations, read end to end, and what would teach better. Then the usual maintenance, which clears the queue.') }) : '',
       h('div', { class: 'pop-sec away-waiting' }, h('div', { class: 'pop-label', text: t('Waiting') }),

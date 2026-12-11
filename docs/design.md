@@ -27,6 +27,21 @@ a minimalist "modern web" page.
   learner can't Ctrl/⌘-click is a bug they notice (#212: "click on wiki with cmd"). A new place
   to link to needs an address `app.js` route() opens on a fresh page. Links in text are not
   draggable, so a selection (for "Ask about this") can start on one as on the words around it.
+- **A button that asks the tutor says so.** Pressing a control either takes the learner somewhere
+  or sends something to the tutor (a request it answers, tokens spent, the tutor busy with it), and
+  the two must be told apart before the press: the learner pressed "Recap this chapter" in the
+  Notebook while only looking around, and a request went out ("there needs to be UX convention
+  for when button triggers LLM query vs just taking me somewhere", #246). So every control that
+  sends something to the tutor, or sets an agent to work (I'm going away, Fresh tutor, Start
+  learning), carries the spark after its words (`icons.js` `tutorMark`, violet as the learner's
+  own questions; in the button's colour where it is filled), and its tooltip ends "Sends a message
+  to the tutor". Where a press is mostly a look around (the Notebook, the map, the side panel, the
+  sidebar), it asks once more in a small popover that says what will be sent, Esc or Cancel to
+  leave it (`learn.js` `tutorButton`, the way to make such a button). Not where the press already
+  is the decision: the welcome-back and phone bars over the box, a popover about the very thing
+  (two threads, the away run). Unmarked: what only puts words in the box (Explain this, Ask about
+  this, Answer this: nothing goes until they send), and the box's own quick buttons (everything
+  in the box goes to the tutor; seven sparks there would be noise).
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
   (`--lv0..5`), answer is blue, ask is violet, verdicts are green/amber/red, map regions are tinted
   (`--r0..5`), highlight keys cycle `--k0..5`. Decorative colour would dilute that meaning, and
