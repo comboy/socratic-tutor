@@ -118,24 +118,9 @@ function markRead(slug, args, now = new Date().toISOString()) {
   S.writeJSON(path.join(dir, READ_FILE), kept);
   return files;
 }
-// Did this message teach anything? A review question (prepared ahead with `post --queue`, or a
-// message that is a :::question block and a line of greeting) is tagged with its skill like any
-// lesson, and tells a page nothing new: one such question once flagged the fog of six term pages.
-// What stands outside the question block is counted; under TEACHES words it is a hello or a
-// "right, next one" (the shortest fixture message that teaches something has about 40).
-const TEACHES = 25;
-function outsideQuestion(text) {
-  const out = []; let inQ = false, depth = 0;
-  for (const ln of noCode(text).split('\n')) {
-    const open = /^\s*:::\s*([a-z]+)/.exec(ln), close = /^\s*:::\s*$/.test(ln);
-    if (!inQ && open && open[1] === 'question') { inQ = true; depth = 0; continue; }
-    if (inQ && open) depth++;
-    else if (inQ && close) { if (depth) depth--; else inQ = false; continue; }
-    if (!inQ) out.push(ln);
-  }
-  return out.join('\n');
-}
-const teaches = e => !e.queue && words(outsideQuestion(e.text).replace(/\]\([^)\s]*\)/g, ']')) >= TEACHES;
+// Did this message teach anything? (web/js/kept.js, shared with the Progress tab's "kept" count:
+// a review question or a "right, next one" is tagged with its skill but teaches nothing.)
+const { teaches } = require('../web/js/kept.js');
 // The words a line and a lesson can share: four letters or more (most function words of most
 // languages are shorter), no link targets, no numbers, plurals folded.
 const STOP4 = new Set('about after also because been before between does each every from have here into just know later lesson like more most much only other over same skill some such than that their them then there these they this those what when where which while will with would your'.split(' '));

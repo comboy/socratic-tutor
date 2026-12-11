@@ -91,6 +91,28 @@ function isRunner(pid) {
 }
 function running(st = readState()) { return !!st.runner && isRunner(st.runner.pid); }
 
+// What was kept (web/js/kept.js): answers to questions asked half a day or more after the skill's
+// last lesson, and the taught skills that never had one, or whose last one missed. Where a review
+// pays: a same-day pass is weak evidence, a later pass is done (docs/method.md, #228).
+function keptLine(slug, J, meta) {
+  const K = require('../web/js/kept.js'), mi = S.metaIds(J);
+  // (skills as the page reads them: a message's own, and those tags.json adds; web/js/util.js)
+  const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
+  const skillsOf = e => [...new Set([...(e.skills || []), ...(tags[e.id] || [])].map(String))];
+  // (what the learner hasn't been shown yet, a held reply or grade, left out as the page does: web/js/util.js derive)
+  const hidden = S.queueState(J, mi).hidden, Jv = J.filter(e => !mi.has(e.id) && !hidden.has(e.id));
+  const { checks, bySkill, taught } = K.laterChecks(Jv, S.finalGrades(Jv), { skillsOf });
+  const leaves = []; (function walk(a) { for (const s of a || []) if (s.children?.length) walk(s.children); else leaves.push(String(s.id)); })(meta.skills);
+  const never = leaves.filter(id => taught.has(id) && !bySkill.has(id));
+  const missed = leaves.filter(id => bySkill.has(id) && bySkill.get(id).at(-1) !== 'correct');
+  if (!checks.length && !never.length) return '';
+  const n = v => checks.filter(c => c.grade.verdict === v).length;
+  const rest = [[n('partial'), 'partial'], [n('wrong'), 'wrong'], [n('skipped'), "I don't know"]].filter(([c]) => c).map(([c, w]) => `${c} ${w}`).join(', ');
+  return `- kept (answers to questions asked ${K.LATER_HOURS} h or more after the skill was last taught): ${n('correct')} of ${checks.length} fully right${rest ? ` (${rest})` : ''}`
+    + `${missed.length ? `; last such check not fully right: ${missed.join(', ')}` : ''}`
+    + `${never.length ? `; ${never.length} taught skill(s) never checked that late: ${never.join(', ')}` : ''}`;
+}
+
 // Things each job may want to know about (shown next to the checkboxes in the UI).
 // glossary terms of the focus skill (and its children) that have no term page yet
 function focusTermsWithoutPage(slug) {
@@ -196,6 +218,7 @@ function snapshot({ needs = true } = {}) {
       if (parts.length) out.push(`- wiki to review: ${parts.join(', ')}`);
     } catch {}
     try { const n = S.readNotes(slug).items.filter(x => x.status === 'open'); out.push(`- open notes: ${n.length} (${S.NOTE_KINDS.map(k => `${n.filter(x => x.kind === k).length} ${k}`).join(', ')})`); } catch {}
+    try { const kl = keptLine(slug, J, meta); if (kl) out.push(kl); } catch {}
     try { const vl = require('./visuals').snapshotLine(slug, meta); if (vl) out.push(vl); } catch {}
     try { const sr = check?.staleNoteRefs(slug) || []; if (sr.length) out.push(`- progress.md names closed notes: ${sr.map(r => r.id).join(', ')} (stale "Resume here")`); } catch {}
     try { const kb = Math.round(S.readText(path.join(S.topicDir(slug), 'progress.md'), '').length / 1000); if (kb > 6) out.push(`- progress.md is ${kb} KB (read at every tutor start; meant as one current picture under ~4 KB)`); } catch {}
