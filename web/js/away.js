@@ -74,7 +74,18 @@ export function renderAwayBtn() {
   else if (n && !st?.running) b.append(h('span', { class: 'badge-n', text: String(n) }));
 }
 
-function close() { pop?.remove(); pop = null; clearInterval(ticker); ticker = null; $('#awayBtn')?.classList.remove('on'); document.removeEventListener('mousedown', outside, true); }
+function close() { pop?.remove(); pop = null; clearInterval(ticker); ticker = null; $('#awayBtn')?.classList.remove('on'); document.removeEventListener('mousedown', outside, true); removeEventListener('resize', place); visualViewport?.removeEventListener('resize', place); }
+// Under the button, and never taller than the room below it: the head and the foot (where the "I'm
+// going away" button is) stay in view and what is between them scrolls. On a short window it ran
+// past the bottom of the screen with the button out of reach (#249).
+function place() {
+  const b = $('#awayBtn');
+  if (!pop || !b) return;
+  const r = b.getBoundingClientRect(), vh = visualViewport?.height || innerHeight;
+  pop.style.top = r.bottom + 6 + 'px';
+  pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+  pop.style.maxHeight = Math.max(140, vh - r.bottom - 6 - 8) + 'px';
+}
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#awayBtn')) close(); }
 document.addEventListener('keydown', e => { if (e.key === 'Escape' && pop) close(); });
 
@@ -86,9 +97,8 @@ export async function toggleAway() {
   if (waitingCount() && !st?.running && app.view !== 'waiting' && app.topic) { go('waiting'); return; }
   pop = h('div', { class: 'popover away-pop' });
   document.body.append(pop);
-  const r = $('#awayBtn').getBoundingClientRect();
-  pop.style.top = r.bottom + 6 + 'px';
-  pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
+  place();
+  addEventListener('resize', place); visualViewport?.addEventListener('resize', place);
   $('#awayBtn').classList.add('on');
   document.addEventListener('mousedown', outside, true);
   note = '';

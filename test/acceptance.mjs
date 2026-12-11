@@ -6107,6 +6107,41 @@ async function main() {
     await api('/api/asks/answer', { n: abN, how: 'yes' }).then(() => assert(false, 'Yes on a decision with choices'), e => assert(/answered with its choices/.test(e.message), e.message));
     learn('ask-learner', '--done', String(abN), 'test over');
   });
+  // #249: "on smaller screen ... the "I'm going away" button might end up outside screen and not possible to scroll down to it"
+  await test("I'm going away: on a short desk window and on a phone the popover fits the screen, its body scrolls, and its button stays in view", async () => {
+    const reports = path.join(HOME, 'reports'), made = [];
+    fs.mkdirSync(reports, { recursive: true });
+    // enough reports to make it long (removed after)
+    for (let i = 1; i <= 8; i++) { const f = path.join(reports, `2026-01-0${i}-0900-maintain.md`); if (!fs.existsSync(f)) { fs.writeFileSync(f, `# Synthetic report ${i}\n\nNothing.\n`); made.push(f); } }
+    const inView = `(() => { const p = document.querySelector('.away-pop'), g = document.querySelector('#awayGo'); if (!p || !g) return 'no popover or button'; const pr = p.getBoundingClientRect(), gr = g.getBoundingClientRect(), b = p.querySelector('.pop-b');
+      return pr.bottom <= innerHeight + 1 && gr.bottom <= pr.bottom + 1 && gr.top >= pr.top && gr.bottom <= innerHeight && gr.right <= innerWidth + 1 && gr.left >= -1 ? (b.scrollHeight > b.clientHeight + 4 ? 'ok, scrolls' : 'ok') : JSON.stringify({ pop: [pr.top, pr.bottom], go: [gr.top, gr.bottom, gr.left, gr.right], h: innerHeight, w: innerWidth }); })()`;
+    try {
+      for (const [w, hgt, name] of [[1100, 430, 'away-popover-short'], [390, 600, 'away-popover-phone']]) {
+        await page.size(w, hgt);
+        await page.nav(`${BASE}/#/demo/learn`, 900);
+        if (w < 600) await page.waitFor(`document.documentElement.classList.contains('phone')`, { timeout: 3000 });
+        await page.click('#awayBtn');
+        await page.waitFor(`document.querySelector('#awayGo') && document.querySelectorAll('.away-rep').length >= 8`, { timeout: 4000 });
+        await sleep(200);
+        await page.shot(name);
+        const r = await page.eval(inView);
+        assert(r === 'ok, scrolls', `${w}×${hgt}: the button is not in view, or the body does not scroll: ${r}`);
+        // the last report is reachable by scrolling the body
+        assert(await page.eval(`(() => { const b = document.querySelector('.away-pop .pop-b'); b.scrollTop = b.scrollHeight; const l = [...b.querySelectorAll('.away-rep')].pop().getBoundingClientRect(), br = b.getBoundingClientRect(); return l.bottom <= br.bottom + 1 && l.top >= br.top - 1; })()`), `${w}×${hgt}: the last report can be scrolled to`);
+        await page.key('Escape');
+      }
+      // a window made shorter while it is open: it follows
+      await page.size(1100, 800);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.click('#awayBtn'); await page.waitFor(`document.querySelector('#awayGo')`, { timeout: 4000 });
+      await page.size(1100, 400); await sleep(400);
+      assert(await page.eval(inView) === 'ok, scrolls', 'after the window got shorter: ' + await page.eval(inView));
+      await page.key('Escape');
+    } finally {
+      for (const f of made) fs.rmSync(f, { force: true });
+      await page.size(1400, 900);
+    }
+  });
   await test("I'm going away: one button starts one maintenance session, shown while it runs with its newest progress line live and its whole log a click away, then its report and log; it opens with what the system cost (signals); `away did` records delegated work; an open run comes next", async () => {
     await api('/api/feedback', { text: 'something for the builder', topic: 'demo', view: 'learn' });
     // a learner line that reads like a miss: the signals and the session's snapshot name it, with the message it answers

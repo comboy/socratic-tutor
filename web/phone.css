@@ -75,6 +75,8 @@ html.phone .popover { width: auto !important; left: 8px !important; right: 8px !
    unreadable and unscrollable (#225). It scrolls inside itself; one opened above a button low on
    the screen (the threads' info) is given the room above it (learn.js toggleTracksPop). */
 html.phone .popover { max-height: calc(var(--app-h, 100vh) - 64px); overflow-y: auto; overscroll-behavior: contain; }
+/* the away popover scrolls its body only, so its button stays in view (away.js place, #249) */
+html.phone .popover.away-pop { overflow: hidden; }
 
 /* ---------- the conversation: the width goes to the text */
 html.phone .thread { padding: 8px 8px 24px; }
