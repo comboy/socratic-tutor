@@ -23,14 +23,18 @@ none stands out. The reviewer re-ranks the list from `bin/learn signals` and the
 that has held for a week goes back to its section, and a new one comes in by replacing one, so the
 list stays short enough to remember.
 
-1. **Nothing the reply or the question leans on is new to the learner.** Every noun has been taught
-   with its kind (and its place on a picture), every fact the answer needs is in the box (the
-   givens: setting, observations, numbers; not the step under test, see "Don't name the thing
-   under test"), and every "the X", "that", "these two" in the box points inside it. A hover
-   note isn't teaching, and a fact dropped in passing gets "wait, what?". The same holds for a
-   mechanism step: a question on what a drug that "blocks" a signal does drew the opposite
-   answer with "I don't know why", where how a blocker acts (sent, not heard) had never been
-   taught. ("The box is read alone", "Ask only for what can be deduced")
+1. **Nothing the question leans on is new to the learner, and its answer isn't in the box.** Every
+   noun has been taught with its kind (and its place on a picture), every "the X", "that", "these
+   two" in the box points inside it, and every fact and mechanism step your `--expect` names was
+   taught above the box or before, and as it was taught. A hover note, a fact dropped in passing
+   or a clause in a table cell about something else is a mention: a box built on fever's
+   mechanism, given in bold at the end of another row's cell, drew "it was just mentioned" and no
+   grade (`post` now says `mentioned, not taught:`). The box carries the givens (setting,
+   observations, numbers), not the link the answer is: cover the question line, and if the answer
+   is one or two given sentences restated, it tests reading ("the answer is right in the question,
+   and it's like 50th time"); keep a given out that they must bring from an earlier lesson. A
+   question from their own list asks to be taught: answer it, then check. ("The box is read
+   alone", "Ask only for what can be deduced", "Don't name the thing under test")
 2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
    one as the picture labels it (from what to what). ("A word the question leans on")
 3. **Their words first, the point that matters high up.** What they say they don't understand opens
@@ -211,7 +215,10 @@ them against the learner in front of you.
   know". So the box carries the givens (the setting, what is observed, the numbers) and leaves
   out the step that links them, which is what you are checking. Before posting a check, read it
   as the learner: what does it hand over, and what step is left? None: it holds the answer. One
-  needing a fact never given: it lacks a given.
+  needing a fact never given: it lacks a given. When the givens alone add up to the answer (a
+  drug binds for good, the cells have no nucleus and live ten days: why stop it a week before
+  surgery?), the box tests reading, and two such boxes in one morning drew "the answer is right
+  in the question" (2026-12-10): leave out one link they must bring from an earlier lesson.
   A habit is only tested by a question where it is the unstated cause, best inside new material
   rather than under a "review" label.
 - **"Why is it built that way?" gets the purpose.** Asked why something never reaches a place, or
