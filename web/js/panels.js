@@ -438,8 +438,8 @@ export function skillPanel(body, id, { full = false } = {}) {
     h('div', { class: 'title-meta' }, lvChip(lv), meter(lv, m.target), h('span', { text: `${fmtLevel(lv)} / 5 · ${LEVEL_NAMES[Math.round(lv)]}` }),
       m.focus === s.id ? h('span', { class: 'focus-tag', text: tr('current focus') }) : null)));
   body.append(h('div', { class: 'actions' },
-    h('button', { class: 'btn btn-primary writes', onclick: () => learn.quickAction(`review ${s.id} (${s.name}): give me a review question`) }, icon('quiz'), tr('Quiz me')),
-    h('button', { class: 'btn writes', onclick: () => learn.quickAction(`recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations`) }, icon('notes'), tr('Recap for me')),
+    learn.tutorButton({ class: 'btn btn-primary', icon: 'quiz', label: tr('Quiz me'), title: tr('Ask the tutor for a review question on {id} {name}', { id: s.id, name: s.name }), text: `review ${s.id} (${s.name}): give me a review question` }),
+    learn.tutorButton({ class: 'btn', icon: 'notes', label: tr('Recap for me'), title: tr('Ask the tutor for a short recap of what you covered in {id} {name}', { id: s.id, name: s.name }), text: `recap ${s.id} (${s.name}): short recap of what I covered, linking the earlier explanations` }),
     full ? null : navLink(hrefTo('wiki', 'skill', s.id), { class: 'btn', onclick: () => go('wiki', 'skill', s.id) }, icon('wiki'), tr('Wiki page'))));
   if (s.children?.length) body.append(group([tr('Subskills'), h('span', { class: 'count', text: String(s.children.length) })], h('div', { class: 'kids' },
     ...s.children.map(c => navLink(hrefTo('wiki', 'skill', c.id), { class: 'kid' + (levelOf(c) === 0 ? ' fog' : ''), title: c.name, onclick: () => see(full, 'skill', c.id) }, lvChip(levelOf(c)), h('span', { class: 'sid', text: c.id }), h('span', { text: c.name }))))));

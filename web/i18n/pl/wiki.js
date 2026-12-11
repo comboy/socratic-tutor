@@ -203,6 +203,7 @@ export default {
   "I'd like to learn about “{name}” next. How does it fit into the picture?": 'Teraz chcę się dowiedzieć czegoś o „{name}”. Jak to pasuje do całości?',
   "Can you re-explain “{name}”: what goes in, what comes out, why it's there?": 'Wytłumacz mi jeszcze raz „{name}”: co do tego wchodzi, co wychodzi i po co to jest?',
   'Teach me this': 'Naucz mnie tego',
+  'Ask the tutor for a review question on “{name}”': 'Poproś nauczyciela o pytanie powtórkowe o „{name}”',
   'Explain again': 'Wytłumacz jeszcze raz',
   'Skill {id}': 'Umiejętność {id}',
   'How it works': 'Jak to działa',

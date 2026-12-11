@@ -169,7 +169,7 @@ export function nodePanel(body, id, app) {
     n.sub ? h('div', { class: 'muted small node-sub', text: n.sub }) : null));
   body.append(h('div', { class: 'actions' },
     h('button', { class: 'btn btn-primary writes', onclick: () => learn.prefillAsk(lv === 0 ? t("I'd like to learn about “{name}” next. How does it fit into the picture?", { name: n.label }) : t("Can you re-explain “{name}”: what goes in, what comes out, why it's there?", { name: n.label })) }, icon('ask'), lv === 0 ? t('Teach me this') : t('Explain again')),
-    lv > 0 ? h('button', { class: 'btn writes', onclick: () => learn.quickAction(`review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question`) }, icon('quiz'), t('Quiz me')) : null,
+    lv > 0 ? learn.tutorButton({ class: 'btn', icon: 'quiz', label: t('Quiz me'), title: t('Ask the tutor for a review question on “{name}”', { name: n.label }), text: `review map node “${n.label}”${s ? ` (skill ${s.id})` : ''}: give me a review question` }) : null,
     s ? navLink(`#/${app.topic.slug}/wiki/skill/${encodeURIComponent(s.id)}`, { class: 'btn', onclick: () => openDock('skill', s.id) }, icon('skills'), t('Skill {id}', { id: s.id })) : null));
   if (n.desc) body.append(group(t('How it works'), h('div', { class: 'group-b' }, rich(n.desc, 'hl-scope'))));
   if (n.terms?.length) body.append(group(t('Terms'), h('div', { class: 'group-b chips' }, ...n.terms.map(t => navLink(`#/${app.topic.slug}/wiki/term/${encodeURIComponent(termEntry(t)?.term || t)}`, { class: 'chip chip-btn' + (termEntry(t) ? '' : ' missing'), text: t, onclick: () => openDock('term', t) })))));

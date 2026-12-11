@@ -4,7 +4,7 @@
 import { MOD, isSendKey, h, $, $$, store, onPhone, phoneLayout, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId } from './util.js';
 import { renderInto, rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
-import { icon } from './icons.js';
+import { icon, tutorMark } from './icons.js';
 import { app, send, revealHeld, go, goBack } from './app.js';
 import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
 import { hrefTo } from './app.js';
@@ -457,7 +457,6 @@ function fillTracksPop() {
   const sig = [tr.open, off, !!asked, staying()].join();
   if (tpop.dataset.sig === sig) return;
   tpop.dataset.sig = sig;
-  const act = text => { closeTracksPop(); quickAction(text); };
   tpop.replaceChildren(
     h('div', { class: 'pop-h' }, icon('threads'), h('b', { text: t('Two threads') }), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', title: t('Close'), onclick: closeTracksPop }, icon('close'))),
     h('div', { class: 'pop-b' },
@@ -466,12 +465,12 @@ function fillTracksPop() {
         h('button', { class: 'btn btn-small track-stay' + (staying() ? ' on' : ''), id: 'trackStay', 'aria-pressed': String(staying()), onclick: toggleStay }, staying() ? icon('check') : null, t('Stay here')),
         h('span', { class: 'pop-hint', text: staying() ? t('On: you stay in this thread after sending. Switch with the tabs or t.') : t('Stay in the thread you are in after sending, instead of being taken to the other one.') })) : null,
       tr.open && !RO ? h('div', { class: 'tracks-pop-row' },
-        h('button', { class: 'btn btn-small writes', id: 'oneThreadBtn', onclick: () => act(TWO_OFF) }, t('One thread')),
+        tutorButton({ id: 'oneThreadBtn', label: t('One thread'), title: t('Ask the tutor to fold the second thread back into the main one'), text: TWO_OFF, confirm: false, before: closeTracksPop }),
         h('span', { class: 'pop-hint', text: t('Ask the tutor to fold the second thread back into the main one.') })) : null,
       !tr.open ? h('p', { class: 'pop-hint tracks-pop-state', text: asked ? t('The tutor is opening the second thread…') : off ? t('You asked for one thread. It stays that way until you open the second one.') : t('One thread for now; the tutor opens a second when there is material for it.') }) : null,
       !tr.open && !asked && !RO ? h('div', { class: 'tracks-pop-row' },
-        h('button', { class: 'btn btn-small btn-primary writes', id: 'openThreadsBtn', title: t('Ask the tutor to open the second thread now'), onclick: () => act(TWO_ON) }, t('Open it now')),
-        off ? null : h('button', { class: 'btn btn-small writes', id: 'keepOneBtn', title: t('Stay with one thread: the tutor does not open a second one on its own'), onclick: () => act(TWO_OFF) }, t('Keep one thread'))) : null));
+        tutorButton({ class: 'btn btn-small btn-primary', id: 'openThreadsBtn', label: t('Open it now'), title: t('Ask the tutor to open the second thread now'), text: TWO_ON, confirm: false, before: closeTracksPop }),
+        off ? null : tutorButton({ id: 'keepOneBtn', label: t('Keep one thread'), title: t('Stay with one thread: the tutor does not open a second one on its own'), text: TWO_OFF, confirm: false, before: closeTracksPop })) : null));
 }
 let noteTimer = 0;
 // opts.toReply: show the reply waiting there (the first tutor message after the learner's last
@@ -956,7 +955,7 @@ function drawTyping() {
   const firstReply = !app.topic.journal.some(e => e.role === 'tutor' && e.kind === 'message');
   const dots = () => h('span', { class: 'dots' }, h('i'), h('i'), h('i'));
   const O = waiting && (tk || m) ? ordered() : null, nextUp = !!O && openQs(tk || trackOf(waiting)).some(q => O.indexOf(q) > O.indexOf(waiting));
-  const restart = () => h('button', { class: 'btn btn-small', title: t('Stop this tutor session and start a fresh one; your message stays queued for it'), onclick: () => handoff(true) }, t('Restart the tutor'));
+  const restart = () => h('button', { class: 'btn btn-small', title: t('Stop this tutor session and start a fresh one; your message stays queued for it'), onclick: () => handoff(true) }, t('Restart the tutor'), tutorMark());
   let node = null;
   if (s.phase === 'handoff') node = h('div', { class: 'typing swap' }, dots(),
     t('Switching to a fresh tutor session; it continues from the topic’s files.') + (waiting ? t(' Your message is queued for it.') : ''));
@@ -1377,11 +1376,14 @@ function hideComposer() {
   drawComposer();
   document.activeElement?.blur?.();
 }
-// the box is drawn for the layout when a choice question is open (phoneChoice): drawn again then when the window crosses the phone's
-// width (app.js layoutChanged sets html.phone)
+// the box is drawn for the layout when a choice question is open (choiceQ: its one line is the
+// desk's) or the question is shown by default (qCollapsed: hidden on a phone): drawn again when the
+// window crosses the phone's width (app.js layoutChanged sets html.phone)
 let drawnPhone = phoneLayout();
-new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && choiceOf(curPending()?.text || '')) drawComposer(true); } })
+new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && curPending()) drawComposer(true); } })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+// The words of a choice question without its options, on one line (n: at most so many characters)
+const choiceStem = (q, n) => plain((questionText(q.text) || q.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), n);
 function drawComposer(keepFocus) {
   if (!composer) return;
   if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
@@ -1403,6 +1405,10 @@ function drawComposer(keepFocus) {
   if (hidden) { composer.replaceChildren(h('div', { class: 'composer-corner' }, welcomeBack(), h('div', { class: 'corner-row' }, trackBar, cornerButtons(pend)))); return; }
 
   const qtext = pend ? questionText(pend.text) : null;
+  // the question's copy above the box, hidden or shown as the learner last chose on this device;
+  // never chosen, a phone starts with it hidden: there it repeats the two or three lines right
+  // above it, in a box that has a third of the screen (#243, decision 12)
+  const qCollapsed = store.get('qcollapsed', phoneLayout());
   const wd = pend && app.d.withdrawn?.get(pend.id);   // the draft's question was withdrawn after it was begun (curPending)
   // One draft per thread and mode, whatever question the box points at: the text in the box never
   // changes because the target did. (It used to be kept per review question, so a question
@@ -1428,6 +1434,9 @@ function drawComposer(keepFocus) {
   const old = composer.querySelector(':scope > .composer-inner > .box');
   let wrap = old?.querySelector(':scope > .ta-wrap'), ta = wrap?.querySelector('textarea');
   const reuse = !!ta && ta.dataset.key === key;
+  // (the child's "to send, click the button" stays through a redraw: a reply arriving or the window
+  // crossing the phone's width redraws everything around the text box; typing takes it away)
+  const hinted = reuse && !!old.querySelector('.send-hint');
   if (!reuse) { ta = textBox(key); wrap = h('div', { class: 'ta-wrap' }, ta._back, ta); }
   else if (ta.value !== store.get(key, '')) ta.value = store.get(key, '');   // (sent, or changed elsewhere)
   ta.id = mode === 'ask' ? 'askBox' : 'answerBox';
@@ -1499,12 +1508,15 @@ function drawComposer(keepFocus) {
   };
   // a question in parts, (a) (b) …: the part being answered lights up in the question while the
   // learner writes "b) …", and the parts the answer names so far are ticked (parts.js)
-  // On the phone a choice question isn't repeated above the box: its cards stand whole in the
-  // conversation right above, with their Send, and the copy here was cut to a fifth of the screen,
-  // so the learner kept hiding it to reach the cards ("I fight with trying to hide questions
-  // scrolling to choices which don't always fit", #225). "Go to question" brings them into view.
-  const phoneChoice = !!(pend && mode === 'answer' && phoneLayout() && choiceOf(pend.text));
-  const qBody = pend && mode === 'answer' && !store.get('qcollapsed', false) && !phoneChoice ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
+  // A choice question isn't repeated above the box: its cards stand whole in the conversation
+  // right above, with their Send, "Not sure" and "I don't know". On the phone the copy here was cut
+  // to a fifth of the screen, so the learner kept hiding it to reach the cards ("I fight with trying
+  // to hide questions scrolling to choices which don't always fit", #225); at the desk four options
+  // took half a 900 px window, the conversation left 370 px (#242, decision 11). So the box says the
+  // question in one line (at the desk; the phone's header is enough there), "Go to question" brings
+  // the cards into view, and "Your pick" says what Send sends.
+  const choiceQ = !!(pend && mode === 'answer' && choiceOf(pend.text));
+  const qBody = pend && mode === 'answer' && !qCollapsed && !choiceQ ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
   if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
   const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
@@ -1577,12 +1589,11 @@ function drawComposer(keepFocus) {
   const askRow = asking ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Answer or remark?') },
     h('div', { class: 'ca-text' }, askPick
       ? h('b', { text: askPick.extra.idk ? t('Send “I don’t know” with these words?') : t('Send {pick} with these words as your why?', { pick: askPick.label }) })
-      : h('b', { text: t('Are these words your answer to “{q}”?', { q: plain((questionText(pend.text) || pend.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), 70) }) }),
+      : h('b', { text: t('Are these words your answer to “{q}”?', { q: choiceStem(pend, 70) }) }),
       h('span', { text: askPick ? t(' Or ask first: the words go to the tutor, your pick waits and the question stays open.') : t(' Or a remark: the words go to the tutor and the question stays open for a pick.') })),
     h('div', { class: 'ca-btns' },
       h('button', { type: 'button', class: 'btn btn-primary ca-answer', onclick: () => sendIt('answer'), ...keepKeys }, askPick ? (askPick.extra.idk ? t('Send: I don’t know') : t('Send {pick}', { pick: askPick.label })) : t('Yes, my answer')),
       h('button', { type: 'button', class: 'btn btn-ask ca-remark', onclick: () => sendIt('remark'), ...keepKeys }, askPick ? t('Ask first') : t('No, a remark')))) : null;
-  const qCollapsed = store.get('qcollapsed', false);
   const modeBtn = (m, label, ic, title) => h('button', { class: `mode-${m}` + (mode === m ? ' on' : ''), title, onclick: () => { if (mode !== m) { setMode(m); drawComposer(); $('#composer textarea')?.focus(); } } }, icon(ic), label);
   const regions = [
     h('div', { class: 'box-h' },
@@ -1594,9 +1605,11 @@ function drawComposer(keepFocus) {
       ttChip,
       h('span', { class: 'spacer' }),
       // (with the question shown below, the way back to its message is on the question itself)
-      pend && (mode !== 'answer' || qCollapsed || phoneChoice) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
+      // (on a phone with the question's copy hidden, the eye beside it is the way to it: both left the
+      // header two rows high at 390 px, and the question is a few lines up anyway)
+      pend && (mode !== 'answer' || (qCollapsed && !phoneLayout()) || choiceQ) ? h('button', { class: 'btn btn-tiny goq', title: t('Scroll the conversation back to the message that asked the question'), onclick: () => revealQuestion(pend.id) }, icon('up'), t('Go to question')) : null,
       // (on a phone its eye alone, so the header is one row at 390 px: phone.css, #234)
-      pend && mode === 'answer' && !phoneChoice ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
+      pend && mode === 'answer' && !choiceQ ? h('button', { class: 'btn btn-tiny hideq', 'aria-label': qCollapsed ? t('Show question') : t('Hide question'), title: t('Show/hide the question text here'), onclick: () => { store.set('qcollapsed', !qCollapsed); drawComposer(); } },
         icon(qCollapsed ? 'eye' : 'eyeoff'), h('span', { class: 'hq-label', text: qCollapsed ? t('Show question') : t('Hide question') })) : null,
       h('button', { class: 'icon-btn hide-composer', id: 'hideComposer', title: t('Hide the input in the corner, for reading  (Esc · a / q bring it back)'), onclick: hideComposer }, icon('chevd'))),
     // the question is shown only while answering it: an Ask is about something else, and the
@@ -1606,7 +1619,11 @@ function drawComposer(keepFocus) {
       h('span', { class: 'badge badge-withdrawn', text: t('withdrawn') }),
       h('span', { class: 'qw-text', text: t('The tutor withdrew this question after you began your answer{note}. Sent, it still goes to this question.', { note: wd.note ? ` (${wd.note})` : '' }) }),
       qs.length ? h('button', { class: 'btn btn-tiny', id: 'qwMove', title: t('Your text stays; it then answers the question that is open now'), onclick: () => pickQuestion(curOpen(qs).id, false) }, t('Answer the open question instead')) : null) : null,
-    pend && mode === 'answer' && !qCollapsed && !phoneChoice ? h('div', { class: 'box-q', 'data-q': pend.id },
+    // (a choice question at the desk: its words, one line; the cards are in the message, Go to question)
+    choiceQ && !phoneLayout() ? h('div', { class: 'box-q1', 'data-q': pend.id, title: choiceStem(pend, 400) },
+      mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null,
+      h('span', { class: 'box-q1-t', text: choiceStem(pend, 200) })) : null,
+    pend && mode === 'answer' && !qCollapsed && !choiceQ ? h('div', { class: 'box-q', 'data-q': pend.id },
       h('button', { class: 'q-jump', id: 'qJump', title: t('Scroll the conversation back to the message that asked this'), onclick: () => revealQuestion(pend.id) }, icon('up'),
         mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null, h('span', { text: t('in the conversation') })),
       qBody) : null,
@@ -1652,6 +1669,7 @@ function drawComposer(keepFocus) {
   }
   att.wire(composer.querySelector(':scope > .composer-inner > .box'));   // (once per box: it is kept across redraws)
   what();
+  if (hinted) sendHint();
   if (g.parentNode !== composer) composer.prepend(g);
   parts();
   if (keepFocus && active && document.activeElement?.id !== active) {
@@ -1712,8 +1730,8 @@ function welcomeBack() {
   return h('div', { class: 'welcome-back' },
     icon('learn'),
     h('div', { class: 'wb-text' }, h('b', { text: t('Welcome back. ') }), `${was}${focus ? t('; you were on {id} {name}', { id: focus.id, name: focus.name }) : ''}.`),
-    h('button', { class: 'btn btn-small btn-primary', title: t('The tutor recaps where you were, linking the earlier explanations, then asks one review question'),
-      onclick: () => ask(`welcome back (${ago} away): recap where we were, linking the earlier messages, then one spaced-review question${week ? '; check that the building blocks of the current focus still hold' : ''}`) }, icon('notes'), week ? t('Recap + check the basics') : t('Recap + review question')),
+    h('button', { class: 'btn btn-small btn-primary asks-tutor', title: t('The tutor recaps where you were, linking the earlier explanations, then asks one review question') + ' · ' + t('Sends a message to the tutor'),
+      onclick: () => ask(`welcome back (${ago} away): recap where we were, linking the earlier messages, then one spaced-review question${week ? '; check that the building blocks of the current focus still hold' : ''}`) }, icon('notes'), week ? t('Recap + check the basics') : t('Recap + review question'), tutorMark()),
     h('button', { class: 'btn btn-small', title: t('No recap: carry on where you left off'), onclick: dismiss }, t('Just continue')));
 }
 // The phone, with nothing waiting in its line: ask the tutor for reviews or for something to read.
@@ -1778,8 +1796,8 @@ function phoneBar() {
     drawComposer(true);
   };
   const buttons = [
-    h('button', { class: 'btn btn-small' + (compact ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), compact ? t('Reviews') : t('Review questions')),
-    h('button', { class: 'btn btn-small', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), compact ? t('Reading') : t('Something to read'))];
+    h('button', { class: 'btn btn-small asks-tutor' + (compact ? '' : ' btn-primary'), id: 'phoneReviews', title: t('A few review questions, prepared ahead, shown one at a time') + ' · ' + t('Sends a message to the tutor'), onclick: ev => ask(PHONE_ASKS.reviews, ev) }, icon('quiz'), compact ? t('Reviews') : t('Review questions'), tutorMark()),
+    h('button', { class: 'btn btn-small asks-tutor', id: 'phoneReading', title: t('Something short to read, off the main line of the lesson') + ' · ' + t('Sends a message to the tutor'), onclick: ev => ask(PHONE_ASKS.reading, ev) }, icon('page'), compact ? t('Reading') : t('Something to read'), tutorMark())];
   if (compact) return h('div', { class: 'welcome-back phone-bar compact', id: 'phoneBar' },
     h('div', { class: 'wb-text', text: t('Or instead, on the phone:') }), ...buttons);
   return h('div', { class: 'welcome-back phone-bar', id: 'phoneBar' },
@@ -1900,6 +1918,51 @@ export async function quickAction(text) {
   catch (e) { expecting = null; sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
   drawComposer(true);
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
+}
+// ---------------------------------------------------------------- buttons that ask the tutor
+// A control that sends something to the tutor says so before it is pressed: the spark (icons.js
+// tutorMark) after its words. The learner pressed "Recap this chapter" in the Notebook while only
+// looking around, and a request went out: "there needs to be UX convention for when button
+// triggers LLM query vs just taking me somewhere" (#246; docs/design.md, "A button that asks the
+// tutor says so"). Where a press is mostly a look around (the Notebook, the map, the side panel,
+// the sidebar), it asks once more in a small popover that says what goes to the tutor; confirm:
+// false where the press already is a decision (a popover about it, the bar over the box).
+// Buttons that only put words in the box (Explain this, Ask about this) send nothing: no mark.
+// (before: what to do just before it is sent, as closing the popover it is in)
+export function tutorButton({ class: cls = 'btn btn-small', icon: ic = null, label, title = '', text, confirm = true, id = null, before = null }) {
+  const b = h('button', { type: 'button', class: cls + ' writes asks-tutor', ...(id ? { id } : {}), title: (title ? title + ' · ' : '') + t('Sends a message to the tutor'),
+    onclick: () => { if (confirm) askConfirm(b, text, label, title); else { before?.(); quickAction(text); } } },
+    ic ? icon(ic) : null, label, tutorMark());
+  return b;
+}
+let askPop = null;
+function closeAskPop() {
+  if (!askPop) return;
+  askPop.remove(); askPop = null;
+  document.removeEventListener('mousedown', outsideAskPop, true);
+}
+const outsideAskPop = ev => { if (askPop && !askPop.contains(ev.target) && !askPop._from.contains(ev.target)) closeAskPop(); };
+// (Esc closes this popover and nothing else: not the side panel under it, not the input)
+window.addEventListener('keydown', e => { if (e.key === 'Escape' && askPop) { e.stopImmediatePropagation(); e.preventDefault(); closeAskPop(); } }, true);
+window.addEventListener('hashchange', () => closeAskPop());
+function askConfirm(from, text, label, what) {
+  if (RO) return;
+  if (askPop?._from === from) { closeAskPop(); return; }
+  closeAskPop();
+  const go = h('button', { type: 'button', class: 'btn btn-small btn-ask', id: 'askGo', onclick: () => { closeAskPop(); quickAction(text); } }, tutorMark(), t('Ask the tutor'));
+  askPop = h('div', { class: 'popover ask-pop', role: 'dialog', 'aria-label': t('Ask the tutor?') },
+    h('div', { class: 'pop-b' },
+      h('p', { class: 'pop-desc' }, h('b', { text: label }), what ? h('br') : null, what || null),
+      h('p', { class: 'pop-hint', text: app.view === 'learn' ? t('This sends a message to the tutor; it answers in the conversation.') : t('This sends a message to the tutor; it answers in the conversation, which opens.') })),
+    h('div', { class: 'pop-f' }, h('span', { class: 'spacer' }), h('button', { type: 'button', class: 'btn btn-small', id: 'askCancel', onclick: closeAskPop }, t('Cancel')), go));
+  askPop._from = from;
+  document.body.append(askPop);
+  const r = from.getBoundingClientRect(), w = Math.min(320, innerWidth - 16);
+  askPop.style.width = w + 'px';
+  askPop.style.left = Math.max(8, Math.min(innerWidth - w - 8, r.left + r.width / 2 - w / 2)) + 'px';
+  if (r.top > innerHeight / 2) askPop.style.bottom = innerHeight - r.top + 6 + 'px'; else askPop.style.top = r.bottom + 6 + 'px';
+  document.addEventListener('mousedown', outsideAskPop, true);
+  go.focus();
 }
 export function prefillAsk(text) {
   if (RO) return;

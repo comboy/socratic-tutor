@@ -1167,7 +1167,7 @@ async function main() {
   const cardState = sel => page.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); return el && { live: el.classList.contains('live'), answered: el.classList.contains('answered'), multi: el.classList.contains('multi'),
     cards: [...el.querySelectorAll('.choice')].map(b => b.dataset.c + (b.classList.contains('on') ? '+on' : '') + (b.classList.contains('picked') ? '+picked' : '') + (b.classList.contains('right') ? '+right' : '') + (b.classList.contains('wrong') ? '+wrong' : '') + (b.disabled ? '' : '+live')).join(' '),
     send: el.querySelector('.choice-send')?.textContent || null }; })()`);
-  await test('choice question: options are cards in the message and above the box (a finger\'s size at 380 px; on the phone only in the message), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
+  await test('choice question: options are cards in the message only, the box says the question in one line (a finger\'s size at 380 px), one tap picks, Send sends "b) …" with the why from the box, a second tap does not; with --key the app grades it at once, wait says so, the tutor doesn\'t grade again; the key never reaches the browser', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     const before = journal().length;
     // refused: a key naming no option, an "[x]" in the text, one option, two keys for a pick-one question, a key with no question
@@ -1188,9 +1188,12 @@ async function main() {
     assert(learn('pending', 'demo').includes('rubric: the key is b) softmax, with $e^x$'), 'pending prints the key for the tutor');
     const sh = spawnSync(process.execPath, [BIN, 'show', '--topic', 'demo', q.id, '--raw'], { env: ENV, encoding: 'utf8' });
     assert(!sh.stdout.includes('key of') && /key of .*\nb\) softmax/.test(sh.stderr), 'show prints the key apart: ' + sh.stderr);
-    // drawn live in the conversation and above the box (it came by the live stream: the page was open)
-    const T = `[id="m-${q.id}"] .choices`, B = '#composer .box-q .choices';
-    await page.waitFor(`document.querySelectorAll('${T}.live .choice:not([disabled])').length === 3 && document.querySelectorAll('${B}.live .choice').length === 3`);
+    // drawn live in the conversation (it came by the live stream: the page was open); the box doesn't
+    // repeat the cards (#242: four options took half a 900 px window), it says the question in a line
+    const T = `[id="m-${q.id}"] .choices`;
+    await page.waitFor(`document.querySelectorAll('${T}.live .choice:not([disabled])').length === 3 && !document.querySelector('#composer .choices')`);
+    const line = await page.eval(`(() => { const l = document.querySelector('#composer .box-q1'); const r = l?.getBoundingClientRect(); return l && { text: l.innerText, h: Math.round(r.height), q: !!document.querySelector('#composer .box-q'), hideq: !!document.querySelector('#composer .hideq'), goq: !!document.querySelector('#composer .goq') }; })()`);
+    assert(line && line.text.trim() === 'Which one turns scores into probabilities?' && line.h <= 32 && !line.q && !line.hideq && line.goq, 'the box at the desk: ' + JSON.stringify(line));
     const seen = await page.eval(`import('/js/app.js').then(m => ({ html: document.documentElement.outerHTML, held: JSON.stringify(m.app.topic.journal) }))`);
     const got = [await api('/api/topic/demo'), await api(`/api/msg/demo/${q.id}`)].map(x => JSON.stringify(x)).join('\n');
     assert(!/answerKey/.test(seen.html + seen.held + got), 'the key reached the browser');
@@ -1215,8 +1218,7 @@ async function main() {
     await tap(`${T} .choice[data-c="a"]`);
     await tap(`${T} .choice[data-c="b"]`);
     c = await cardState(T);
-    const box = await cardState(B);
-    assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b' && box.cards === c.cards, JSON.stringify({ c, box }));
+    assert(c.cards === 'a+live b+on+live c+live' && c.send === 'Send b', JSON.stringify(c));
     assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && /softmax/.test(document.querySelector('#composer .pick-chip').textContent)`), 'the box says the pick');
     await page.shot('choice-picked');
     // a line of why in the box; a second tap on the same card sends nothing (#215: a slip of the
@@ -1341,14 +1343,14 @@ async function main() {
     assert(k2.status === 0 && JSON.stringify(journal().at(-1).answerKey) === '["a","c"]', k2.stderr);
     assert(!JSON.stringify(await api('/api/topic/demo')).includes('answerKey'), 'the corrected key reached the browser');
     await page.eval(`(() => { const t = document.querySelector('#answerBox'); if (t) { t.value = ''; t.dispatchEvent(new Event('input')); } })()`);
-    // the defaults (one box, one conversation): picked above the box, sent with its Send; the pick
+    // the defaults (one box, one conversation): picked in the message, sent with the box's Send; the pick
     // can be taken back, and then what is typed goes alone
     await page.eval(`localStorage['learn:oneBox'] = 'true'; localStorage['learn:threadsView'] = '"one"'`);
     try {
       await page.nav(`${BASE}/#/demo/learn`, 900);
       choicePost(':::question\nOne box: which?\n- [ ] first\n- [ ] second\n:::', '--key', 'a');
-      const q6 = journal().at(-1), B = '#composer .box-q .choices';
-      await page.waitFor(`document.querySelectorAll('${B}.live .choice').length === 2 && document.querySelectorAll('[id="m-${q6.id}"] .choices.live .choice').length === 2`);
+      const q6 = journal().at(-1), B = `[id="m-${q6.id}"] .choices`;
+      await page.waitFor(`document.querySelectorAll('${B}.live .choice').length === 2 && /One box: which\\?/.test(document.querySelector('#composer .box-q1')?.textContent || '')`);
       await tap(`${B} .choice[data-c="b"]`);
       assert(await page.eval(`document.querySelector('#composer .send-btn').textContent.startsWith('Send b') && !!document.querySelector('#pickClear')`), 'the one box says the pick');
       await page.click('#pickClear');
@@ -3539,11 +3541,29 @@ async function main() {
       await page.shot('notebook-recaps-narrow-demo');
     } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/notebook/recaps`, 1200);
-    // asking for one sends the action the tutor reads
+    // asking for one sends the action the tutor reads, after a light confirm: the learner pressed it
+    // while looking around, and a request went out (#246). The button says it goes to the tutor (the
+    // spark); the Notebook's links to places don't
+    const marks = await page.eval(`({ asks: [...document.querySelectorAll('.view .asks-tutor')].map(b => !!b.querySelector('.tutor-mark') && /Sends a message to the tutor/.test(b.title)), links: document.querySelectorAll('.view a .tutor-mark, .view .tab .tutor-mark').length })`);
+    assert(marks.asks.length && marks.asks.every(Boolean) && !marks.links, 'the spark on what asks the tutor, and only there: ' + JSON.stringify(marks));
     const before = journal().length;
-    await page.eval(`[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.btn').click()`);
+    const recapBtn = `[...document.querySelectorAll('.rc-none .rc-row')].find(r => r.querySelector('.sid').textContent === '1').querySelector('.asks-tutor')`;
+    const popText = () => page.eval(`document.querySelector('.ask-pop')?.innerText || ''`);
+    await page.eval(`${recapBtn}.click()`);
+    assert(/^Recap this chapter\s+Ask the tutor for a recap of everything this chapter[\s\S]*sends a message to the tutor; it answers in the conversation, which opens/.test(await popText()), 'the confirm says what goes: ' + await popText());
+    assert(await page.eval(`document.activeElement?.id === 'askGo' && location.hash.includes('/notebook/')`), 'the confirm has the focus; still in the Notebook');
+    await page.shot('ask-tutor-confirm');
+    await page.dark(false); await sleep(250); await page.shot('ask-tutor-confirm-light'); await page.dark(true); await sleep(150);
+    await page.key('Escape'); await sleep(200);
+    assert(!(await popText()) && await page.eval(`location.hash.includes('/notebook/')`), 'Esc closes it, nothing else');
+    await page.eval(`${recapBtn}.click()`); await sleep(100);
+    await page.click('#askCancel'); await sleep(200);
+    assert(!(await popText()) && !journal().slice(before).some(e => e.role === 'user'), 'Cancel: nothing sent');
+    await page.eval(`${recapBtn}.click()`); await sleep(100);
+    await page.click('#askGo');
     const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
     assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
+    await page.waitFor(`location.hash === '#/demo/learn' && !document.querySelector('.ask-pop')`, { timeout: 3000 });
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
@@ -8232,6 +8252,9 @@ async function main() {
   });
 
   console.log('\nPhone');
+  // the text of the question the box answers: its copy above the box, or (hidden, as a phone starts:
+  // #243) the question in the message the box marks
+  const BOXQ = `(document.querySelector('#composer .box-q') || document.querySelector('#thread .msg.pending-q .callout-question'))?.innerText || ''`;
   // The tutor learned they were on the phone only from their first message, and then they waited
   // while it prepared: opening the app there tells a listening tutor, once (#185 follow-up).
   // (first of the phone tests: the server tells a topic's tutor once an hour)
@@ -8577,7 +8600,7 @@ async function main() {
       const tabs = await page.eval(`Object.fromEntries([...document.querySelectorAll('.track-tab')].map(x => [x.querySelector('.track-letter').textContent, x.querySelector('.track-st-t')?.textContent || '']))`);
       assert(tabs.B === 'writing…' && tabs.A !== 'writing…', 'the tabs while the tutor prepares in b: ' + JSON.stringify(tabs));
       // the (fake) tutor opens thread b for the phone and queues two reviews there: the phone is in b, the first on screen
-      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && /Fake phone review 1/.test(document.querySelector('#composer .box-q')?.innerText || '') && !document.querySelector('#phoneBar')`, { timeout: 15000 });
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B' && /Fake phone review 1/.test(${BOXQ}) && !document.querySelector('#phoneBar')`, { timeout: 15000 });
       const asked = journal().find(e => e.role === 'user' && /^phone: review/.test(e.text || '') && e.ts > deskQ.ts);
       assert(asked?.via === 'phone' && asked.kind === 'action' && !asked.replyTo, 'the ask from the phone, no reply to the desk question: ' + JSON.stringify(asked));
       const w1 = await waited(asked.id);
@@ -8585,7 +8608,7 @@ async function main() {
       await page.shot('phone-line-review');
       // an answer: in b, from the phone, and the next review at once, still in b (never taken to a)
       await page.tap('#answerBox', 200); await page.type('a phone answer'); await page.tap('.send-btn', 300);
-      await page.waitFor(`/Fake phone review 2/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 8000 });
+      await page.waitFor(`/Fake phone review 2/.test(${BOXQ}) && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 8000 });
       const ans = user();
       assert(ans.via === 'phone' && ans.track === 'b' && ans.kind === 'answer' && ans.text === 'a phone answer', 'answered in b, from the phone: ' + JSON.stringify(ans));
       const w2 = await waited(ans.id);
@@ -8643,7 +8666,7 @@ async function main() {
     try { learn('track', '--topic', 'demo', 'close'); } catch {}
     learn('track', '--topic', 'demo', 'open', 'Main thread', 'On the phone');
     const postB = (text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--track', 'b', ...a], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return journal().filter(e => e.role === 'tutor').at(-1); };
-    const bar = () => page.eval(`(() => { const b = document.querySelector('#phoneBar'); return b ? { compact: b.classList.contains('compact'), n: b.querySelectorAll('button:not([disabled])').length, h: Math.min(...[...b.querySelectorAll('button')].map(x => x.getBoundingClientRect().height)), q: document.querySelector('#composer .box-q')?.innerText || '' } : null; })()`);
+    const bar = () => page.eval(`(() => { const b = document.querySelector('#phoneBar'); return b ? { compact: b.classList.contains('compact'), n: b.querySelectorAll('button:not([disabled])').length, h: Math.min(...[...b.querySelectorAll('button')].map(x => x.getBoundingClientRect().height)), q: ${BOXQ} } : null; })()`);
     try {
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1200);
@@ -8666,7 +8689,7 @@ async function main() {
       assert(busy === 'false,false,true', 'the bar while the tutor works on the phone\'s answer: ' + busy);
       // b's own lesson question: it stays in the box, the asks a compact row above it
       postB('A lesson step in b.\n\n:::question\nThe b lesson question?\n:::', '--force', '--expect', 'anything');
-      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(${BOXQ})`, { timeout: 5000 });
       const b = await bar();
       assert(b.compact && b.n === 2 && b.h >= 34, 'the compact row: ' + JSON.stringify(b));
       await page.shot('phone-line-lesson-q');
@@ -8678,7 +8701,7 @@ async function main() {
       const asks = journal().filter(e => e.role === 'user' && /^phone: something to read/.test(e.text || ''));
       assert(asks.length === n0 + 1 && asks.at(-1).track === 'b' && !asks.at(-1).replyTo, 'one ask, in b, no answer to b\'s question: ' + JSON.stringify(asks.slice(n0)));
       // the reading came; b's question is still open, and the row with it
-      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(document.querySelector('#composer .box-q')?.innerText || '')`, { timeout: 5000 });
+      await page.waitFor(`!!document.querySelector('#phoneBar.compact') && /The b lesson question/.test(${BOXQ})`, { timeout: 5000 });
     } finally {
       await page.size(1400, 900);
     }
@@ -8707,12 +8730,23 @@ async function main() {
       const j0 = journal().length;
       await page.phone(390, 844);
       await page.nav(`${BASE}/#/demo/learn`, 1500);
-      await page.waitFor(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
+      await page.waitFor(`/better wording/.test(${BOXQ}) && !!document.querySelector('#phoneBar.compact')`, { timeout: 8000 });
       assert(!journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'not noted before a touch: ' + JSON.stringify(journal().slice(j0)));
       await page.tap('#threadScroll', 300);
       await until(() => journal().slice(j0).some(e => e.kind === 'tag' && e.tag === 'phone'), 'the phone noted in the journal at its first touch');
       await sleep(300);
-      assert(await page.eval(`/better wording/.test(document.querySelector('#composer .box-q')?.innerText || '') && document.querySelectorAll('[id="m-${rq.id}"]').length === 1`), 'the review stays, drawn once, when the note comes');
+      assert(await page.eval(`/better wording/.test(${BOXQ}) && document.querySelectorAll('[id="m-${rq.id}"]').length === 1`), 'the review stays, drawn once, when the note comes');
+      // the box's copy of an ordinary question starts hidden on a phone (#243): the eye shows it,
+      // and the choice is kept for the device
+      const qstate = () => page.eval(`({ q: !!document.querySelector('#composer .box-q'), label: document.querySelector('#composer .hideq')?.getAttribute('aria-label'), kept: localStorage['learn:qcollapsed'] ?? null })`);
+      let qs = await qstate();
+      assert(!qs.q && qs.label === 'Show question' && qs.kept === null, 'hidden at first on a phone: ' + JSON.stringify(qs));
+      await page.tap('#composer .hideq', 300);
+      qs = await qstate();
+      assert(qs.q && qs.label === 'Hide question' && qs.kept === 'false', 'shown with the eye, and kept: ' + JSON.stringify(qs));
+      await page.tap('#composer .hideq', 300);
+      assert(!(await qstate()).q, 'hidden again');
+      await page.eval(`localStorage.removeItem('learn:qcollapsed')`);
       const m = await page.eval(`(() => { const n = document.getElementById('m-${rq.id}'); return n ? { corrected: !!n.querySelector('.corrected-line, .badge-corrected, .prev-version'), text: n.innerText } : null; })()`);
       assert(m && !m.corrected && /better wording/.test(m.text), 'corrected before it was shown: no "Corrected" on it: ' + JSON.stringify(m));
       // the box: no row of small buttons, Send a thumb's size on the thumb's side, the same with the keyboard up

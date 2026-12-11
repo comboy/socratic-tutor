@@ -34,6 +34,13 @@ export default {
   'Open it now': 'Otwórz teraz',
   'Stay with one thread: the tutor does not open a second one on its own': 'Zostań przy jednym wątku: nauczyciel sam nie otworzy drugiego',
   'Keep one thread': 'Zostaw jeden wątek',
+  'Ask the tutor to fold the second thread back into the main one': 'Poproś nauczyciela, żeby połączył drugi wątek z głównym',
+  // buttons that send something to the tutor (tutorButton, #246): the mark's tooltip and the confirm
+  'Sends a message to the tutor': 'Wysyła wiadomość do nauczyciela',
+  'Ask the tutor': 'Poproś nauczyciela',
+  'Ask the tutor?': 'Poprosić nauczyciela?',
+  'This sends a message to the tutor; it answers in the conversation.': 'To wysyła wiadomość do nauczyciela; odpowie w rozmowie.',
+  'This sends a message to the tutor; it answers in the conversation, which opens.': 'To wysyła wiadomość do nauczyciela; odpowie w rozmowie, która się teraz otworzy.',
   'Sent in {a}: the tutor writes that reply while you read {b}.': 'Wysłano w wątku {a}: nauczyciel pisze tam odpowiedź, a ty czytasz wątek {b}.',
   'Thread {t} is ready': 'Wątek {t} jest gotowy',
   'Nothing is waiting for you in thread {t}: no open question here, and no reply is being written. You can still write below.':

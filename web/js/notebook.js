@@ -165,7 +165,7 @@ const RECAP_ACTION = c => `recap ${c.id} (${c.name}): the whole chapter so far i
 function recaps(el) {
   const { chapters } = recapsByChapter(app.topic.journal, app.topic.meta.skills, { skillsOf: e => e._skills || e.skills || [], skip: e => e._meta || e._held });
   const done = chapters.filter(c => c.recaps.length), none = chapters.filter(c => !c.recaps.length);
-  const askBtn = c => h('button', { class: 'btn btn-small writes', title: t('Ask the tutor for a recap of everything this chapter has covered so far, in one block'), onclick: () => learnView.quickAction(RECAP_ACTION(c)) }, icon('notes'), t('Recap this chapter'));
+  const askBtn = c => learnView.tutorButton({ icon: 'notes', label: t('Recap this chapter'), title: t('Ask the tutor for a recap of everything this chapter has covered so far, in one block'), text: RECAP_ACTION(c) });
   // (shown whole, a recap without a title of its own needs none: its first line, the title made for it, is right below)
   const head = (r, open) => [h('b', { class: 'rc-date', text: fmtDate(r.ts.slice(0, 10), { month: 'short', day: 'numeric' }) }), h('span', { class: 'rc-title', text: open && !r.titled ? '' : r.title || t('Recap'), title: r.title || '' }),
     navLink(hrefTo('learn', 'm', r.id), { class: 'linkish small rc-from', title: t('Open the message it was in'), onclick: ev => { ev.preventDefault(); ev.stopPropagation(); openDock('msg', r.id); } }, icon('link'), t('in the lesson'))];
@@ -257,8 +257,8 @@ function progress(el) {
   // the round (rounds.js): how far, and once it is done, the next one offered
   const roundRow = !rnd ? null : rnd.done && !rnd.final
     ? h('div', { class: 'group-b round-done' }, h('b', { text: t('Round {n} is done: ', { n: rnd.n }) }), h('span', { text: t('every skill is at {level} or above. ', { level: rnd.level }) }),
-      h('button', { class: 'btn btn-small writes', title: t('Ask the tutor to start round {n}: every skill to level {level} ({name})', { n: rnd.n + 1, level: rnd.level + 1, name: LEVEL_NAMES[rnd.level + 1] }),
-        onclick: () => learnView.quickAction(`next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}`) }, icon('down'), t('Go deeper: round {n}', { n: rnd.n + 1 })))
+      learnView.tutorButton({ icon: 'down', label: t('Go deeper: round {n}', { n: rnd.n + 1 }), title: t('Ask the tutor to start round {n}: every skill to level {level} ({name})', { n: rnd.n + 1, level: rnd.level + 1, name: LEVEL_NAMES[rnd.level + 1] }),
+        text: `next round: start round ${rnd.n + 1}, every skill to level ${rnd.level + 1}` }))
     : h('div', { class: 'group-b muted small', text: rnd.done ? t('The last round is done: every skill is at the target, {level}.', { level: rnd.level })
       : (rnd.final ? t('Round {n}, the last: every skill to {level} ({name}) before any goes deeper', { n: rnd.n, level: rnd.level, name: LEVEL_NAMES[rnd.level] }) : t('Round {n}: every skill to {level} ({name}) before any goes deeper', { n: rnd.n, level: rnd.level, name: LEVEL_NAMES[rnd.level] })) + ' · ' + t('{there} of {total} there', { there: rnd.there, total: rnd.total }) });
   grid.append(group([icon('learn'), t('Now and next')], h('div', { class: 'ov-list' }, roundRow,
@@ -268,7 +268,7 @@ function progress(el) {
   const counts = Object.keys(NOTE_KIND).map(k => [k, notes.filter(n => n.kind === k).length]).filter(([, c]) => c);
   if (!LEFT_OUT.has('you')) grid.append(group([icon('hole'), t('The tutor’s picture of you')], h('div', { class: 'ov-list' },
     due.length ? h('div', { class: 'group-b' }, h('b', { text: tn(due.length, '{n} re-test due. ', '{n} re-tests due. ') }), h('span', { class: 'muted', text: t('The tutor slips these in; you can also ask: ') }),
-      h('button', { class: 'btn btn-small writes', onclick: () => learnView.quickAction('give me a spaced-review question from the due list') }, icon('quiz'), t('Quiz me'))) : null,
+      learnView.tutorButton({ icon: 'quiz', label: t('Quiz me'), title: t('Ask the tutor for a review question from the due list'), text: 'give me a spaced-review question from the due list' })) : null,
     counts.length ? h('div', { class: 'group-b chips' }, ...counts.map(([k, c]) => h('span', { class: `chip note-chip note-${k}`, text: noteCount(k, c) }))) : h('div', { class: 'empty-row', text: t('No open notes.') }),
     h('div', { class: 'group-b' }, navLink(hrefTo('notebook', 'you'), { class: 'btn btn-small', onclick: () => go('notebook', 'you') }, icon('hole'), t('Open “You”'))))));
   const allDays = [...new Set(J.map(e => e.ts.slice(0, 10)))].reverse(), days = allDays.slice(0, 4);
