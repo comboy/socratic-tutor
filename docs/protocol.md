@@ -277,7 +277,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
 - `post` refuses broken `msg:` and `skill:` links (a `msg:` must point at a message, not a grade
   entry), and a message that ends with a question outside `:::question` (`--force` if it's
   rhetorical). `bin/learn msgs --skill 6.5` lists the real message ids for a skill. It also lists
-  bold phrases that aren't in the glossary yet: add the real terms during the bookkeeping.
+  bold phrases that aren't in the glossary yet, and names new to the topic used in passing that
+  look technical ("thymus", "morphine": about one post in ten): add the real terms during the
+  bookkeeping, a name given only for orientation too, so the learner can look it up.
   And the words in your question it linked through a short form of a term's name ("chain",
   "tail") when the message never gives the full name: if you meant another sense, the learner
   will read the term, so reword and `post --corrects`.
@@ -288,7 +290,10 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   messages and is no term (a card, if the learner needs it); `untaught:` the question box leans
   on a glossary term no lesson has explained (never in bold, no page): explain it above the box,
   the term in bold (`resume` lists the most-used such terms; `term show` gives a term's status,
-  and the learner's card says "mentioned, not explained yet"); `wiki:` eight lessons on this skill
+  and the learner's card says "mentioned, not explained yet"); `mentioned, not taught:` your
+  `--expect` leans on a term no lesson explained and this message has only in a table cell about
+  something else (a clause in another row, not a row of its own) or in a fold: bold there reads
+  as taught to you and as a mention to them; `wiki:` eight lessons on this skill
   since its pages were last written (then every four), with the terms they used that have no
   page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
   by what is written on it (the visual's `parts:` line), its colour or panel; `asked before:` the

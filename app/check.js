@@ -520,6 +520,91 @@ function unexplainedUse(slug, msg, { J } = {}) {
   return out;
 }
 
+// What a question's --expect rubric leans on that its own message only mentions: a term (in the
+// glossary, or given in bold here and not yet in it) no earlier lesson explained, which this
+// message has outside its box only in a table cell that is about something else (the term isn't
+// the cell's opening words), or only in a folded part (method.md: never test what is only inside
+// a fold). The bold there makes it look taught to unexplainedUse and to the tutor: in human-body
+// (2026-12-10) fever's mechanism was a clause at the end of the macrophage row's cell, "**fever**"
+// in bold, the question turned on it, and the learner answered "you didn't explain mechanics of
+// fever properly, it was just mentioned" (no grade). A term that opens its cell (the row is about
+// it, "| **baroreceptors**: nerve endings in… |") is taught by that row, and is not said. Replayed
+// on the real journals (2026-12-11, 454 boxes with a rubric over two weeks, each with its glossary
+// as committed before it): said once, on that box. Counting every table cell said it on 4 (the
+// other three were rows about the term, answered or missed for other reasons), so the opening
+// words are what separate a row's subject from a passing mention. Folded-only: never seen.
+// -> [{ term, where: 'table' | 'fold' }]
+const BOX_RE = /^:::question[^\n]*\n[\s\S]*?^:::\s*$/m;
+const proseText = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
+  .replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+function mentionedOnly(slug, msg, { J } = {}) {
+  if (!msg?.question || !msg.expect || msg.meta) return [];
+  J ||= S.readJournal(slug);
+  const lessons = lessonsOf(J), i = lessons.findIndex(e => e.id === msg.id);
+  if (i < 0) return [];
+  const G0 = S.readGlossary(slug), m0 = termMatcher(G0);
+  // bold here and no term yet: post's glossary reminder asks for it, and the tutor counts it as taught
+  const G = [...G0, ...[...new Set(boldPhrases(msg.text))].filter(p => !m0.lookup(p)).map(p => ({ term: p, aliases: [] }))], m = termMatcher(G);
+  const prose = [], table = [], fold = [];
+  let folded = 0;
+  for (const ln of String(msg.text).replace(BOX_RE, ' ').split('\n')) {
+    if (/^:::(?:nitty|details)\b/.test(ln)) { folded++; continue; }
+    if (folded && /^:::\s*$/.test(ln)) { folded--; continue; }
+    (folded ? fold : /^\s*\|/.test(ln) ? table : prose).push(ln);
+  }
+  const has = t => new Set(m.find(proseText(t.join('\n'))).map(h => h.entry));
+  const inProse = has(prose), inTable = has(table), inFold = has(fold), bold = termUse(msg.text, m).bold;
+  // the terms a table cell opens with: what its row is about
+  const opens = new Set();
+  for (const ln of table) {
+    if (/^\s*\|?\s*:?-{3,}/.test(ln)) continue;
+    for (const c of ln.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|')) for (const h of m.find(proseText(c).trim())) if (h.index <= 3) opens.add(h.entry);
+  }
+  const cand = [];
+  for (const g of new Set(m.find(proseText(msg.expect)).map(h => h.entry))) {
+    if (inProse.has(g) || (everyday(g) && !bold.has(g))) continue;
+    if (inTable.has(g) && !opens.has(g)) cand.push({ g, where: 'table' });
+    else if (!inTable.has(g) && inFold.has(g)) cand.push({ g, where: 'fold' });
+  }
+  if (!cand.length) return [];
+  // (read only now: the lessons before, the slow part, for the few boxes that get this far)
+  const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug), elsewhere: S.explainedElsewhere(slug) });
+  return cand.filter(c => before.get(c.g.term)?.status !== 'explained').map(c => ({ term: c.g.term, where: c.where }));
+}
+
+// ---------------------------------------------------------------- names new to the topic, no card
+// A name a lesson uses in passing, not in bold, gets no glossary reminder (missingTerms reads bold
+// phrases only), so it has no card, no translation and nothing to look up: "lymphocyte, thymus,
+// neutropenic fever and many other mentioned things should all be in glossary as soon as they're
+// mentioned" (the learner, human-body 2026-12-10, having asked several times; #245), and "I have
+// no clue what morphine is" under a box that named it for the first time (2026-12-11). `post`
+// lists them with the bold ones. What counts: a word of the message's prose that no earlier lesson
+// of the topic used, no glossary term's name holds, the learner never wrote, no other course has a
+// page for, not everyday English (common-words.txt), seen in lower case (a capital is a name or a
+// sentence start), and shaped like a technical name (the endings below: -itis, -cyte, -ase, -ine,
+// -ogen, -us…). The shape is what makes it quiet enough: replayed on three real topics
+// (2026-12-11, 887 lesson messages over two weeks, each with its glossary as committed before it),
+// every new non-everyday word would have been listed on 58% of posts, a third of them "puddle",
+// "frisbee", "seatbelt"; with the shape, 11% of posts (100), 136 words, most of them names a
+// reader looks up (pancreatitis, amlodipine, testosterone, lymphocyte, thymus, morphine), 48 of
+// them made terms later by hand, some everyday (famine, formula, stimulus). The glossary line
+// was already said on 35% of posts for bold phrases; this adds it to 4% more.
+// -> [word] in the order they stand
+const NAME_SHAPE = /(?:itis|osis|ases?|cytes?|a?emia|ectomy|ology|plasm|blasts?|phages?|phils?|kines?|toxins?|statins?|sterone|olol|pril|sartan|azole|mycin|cillin|amines?|ines?|ones|oids?|ogens?|ides|iums?|ysis|ytes?|omas?|osomes?|ins|thalamus|cortex|ula|uli|ulus|ae|um|us)$/;
+function newNames(slug, text, { J, msg = null } = {}) {
+  J ||= S.readJournal(slug);
+  const lessons = lessonsOf(J).filter(e => !msg || e.id !== msg.id);
+  if (!english([...lessons.slice(-29), { text }])) return [];
+  const m = termMatcher(S.readGlossary(slug)), cand = [...wordsOf(text, m)].filter(([, o]) => o.lower && NAME_SHAPE.test(o.word));
+  if (!cand.length) return [];
+  const bold = new Set(boldPhrases(text).flatMap(p => p.toLowerCase().match(/\p{L}{5,}/gu) || []).map(wordKey));
+  const seen = new Set();
+  for (const e of lessons) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) seen.add(wordKey(w));
+  for (const e of J) if (e.role === 'user' && e.text) for (const w of String(e.text).toLowerCase().match(/\p{L}{5,}/gu) || []) seen.add(wordKey(w));
+  let elsewhere = new Map(); try { elsewhere = S.explainedElsewhere(slug); } catch {}
+  return cand.filter(([k, o]) => !seen.has(k) && !bold.has(k) && !elsewhere.has(o.word)).map(([, o]) => o.word);
+}
+
 // ---------------------------------------------------------------- words a question box leans on
 // A question box is read alone, and a word in it the learner doesn't have is a question they can't
 // answer: "carbohydrate", an everyday science word, stood in a box with no glossary entry and was
@@ -782,4 +867,4 @@ function shownLine(ev, J, { max = 8, byId, all = false } = {}) {
   return shown.join(' · ') + (items.length > max ? ` (+${items.length - max} earlier)` : '');
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

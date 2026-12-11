@@ -1175,7 +1175,10 @@ commands.post = async () => {
   // a reminder for the bookkeeping step: bold phrases (new terms, usually) not in the glossary yet
   if (text && !f.meta) {
     const miss = require('../app/check').missingTerms(topic, { texts: [{ text }] }).missing.map(g => `"${g.phrase}"`);
-    if (miss.length) console.log(`glossary: bold here but not in the glossary: ${miss.join(', ')}. Add the real terms afterwards (\`bin/learn term add\`); ignore emphasis.`);
+    // and names new to the topic used in passing, which no reminder caught (app/check.js newNames, #245)
+    let names = [];
+    try { names = require('../app/check').newNames(topic, text, { msg: saved.find(e => e.kind === 'message') }).map(w => `"${w}"`); } catch {}
+    if (miss.length || names.length) console.log(`glossary: ${[miss.length ? `bold here but not in the glossary: ${miss.join(', ')}` : '', names.length ? `${miss.length ? 'and ' : ''}name${names.length > 1 ? 's' : ''} new to this topic, not in bold, with no term: ${names.join(', ')}` : ''].filter(Boolean).join('; ')}. Add the real terms afterwards (\`bin/learn term add\`): a name with no card can't be looked up, even one given only for orientation; ignore emphasis and everyday words.`);
     // what the learner will see underlined as a term in the question, though the message never gives its full name
     const short = require('../app/check').shortFormLinks(topic, text);
     if (short.length) console.log(`auto-links: ${short.map(x => `"${x.text}" → ${x.term}`).join(', ')}: in the question, short for the term's name, which this message never gives in full. Meant in another sense here? The learner will read it as that term: reword it and \`bin/learn post --corrects ${saved.find(e => e.kind === 'message')?.id || '<id>'} --note "…"\`.`);
@@ -1223,6 +1226,9 @@ function postNudges(topic, text, msg, question) {
   if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\`; a word in passing, leave it.`);
   // glossary terms the question box leans on that no lesson explained (app/check.js unexplainedUse)
   const unexpl = C.unexplainedUse(topic, msg, { J });
+  // what the rubric leans on that this message gives only in passing: a table cell about something else, a fold (app/check.js mentionedOnly)
+  const ment = question && C.mentionedOnly(topic, msg, { J });
+  if (ment?.length) out.push(`mentioned, not taught: your --expect leans on ${ment.map(x => `"${x.term}"`).join(', ')}, which no lesson explained before and this message gives only ${ment.every(x => x.where === 'fold') ? 'inside a folded part (never test what is only there)' : ment.every(x => x.where === 'table') ? 'in a table cell about something else (a clause in another row, not a row of its own)' : 'in a table cell about something else, or in a fold'}. Bold there reads as taught to you, not to the learner: a box built on it drew "it was just mentioned" and no grade. Before they answer, give ${ment.length > 1 ? 'each' : 'it'} its own lines above the box (what it is, how it works), or ask about something taught: \`bin/learn post --corrects ${id} --note "…"\`.`);
   if (unexpl.length) out.push(`untaught: the question box leans on ${unexpl.map(x => `"${x.term}"`).join(', ')}, which no lesson has explained (never given in bold, no page; used in ${unexpl.map(x => x.n).join(', ')} lesson message${unexpl.length === 1 && unexpl[0].n === 1 ? '' : 's'}): the learner has only seen ${unexpl.length > 1 ? 'them' : 'it'} in passing, and the card says "mentioned, not explained yet". If the answer needs ${unexpl.length > 1 ? 'them' : 'it'}, explain ${unexpl.length > 1 ? 'each' : 'it'} above the box in a line, the term in bold: \`bin/learn post --corrects ${id} --note "…"\`.`);
   // a question box the learner already answered hours or days ago (app/check.js repeatedQuestion)
   const rep = question && C.repeatedQuestion(topic, msg, { J });
