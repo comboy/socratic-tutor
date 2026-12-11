@@ -237,10 +237,6 @@ From the second pass (2026-11-29), after the visuals tooling grew:
   The hook that cleared it had no caller and was removed in this pass. If a visual corrected
   while the learner has the page open should redraw without a reload, the place is the live
   update that already tells the page a topic file changed.
-- **What the UI and the CLI both need lives in `web/js/` and is `require`d by `app/`**
-  (`journal.js`, `terms.js`, `commons.js`, now `markup.js`): it works because those files touch
-  no DOM. Worth saying once in `docs/how-it-works.md` when it is next edited, so the next shared
-  helper goes there instead of being written twice.
 
 ## Sharing
 
