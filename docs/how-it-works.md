@@ -258,6 +258,10 @@ What keeps a message from getting lost, and where to look when one seems to:
   server, the tutor's parallel CLI calls and the jobs all write the same files.
 - `app/`: Node server, storage, launcher, agent adapter, background jobs, topic checker. No
   dependencies. `web/`: the UI as plain ES modules; `web/viz/` holds visualization components.
+  What the UI and the CLI both need (reading the journal, terms, markup, choice questions, the
+  Kept count: `journal.js`, `terms.js`, `markup.js`, `choice.js`, `kept.js` and others) lives in
+  `web/js/`, touches no DOM, and is `require`d by `app/`, so it is written once: a helper both
+  sides need goes there.
 - `docs/`: `protocol.md` (the tutor's loop), `method.md` (how to teach), `bootstrap.md` (new
   topics), `formats.md` (files and markdown extensions), `design.md` (UI principles),
   `roadmap.md`, `jobs/` (background job prompts). `AGENTS.md` is the entry point for agents.

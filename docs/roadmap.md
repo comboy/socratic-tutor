@@ -165,6 +165,7 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   `(t) => { … }` and getting the harness (`test`, `learn`, `api`, `page`, `HOME`, `ENV`) from the
   runner. Order matters today (later tests read what earlier ones posted), so the first step is
   only the split, same order; making sections independent (`--only` by file) can follow.
+  2026-12-11: 8800 lines, 236 tests, 30 minutes with other agents' runs going.
   2026-12-01: 4137 lines, 146 tests, about 12 minutes for a full run, of which the
   prepared-visuals test is close to 3 and the viz-check one close to 1. Three things seen that
   day make the split worth more than it was: a full run no longer fits a shell tool's 10-minute
@@ -184,7 +185,8 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   "lost Chrome under load", not proven). A full run took about 40 minutes on 12-03 with five
   agents testing at once (load ~25-29); alone, prepared visuals takes ~3 min and viz-check ~1, a
   Chrome launch ~0.65 s. The split into sections run in parallel is still what would cut it.
-- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01).** The tutor's loop (`resume`, `wait`, `post`
+- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01, 2400 on
+  12-11, of which `resume`, `wait` and `post` are about 330, 320 and 310).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a
   mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the
   loop to `app/tutor-cli.js` (and leaving `bin/learn` as flags, help and dispatch) would make the
@@ -193,14 +195,17 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   the UI's "writing…") and `unanswered` (`app/session.js`, re-delivery) both decide whether a
   tutor reply to a learner message exists, with the same rule spelled out separately (replyTo, or
   a later lesson message in the thread) and small differences (a grade counts in one, an action
-  is special in the other, each has its own list of learner kinds). When they disagree the UI
+  is special in the other). When they disagree the UI
   says "writing…" for a message nothing will re-deliver, or the reverse. One `isAnswered(J, u)`
   in `journal.js`, used by both, with the differences as named options.
 - **Who counts as "the learner wrote this" is an inline condition in a dozen places**
   (`e.role === 'user' && !e.imported && …` with different extras: not app talk, this thread,
   these kinds) in `bin/learn`, `journal.js`, `session.js`, `stats.js`. Two or three named
   predicates in `journal.js` (a learner turn; a lesson turn, i.e. not app talk; in thread t) would
-  make the differences deliberate instead of accidental.
+  make the differences deliberate instead of accidental. 2026-12-11: the first is in,
+  `journal.js` `isSend` (and `LEARNER_KINDS`), used by `awaitingReply`, `queueState`,
+  `session.js` `unanswered` and the phone's line in `learn.js`; `server.js` (the kinds a send may
+  have) and `sysstats.js` (which counts imported entries too) still spell the list out.
 - **The inbox's file format is known in four files.** `<ms>-<id>.json`, claimed as
   `….json.<pid>`: written in `store.js`, claimed in `bin/learn wait`, released in `session.js`,
   deleted by name in `server.js`. After the 2026-11-26 reliability work it deserves to be one
@@ -237,10 +242,6 @@ From the second pass (2026-11-29), after the visuals tooling grew:
   The hook that cleared it had no caller and was removed in this pass. If a visual corrected
   while the learner has the page open should redraw without a reload, the place is the live
   update that already tells the page a topic file changed.
-- **What the UI and the CLI both need lives in `web/js/` and is `require`d by `app/`**
-  (`journal.js`, `terms.js`, `commons.js`, now `markup.js`): it works because those files touch
-  no DOM. Worth saying once in `docs/how-it-works.md` when it is next edited, so the next shared
-  helper goes there instead of being written twice.
 
 ## Sharing
 

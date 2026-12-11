@@ -13,6 +13,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
+const { isSend } = require('../web/js/journal.js');
 
 const SESSION_FILE = path.join(S.STATE, 'session.json');
 const HANDOFF_FILE = path.join(S.STATE, 'handoff.json');
@@ -150,8 +151,7 @@ function unanswered(J, since) {
   const queued = g => !!(byId.get(g.questionId) || (g.questionId ? S.findEntry(g.questionId, g.topic) : null))?.queue;
   for (let i = 0; i < J.length; i++) {
     const u = J[i];
-    if (u.role !== 'user' || u.imported || Date.parse(u.ts) <= since || isFreshTutorAction(u)) continue;
-    if (!['answer', 'ask', 'action', 'start', 'meta'].includes(u.kind)) continue;
+    if (!isSend(u) || Date.parse(u.ts) <= since || isFreshTutorAction(u)) continue;
     let done = false;
     for (let k = i + 1; k < J.length && !done; k++) {
       const e = J[k];

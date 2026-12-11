@@ -309,7 +309,7 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   skill that way).
 
 Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`):
-`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::refresh Title` / `:::private` callouts ·
+`:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::aside` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::refresh Title` / `:::private` callouts ·
 `$…$` and `$$…$$` KaTeX with `\k{key}{tex}` highlight keys · `{{text|key}}` linked highlighting
 (everything sharing a key lights up together, so connect prose ↔ formula ↔ matrix rows) ·
 `[text](msg:2026-11-13.42)` (`msg:<topic>/<id>` for another topic's), `term:`, `skill:`, `map:`, `wiki:` links · `[phrase](tip:a hover note for this message only)` · `[plain words](more:real name | optional detail)` · `[the table](msg:<id>#table)`, `(msg:#table-row3)` in the same message ·

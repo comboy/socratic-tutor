@@ -159,6 +159,9 @@ async function main() {
   fs.rmSync(OUT, { recursive: true, force: true });
   const log = fs.openSync(path.join(HOME, 'launcher.log'), 'a');
   launcher = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open'], { env: ENV, stdio: ['ignore', log, log] });
+  // (the first test waits for the server; with --only it may not run, and a test that calls the
+  // API at once found nothing listening: "fetch failed")
+  if (opt.only) await until(() => api('/api/ping').catch(() => null), 'server', 60000);
 
   console.log('\nLauncher & protocol');
   await test('launcher starts the server and an idle (fake) tutor: no topic, posts nothing, listens', async () => {

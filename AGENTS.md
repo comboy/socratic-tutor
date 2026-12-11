@@ -65,17 +65,20 @@ in order, improving the app, deciding what to do next) is the agents' job, done 
 Code and personal data are kept apart so the code can be shared:
 
 - `bin/learn`: the CLI (start, serve, demo, test, away, and the tutor's commands; `bin/learn help`).
-- `app/`: Node server, storage (`store.js`), launcher and handoff (`launcher.js`, `session.js`),
+- `app/`: Node server, storage (`store.js`; the feedback queue, the decisions for the learner and
+  what only they can fix, `checklists.js`), launcher and handoff (`launcher.js`, `session.js`),
   agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
   files the learner attaches to a message (`uploads.js`),
   the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
   app from its remote (`update.js`), access from other machines (`access.js`), personal traces
-  before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a read-only copy of
-  the learning to show someone, as plain files (`readonly.js`, `bin/learn readonly`), the
-  commands' client to the local server (`client.js`), the body in 3D, built from BodyParts3D, and
-  which organs a topic covered (`anatomy.js`, with `web/js/anatomy.js`, `body.js`, `body3d.js`). No
+  before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a message as the
+  tutor reads it, drawings folded to a line (`reading.js`: `show`, `recent`, `resume`), a
+  read-only copy of the learning to show someone, as plain files (`readonly.js`,
+  `bin/learn readonly`), the commands' client to the local server (`client.js`), the body in 3D,
+  built from BodyParts3D, and which organs a topic covered (`anatomy.js`, with `web/js/anatomy.js`,
+  `body.js`, `body3d.js`). No
   dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the

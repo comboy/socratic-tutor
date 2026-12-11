@@ -88,8 +88,6 @@ export function splitToTutor(raw, { quoted = false } = {}) {
   const tidy = a => a.join('\n').replace(/\n{3,}/g, '\n\n').trim();
   return { text: tidy(keep), toTutor: said.join('\n'), lines, asks, askLines, answer: tidy(rest) };
 }
-// the questions of the learner's own in a stored message (its text: the ">" lines are out already)
-export const asksIn = e => (e && e.role === 'user' && ['answer', 'ask'].includes(e.kind) ? splitToTutor(e.text, { quoted: !!e.quote }).asks : []);
 // a learner's message that was only instructions to the tutor: nothing to grade, nothing asked
 // (a file attached makes it a message: a photo of their working is the answer)
 export const noteOnly = e => !!e && e.role === 'user' && !!e.toTutor && !String(e.text || '').trim() && !e.files?.length;
@@ -114,12 +112,15 @@ export function tracksState(J) {
 // to it has come yet, else null. A reply is a later tutor message that names it (replyTo: an
 // app-talk reply posted with --meta has no thread, so the thread alone can't say) or, for a
 // lesson message, a later lesson message in the same thread.
-const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+// What the learner sent from the app (not an import of an old terminal session, not a tag): the
+// kinds that wait on a tutor's reply. Also session.js (re-delivery) and learn.js (the phone's line).
+export const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+export const isSend = e => e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind);
 export function awaitingReply(J, track = null) {
   let u = null;
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
-    if (e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind) && (!track || trackOf(e) === track)) { u = e; break; }
+    if (isSend(e) && (!track || trackOf(e) === track)) { u = e; break; }
   }
   if (!u) return null;
   const answered = J.some(e => e.role === 'tutor' && e.kind === 'message' && !e.queue && e.ts >= u.ts && e.id !== u.id   // (a review question put in the queue is not a reply)
@@ -316,8 +317,6 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //      of its first corrections were made before the learner saw it, phone: on the phone now }
 export const IGNORED = 2;
 export const BURST_MS = 3 * 60e3;
-const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
-const isSend = e => e.role === 'user' && !e.imported && SENDS.includes(e.kind);
 export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
 const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';

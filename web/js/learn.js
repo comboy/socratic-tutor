@@ -9,7 +9,7 @@ import { app, send, revealHeld, go, goBack } from './app.js';
 import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
 import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, PHONE_HERE } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, isSend, PHONE_HERE } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -173,7 +173,7 @@ function markPending() {
 // the review queue read it as any answer; with the tutor's key (`post --key`) the server grades it
 // at once (app/store.js choiceGrade) and the cards say right and wrong.
 // Words typed in the box on an open choice question ask first whether they are the answer
-// (sendIt, choiceAsk): a remark about the question before went in as the answer to the next one
+// (sendIt, choiceAsking): a remark about the question before went in as the answer to the next one
 // twice in an evening, and a pick sent with "clarify please…" was graded before the clarification
 // came (#222, #223). A choice never traps: an answer in words is one tap more.
 const picks = new Map();   // question id -> the letters picked, not sent yet
@@ -1530,7 +1530,7 @@ function drawComposer(keepFocus) {
   // the first character pins the answer to the question the box shows now (curPending)
   const pin = () => pinAnswer(ta.value, pend);
   requestAnimationFrame(() => { fit(); tint(); });
-  // how: what the learner said to "answer or remark?" (choiceAsk): 'answer', 'remark', or not asked yet
+  // how: what the learner said to "answer or remark?" (choiceAsking): 'answer', 'remark', or not asked yet
   const sendIt = async (how = null) => {
     if (typeof how !== 'string') how = null;   // (the Send button's click event)
     if (sending) return;
@@ -1753,12 +1753,11 @@ export const PHONE_ASKS = {
   reviews: 'phone: review questions, a few prepared ahead, one at a time (I am on the phone and can wait; the lesson at the desk stays where it is)',
   reading: 'phone: something to read, short, off the main line, nothing later lessons depend on (I am on the phone and can wait)',
 };
-const SEND_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
 // working on the phone now: their last send came from it, within the hour (as app/server.js tells the tutor)
 function phoneVisit(J) {
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
-    if (e.role === 'user' && !e.imported && SEND_KINDS.includes(e.kind)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
+    if (isSend(e)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
   }
   return false;
 }
