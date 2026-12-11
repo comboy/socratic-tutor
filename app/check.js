@@ -520,6 +520,59 @@ function unexplainedUse(slug, msg, { J } = {}) {
   return out;
 }
 
+// What a question's --expect rubric leans on that its own message only mentions: a term (in the
+// glossary, or given in bold here and not yet in it) no earlier lesson explained, which this
+// message has outside its box only in a table cell that is about something else (the term isn't
+// the cell's opening words), or only in a folded part (method.md: never test what is only inside
+// a fold). The bold there makes it look taught to unexplainedUse and to the tutor: in human-body
+// (2026-12-10) fever's mechanism was a clause at the end of the macrophage row's cell, "**fever**"
+// in bold, the question turned on it, and the learner answered "you didn't explain mechanics of
+// fever properly, it was just mentioned" (no grade). A term that opens its cell (the row is about
+// it, "| **baroreceptors**: nerve endings in… |") is taught by that row, and is not said. Replayed
+// on the real journals (2026-12-11, 454 boxes with a rubric over two weeks, each with its glossary
+// as committed before it): said once, on that box. Counting every table cell said it on 4 (the
+// other three were rows about the term, answered or missed for other reasons), so the opening
+// words are what separate a row's subject from a passing mention. Folded-only: never seen.
+// -> [{ term, where: 'table' | 'fold' }]
+const BOX_RE = /^:::question[^\n]*\n[\s\S]*?^:::\s*$/m;
+const proseText = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
+  .replace(/\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ']').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
+function mentionedOnly(slug, msg, { J } = {}) {
+  if (!msg?.question || !msg.expect || msg.meta) return [];
+  J ||= S.readJournal(slug);
+  const lessons = lessonsOf(J), i = lessons.findIndex(e => e.id === msg.id);
+  if (i < 0) return [];
+  const G0 = S.readGlossary(slug), m0 = termMatcher(G0);
+  // bold here and no term yet: post's glossary reminder asks for it, and the tutor counts it as taught
+  const G = [...G0, ...[...new Set(boldPhrases(msg.text))].filter(p => !m0.lookup(p)).map(p => ({ term: p, aliases: [] }))], m = termMatcher(G);
+  const prose = [], table = [], fold = [];
+  let folded = 0;
+  for (const ln of String(msg.text).replace(BOX_RE, ' ').split('\n')) {
+    if (/^:::(?:nitty|details)\b/.test(ln)) { folded++; continue; }
+    if (folded && /^:::\s*$/.test(ln)) { folded--; continue; }
+    (folded ? fold : /^\s*\|/.test(ln) ? table : prose).push(ln);
+  }
+  const has = t => new Set(m.find(proseText(t.join('\n'))).map(h => h.entry));
+  const inProse = has(prose), inTable = has(table), inFold = has(fold), bold = termUse(msg.text, m).bold;
+  // the terms a table cell opens with: what its row is about
+  const opens = new Set();
+  for (const ln of table) {
+    if (/^\s*\|?\s*:?-{3,}/.test(ln)) continue;
+    for (const c of ln.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|')) for (const h of m.find(proseText(c).trim())) if (h.index <= 3) opens.add(h.entry);
+  }
+  const cand = [];
+  for (const g of new Set(m.find(proseText(msg.expect)).map(h => h.entry))) {
+    if (inProse.has(g) || (everyday(g) && !bold.has(g))) continue;
+    if (inTable.has(g) && !opens.has(g)) cand.push({ g, where: 'table' });
+    else if (!inTable.has(g) && inFold.has(g)) cand.push({ g, where: 'fold' });
+  }
+  if (!cand.length) return [];
+  // (read only now: the lessons before, the slow part, for the few boxes that get this far)
+  const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug), elsewhere: S.explainedElsewhere(slug) });
+  return cand.filter(c => before.get(c.g.term)?.status !== 'explained').map(c => ({ term: c.g.term, where: c.where }));
+}
+
+
 // ---------------------------------------------------------------- words a question box leans on
 // A question box is read alone, and a word in it the learner doesn't have is a question they can't
 // answer: "carbohydrate", an everyday science word, stood in a box with no glossary entry and was
@@ -782,4 +835,4 @@ function shownLine(ev, J, { max = 8, byId, all = false } = {}) {
   return shown.join(' · ') + (items.length > max ? ` (+${items.length - max} earlier)` : '');
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

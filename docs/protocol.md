@@ -288,7 +288,10 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   messages and is no term (a card, if the learner needs it); `untaught:` the question box leans
   on a glossary term no lesson has explained (never in bold, no page): explain it above the box,
   the term in bold (`resume` lists the most-used such terms; `term show` gives a term's status,
-  and the learner's card says "mentioned, not explained yet"); `wiki:` eight lessons on this skill
+  and the learner's card says "mentioned, not explained yet"); `mentioned, not taught:` your
+  `--expect` leans on a term no lesson explained and this message has only in a table cell about
+  something else (a clause in another row, not a row of its own) or in a fold: bold there reads
+  as taught to you and as a mention to them; `wiki:` eight lessons on this skill
   since its pages were last written (then every four), with the terms they used that have no
   page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
   by what is written on it (the visual's `parts:` line), its colour or panel; `asked before:` the

@@ -4615,6 +4615,12 @@ async function main() {
       assert(run(['term', 'add', 'cells', 'mote cell', '--short', 'A made-up cell.']).status === 0);
       out = post('A **mote cell** is a made-up cell that floats.\n\n:::question\nWhere does the mote cell float?\n:::', '--expect', 'up');
       assert(!/^untaught:/m.test(out), 'explained in the same message: ' + out);
+      // the rubric leans on a term this message gives only as a clause in another row's cell: a
+      // mention (#250); a term a cell opens with is that row's subject, taught by it
+      out = post('| cell | what it does |\n|---|---|\n| **drift cell** | eats debris and calls for help: sends signals that reach the brain, where they raise the **blaze level** |\n\n:::question\nThe drift cells are spared and the rest are gone. Does the blaze level rise?\n:::', '--expect', 'Yes: drift cells send the signals that raise the blaze level.');
+      assert(/^mentioned, not taught: your --expect leans on "blaze level", which no lesson explained before and this message gives only in a table cell about something else/m.test(out) && !/^mentioned[^\n]*drift cell/m.test(out), out);
+      out = post('The **blaze level** is the set temperature the brain holds; drift cell signals raise it.\n\n:::question\nWhat happens to the blaze level when drift cells signal?\n:::', '--expect', 'it rises');
+      assert(!/^mentioned, not taught:/m.test(out), 'taught in prose: ' + out);
       // resume lists it among the terms used and never explained, most used first
       const r = run(['resume', 'cells']).stdout;
       assert(/^Used in lessons, never explained \(no lesson gave it in bold, no page; the learner's card says "mentioned, not explained yet"\), most used first: glimmer gland \(3\)[,.]/m.test(r) && !/never explained[^\n]*(flux body|zarn factor|mote cell)/.test(r), r.slice(r.indexOf('## Glossary'), r.indexOf('## Glossary') + 900));
