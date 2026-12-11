@@ -72,9 +72,10 @@ Code and personal data are kept apart so the code can be shared:
   files the learner attaches to a message (`uploads.js`),
   the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
   app from its remote (`update.js`), access from other machines (`access.js`), personal traces
-  before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a read-only copy of
-  the learning to show someone, as plain files (`readonly.js`, `bin/learn readonly`), the
-  commands' client to the local server (`client.js`). No
+  before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a message as the
+  tutor reads it, drawings folded to a line (`reading.js`: `show`, `recent`, `resume`), a
+  read-only copy of the learning to show someone, as plain files (`readonly.js`,
+  `bin/learn readonly`), the commands' client to the local server (`client.js`). No
   dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
