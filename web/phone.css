@@ -210,3 +210,17 @@ html.phone .viz-shrunk:not(.viz-big) > .viz-big-row { display: flex; justify-con
 html.phone .viz-big svg.viz-own { width: var(--own-w); max-width: none !important; height: auto; }
 html.phone .viz-js.viz-big > .visual-big-head { left: -10px; }   /* (sticky stops at the padding: the box's 10px) */
 html.phone.viz-big-on body { overflow: hidden; }
+
+/* Notebook → Body on a phone: the picture first, then the organ's card (under it, not over it), then the list */
+html.phone .body-sheet { margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
+html.phone .body-main { grid-template-columns: 1fr; }
+html.phone .body-stage { height: 58vh; min-height: 300px; }
+html.phone .body-side { height: auto; min-height: 0; border-left: 0; border-top: 1px solid var(--line); }
+html.phone .body-hint { display: none; }
+html.phone .body-views .btn { height: 34px; }
+html.phone .body-mode button { height: 30px; font-size: 13px; }
+html.phone .body-organ { min-height: 36px; font-size: 15px; }
+html.phone .body-sys-h { min-height: 38px; font-size: 14px; }
+html.phone .body-card { position: static; width: auto; max-height: none; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; border-top: 1px solid var(--line); }
+html.phone .body-main > .body-card { grid-row: auto; }
+html.phone .body-card .btn { height: 34px; }

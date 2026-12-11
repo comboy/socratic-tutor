@@ -1,5 +1,5 @@
 // Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, the recaps,
-// progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
+// the body in 3D (topics about the body, body.js), progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
 // you, books to read, the tutor's notes.
 //
 // Why a view of its own: the wiki is the learner's Wikipedia of what they know ("wiki should be like
@@ -21,9 +21,10 @@ import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
 import { recapsByChapter } from './recaps.js';
+import { bodyTab, bodyRefresh } from './body.js';
 
 export const routeAlways = true;
-export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
+export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['body', 'Body', 'body'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
@@ -31,21 +32,25 @@ export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes
 // (made from their own reading history), unless it was made with them (bin/learn readonly
 // --learner): those tabs aren't in it
 const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes', 'reading'] : []);
+// Body (the 3D body, web/js/body.js) is a tab of the topics that have an anatomy.json (bin/learn
+// anatomy init: the maintenance run makes it for a topic about the body), and not in a read-only copy
+const hidden = id => LEFT_OUT.has(id) || (id === 'body' && (RO || !app.topic?.anatomy));
 
 export function render(center, _app, args) {
   let [page, arg] = args;
-  if (!page || !(P[page]) || LEFT_OUT.has(page)) page = store.get('notebookTab', 'cheatsheet');
-  if (!P[page] || LEFT_OUT.has(page)) page = 'cheatsheet';
+  if (!page || !(P[page]) || hidden(page)) page = store.get('notebookTab', 'cheatsheet');
+  if (!P[page] || hidden(page)) page = 'cheatsheet';
   const cur = PARENT[page] || page;
   store.set('notebookTab', cur);
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view notebook' },
-    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !LEFT_OUT.has(id)).map(([id, label, ic]) =>
+    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !hidden(id)).map(([id, label, ic]) =>
       navLink(hrefTo('notebook', id), { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
     body));
   P[page](body, arg);
 }
-export function onTopic() { render(document.getElementById('center'), app, app.args); }
+// (the Body tab is not redrawn for a message: a 3D view the learner has turned keeps its place, body.js)
+export function onTopic(part) { if ((app.args[0] || store.get('notebookTab')) === 'body' && bodyRefresh(part)) return; render(document.getElementById('center'), app, app.args); }
 export function onLearner() { if (['you', 'progress', 'reading'].includes(app.args[0] || store.get('notebookTab', 'cheatsheet'))) onTopic(); }
 const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
 const printBtn = what => printButton(t('Print'), t('Print this {what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now', { what }), printPage, 'print-btn');
@@ -76,6 +81,7 @@ const P = {
         h('span', { class: 'vlg-key', title: t('key: {{text|key}} in messages, ctx.color(key) in drawings'), text: x.key })); }))));
   },
   recaps(el) { recaps(el); },
+  body(el) { bodyTab(el); },
   progress(el) { progress(el); },
   you(el) { you(el); },
   reading(el) { reading(el); },

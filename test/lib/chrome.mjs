@@ -65,7 +65,8 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
   for (const extra of [[], ['--no-sandbox']]) {
     let gone = false;
     fs.rmSync(portFile, { force: true });
-    proc = spawn(bin, [...(headed ? [] : ['--headless=new']), ...extra, '--disable-gpu', '--hide-scrollbars', '--no-first-run',
+    // (--enable-unsafe-swiftshader: WebGL drawn in software, for the 3D body; without a GPU, headless Chrome has none)
+    proc = spawn(bin, [...(headed ? [] : ['--headless=new']), ...extra, '--disable-gpu', '--enable-unsafe-swiftshader', '--hide-scrollbars', '--no-first-run',
       '--no-default-browser-check', ...(hosts.length ? [`--host-resolver-rules=${hosts.map(n => `MAP ${n} 127.0.0.1`).join(', ')}`] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
     proc.on('exit', () => { gone = true; });
     // (up to 30 s: on a machine running several test runs at once, 10 s was not always enough)
