@@ -9140,6 +9140,29 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-mode [data-mode="all"]').classList.contains('on') && [...document.querySelectorAll('.body-organ')].some(b => b.dataset.organ === 'spleen' && !b.classList.contains('fog'))`, { timeout: 6000 });
       assert(await page.eval(`window.__bodyCanvas === document.querySelector('.body-canvas')`), 'the picture was rebuilt for a glossary change');
       await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(200);
+      // the browser takes the GPU back (a phone short of memory): the picture says so, and comes back drawn when it is given back
+      await page.eval(`(() => { const c = document.querySelector('.body-canvas'); window.__lostCanvas = c; window.__lose = c.getContext('webgl').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()`);
+      await page.waitFor(`!!document.querySelector('.body-stage .body-lost')`, { timeout: 4000 });
+      await page.eval(`window.__lose.restoreContext()`);
+      await page.waitFor(`document.querySelector('.body-canvas') && document.querySelector('.body-canvas') !== window.__lostCanvas && !document.querySelector('.body-lost')`, { timeout: 4000 });
+      await sleep(300);
+      assert(await drawn() > 0, 'nothing drawn after the GPU came back');
+      // the tab drawn again while the model loads (a message arriving, the learner going back and forth): no WebGL
+      // context is left behind for a picture no one sees (each one holds GPU memory, and a page gets only ~16)
+      await page.eval(`(() => { const get = HTMLCanvasElement.prototype.getContext; window.__getContext = get; window.__gls = [];
+        HTMLCanvasElement.prototype.getContext = function (k, o) { const g = get.call(this, k, o); if (k === 'webgl' && g && !window.__gls.some(x => x[1] === g)) window.__gls.push([this, g]); return g; };
+        const tab = id => document.querySelector('.view .tab[data-tab="' + id + '"]').click();
+        tab('cheatsheet'); tab('body'); tab('cheatsheet'); tab('body'); })()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0 && document.querySelector('.body-canvas')`, { timeout: 8000 });
+      await sleep(2600);
+      const gls = await page.eval(`window.__gls.map(([c, g]) => ({ on: c.isConnected, lost: g.isContextLost() }))`);
+      assert(gls.length >= 1 && gls.filter(x => !x.lost).length === 1 && gls.every(x => x.on || x.lost), 'WebGL contexts left behind: ' + JSON.stringify(gls));
+      // no WebGL at all: the picture says so, the list and the cards still work, nothing thrown
+      await page.eval(`HTMLCanvasElement.prototype.getContext = function (k, o) { return /webgl/.test(k) ? null : window.__getContext.call(this, k, o); }; document.querySelector('.view .tab[data-tab="cheatsheet"]').click(); document.querySelector('.view .tab[data-tab="body"]').click()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      const noGl = await page.eval(`(() => { document.querySelector('.body-organ[data-organ="stomach"]').click(); return { msg: document.querySelector('.body-stage')?.innerText || '', canvas: !!document.querySelector('.body-stage canvas'), card: !document.querySelector('.body-card').hidden }; })()`);
+      await page.eval(`HTMLCanvasElement.prototype.getContext = window.__getContext`);
+      assert(/cannot draw 3D/.test(noGl.msg) && !noGl.canvas && noGl.card, 'without WebGL: ' + JSON.stringify(noGl));
       // a phone: the picture first, the card under it, not over it
       await page.phone(390, 844);
       await page.nav(`${B}/#/body/notebook/body`, 2000);

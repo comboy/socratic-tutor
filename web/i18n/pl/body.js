@@ -28,6 +28,9 @@ export default {
   'drag to turn · pinch to zoom · two fingers to move': 'przeciągnij, żeby obrócić · zsuń palce, żeby przybliżyć · dwoma palcami przesuniesz',
   'drag to turn · scroll to zoom · right-drag to move · click an organ': 'przeciągnij, żeby obrócić · przewiń, żeby przybliżyć · prawym przyciskiem przesuniesz · kliknij narząd',
   'This browser cannot draw 3D (WebGL is off or missing).': 'Ta przeglądarka nie umie rysować w 3D (WebGL jest wyłączony albo go brak).',
+  'Could not draw the body: ': 'Nie udało się narysować ciała: ',
+  'The 3D picture was put away by the browser (it needed the memory). It comes back by itself; or open the tab again.':
+    'Przeglądarka odłożyła obraz 3D (potrzebowała pamięci). Wróci sam; albo otwórz kartę jeszcze raz.',
   'Covered in lessons': 'Z lekcji',
   'Everything': 'Wszystko',
   'Only the organs your lessons have covered': 'Tylko narządy, które były na lekcjach',
