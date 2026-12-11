@@ -7,7 +7,7 @@
 //   :::nitty Title  how it actually works, in full detail: folded, optional, nothing in it to remember
 //   :::refresh Title  earlier material restated because a new step leans on it: quiet, "Reminder · learned earlier"
 //   :::private  personal health content: drawn exactly like the text around it; a shared view leaves it out
-//   ```viz <type>``` visualization blocks (mounted after insertion via mountViz)
+//   ```viz <type>``` visualization blocks (mounted after insertion: rich.js mountAll)
 //   [x](msg:ID) [x](term:T) [x](skill:ID) [x](map:NODE) [x](wiki:PAGE) internal links (spaces allowed),
 //     drawn as real links to the address that opens them (refHref), a plain click kept by the app
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
