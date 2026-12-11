@@ -1944,7 +1944,10 @@ function closeAskPop() {
 const outsideAskPop = ev => { if (askPop && !askPop.contains(ev.target) && !askPop._from.contains(ev.target)) closeAskPop(); };
 // (Esc closes this popover and nothing else: not the side panel under it, not the input)
 window.addEventListener('keydown', e => { if (e.key === 'Escape' && askPop) { e.stopImmediatePropagation(); e.preventDefault(); closeAskPop(); } }, true);
+// (and with a Back: on a phone the panel it was opened from is an overlay a Back closes without
+// changing the hash, and the confirm stayed over the conversation, its "Ask the tutor" still live)
 window.addEventListener('hashchange', () => closeAskPop());
+window.addEventListener('popstate', () => closeAskPop());
 function askConfirm(from, text, label, what) {
   if (RO) return;
   if (askPop?._from === from) { closeAskPop(); return; }

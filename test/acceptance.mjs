@@ -3564,6 +3564,20 @@ async function main() {
     const sent = await until(() => journal().slice(before).find(e => e.role === 'user' && e.kind === 'action'), 'the recap action');
     assert(/^recap 1 \(Tokenization\): the whole chapter so far in one recap/.test(sent.text), sent.text);
     await page.waitFor(`location.hash === '#/demo/learn' && !document.querySelector('.ask-pop')`, { timeout: 3000 });
+    // on a phone, a finger opens it from a panel, and the Back that closes the panel takes it along: it stayed
+    // over the conversation, its "Ask the tutor" still live (the panel's Back changes no hash)
+    try {
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      await page.eval(`import('/js/panels.js').then(m => m.openDock('skill', '1'))`);
+      await page.waitFor(`document.body.classList.contains('dock-open') && !!history.state?.overlay && !!document.querySelector('#dock .asks-tutor')`, { timeout: 4000 });
+      const j0 = journal().length;
+      await page.tap('#dock .asks-tutor', 300);
+      assert(/Quiz me/.test(await popText()), 'a tap opens the confirm: ' + await popText());
+      await page.eval(`history.back()`);
+      await page.waitFor(`!document.body.classList.contains('dock-open')`, { timeout: 3000 }); await sleep(200);
+      assert(!(await popText()) && !journal().slice(j0).some(e => e.role === 'user'), 'Back closed the panel and the confirm with it, nothing sent');
+    } finally { await page.size(1400, 900); await sleep(300); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
