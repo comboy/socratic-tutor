@@ -130,7 +130,10 @@ const codexHome = () => process.env.CODEX_HOME || path.join(os.homedir(), '.code
 // environment (seen 2026-12-11: the tutor's `bin/learn wait` ran without LEARN_HOME, LEARN_PORT
 // and LEARN_SESSION, so it listened on another data home and the learner's message sat unanswered).
 // So the LEARN_* variables (the ones the launcher or job runner adds: env) are also set through
-// Codex's own shell_environment_policy, which applies wherever the command runs.
+// Codex's own shell_environment_policy, which applies wherever the command runs. Also seen then:
+// that first session, its TUI killed, went on running (and answering) inside the shared process;
+// the sessions started with these overrides ran their commands as the TUI's children and ended
+// with it, handoffs included. Why they differed is not known: watch for two tutors answering.
 function codexEnv(env = {}) {
   const v = { ...Object.fromEntries(Object.entries(process.env).filter(([k]) => /^LEARN_/.test(k))), LEARN_HOME: S.ROOT, LEARN_PORT: String(S.PORT), ...env };
   return Object.entries(v).filter(([k, x]) => /^LEARN_[A-Z_]+$/.test(k) && x != null).flatMap(([k, x]) => ['-c', `shell_environment_policy.set.${k}=${JSON.stringify(String(x))}`]);
