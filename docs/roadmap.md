@@ -193,14 +193,17 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   the UI's "writing…") and `unanswered` (`app/session.js`, re-delivery) both decide whether a
   tutor reply to a learner message exists, with the same rule spelled out separately (replyTo, or
   a later lesson message in the thread) and small differences (a grade counts in one, an action
-  is special in the other, each has its own list of learner kinds). When they disagree the UI
+  is special in the other). When they disagree the UI
   says "writing…" for a message nothing will re-deliver, or the reverse. One `isAnswered(J, u)`
   in `journal.js`, used by both, with the differences as named options.
 - **Who counts as "the learner wrote this" is an inline condition in a dozen places**
   (`e.role === 'user' && !e.imported && …` with different extras: not app talk, this thread,
   these kinds) in `bin/learn`, `journal.js`, `session.js`, `stats.js`. Two or three named
   predicates in `journal.js` (a learner turn; a lesson turn, i.e. not app talk; in thread t) would
-  make the differences deliberate instead of accidental.
+  make the differences deliberate instead of accidental. 2026-12-11: the first is in,
+  `journal.js` `isSend` (and `LEARNER_KINDS`), used by `awaitingReply`, `queueState`,
+  `session.js` `unanswered` and the phone's line in `learn.js`; `server.js` (the kinds a send may
+  have) and `sysstats.js` (which counts imported entries too) still spell the list out.
 - **The inbox's file format is known in four files.** `<ms>-<id>.json`, claimed as
   `….json.<pid>`: written in `store.js`, claimed in `bin/learn wait`, released in `session.js`,
   deleted by name in `server.js`. After the 2026-11-26 reliability work it deserves to be one

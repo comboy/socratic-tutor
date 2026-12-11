@@ -112,12 +112,15 @@ export function tracksState(J) {
 // to it has come yet, else null. A reply is a later tutor message that names it (replyTo: an
 // app-talk reply posted with --meta has no thread, so the thread alone can't say) or, for a
 // lesson message, a later lesson message in the same thread.
-const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+// What the learner sent from the app (not an import of an old terminal session, not a tag): the
+// kinds that wait on a tutor's reply. Also session.js (re-delivery) and learn.js (the phone's line).
+export const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
+export const isSend = e => e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind);
 export function awaitingReply(J, track = null) {
   let u = null;
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
-    if (e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind) && (!track || trackOf(e) === track)) { u = e; break; }
+    if (isSend(e) && (!track || trackOf(e) === track)) { u = e; break; }
   }
   if (!u) return null;
   const answered = J.some(e => e.role === 'tutor' && e.kind === 'message' && !e.queue && e.ts >= u.ts && e.id !== u.id   // (a review question put in the queue is not a reply)
@@ -314,8 +317,6 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //      of its first corrections were made before the learner saw it, phone: on the phone now }
 export const IGNORED = 2;
 export const BURST_MS = 3 * 60e3;
-const SENDS = ['answer', 'ask', 'action', 'start', 'meta'];
-const isSend = e => e.role === 'user' && !e.imported && SENDS.includes(e.kind);
 export const isReveal = e => e.kind === 'tag' && e.tag === 'reveal';
 export const isPhoneTag = e => e.kind === 'tag' && e.tag === 'phone';
 const isDeskTag = e => e.kind === 'tag' && e.tag === 'desk';

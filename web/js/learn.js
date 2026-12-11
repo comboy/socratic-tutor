@@ -9,7 +9,7 @@ import { app, send, revealHeld, go, goBack } from './app.js';
 import { navLink } from './util.js';   // (what leads to a place: a real link, #202/#206)
 import { hrefTo } from './app.js';
 import { openDock, togglePin, isPinned, renderDock, showBlock } from './panels.js';
-import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, PHONE_HERE } from './journal.js';
+import { trackOf, awaitingReply, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, shownOrder, isReveal, isSend, PHONE_HERE } from './journal.js';
 import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
@@ -1735,12 +1735,11 @@ export const PHONE_ASKS = {
   reviews: 'phone: review questions, a few prepared ahead, one at a time (I am on the phone and can wait; the lesson at the desk stays where it is)',
   reading: 'phone: something to read, short, off the main line, nothing later lessons depend on (I am on the phone and can wait)',
 };
-const SEND_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
 // working on the phone now: their last send came from it, within the hour (as app/server.js tells the tutor)
 function phoneVisit(J) {
   for (let i = J.length - 1; i >= 0; i--) {
     const e = J[i];
-    if (e.role === 'user' && !e.imported && SEND_KINDS.includes(e.kind)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
+    if (isSend(e)) return e.via === 'phone' && Date.now() - Date.parse(e.ts) < 3600e3;
   }
   return false;
 }
