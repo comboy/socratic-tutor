@@ -95,6 +95,17 @@ function pageFiles(slug, args) {
     const abs = path.resolve(rel);
     if (abs.startsWith(dir + path.sep)) rel = path.relative(dir, abs);
     rel = rel.split(path.sep).join('/');
+    // a glossary card or the cheat sheet, read after a correction and still true where it stands
+    // (a card has no file of its own: glossary.md#<term>; glossary.md alone is every card)
+    const g = rel.match(/^(glossary|cheatsheet)(?:\.md)?(?:#(.+))?$/);
+    if (g) {
+      if (!fs.existsSync(path.join(dir, g[1] + '.md'))) throw new Error(`${a}: no ${g[1]}.md in ${slug}`);
+      if (g[2] && g[1] === 'cheatsheet') throw new Error(`${a}: the cheat sheet is read whole (cheatsheet.md)`);
+      if (g[2] && !S.readGlossary(slug).some(t => t.term === g[2])) throw new Error(`${a}: no glossary card "${g[2]}" in ${slug}`);
+      const file = g[1] + '.md' + (g[2] ? '#' + g[2] : '');
+      if (!out.includes(file)) out.push(file);
+      continue;
+    }
     const m = rel.match(/(?:^|\/)((?:pages|terms)\/[^/]+?)(?:\.md)?$/);
     let file;
     if (m) file = m[1] + '.md';
@@ -110,11 +121,11 @@ function pageFiles(slug, args) {
 }
 function markRead(slug, args, now = new Date().toISOString()) {
   const files = pageFiles(slug, args);
-  if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, or a name)');
+  if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, a name, glossary.md#<term>, cheatsheet.md)');
   const dir = S.topicDir(slug), stamps = readStamps(slug);
   for (const f of files) stamps[f] = now;
   // (a page that is gone leaves its line)
-  const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => fs.existsSync(path.join(dir, f))).sort(([a], [b]) => a.localeCompare(b)));
+  const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => fs.existsSync(path.join(dir, f.replace(/#.*/, '')))).sort(([a], [b]) => a.localeCompare(b)));
   S.writeJSON(path.join(dir, READ_FILE), kept);
   return files;
 }
@@ -213,7 +224,12 @@ function reviewTopic(slug) {
     for (const x of oldWordingOn(W, e)) {
       // (a card has no date of its own, glossary.md changes with every new term, and so does the
       // cheat sheet as it grows: said for two weeks)
-      if (x.card || x.sheet) { if (Date.now() - Date.parse(c.ts) < CARD_DAYS * 86400e3) cards.push({ card: x.card || null, file: x.file, where: whereSaid(x), id: e.id, c, phrases: x.phrases }); continue; }
+      if (x.card || x.sheet) {
+        // read after this correction and left as it was (wiki --read glossary.md#<term>, cheatsheet.md)
+        const read = [x.file, x.card && `${x.file}#${x.card}`].some(k => k && typeof stamps[k] === 'string' && stamps[k] > c.ts);
+        if (!read && Date.now() - Date.parse(c.ts) < CARD_DAYS * 86400e3) cards.push({ card: x.card || null, file: x.file, where: whereSaid(x), id: e.id, c, phrases: x.phrases });
+        continue;
+      }
       if (!oldOn.has(x.file)) oldOn.set(x.file, []);
       oldOn.get(x.file).push({ id: e.id, c, phrases: x.phrases });
     }

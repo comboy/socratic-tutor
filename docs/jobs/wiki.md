@@ -44,7 +44,7 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   learned from: a fact-check's numbers stayed on five pages and a card for a day after the
   lessons were put right (#253). Read the correction (`bin/learn show <id>`; `--previous` for what it said) and
   mend the page in its words; a run that is still true where it stands (said of another thing)
-  is a `--read`. `post --corrects` names these to the tutor too, so most should be gone by the
+  is a `--read` (a glossary card: `--read "glossary.md#<term>"`; the cheat sheet: `--read cheatsheet.md`). `post --corrects` names these to the tutor too, so most should be gone by the
   time you look. Pages that cite a corrected lesson without its old words are listed under
   `stale` ("does the page still say what it said before?").
 - **Fog that may have lifted.** Line by line: a fog line names a skill that had lessons since the

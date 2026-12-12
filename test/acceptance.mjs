@@ -4669,6 +4669,12 @@ async function main() {
       // the page put right: no longer said
       fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace('softmax halves every gap between the logits', 'softmax divides each logit by 2'));
       { const again = run(['wiki', 'demo', '--only', 'old', '--all']).stdout; assert(!/still has what/.test(again), 'a page put right is not listed again: ' + again); }
+      // a card read after the correction and still true where it stands: --read stamps it, and only it
+      { const rd = run(['wiki', 'demo', '--read', 'glossary.md#logit gap']); assert(rd.status === 0, rd.stderr);
+        const o2 = run(['wiki', 'demo', '--only', 'old', '--all']).stdout;
+        assert(!/the glossary card "logit gap": /.test(o2) && /^\s+the cheat sheet \(cheatsheet\.md\): /m.test(o2), 'the card read is not listed again, the sheet is: ' + o2);
+        assert(run(['wiki', 'demo', '--read', 'glossary.md#no such card']).status !== 0, 'an unknown card is refused');
+        assert(run(['wiki', 'demo', '--read', 'cheatsheet.md']).status === 0 && !/Glossary cards \(and the cheat sheet\)/.test(run(['wiki', 'demo', '--only', 'old', '--all']).stdout), 'the sheet read too: nothing left'); }
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {
