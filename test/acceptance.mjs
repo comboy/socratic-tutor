@@ -4674,7 +4674,19 @@ async function main() {
         const o2 = run(['wiki', 'demo', '--only', 'old', '--all']).stdout;
         assert(!/the glossary card "logit gap": /.test(o2) && /^\s+the cheat sheet \(cheatsheet\.md\): /m.test(o2), 'the card read is not listed again, the sheet is: ' + o2);
         assert(run(['wiki', 'demo', '--read', 'glossary.md#no such card']).status !== 0, 'an unknown card is refused');
-        assert(run(['wiki', 'demo', '--read', 'cheatsheet.md']).status === 0 && !/Glossary cards \(and the cheat sheet\)/.test(run(['wiki', 'demo', '--only', 'old', '--all']).stdout), 'the sheet read too: nothing left'); }
+        assert(run(['wiki', 'demo', '--read', 'cheatsheet.md']).status === 0 && !/Glossary cards \(and the cheat sheet\)/.test(run(['wiki', 'demo', '--only', 'old', '--all']).stdout), 'the sheet read too: nothing left');
+        // a card's name is not a path; a # elsewhere is refused; a page named "glossary" is still the page by its bare name
+        const stampsOf = () => JSON.parse(fs.readFileSync(path.join(copy, 'topics/demo/wiki-read.json'), 'utf8'));
+        assert(run(['wiki', 'demo', '--read', 'glossary.md#../../topics.json']).status !== 0 && run(['wiki', 'demo', '--read', 'pages/notes-on-softmax.md#x']).status !== 0, 'a crafted card name is refused');
+        fs.writeFileSync(path.join(copy, 'topics/demo/pages/glossary.md'), '# Glossary notes\n\nA page of its own.\n');
+        assert(run(['wiki', 'demo', '--read', 'glossary']).status === 0 && stampsOf()['pages/glossary.md'], 'the bare name of a page called glossary: ' + JSON.stringify(stampsOf()));
+        // a card whose term left the glossary leaves its stamp at the next --read; a page gone, its own
+        const gl = path.join(copy, 'topics/demo/glossary.md');
+        fs.writeFileSync(gl, fs.readFileSync(gl, 'utf8').replace(/\n## logit gap\n[^\n]*\n/, '\n'));
+        fs.rmSync(path.join(copy, 'topics/demo/pages/glossary.md'));
+        assert(run(['wiki', 'demo', '--read', 'cheatsheet.md']).status === 0, 'read again');
+        const st = stampsOf();
+        assert(!st['glossary.md#logit gap'] && !st['pages/glossary.md'] && st['cheatsheet.md'], 'stale stamps dropped: ' + JSON.stringify(st)); }
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('explained or only mentioned: each glossary term\'s status from the lessons (bold in one, or a page); post says once when a question box leans on a term never explained; term show, resume and the learner\'s card say it', async () => {

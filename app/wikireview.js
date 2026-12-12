@@ -92,20 +92,25 @@ function pageFiles(slug, args) {
   for (const a of args) {
     let rel = String(a).trim();
     if (!rel) continue;
+    // (a card's name is not a path: kept apart from what is resolved, so "TCP/IP" or "a/../b" stays the term it is)
+    const hash = rel.indexOf('#'), card = hash < 0 ? null : rel.slice(hash + 1);
+    if (hash >= 0) rel = rel.slice(0, hash);
     const abs = path.resolve(rel);
     if (abs.startsWith(dir + path.sep)) rel = path.relative(dir, abs);
     rel = rel.split(path.sep).join('/');
     // a glossary card or the cheat sheet, read after a correction and still true where it stands
-    // (a card has no file of its own: glossary.md#<term>; glossary.md alone is every card)
-    const g = rel.match(/^(glossary|cheatsheet)(?:\.md)?(?:#(.+))?$/);
-    if (g) {
+    // (a card has no file of its own: glossary.md#<term>; glossary.md alone is every card). A bare
+    // "glossary" or "cheatsheet" with a page of that name is the page, as it was before cards could be read.
+    const g = rel.match(/^(glossary|cheatsheet)(\.md)?$/);
+    if (g && (card !== null || g[2] || !['pages', 'terms'].some(d => fs.existsSync(path.join(dir, d, rel + '.md'))))) {
       if (!fs.existsSync(path.join(dir, g[1] + '.md'))) throw new Error(`${a}: no ${g[1]}.md in ${slug}`);
-      if (g[2] && g[1] === 'cheatsheet') throw new Error(`${a}: the cheat sheet is read whole (cheatsheet.md)`);
-      if (g[2] && !S.readGlossary(slug).some(t => t.term === g[2])) throw new Error(`${a}: no glossary card "${g[2]}" in ${slug}`);
-      const file = g[1] + '.md' + (g[2] ? '#' + g[2] : '');
+      if (card !== null && g[1] === 'cheatsheet') throw new Error(`${a}: the cheat sheet is read whole (cheatsheet.md)`);
+      if (card !== null && !S.readGlossary(slug).some(t => t.term === card)) throw new Error(`${a}: no glossary card "${card}" in ${slug}`);
+      const file = g[1] + '.md' + (card !== null ? '#' + card : '');
       if (!out.includes(file)) out.push(file);
       continue;
     }
+    if (card !== null) throw new Error(`${a}: only a glossary card is named with # (glossary.md#<term>)`);
     const m = rel.match(/(?:^|\/)((?:pages|terms)\/[^/]+?)(?:\.md)?$/);
     let file;
     if (m) file = m[1] + '.md';
@@ -124,8 +129,10 @@ function markRead(slug, args, now = new Date().toISOString()) {
   if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, a name, glossary.md#<term>, cheatsheet.md)');
   const dir = S.topicDir(slug), stamps = readStamps(slug);
   for (const f of files) stamps[f] = now;
-  // (a page that is gone leaves its line)
-  const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => fs.existsSync(path.join(dir, f.replace(/#.*/, '')))).sort(([a], [b]) => a.localeCompare(b)));
+  // (a page that is gone leaves its line, and so does a card whose term is)
+  const terms = new Set(S.readGlossary(slug).map(t => t.term));
+  const here = f => { const i = f.indexOf('#'); return i < 0 ? fs.existsSync(path.join(dir, f)) : fs.existsSync(path.join(dir, f.slice(0, i))) && (!f.startsWith('glossary.md#') || terms.has(f.slice(i + 1))); };
+  const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => here(f)).sort(([a], [b]) => a.localeCompare(b)));
   S.writeJSON(path.join(dir, READ_FILE), kept);
   return files;
 }
