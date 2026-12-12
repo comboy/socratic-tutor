@@ -15,6 +15,8 @@ history has the details.
   date, so the tutor isn't bothered with it.
 - **A smoother, more detailed body.** About five times the triangles, simplified in a way that
   keeps each organ's shape: no more blocky facets or holes in thin walls such as the heart's.
+- **Tables in lessons say what they compare.** The tutor is asked to give a table a line saying
+  the situation and row names that are whole phrases, instead of bare "first meeting" or "some".
 - **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as
   the buttons themselves, instead of a description and Yes / No. A line you type has its own Send.
 - **The "I'm going away" popover fits** short windows and phones: its contents scroll and the
