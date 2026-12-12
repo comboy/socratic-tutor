@@ -9242,6 +9242,17 @@ async function main() {
     const kept = simplify({ pos: loosePos, tri: Uint32Array.from(cube.flat().map((_, i) => i)) }, 100);
     assert(w.pos.length === 24 && w.tri.length === 36 && kept.pos.length === 24 && kept.tri.length === 36, `welded: ${w.pos.length / 3} vertices, ${w.tri.length / 3} triangles; under its budget: ${kept.pos.length / 3}, ${kept.tri.length / 3}`);
   });
+  // a downloaded OBJ is untrusted: one vertex shared by a huge fan made every collapse at it walk the
+  // whole fan, so the work grew as the square (32,000 triangles took 52 s; a file within the limits,
+  // hours). A star-shaped flat fan: its centre's edges are the cheapest and each is refused (a fold).
+  await test('Body: the simplifier is not slowed to a halt by a vertex with a huge fan of triangles', async () => {
+    const { simplify } = require(path.join(CODE, 'app', 'simplify.js'));
+    const N = 60000, pos = [0, 0, 0], tri = [];
+    for (let i = 0; i < N; i++) { const a = 2 * Math.PI * i / N, r = i % 2 ? 100 : 30; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0); }
+    for (let i = 0; i < N; i++) tri.push(0, 1 + i, 1 + (i + 1) % N);
+    const t0 = Date.now(), s = simplify({ pos: Float32Array.from(pos), tri: Uint32Array.from(tri) }, 100), ms = Date.now() - t0;
+    assert(ms < 20000 && s.tri.length / 3 <= 100, `${N} triangles to ${s.tri.length / 3} in ${ms} ms`);
+  });
 
   // Notebook → Body (web/js/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
   // BodyParts3D (a zip of a few boxes and its parts lists, written here: no test fetches anything),

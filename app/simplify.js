@@ -13,10 +13,16 @@
 // - vertices at the same place (to 1/1000 mm) are welded first, so parts' seams don't split shading;
 // - an open edge keeps its place (a plane across it, weighted heavily), so sheets keep their outline;
 // - a collapse that would fold a triangle over, or make an edge shared by more than two triangles
-//   (the link condition), or pinch a sheet's two borders together, is skipped.
+//   (the link condition), or pinch a sheet's two borders together, is skipped;
+// - so is one between two vertices with more than MAX_FAN triangles around them together: every
+//   collapse looks at all the triangles around its two ends, so a vertex shared by a huge fan (none
+//   in a real body; a broken or hostile file can have one with a million) would make each of its
+//   edges cost a million, and the whole a night. Real meshes have about 6 around a vertex.
 //
 // simplify({ pos: Float32Array, tri: Uint32Array }, budget) -> { pos: Float32Array, tri: Uint32Array }
 'use strict';
+
+const MAX_FAN = 128;
 
 // vertices at the same place become one; triangles left with a repeated corner, and repeats, go
 function weld(m, eps = 1e-3) {
@@ -86,9 +92,9 @@ function simplify(m, budget) {
   const pos = w.pos, tri = w.tri, nv = pos.length / 3, nf = tri.length / 3;
   if (nf <= budget) return compact(pos, tri, null);
   const Q = new Float64Array(10 * nv), alive = new Uint8Array(nv).fill(1), faceOn = new Uint8Array(nf).fill(1);
-  const stamp = new Int32Array(nv), border = new Uint8Array(nv);
+  const stamp = new Int32Array(nv), border = new Uint8Array(nv), fan = new Int32Array(nv);   // fan: live triangles at a vertex
   const vf = Array.from({ length: nv }, () => []);
-  for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) vf[tri[3 * f + k]].push(f);
+  for (let f = 0; f < nf; f++) for (let k = 0; k < 3; k++) { vf[tri[3 * f + k]].push(f); fan[tri[3 * f + k]]++; }
   const normal = (a, b, c, out) => {
     const ux = pos[3 * b] - pos[3 * a], uy = pos[3 * b + 1] - pos[3 * a + 1], uz = pos[3 * b + 2] - pos[3 * a + 2];
     const vx = pos[3 * c] - pos[3 * a], vy = pos[3 * c + 1] - pos[3 * a + 1], vz = pos[3 * c + 2] - pos[3 * a + 2];
@@ -171,6 +177,7 @@ function simplify(m, budget) {
       H.pop(out);
       const a = out[0], b = out[1];
       if (!alive[a] || !alive[b] || stamp[a] !== out[2] || stamp[b] !== out[3]) continue;
+      if (fan[a] + fan[b] > MAX_FAN) continue;   // (before anything walks their triangles)
       const fa = facesOf(a), fb = facesOf(b);
       // the triangles on the edge, and the link condition: the vertices next to both are exactly
       // the third corners of those triangles
@@ -205,11 +212,11 @@ function simplify(m, budget) {
       // b into a
       for (const f of fb) {
         const o = 3 * f;
-        if (tri[o] === a || tri[o + 1] === a || tri[o + 2] === a) { faceOn[f] = 0; live--; continue; }
+        if (tri[o] === a || tri[o + 1] === a || tri[o + 2] === a) { faceOn[f] = 0; live--; fan[tri[o]]--; fan[tri[o + 1]]--; fan[tri[o + 2]]--; continue; }
         for (let k = 0; k < 3; k++) if (tri[o + k] === b) tri[o + k] = a;
-        vf[a].push(f);
+        vf[a].push(f); fan[a]++;
       }
-      alive[b] = 0; vf[b] = [];
+      alive[b] = 0; vf[b] = []; fan[b] = 0;
       pos[3 * a] = px; pos[3 * a + 1] = py; pos[3 * a + 2] = pz;
       for (let k = 0; k < 10; k++) Q[10 * a + k] += Q[10 * b + k];
       border[a] |= border[b];
