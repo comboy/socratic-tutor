@@ -1,8 +1,8 @@
 // A small WebGL viewer for the body model (app/anatomy.js writes it, web/js/body.js shows it): organs
 // as shaded meshes, orbit / zoom / pan with mouse, wheel and fingers, and picking (which organ is
 // under the pointer, from a second render where each organ is drawn in a colour that is its number).
-// No library: the model is a few hundred thousand triangles in one coordinate frame, and this is
-// all it needs; three.js would be 700 KB more for a phone to load.
+// No library: the model is about a million triangles in one coordinate frame, and this is all it
+// needs; three.js would be 700 KB more for a phone to load.
 //
 // createViewer(canvas, meta, buffer) -> viewer, or null when the browser has no WebGL.
 //   meta: body.json; buffer: body.bin as an ArrayBuffer
@@ -97,7 +97,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
       const a = idx[k] * 3, b = idx[k + 1] * 3, c = idx[k + 2] * 3;
       const ux = P[b] - P[a], uy = P[b + 1] - P[a + 1], uz = P[b + 2] - P[a + 2], vx = P[c] - P[a], vy = P[c + 1] - P[a + 1], vz = P[c + 2] - P[a + 2];
       const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-      for (const j of [a, b, c]) { N[j] += nx; N[j + 1] += ny; N[j + 2] += nz; }
+      N[a] += nx; N[a + 1] += ny; N[a + 2] += nz; N[b] += nx; N[b + 1] += ny; N[b + 2] += nz; N[c] += nx; N[c + 1] += ny; N[c + 2] += nz;
     }
     for (let k = 0; k < N.length; k += 3) { const l = Math.hypot(N[k], N[k + 1], N[k + 2]) || 1; N[k] /= l; N[k + 1] /= l; N[k + 2] /= l; }
     const vb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, q, gl.STATIC_DRAW);

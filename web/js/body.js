@@ -66,7 +66,7 @@ function draw(box, model) {
   if (!box.isConnected) return;
   if (!model) {
     box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'sheet-pad' },
-      h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 2 MB kept):') }),
+      h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 10 MB kept):') }),
       h('pre', { class: 'body-cmd', text: 'bin/learn anatomy fetch' }),
       h('p', { class: 'muted small', text: t('The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0.') }))));
     return;

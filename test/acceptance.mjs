@@ -14,6 +14,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { createRequire } from 'node:module';
 import { launch, chromePath, reapOrphans } from './lib/chrome.mjs';
 
 const CODE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -22,6 +23,7 @@ const OUT = path.join(CODE, 'test', 'out');
 const args = process.argv.slice(2);
 const opt = { headed: args.includes('--headed'), keep: args.includes('--keep'), real: args.includes('--real'), only: args.includes('--only') ? args[args.indexOf('--only') + 1] : null };
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+const require = createRequire(import.meta.url);
 
 // ---------------------------------------------------------------- environment
 const HOME = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-test-'));
@@ -9051,6 +9053,63 @@ async function main() {
   });
 
   console.log('\nBody (3D)');
+  // The model's simplifier (app/simplify.js): edge collapse by quadric error. Until #258 it was vertex
+  // clustering on a grid, which made stair steps and, where a wall is thinner than a grid cell (the
+  // ventricles), let the inner and outer surfaces fall into each other and leave holes.
+  await test('Body: the simplifier keeps the shape: a thin shell stays two closed surfaces, a sheet keeps its border, seams are welded (#258)', async () => {
+    const { simplify, weld } = require(path.join(CODE, 'app', 'simplify.js'));
+    // a sphere of radius r as rings, facing out (or in)
+    const sphere = (r, rings, seg, inward = false, base = 0) => {
+      const pos = [0, 0, r], tri = [];
+      for (let i = 1; i < rings; i++) for (let j = 0; j < seg; j++) { const th = Math.PI * i / rings, ph = 2 * Math.PI * j / seg; pos.push(r * Math.sin(th) * Math.cos(ph), r * Math.sin(th) * Math.sin(ph), r * Math.cos(th)); }
+      pos.push(0, 0, -r);
+      const at = (i, j) => base + 1 + (i - 1) * seg + (j % seg), S = base + 1 + (rings - 1) * seg;
+      const add = (a, b, c) => tri.push(...(inward ? [a, c, b] : [a, b, c]));
+      for (let j = 0; j < seg; j++) { add(base, at(1, j), at(1, j + 1)); add(S, at(rings - 1, j + 1), at(rings - 1, j)); }
+      for (let i = 1; i < rings - 1; i++) for (let j = 0; j < seg; j++) { add(at(i, j), at(i + 1, j), at(i + 1, j + 1)); add(at(i, j), at(i + 1, j + 1), at(i, j + 1)); }
+      return { pos, tri };
+    };
+    // a heart-sized shell with a 1 mm wall: 30 mm out, 29 mm in, 79,600 triangles down to 2,000
+    const out = sphere(30, 100, 200), inn = sphere(29, 100, 200, true, out.pos.length / 3);
+    const shell = { pos: Float32Array.from([...out.pos, ...inn.pos]), tri: Uint32Array.from([...out.tri, ...inn.tri]) };
+    const s = simplify(shell, 2000), nt = s.tri.length / 3;
+    assert(nt <= 2000 && nt >= 1800, `to its budget: ${nt} triangles`);
+    const rad = i => Math.hypot(s.pos[3 * i], s.pos[3 * i + 1], s.pos[3 * i + 2]);
+    let outer = 0, inner = 0, astray = [];
+    for (let i = 0; i < s.pos.length / 3; i++) { const r = rad(i); if (Math.abs(r - 30) < 0.3) outer++; else if (Math.abs(r - 29) < 0.3) inner++; else astray.push(r.toFixed(2)); }
+    assert(!astray.length && outer > 100 && inner > 100, `every vertex on one of the two surfaces (outer ${outer}, inner ${inner}, off them: ${astray.slice(0, 5)})`);
+    // closed: every edge between exactly two triangles; and no triangle turned over
+    const uses = new Map();
+    let flipped = 0;
+    for (let t = 0; t < s.tri.length; t += 3) {
+      const [a, b, c] = [s.tri[t], s.tri[t + 1], s.tri[t + 2]], P = k => [s.pos[3 * k], s.pos[3 * k + 1], s.pos[3 * k + 2]];
+      for (const [u, v] of [[a, b], [b, c], [c, a]]) { const k = Math.min(u, v) + ',' + Math.max(u, v); uses.set(k, (uses.get(k) || 0) + 1); }
+      const [pa, pb, pc] = [P(a), P(b), P(c)], e1 = pb.map((x, k) => x - pa[k]), e2 = pc.map((x, k) => x - pa[k]);
+      const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]], m = pa.map((x, k) => (x + pb[k] + pc[k]) / 3);
+      const out = n[0] * m[0] + n[1] * m[1] + n[2] * m[2] > 0, onOuter = Math.hypot(...m) > 29.5;
+      if (out !== onOuter) flipped++;
+    }
+    const open = [...uses.values()].filter(n => n !== 2).length;
+    assert(!open && !flipped, `closed and facing the right way: ${open} edges not between two triangles, ${flipped} triangles turned over`);
+    // an open sheet (a 100 mm square, gently curved): its border stays where it was
+    const pos = [], tri = [], N = 60;
+    for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) { const x = -50 + 100 * i / N, y = -50 + 100 * j / N; pos.push(x, y, 0.002 * (x * x + y * y)); }
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) { const a = i * (N + 1) + j, b = a + N + 1; tri.push(a, b, b + 1, a, b + 1, a + 1); }
+    const sh = simplify({ pos: Float32Array.from(pos), tri: Uint32Array.from(tri) }, 400), border = new Map();
+    for (let t = 0; t < sh.tri.length; t += 3) for (const [u, v] of [[0, 1], [1, 2], [2, 0]]) { const a = sh.tri[t + u], b = sh.tri[t + v], k = Math.min(a, b) + ',' + Math.max(a, b); border.set(k, (border.get(k) || 0) + 1); }
+    const onEdge = i => Math.max(Math.abs(sh.pos[3 * i]), Math.abs(sh.pos[3 * i + 1])) > 49.9;
+    const loose = [...border].filter(([, n]) => n === 1).flatMap(([k]) => k.split(',').map(Number)).filter(i => !onEdge(i));
+    const corners = [[-50, -50], [50, -50], [-50, 50], [50, 50]].filter(([x, y]) => [...Array(sh.pos.length / 3).keys()].some(i => Math.abs(sh.pos[3 * i] - x) < 0.01 && Math.abs(sh.pos[3 * i + 1] - y) < 0.01));
+    assert(sh.tri.length / 3 <= 400 && !loose.length && corners.length === 4, `the sheet's border kept: ${sh.tri.length / 3} triangles, ${loose.length} border vertices off the border, ${corners.length} corners`);
+    // a mesh whose triangles each have their own corners (as parts meeting at a seam do) is welded
+    // into one surface, so its normals are smooth across: a cube of 12 loose triangles has 8 corners
+    const cube = [[0, 1, 3], [0, 3, 2], [4, 6, 7], [4, 7, 5], [0, 4, 5], [0, 5, 1], [2, 3, 7], [2, 7, 6], [0, 2, 6], [0, 6, 4], [1, 5, 7], [1, 7, 3]];
+    const corner = k => [k & 1, (k >> 1) & 1, (k >> 2) & 1].map(v => v * 10);
+    const loosePos = Float32Array.from(cube.flat().flatMap(corner)), w = weld({ pos: loosePos, tri: Uint32Array.from(cube.flat().map((_, i) => i)) });
+    const kept = simplify({ pos: loosePos, tri: Uint32Array.from(cube.flat().map((_, i) => i)) }, 100);
+    assert(w.pos.length === 24 && w.tri.length === 36 && kept.pos.length === 24 && kept.tri.length === 36, `welded: ${w.pos.length / 3} vertices, ${w.tri.length / 3} triangles; under its budget: ${kept.pos.length / 3}, ${kept.tri.length / 3}`);
+  });
+
   // Notebook → Body (web/js/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
   // BodyParts3D (a zip of a few boxes and its parts lists, written here: no test fetches anything),
   // in a home of its own with one topic about the body.

@@ -77,8 +77,8 @@ Code and personal data are kept apart so the code can be shared:
   tutor reads it, drawings folded to a line (`reading.js`: `show`, `recent`, `resume`), a
   read-only copy of the learning to show someone, as plain files (`readonly.js`,
   `bin/learn readonly`), the commands' client to the local server (`client.js`), the body in 3D,
-  built from BodyParts3D, and which organs a topic covered (`anatomy.js`, with `web/js/anatomy.js`,
-  `body.js`, `body3d.js`). No
+  built from BodyParts3D, and which organs a topic covered (`anatomy.js`, its meshes simplified by
+  `simplify.js`, with `web/js/anatomy.js`, `body.js`, `body3d.js`). No
   dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the

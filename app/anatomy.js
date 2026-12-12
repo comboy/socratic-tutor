@@ -1,7 +1,8 @@
 // The body in 3D (Notebook → Body, web/js/body.js): `bin/learn anatomy fetch` builds a small model
 // of the organs from BodyParts3D, and `bin/learn anatomy status` says which organs a topic's lessons
-// have covered. The model is not in the code repo (the source is 140 MB; what is built is ~2 MB): it
-// is fetched on demand into the data home's cache/ (gitignored), with its credit and licence.
+// have covered. The model is not in the code repo (the source is 140 MB; what is built is ~10 MB, about
+// a million triangles): it is fetched on demand into the data home's cache/ (gitignored), with its
+// credit and licence.
 //
 // The source: BodyParts3D 4.0 (Database Center for Life Science, Japan), a whole adult male body as
 // one polygon mesh per anatomical part (FMA concepts), all in one coordinate frame, so every organ
@@ -19,6 +20,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 const S = require('./store');
+const { simplify } = require('./simplify');
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
 const ZIP = 'isa_BP3D_4.0_obj_99.zip';
@@ -36,6 +38,13 @@ const MAX_FILE = 30e6, MAX_VERTS = 2e6;   // one OBJ inside the zip; anything bi
 // all the OBJs read, uncompressed (they are held in memory until parsed): BodyParts3D 4.0's 1,463 parts
 // come to 218 MB (2026-12-11; the biggest 14.5 MB), so a source that inflates to more is not it
 const MAX_TOTAL = 1e9;
+
+// how many triangles an organ keeps: its `budget` in web/js/anatomy.js (the organs' shares, as they
+// were set for a 200,000-triangle body) times this. 6 makes about a million triangles, ~10 MB (7.5 MB
+// as sent, gzipped); the learner asked for more detail (#258, 2026-12-11), and a GPU draws that
+// easily. An organ whose source has fewer keeps all of its own.
+const DETAIL = 6;
+const budgetOf = o => Math.round((o.budget || 2000) * DETAIL);
 
 const cacheDir = () => path.join(S.ROOT, 'cache', 'anatomy');
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
@@ -157,42 +166,6 @@ function merge(meshes) {
   let pv = 0, pt = 0;
   for (const m of meshes) { pos.set(m.pos, pv); for (let i = 0; i < m.tri.length; i++) tri[pt + i] = m.tri[i] + pv / 3; pv += m.pos.length; pt += m.tri.length; }
   return { pos, tri };
-}
-// Vertex clustering: vertices in one cube of side `cell` become one, at their mean; triangles that
-// collapse are dropped, and duplicates. Crude, but robust on the messy meshes a body is made of,
-// and smooth normals (computed in the browser) hide the facets.
-function cluster(m, cell) {
-  const { pos, tri } = m, n = pos.length / 3, inv = 1 / cell;
-  const ids = new Map(), remap = new Uint32Array(n), sum = [];
-  for (let i = 0; i < n; i++) {
-    const k = `${Math.floor(pos[3 * i] * inv)},${Math.floor(pos[3 * i + 1] * inv)},${Math.floor(pos[3 * i + 2] * inv)}`;
-    let id = ids.get(k);
-    if (id === undefined) { id = ids.size; ids.set(k, id); sum.push(0, 0, 0, 0); }
-    remap[i] = id;
-    sum[4 * id] += pos[3 * i]; sum[4 * id + 1] += pos[3 * i + 1]; sum[4 * id + 2] += pos[3 * i + 2]; sum[4 * id + 3]++;
-  }
-  const out = [], seen = new Set();
-  for (let t = 0; t < tri.length; t += 3) {
-    const a = remap[tri[t]], b = remap[tri[t + 1]], c = remap[tri[t + 2]];
-    if (a === b || b === c || a === c) continue;
-    const s = [a, b, c].sort((x, y) => x - y).join(',');
-    if (seen.has(s)) continue;
-    seen.add(s); out.push(a, b, c);
-  }
-  // drop the clusters no triangle uses
-  const used = new Int32Array(ids.size).fill(-1), P = [];
-  const T = out.map(v => { if (used[v] < 0) { used[v] = P.length / 3; const w = sum[4 * v + 3]; P.push(sum[4 * v] / w, sum[4 * v + 1] / w, sum[4 * v + 2] / w); } return used[v]; });
-  return { pos: new Float32Array(P), tri: new Uint32Array(T) };
-}
-// as few triangles as `budget` allows, at the finest cell that keeps under it
-function simplify(m, budget) {
-  if (m.tri.length / 3 <= budget) return m;
-  let lo = 0.05, hi = 80, best = null;
-  for (let k = 0; k < 14; k++) {
-    const mid = Math.sqrt(lo * hi), r = cluster(m, mid);
-    if (r.tri.length / 3 <= budget) { best = r; hi = mid; } else lo = mid;
-  }
-  return best || cluster(m, hi);
 }
 function bbox(pos) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -428,7 +401,7 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
     else if (o.make === 'spinal-cord') { o.later = true; continue; }
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
-    mesh = simplify(mesh, o.budget || 2000);
+    mesh = simplify(mesh, budgetOf(o));
     organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh });
     log(`  ${o.id}: ${before} → ${mesh.tri.length / 3} triangles`);
   }
@@ -436,7 +409,7 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   for (const o of C.ORGANS.filter(o => o.later)) {
     const mesh = o.make === 'spinal-cord' ? makeSpinalCord(keep.vertebrae, keep.medulla) : null;
     if (!mesh) { log(`  (could not draw ${o.id})`); continue; }
-    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, o.budget || 2000) });
+    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, budgetOf(o)) });
     log(`  ${o.id}: ${mesh.tri.length / 3} triangles (drawn here)`);
   }
   const order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
@@ -501,4 +474,4 @@ function mark(slug) {
   return st.fresh;
 }
 
-module.exports = { build, model, topicState, init, mark, assign, makeThyroid, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, cluster, simplify, bbox, writeModel };
+module.exports = { build, model, topicState, init, mark, assign, makeThyroid, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, simplify, bbox, writeModel };
