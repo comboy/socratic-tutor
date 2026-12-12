@@ -400,6 +400,18 @@ const routes = {
     try { S.commitData(`Questions: the learner added ${note.id} on the Questions page`, [path.join(S.topicDir(b.topic), 'notes.json')]); } catch (e) { log('question commit: ' + e.message); }
     return { note };
   },
+  // A star on a glossary term, or taken off (#259: words the learner keeps forgetting): the
+  // Glossary's Starred filter and `resume` (a line for the tutor). starred.json in the topic,
+  // committed: the learner's own marks, worth keeping. Nothing goes to the tutor now.
+  'POST /api/star': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    if (!String(b.term || '').trim()) throw new Error('term required');
+    const r = S.starTerm(b.topic, String(b.term), !!b.on);
+    log(`star ${b.topic}: "${r.term}" ${r.on ? 'starred' : 'unstarred'}`);
+    try { S.commitData(`Glossary: the learner ${r.on ? 'starred' : 'unstarred'} "${r.term}"`, [path.join(S.topicDir(b.topic), 'starred.json')]); } catch (e) { log('star commit: ' + e.message); }
+    return { term: r.term, on: r.on, starred: r.terms };
+  },
   // The learner's instructions to every tutor (Notebook → You): the "In my own words" section of
   // learner/profile.md. Saved, committed (it's the learner's own text: worth its history), and
   // the running tutor sees the new version with the next message (`bin/learn wait`).

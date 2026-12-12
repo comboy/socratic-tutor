@@ -5,6 +5,10 @@ history has the details.
 
 ## 7–13 December 2026
 
+- **Star the words you keep forgetting.** A star on each glossary term (in the wiki's glossary,
+  on a term's card and its hover card). The starred ones get their own filter in both glossaries
+  and a list on the wiki's main page, and the tutor is told which they are, so reviews come
+  back to them. Pinning messages stays as it was.
 - **Notebook → Body (an experiment).** The human body in 3D, from real anatomy (BodyParts3D),
   with the organs your lessons covered in colour. Turn systems on and off, show everything, turn
   it around, and click an organ for its name and glossary page. The background runs keep it up to

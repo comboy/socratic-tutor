@@ -539,6 +539,14 @@ commands.resume = () => {
       : `\nCore or context: a word you name so the learner can follow but don't expect them to learn (a molecule in a chain, a structure in passing) is added with \`--context\` (or \`term set "name" --context\`; \`--core\` back). Learners want "mentioned" told apart from "expected to become part of my knowledge": context terms are marked, filtered and shown without a level. None here is marked yet: worth a look down the list.`)
     + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : '')
     + unexplainedLine(slug, J, G) + boxWordsLine(slug, J) + unplacedLine(slug, J, G));
+  // The learner's stars (the Glossary's star, #259: "some of these I keep forgetting"): the words they
+  // asked to come back to, newest first, capped so the line stays one line however many there are
+  {
+    const st = S.starredTerms(slug, G), CAP = 10;
+    if (st.length) sec(`Starred terms: ${st.length}, starred by the learner in the Glossary (words they keep forgetting; newest first)`,
+      st.slice(0, CAP).map(x => x.entry.term).join(', ') + (st.length > CAP ? ` (+${st.length - CAP} more: topics/${slug}/starred.json)` : '') +
+      `\nWhen a review or a step fits, lean on these: ask one from a new angle, or use it where a lesson needs it. Recall is what they want, not the definition again.`);
+  }
   // term pages: the learner's encyclopedia, written during the lesson (docs/protocol.md "Term pages")
   if (G.length) {
     const TP = S.readTermPages(slug), has = g => !!S.pageForTerm(g, TP);
@@ -1632,6 +1640,8 @@ commands.term = () => {
     if (st) console.log(`\nstatus: ${st.status === 'explained' ? (st.by ? `explained in ${st.by} (in bold)${st.n > 1 ? `, used in ${st.n} lesson messages` : ''}` : st.elsewhere && !st.page ? `taught in the course ${st.elsewhere} (it has its page there)${st.n ? `, used in ${st.n} lesson messages here` : ''}` : `explained on its page only, never in a lesson${st.n ? ` (used in ${st.n} lesson messages)` : ''}`)
       : st.status === 'mentioned' ? `mentioned, not explained: used in ${st.n} lesson message${st.n === 1 ? '' : 's'} since ${st.first}, none gave it in bold, no page${st.everyday ? ' (an everyday word)' : ''}`
       : 'not used in a lesson yet'}`);
+    const star = S.starredTerms(topic).find(x => x.entry.term === g.term);
+    if (star) console.log(`starred by the learner on ${star.at.slice(0, 10)}: a word they want to come back to (#259)`);
     console.log(pg ? `\npage: ${rel(path.join(S.termPagesDir(topic), pg.name + '.md'))} (updated ${pg.mtime.slice(0, 10)}, ${pg.text.length} chars)\n\n${pg.text}`
       : `\npage: none yet (write it as ${rel(S.termPagePath(topic, g.term))}; docs/formats.md, "terms/")`);
   } else if (sub === 'pages') {

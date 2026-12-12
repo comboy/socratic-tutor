@@ -11,7 +11,7 @@ import { roundState } from './rounds.js';
 import { onPhoneNow } from './journal.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef } from './panels.js';
+import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef, starKeys } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
@@ -103,7 +103,7 @@ async function loadTopic(slug, keepJournal = false) { showTopic(await getJSON('/
 // live updates which of them changed meanwhile: the same 'topic' events, by file, that the gap missed
 let shownSig = {};
 const PART = { meta: 'topic.json', nativeLanguage: 'topic.json', glossary: 'glossary.md', tags: 'tags.json', media: 'media', map: 'map.json',
-  notes: 'notes.json', progress: 'progress.md', cheatsheet: 'cheatsheet.md', cheatsheetAt: 'cheatsheet.md', cheatsheetArchive: 'cheatsheet-archive.md', log: 'log.md', pages: 'pages', termPages: 'terms' };
+  notes: 'notes.json', progress: 'progress.md', cheatsheet: 'cheatsheet.md', cheatsheetAt: 'cheatsheet.md', cheatsheetArchive: 'cheatsheet-archive.md', log: 'log.md', pages: 'pages', termPages: 'terms', starred: 'starred.json' };
 const topicSig = t => Object.fromEntries(Object.keys(t).filter(k => k !== 'journal').map(k => [k, JSON.stringify(t[k])]));
 const changedParts = t => { const now = topicSig(t); return [...new Set(Object.keys({ ...now, ...shownSig }).filter(k => now[k] !== shownSig[k]).map(k => PART[k] || k))]; };
 function showTopic(t, keepJournal = false) {
@@ -196,7 +196,14 @@ function openStream(deliver) {
 async function onEvent(m) {
   if (m.type === 'status') { app.status = m; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
   else if (m.type === 'entries' && m.topic === app.topic?.slug) ingest(m.entries);
-  else if (m.type === 'topic' && m.topic === app.topic?.slug) { await loadTopic(m.topic, true); renderLeft(); VIEWS[app.view]?.onTopic?.(m.part); renderDock(); }
+  else if (m.type === 'topic' && m.topic === app.topic?.slug) {
+    const stars = starKeys();
+    await loadTopic(m.topic, true);
+    // a star this window put on (panels.js toggleStar) is drawn already: a redraw would only take
+    // the page's place and its filter away from under the learner's pointer
+    if (m.part === 'starred.json' && starKeys() === stars) return;
+    renderLeft(); VIEWS[app.view]?.onTopic?.(m.part); renderDock();
+  }
   else if (m.type === 'setup') { if (m.language !== LANG || (m.audience === 'child') !== (AUDIENCE === 'child')) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
   else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }

@@ -65,6 +65,7 @@
   /* ---- links are words on paper, not buttons */
   .ref, .linkish, .term, .md a { background: none !important; border: 0; padding: 0; color: inherit; text-decoration: none; white-space: normal; }
   .ref-msg { display: none; }
+  .star-btn { display: none !important; }   /* a starred term's star is for the screen (#259) */
   .ref-msg.ref-block { display: inline; }   /* "the table of pressures": words of the sentence, they stay */
   .ref-msg.ref-block::before, .moreref::after { content: none; }   /* "where it was explained": a jump into the conversation, nothing on paper */
 

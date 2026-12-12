@@ -5647,6 +5647,103 @@ async function main() {
       assert(/"token" is now core/.test(learn('term', 'set', 'demo', 'token', '--core')) && !/role: maybe/.test(fs.readFileSync(file, 'utf8')), 'term set --core rewrites a stray role');
     } finally { fs.writeFileSync(file, was); await page.eval(`localStorage.removeItem('learn:glossaryRole')`); }
   });
+  await test('starred terms (#259): a star on the wiki glossary rows, the term card and its hover card; stored per topic through the server; a Starred filter in both glossaries; the main page lists them; resume and term show name them; the phone', async () => {
+    const file = path.join(HOME, 'topics/demo/starred.json');
+    const stars = () => { try { return Object.keys(JSON.parse(fs.readFileSync(file, 'utf8')).terms).sort().join(); } catch { return ''; } };
+    fs.rmSync(file, { force: true });
+    try {
+      // the server: by an alias, it is the term's star; nonsense is refused
+      const r = await api('/api/star', { topic: 'demo', term: 'soft-max', on: true });
+      assert(r.term === 'softmax' && r.on && stars() === 'softmax', 'starred by an alias: ' + JSON.stringify(r) + ' / ' + stars());
+      let err = ''; try { await api('/api/star', { topic: 'demo', term: 'no such word', on: true }); } catch (e) { err = e.message; }
+      assert(/no term "no such word"/.test(err), 'an unknown term is refused: ' + err);
+      err = ''; try { await api('/api/star', { topic: 'nope', term: 'token', on: true }); } catch (e) { err = e.message; }
+      assert(/unknown topic/.test(err), 'an unknown topic is refused: ' + err);
+      assert(Object.keys((await api('/api/topic/demo')).starred).join() === 'softmax', 'served with the topic');
+      assert(!(await api('/api/star', { topic: 'demo', term: 'softmax', on: false })).on && stars() === '', 'unstarred');
+      // the wiki's glossary: a star on every row; no filter until something is starred, then All | Starred (no context terms here)
+      await page.size(1400, 900);
+      await page.eval(`localStorage.removeItem('learn:glossaryRole'); localStorage.removeItem('learn:glossarySort'); localStorage.removeItem('learn:glossaryOthers'); localStorage['learn:dockTab'] = '"glossary"'`);
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.querySelectorAll('.sheet .gl-row').length > 10`, { timeout: 4000 });
+      assert(await page.eval(`!document.querySelector('.sheet .gl-role') && document.querySelectorAll('.sheet .gl-row .star-btn').length === document.querySelectorAll('.sheet .gl-row').length && !document.querySelector('.sheet .star-btn.on')`), 'a star on each row, none on, no filter yet');
+      const seg = () => page.eval(`[...document.querySelectorAll('.sheet .gl-role button')].map(b => b.dataset.role + ':' + b.classList.contains('on') + ':' + (b.querySelector('.count')?.textContent || '')).join()`);
+      const rowStar = name => `(() => { const r = [...document.querySelectorAll('.sheet .gl-row')].find(r => [...r.querySelector('.gl-name').childNodes].find(n => n.nodeType === 3)?.textContent.trim() === ${JSON.stringify(name)}); return r && r.querySelector('.star-btn'); })()`;
+      await page.eval(`${rowStar('softmax')}.id = 'zz-sm-star'`);
+      await page.click('#zz-sm-star', 200);
+      await until(() => stars() === 'softmax', 'softmax starred from its row: ' + stars(), 4000);
+      assert(await seg() === 'all:true:,starred:false:1', 'the first star brings the filter: ' + await seg());
+      // the tutor's side
+      assert(/## Starred terms: 1, starred by the learner[^\n]*\nsoftmax\nWhen a review/.test(learn('resume', 'demo')), 'resume names them: ' + learn('resume', 'demo').match(/## Starred[^]*?\n\n/)?.[0]);
+      assert(/^starred by the learner on \d{4}-\d{2}-\d{2}/m.test(learn('term', 'show', 'demo', 'softmax')) && !/starred by/.test(learn('term', 'show', 'demo', 'token')), 'term show says it');
+      assert(/^demo: ok$/m.test(learn('check', 'demo')), 'check is clean with a starred.json');
+      // a star put on in place: nothing redrawn (the row stays the same element), saved, counted
+      await page.eval(`${rowStar('token')}.closest('.gl-row').id = 'zz-tok'; ${rowStar('token')}.id = 'zz-tok-star'`);
+      await page.click('#zz-tok-star', 200);
+      await until(() => stars() === 'softmax,token', 'token starred: ' + stars(), 4000);
+      await sleep(600);   // (the live update of the file comes back: this window's own star redraws nothing)
+      assert(await page.eval(`!!document.querySelector('#zz-tok') && document.querySelector('#zz-tok-star').classList.contains('on') && document.querySelector('#zz-tok-star').getAttribute('aria-pressed') === 'true'`), 'the row was not redrawn, its star is on');
+      assert(await seg() === 'all:true:,starred:false:2', 'the count follows: ' + await seg());
+      await page.shot('glossary-starred-rows');
+      await page.click('.sheet .gl-role [data-role="starred"]');
+      const names = () => page.eval(`[...document.querySelectorAll('.sheet .gl-row .gl-name')].map(b => [...b.childNodes].find(n => n.nodeType === 3).textContent.trim()).sort().join()`);
+      assert(await names() === 'softmax,token', 'Starred: ' + await names());
+      await page.shot('glossary-starred');
+      // a filter typed that no starred term matches: says so, with the way back to all
+      await page.eval(`(() => { const i = document.querySelector('.sheet input[type=search]'); i.value = 'vocab'; i.dispatchEvent(new Event('input')); })()`);
+      assert(await page.eval(`/No starred term matches/.test(document.querySelector('.sheet .empty-row')?.textContent || '')`), 'no starred match says so');
+      await page.click('.sheet .empty-row button');
+      assert((await names()).split(',').includes('vocabulary') && await seg() === 'all:true:,starred:false:2', 'Show all terms: ' + await names() + ' ' + await seg());
+      await page.click('.sheet .gl-role [data-role="starred"]');
+      // the side panel: the star filter (the same setting), the starred ones marked
+      if (!await page.eval(`document.body.classList.contains('dock-open')`)) await page.click('#dockBtn');
+      await page.waitFor(`document.querySelector('#dock .gl-star-filter')`, { timeout: 3000 });
+      const dock = () => page.eval(`({ on: document.querySelector('#dock .gl-star-filter').classList.contains('on'), n: (document.querySelector('#dock .gl-star-filter').title.match(/\\d+/) || [])[0], items: [...document.querySelectorAll('#dock .gl-item')].map(i => i.dataset.term + (i.classList.contains('starred') ? '*' : '')).sort().join(), shown: [...document.querySelectorAll('#dock .gl-item .gl-star')].filter(s => s.offsetParent).length })`);
+      let d = await dock();
+      assert(d.on && d.n === '2' && d.items === 'softmax*,token*' && d.shown === 2, 'dock, Starred: ' + JSON.stringify(d));
+      await page.click('#dock .gl-star-filter');
+      d = await dock();
+      assert(!d.on && d.items.split(',').length > 10 && d.shown === 2 && /softmax\*/.test(d.items), 'dock, all, the starred marked: ' + JSON.stringify(d));
+      assert(await seg() === 'all:true:,starred:false:2' && await names() !== 'softmax,token', 'the wiki follows the panel: ' + await seg());
+      await page.shot('glossary-starred-dock');
+      // the term's card: a labelled star; off here, off everywhere
+      await page.nav(`${BASE}/#/demo/wiki/term/token`, 900);
+      await page.waitFor(`document.querySelector('.sheet .title-meta .star-btn')`, { timeout: 3000 });
+      assert(await page.eval(`(() => { const b = document.querySelector('.sheet .title-meta .star-btn'); return b.classList.contains('on') && b.textContent === 'Starred'; })()`), 'the card says Starred');
+      await page.click('.sheet .title-meta .star-btn', 200);
+      await until(() => stars() === 'softmax', 'token unstarred: ' + stars(), 4000);
+      assert(await page.eval(`document.querySelector('.sheet .title-meta .star-btn').textContent === 'Star' && !document.querySelector('#dock .gl-item[data-term="token"]')?.classList.contains('starred')`), 'card and panel follow');
+      // the hover card of a term in the text: its star
+      await page.mouse('mouseMoved', 5, 5); await sleep(400);
+      await page.eval(`document.querySelector('.sheet .title-block').append(Object.assign(document.createElement('span'), { className: 'term', id: 'zz-sm', textContent: 'softmax' })); document.querySelector('#zz-sm').dataset.term = 'softmax'`);
+      await page.hover('#zz-sm', 700);
+      await page.waitFor(`document.querySelector('.hovercard.on .hc-head .star-btn.on')`, { timeout: 2000 });
+      await page.shot('glossary-starred-hovercard');
+      await page.mouse('mouseMoved', 5, 5); await sleep(500);
+      // the wiki's main page lists them, and leads to the filtered glossary
+      await page.nav(`${BASE}/#/demo/wiki`, 900);
+      await page.waitFor(`document.querySelector('.mp-starred')`, { timeout: 3000 });
+      await page.eval(`document.querySelector('.mp-starred').scrollIntoView()`); await page.shot('glossary-starred-mainpage');
+      assert(await page.eval(`[...document.querySelectorAll('.mp-starred .chip')].map(c => c.textContent).join()`) === 'softmax', 'main page');
+      await page.click('.mp-starred .ov-all');
+      await page.waitFor(`location.hash === '#/demo/wiki/glossary' && document.querySelector('.sheet .gl-role [data-role="starred"].on')`, { timeout: 3000 });
+      // resume keeps to one line however many there are
+      for (const t of ['token', 'vocabulary', 'tokenizer', 'special tokens', 'BPE', 'embedding table', 'logits', 'unembedding', 'temperature', 'sampling', 'QKV']) await api('/api/star', { topic: 'demo', term: t, on: true });
+      const rs = learn('resume', 'demo').match(/## Starred terms: 12[^\n]*\n([^\n]*)/);
+      assert(rs && rs[1].split(', ').length === 10 && /^QKV, sampling, /.test(rs[1]) && /\(\+2 more: topics\/demo\/starred\.json\)$/.test(rs[1]), 'resume: newest first, ten, then how many more: ' + rs?.[1]);
+      // the phone: the stars are big enough for a thumb, nothing scrolls sideways
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.documentElement.classList.contains('phone') && document.querySelector('.sheet .gl-row .star-btn')`, { timeout: 4000 });
+      await page.shot('glossary-starred-phone');
+      const ph = await page.eval(`(() => { const b = document.querySelector('.sheet .gl-row .star-btn').getBoundingClientRect(); return { w: b.width, h: b.height, right: b.right, sideways: document.documentElement.scrollWidth > innerWidth + 1 }; })()`);
+      assert(ph.h >= 32 && ph.w >= 32 && ph.right <= 390 && !ph.sideways, 'phone: ' + JSON.stringify(ph));
+    } finally {
+      fs.rmSync(file, { force: true });
+      await page.size(1400, 900);
+      await page.eval(`localStorage.removeItem('learn:glossaryRole')`);
+    }
+  });
   await test('the toolbar button opens the System page on the tab used last: instructions, and changes to the app (saved for the builder, the tutor not interrupted, open items listed); again goes back; the old /tell links still work', async () => {
     const jl = journal().length;
     await page.nav(`${BASE}/#/demo/learn`, 1000);

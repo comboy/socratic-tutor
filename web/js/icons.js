@@ -8,6 +8,7 @@ const P = {
   left: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/>',
   right: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/>',
   pin: '<path d="M9 3.5h6l-1 6 4 3.5H6l4-3.5z"/><path d="M12 13v7.5"/>',
+  star: '<path d="M12 3.6l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.9l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z" stroke-linejoin="round"/>',
   back: '<path d="M14.5 6l-6 6 6 6"/>',
   close: '<path d="M6 6l12 12M18 6L6 18"/>',
   moon: '<path d="M19.5 14.5A8 8 0 1 1 9.5 4.5a6.5 6.5 0 0 0 10 10z"/>',
