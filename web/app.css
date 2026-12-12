@@ -1204,8 +1204,10 @@ svg text { -webkit-user-select: none; user-select: none; }
 .group-h .seg { text-transform: none; letter-spacing: 0; font-weight: 500; flex: none; }
 .seg-small button { white-space: nowrap; }
 .group-h .gl-others { flex: none; }
-.dock-search { display: flex; gap: 6px; align-items: center; }
-.dock-search .input { flex: 1; min-width: 0; }
+/* (the controls go under the box when the panel is too narrow for both: the star, the sorts and
+   Others left the box a few letters wide in a narrow panel, and nothing at its narrowest) */
+.dock-search { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dock-search .input { flex: 1 1 100px; min-width: 0; }
 .term-full { margin-left: 8px; font-size: 14px; font-weight: 500; color: var(--muted); }
 .term-full strong, .hc-full strong, .gl-full-line strong { color: var(--accent); font-weight: 700; }
 .hc-full { font-size: 12.5px; color: var(--muted); min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

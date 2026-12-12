@@ -5673,6 +5673,16 @@ async function main() {
       assert(/unknown topic/.test(err), 'an unknown topic is refused: ' + err);
       assert(Object.keys((await api('/api/topic/demo')).starred).join() === 'softmax', 'served with the topic');
       assert(!(await api('/api/star', { topic: 'demo', term: 'softmax', on: false })).on && stars() === '', 'unstarred');
+      // two entries that differ only in capitals: each its own star, unstarring one leaves the other
+      { const gl = path.join(HOME, 'topics/demo/glossary.md'), was = fs.readFileSync(gl, 'utf8');
+        try {
+          fs.appendFileSync(gl, '\n## Softmax\nA capitalised twin, for the test.\n');
+          assert((await api('/api/star', { topic: 'demo', term: 'Softmax', on: true })).term === 'Softmax' && stars() === 'Softmax', 'the twin spelled so: ' + stars());
+          await api('/api/star', { topic: 'demo', term: 'softmax', on: true });
+          assert(stars() === 'Softmax,softmax', 'both: ' + stars());
+          await api('/api/star', { topic: 'demo', term: 'softmax', on: false });
+          assert(stars() === 'Softmax', 'the other stays: ' + stars());
+        } finally { fs.writeFileSync(gl, was); fs.rmSync(file, { force: true }); } }
       // the wiki's glossary: a star on every row; no filter until something is starred, then All | Starred (no context terms here)
       await page.size(1400, 900);
       await page.eval(`localStorage.removeItem('learn:glossaryRole'); localStorage.removeItem('learn:glossarySort'); localStorage.removeItem('learn:glossaryOthers'); localStorage['learn:dockTab'] = '"glossary"'`);
@@ -5713,6 +5723,14 @@ async function main() {
       const dock = () => page.eval(`({ on: document.querySelector('#dock .gl-star-filter').classList.contains('on'), n: (document.querySelector('#dock .gl-star-filter').title.match(/\\d+/) || [])[0], items: [...document.querySelectorAll('#dock .gl-item')].map(i => i.dataset.term + (i.classList.contains('starred') ? '*' : '')).sort().join(), shown: [...document.querySelectorAll('#dock .gl-item .gl-star')].filter(s => s.offsetParent).length })`);
       let d = await dock();
       assert(d.on && d.n === '2' && d.items === 'softmax*,token*' && d.shown === 2, 'dock, Starred: ' + JSON.stringify(d));
+      // the filter box keeps room to type in: one line at the panel's usual width, the controls under it at its narrowest
+      const box = () => page.eval(`(() => { const bar = document.querySelector('#dock .dock-search'), i = bar.querySelector('input').getBoundingClientRect(), b = bar.getBoundingClientRect(); return { input: Math.round(i.width), h: Math.round(b.height), over: [...bar.children].some(c => c.getBoundingClientRect().right > b.right + 1) }; })()`);
+      let bx = await box();
+      assert(bx.input >= 90 && bx.h < 60 && !bx.over, 'the box at the usual width: ' + JSON.stringify(bx));
+      await page.eval(`document.documentElement.style.setProperty('--dock-w', '280px')`); await sleep(100);
+      bx = await box();
+      await page.eval(`document.documentElement.style.removeProperty('--dock-w')`);
+      assert(bx.input >= 150 && !bx.over, 'the box at the narrowest: ' + JSON.stringify(bx));
       await page.click('#dock .gl-star-filter');
       d = await dock();
       assert(!d.on && d.items.split(',').length > 10 && d.shown === 2 && /softmax\*/.test(d.items), 'dock, all, the starred marked: ' + JSON.stringify(d));
