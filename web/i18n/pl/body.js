@@ -8,8 +8,8 @@ export default {
     'Eksperyment (prośba z #248): może się zmienić albo zniknąć. Twoje wrażenia są tu dowodem: System → Zmień aplikację.',
   'Loading the body…': 'Wczytuję ciało…',
   'Could not load the body model: ': 'Nie udało się wczytać modelu ciała: ',
-  'The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 2 MB kept):':
-    'Trójwymiarowego ciała nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 65 MB, zostaje 2 MB):',
+  'The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 10 MB kept):':
+    'Trójwymiarowego ciała nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 65 MB, zostaje 10 MB):',
   'The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0.':
     'Model to BodyParts3D, zrobiony przez Database Center for Life Science (Japonia) na podstawie prawdziwej anatomii, na licencji CC BY 4.0.',
   'The human body in 3D: drag to turn, scroll or pinch to zoom': 'Ciało człowieka w 3D: przeciągnij, żeby obrócić, przewiń albo zsuń palce, żeby przybliżyć',

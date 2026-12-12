@@ -13,6 +13,8 @@ history has the details.
   with the organs your lessons covered in colour. Turn systems on and off, show everything, turn
   it around, and click an organ for its name and glossary page. The background runs keep it up to
   date, so the tutor isn't bothered with it.
+- **A smoother, more detailed body.** About five times the triangles, simplified in a way that
+  keeps each organ's shape: no more blocky facets or holes in thin walls such as the heart's.
 - **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as
   the buttons themselves, instead of a description and Yes / No. A line you type has its own Send.
 - **The "I'm going away" popover fits** short windows and phones: its contents scroll and the

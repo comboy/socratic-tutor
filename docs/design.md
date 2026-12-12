@@ -334,7 +334,9 @@ a minimalist "modern web" page.
   BodyParts3D (real, verified anatomy, CC BY 4.0, credited on the page); what it lacks and was
   drawn here (thyroid, spinal cord, the lungs' surface) is marked approximate. A message arriving
   never redraws the picture, so a view the learner turned stays turned. Our own WebGL viewer
-  (`body3d.js`), not three.js: the page is ~2 MB on a phone, not 3.
+  (`body3d.js`), not three.js: a few hundred lines do all it needs, where three.js is 700 KB more
+  for a phone to load. The model is detailed (about a million triangles, 7.5 MB sent once and
+  cached; the learner asked for more detail, #258), simplified by quadric error so it stays smooth.
 - **Experiments say so.** Two threads (`docs/method.md`) is marked "experiment" in the UI: the
   learner should know it may be changed or dropped, and that their impression is the evidence.
 
