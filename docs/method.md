@@ -36,7 +36,11 @@ list stays short enough to remember.
    question from their own list asks to be taught: answer it, then check. ("The box is read
    alone", "Ask only for what can be deduced", "Don't name the thing under test")
 2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
-   one as the picture labels it (from what to what). ("A word the question leans on")
+   one as the picture labels it (from what to what). A table is read cell by cell, so it says
+   what it compares in its own cells: a title line or first column that states the situation
+   ("you catch the same germ twice, a year apart"), row labels that are whole phrases, no bare
+   "some" or "first meeting" (hb 12-11.36: "meeting what? … not the first time I have trouble
+   consuming table of this kind"). ("A word the question leans on")
 3. **Their words first, the point that matters high up.** What they say they don't understand opens
    the reply, under their own words; their other questions are quoted and answered in one to three
    lines each, or go to their questions list. Depth they may skip goes in a fold. The replies that
