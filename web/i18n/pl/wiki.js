@@ -254,4 +254,9 @@ export default {
   'Last checked': 'Ostatnio sprawdzane',
   'Last taught': 'Ostatnio na lekcji',
   'For context': 'Dla kontekstu',
+  // starred terms (#259)
+  'Starred terms': 'Pojęcia z gwiazdką',
+  'the words you starred to come back to; newest first': 'słowa oznaczone gwiazdką, by do nich wracać; najnowsze najpierw',
+  'All {n} starred, with their definitions': 'Wszystkie {n} z gwiazdką, z definicjami',
+  'With their definitions, in the glossary': 'Z definicjami, w słowniczku',
 };

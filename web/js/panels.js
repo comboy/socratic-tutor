@@ -7,7 +7,8 @@ import { plain, md, previewSource, withMedia, refHref } from './md.js';
 import { splitMore } from './markup.js';
 import { icon } from './icons.js';
 import { t as tr, tn, ts, LOCALE } from './i18n.js';   // (tr: `t` is a glossary term all over this file)
-import { app, go, hrefTo, renderLeft, getJSON, overlayShown, overlayHidden } from './app.js';
+import { app, go, hrefTo, renderLeft, getJSON, postJSON, overlayShown, overlayHidden } from './app.js';
+import { RO } from './readonly.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
 import { logPanel } from './joblog.js';
@@ -104,23 +105,25 @@ function dockGlossary(body) {
   const list = h('div', { class: 'gl-list' });
   const draw = () => {
     dockFilter = q.value;
-    const items = filteredGlossary(q.value);
+    const items = filteredGlossary(q.value, { role: 'starred' });
     list.replaceChildren();
     let section = null;
     for (const { t, section: S } of items) {
       if (S !== section) { section = S; list.append(h('div', { class: 'gl-letter', text: S })); }
       const sk = !t.from && t.skill ? skillById(app.topic.meta, t.skill) : null;
       const lv = t.from ? t.level : sk ? levelOf(sk.node) : 0;
-      list.append(navLink(t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term), { class: 'gl-item' + (t.from ? ' gl-other' : ''), onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
+      list.append(navLink(t.from ? `#/${t.from.slug}/wiki/term/${encodeURIComponent(t.term)}` : hrefTo('wiki', 'term', t.term), { class: 'gl-item' + (t.from ? ' gl-other' : '') + (isStarred(t) ? ' starred' : ''), 'data-term': t.from ? null : t.term, onclick: () => t.from ? openDock('fterm', t.from.slug + '/' + t.term) : openDock('term', t.term) },
         termLv(t, lv, t.from ? tr('your level in {course}: {l}', { course: t.from.title, l: fmtLevel(lv) }) : sk ? tr('{skill}: level {l}', { skill: `${sk.id} ${sk.name}`, l: fmtLevel(lv) }) : tr('no skill')),
-        h('span', { class: 'gl-term' }, t.term, ctxMark(t), courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: tr('Has its own page') }, icon('page')) : null, untaughtMark(t)),
+        h('span', { class: 'gl-term' }, t.term, t.from ? null : starMark(), ctxMark(t), courseTag(t), t.full ? h('span', { class: 'gl-full', text: plain(t.full, 80) }) : null, t.native ? nativeName(t.native) : null, hasPage(t) ? h('span', { class: 'gl-has-page', title: tr('Has its own page') }, icon('page')) : null, untaughtMark(t)),
         h('span', { class: 'gl-short', text: plain(t.short, 1000) })));
     }
-    if (!items.length) list.append(h('div', { class: 'empty-row', text: tr('No matching terms.') }));
+    if (!items.length) list.append(noMatch(draw));
   };
   q.addEventListener('input', draw);
   q.addEventListener('keydown', ev => { if (ev.key === 'Enter') list.querySelector('.gl-item')?.click(); });
-  body.append(h('div', { class: 'dock-search' }, q, sortToggle(draw), othersToggle(draw, { short: true })), list);
+  const bar = h('div', { class: 'dock-search' }, q, starToggle(draw), sortToggle(draw), othersToggle(draw, { short: true }));
+  bar.__redraw = draw;
+  body.append(bar, list);
   draw();
   ensureOthers(draw);
 }
@@ -214,9 +217,12 @@ export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own 
 // description, similar spelling) with the tier as the section title. The ranking leads because
 // with A–Z leading, "RNA" listed "A site" (a description match) first; the chosen order still
 // decides inside a tier.
-// role: apply the wiki glossary's To learn / Context filter (roleToggle)
+// role: apply the wiki glossary's To learn / Context / Starred filter (roleToggle); 'starred': only
+// the Starred one (the side panel, whose control is the star alone: starToggle)
 export function filteredGlossary(query, { role = false } = {}) {
-  const r = role ? roleNow() : 'all', keep = r === 'all' ? null : r === 'context' ? isContext : t => !isContext(t);
+  let r = role ? roleNow() : 'all';
+  if (role === 'starred' && r !== 'starred') r = 'all';
+  const keep = r === 'all' ? null : r === 'starred' ? isStarred : r === 'context' ? isContext : t => !isContext(t);
   const all = keep ? sortedGlossary().filter(x => keep(x.t)) : sortedGlossary();
   if (!String(query || '').trim()) return all;
   return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000)).map(({ t, tier }) => ({ t, tier, section: tr(TERM_TIERS[tier]) }));
@@ -224,22 +230,52 @@ export function filteredGlossary(query, { role = false } = {}) {
 // The glossary filtered by role (#245): all, the words to learn, the words named for context.
 // Remembered; offered only while the course has a context term (else it would filter nothing,
 // and a filter left on "Context" would show an empty glossary).
-const ROLES = [['all', tr('All'), tr('Every term')], ['core', tr('To learn'), tr('The terms you are expected to make your own')], ['context', tr('For context'), CTX_WHY]];
+// Starred (#259): the terms the learner starred, offered once one is.
+const STARRED_WHY = tr('The terms you starred: the words you want to come back to');
+const ROLES = [['all', tr('All'), tr('Every term')], ['core', tr('To learn'), tr('The terms you are expected to make your own')], ['context', tr('For context'), CTX_WHY], ['starred', tr('Starred'), STARRED_WHY]];
 const hasContext = () => app.topic.glossary.some(isContext);
-const roleNow = () => hasContext() ? store.get('glossaryRole', 'all') : 'all';
+function roleNow() {
+  const r = store.get('glossaryRole', 'all');
+  return r === 'starred' ? (starredCount() ? r : 'all') : hasContext() ? r : 'all';
+}
 export function roleToggle(redraw) {
-  if (!hasContext()) return null;
-  const mode = roleNow(), n = { all: app.topic.glossary.length, context: app.topic.glossary.filter(isContext).length };
+  if (!hasContext() && !starredCount()) return null;
+  const mode = roleNow(), n = { all: app.topic.glossary.length, context: app.topic.glossary.filter(isContext).length, starred: starredCount() };
   n.core = n.all - n.context;
-  const seg = h('div', { class: 'seg seg-small gl-role', title: tr('Show the terms to learn, the ones named for context, or all') });
+  const seg = h('div', { class: 'seg seg-small gl-role', title: hasContext() ? tr('Show the terms to learn, the ones named for context, the starred ones, or all') : tr('Show the terms you starred, or all') });
   for (const [id, label, title] of ROLES) {
-    seg.append(h('button', { class: mode === id ? 'on' : '', 'data-role': id, title, 'aria-pressed': String(mode === id), onclick: () => {
-      store.set('glossaryRole', id);
-      for (const b of seg.children) { b.classList.toggle('on', b.dataset.role === id); b.setAttribute('aria-pressed', String(b.dataset.role === id)); }
-      redraw();
-    } }, label, id === 'all' ? null : h('span', { class: 'count', text: String(n[id]) })));
+    if ((id === 'core' || id === 'context') && !hasContext()) continue;
+    if (id === 'starred' && !n.starred) continue;
+    seg.append(h('button', { class: mode === id ? 'on' : '', 'data-role': id, title, 'aria-pressed': String(mode === id), onclick: () => setRole(id, redraw, 'wiki') },
+      id === 'starred' ? icon('star') : null, label, id === 'all' ? null : h('span', { class: 'count', text: String(n[id]) })));
   }
   return seg;
+}
+// One setting for both glossaries: the controls on the screen follow, and the other glossary is
+// drawn again when what it shows changes (the side panel filters by Starred only)
+function setRole(id, redraw, from) {
+  const was = roleNow();
+  store.set('glossaryRole', id);
+  const now = roleNow();
+  for (const b of document.querySelectorAll('.gl-role button')) { b.classList.toggle('on', b.dataset.role === now); b.setAttribute('aria-pressed', String(b.dataset.role === now)); }
+  for (const b of document.querySelectorAll('.gl-star-filter')) { b.classList.toggle('on', now === 'starred'); b.setAttribute('aria-pressed', String(now === 'starred')); b.title = starFilterTitle(); }
+  redraw();
+  if (from === 'dock') { if (app.view === 'wiki' && app.args[0] === 'glossary') go('wiki', 'glossary'); }
+  else if ((was === 'starred') !== (now === 'starred') && !app.dockStack.length && store.get('dockTab', 'glossary') === 'glossary') renderDock();
+}
+// The side panel's filter: the star alone, the same setting as the wiki glossary's Starred
+const starFilterTitle = () => roleNow() === 'starred' ? tr('Showing only the terms you starred ({n}); click for all', { n: starredCount() }) : tr('Show only the terms you starred ({n})', { n: starredCount() });
+function starToggle(redraw) {
+  if (!starredCount()) return null;
+  const on = roleNow() === 'starred';
+  return h('button', { class: 'btn btn-small gl-star-filter' + (on ? ' on' : ''), 'aria-pressed': String(on), title: starFilterTitle(),
+    onclick: () => setRole(roleNow() === 'starred' ? 'all' : 'starred', redraw, 'dock') },
+  icon('star'));
+}
+// "No matching terms", and under the Starred filter the way back to all of them
+export function noMatch(redraw, from = 'dock') {
+  if (roleNow() !== 'starred') return h('div', { class: 'empty-row', text: tr('No matching terms.') });
+  return h('div', { class: 'empty-row' }, tr('No starred term matches.') + ' ', h('button', { class: 'btn btn-small', onclick: () => setRole('all', redraw, from) }, tr('Show all terms')));
 }
 const SORTS = [['alpha', tr('A–Z'), tr('Alphabetical')], ['new', tr('Newest'), tr('Newest first: by the first message that used the term')],
   ['recent', tr('Recent'), tr('Most recently mentioned first: by the latest message that used the term')]];
@@ -255,6 +291,78 @@ export function sortToggle(redraw) {
   }
   return seg;
 }
+// ---------------------------------------------------------------- starred terms (#259)
+// The learner's stars on terms, the words they keep forgetting (topics/<t>/starred.json, served as
+// app.topic.starred: { term: ISO time }). The star is on the term's card, its hover card and the
+// wiki's glossary rows; the side panel's list marks the starred ones; both glossaries filter
+// by them, and the wiki's main page lists them. Kept by the server, not in the browser as
+// pins are: the tutor is told of them (`resume`), and they follow the learner to the phone.
+let starCache = { map: null, G: null, set: new Set() };
+function starredSet() {
+  const map = app.topic?.starred || {}, G = app.topic?.glossary || [];
+  if (starCache.map !== map || starCache.G !== G) {
+    const set = new Set();
+    for (const k of Object.keys(map)) { const e = findTerm(G, k); if (e) set.add(e.term); }
+    starCache = { map, G, set };
+  }
+  return starCache.set;
+}
+export const isStarred = t => !!t && !t.from && starredSet().has(t.term);
+export const starredCount = () => starredSet().size;
+// the starred terms, newest star first
+export function starredEntries() {
+  const map = app.topic?.starred || {}, at = new Map();
+  for (const [k, v] of Object.entries(map)) { const e = findTerm(app.topic.glossary, k); if (e && !(at.has(e) && String(at.get(e)) > String(v))) at.set(e, v); }
+  return [...at].sort((a, b) => String(b[1]).localeCompare(String(a[1]))).map(x => x[0]);
+}
+// what the stars are now, to tell a live update of this window's own star from another's (app.js)
+export const starKeys = () => [...starredSet()].sort().join('\n');
+// Put on or take off at once (drawn before the server answers); taken back if it refuses.
+export async function toggleStar(t, on = !isStarred(t)) {
+  const was = app.topic.starred || {}, next = { ...was };
+  for (const k of Object.keys(next)) if (k === t.term || findTerm([t], k)) delete next[k];
+  if (on) next[t.term] = new Date().toISOString();
+  app.topic.starred = next;
+  syncStars();
+  try { await postJSON('/api/star', { topic: app.topic.slug, term: t.term, on }, { tries: 3 }); return on; }
+  catch (e) { app.topic.starred = was; syncStars(); throw e; }
+}
+// every star and count on the screen follows, in place: nothing is redrawn, so the list being
+// read stays where it is (a starred term unstarred under the Starred filter stays until the next
+// draw, so a slip is undone with the same click)
+function syncStars() {
+  for (const b of document.querySelectorAll('.star-btn')) b.__show?.();
+  for (const i of document.querySelectorAll('.gl-item[data-term]')) i.classList.toggle('starred', starredSet().has(i.dataset.term));
+  // the filters, made again (the first star brings them, the counts change): the box's own
+  // redraw is kept on it (dockGlossary, wiki.js glossary)
+  for (const bar of document.querySelectorAll('.gl-filter, .dock-search')) {
+    if (!bar.__redraw) continue;
+    const dock = bar.classList.contains('dock-search'), old = bar.querySelector(dock ? '.gl-star-filter' : '.gl-role');
+    const now = dock ? starToggle(bar.__redraw) : roleToggle(bar.__redraw);
+    if (old) old.replaceWith(now || ''); else if (now) bar.querySelector('input')?.after(now);
+  }
+}
+const starMark = () => h('span', { class: 'gl-star', title: tr('Starred') }, icon('star'));
+// The star itself. label: with its word (a card); otherwise an icon button (a row, a hover card).
+export function starBtn(t, { label = false } = {}) {
+  if (!t || t.from || RO) return null;
+  const b = h('button', { class: (label ? 'btn btn-small' : 'icon-btn') + ' star-btn', type: 'button' });
+  b.__show = () => {
+    const on = isStarred(t);
+    b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on));
+    b.title = on ? tr('Starred: one of the words you want to come back to. Click to unstar.') : tr('Star it: one of the words you want to come back to (the glossary’s Starred filter; the tutor leans reviews on them)');
+    b.setAttribute('aria-label', on ? tr('Unstar') : tr('Star'));
+    b.replaceChildren(icon('star'), ...(label ? [on ? tr('Starred') : tr('Star')] : []));
+  };
+  b.addEventListener('click', ev => {
+    ev.preventDefault(); ev.stopPropagation();
+    b.classList.remove('err');
+    toggleStar(t).catch(e => { b.classList.add('err'); b.title = ts(e.message); });
+  });
+  b.__show();
+  return b;
+}
+
 function dockPinned(body, pins) {
   const pinned = pins.map(id => app.d.byId.get(id)).filter(Boolean);
   if (!pinned.length) { body.append(h('div', { class: 'empty-row', text: tr('Pin a tutor message (pin button in its header) to keep it here while you answer, e.g. the one with the matrix you need.') })); return; }
@@ -362,6 +470,7 @@ export function termPanel(body, name, { full = false } = {}) {
     h('h2', {}, t.term, t.full ? h('span', { class: 'term-full', html: '— ' + md(t.full, { inline: true }) }) : null),
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
     h('div', { class: 'title-meta' },
+      starBtn(t, { label: true }),
       ctx ? h('span', { class: 'chip chip-ctx', title: CTX_WHY, text: tr('For context, not to learn') }) : null,
       sk ? navLink(hrefTo('wiki', 'skill', sk.id), { class: 'chip chip-btn', title: ctx ? tr('Came up in {skill}', { skill: `${sk.id} ${sk.name}` }) : '', onclick: () => see(full, 'skill', sk.id) }, ctx ? null : lvChip(lv), `${sk.id} ${sk.name}`) : null,
       ...t.skills.slice(1).map(id => { const s2 = skillById(app.topic.meta, id); return s2 ? navLink(hrefTo('wiki', 'skill', s2.id), { class: 'chip chip-btn', title: s2.name, onclick: () => see(full, 'skill', s2.id) }, ctx ? null : lvChip(levelOf(s2.node)), s2.id) : null; }),
@@ -610,7 +719,7 @@ export function hoverCard(t) {
     return h('div', {},
       h('div', { class: 'hc-head' }, isContext(e) ? null : sk ? lvChip(levelOf(sk.node)) : null, h('b', { text: e.term }), ctxMark(e),
         e.full ? h('span', { class: 'hc-full', html: '— ' + md(e.full, { inline: true }) }) : null,
-        h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null),
+        h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null, starBtn(e)),
       rich(e.short, 'hc-body hl-scope', { terms: false }),
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: tr('Built from') }),
         ...e.parts.map(p => termEntry(p) ? h('a', { class: 'ref ref-term', href: refHref('term', p) || '#', draggable: 'false', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,

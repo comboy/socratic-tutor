@@ -14,7 +14,7 @@
   --ask: #7a55cf; --ask-soft: #ece5fa;
   --btn: #f7f6f3; --btn-hover: #ffffff; --btn-line: #c9c5bd;
   --lv0: #bdb9b1; --lv1: #cf5b46; --lv2: #d48a2a; --lv3: #b19c1c; --lv4: #4b9a45; --lv5: #1f8a80;
-  --good: #3f9a3f; --warn: #c98a1c; --bad: #cc4b3c; --skip: #8f939b;
+  --good: #3f9a3f; --warn: #c98a1c; --bad: #cc4b3c; --skip: #8f939b; --star: #c9930f;
   --k0: #2f78d6; --k1: #e0703a; --k2: #22a37a; --k3: #d4508d; --k4: #6e55d6; --k5: #b8900f;
   --s0: #2f78d6; --s1: #e0703a; --s2: #22a37a; --s3: #d4508d; --s4: #6e55d6; --s5: #b8900f;
   --vmlp: #1a8fa6;
@@ -38,7 +38,7 @@
     --ask: #b39af0; --ask-soft: #352e4c;
     --btn: #343942; --btn-hover: #3c424c; --btn-line: #454c58;
     --lv0: #4b515c; --lv1: #d0705e; --lv2: #d99d55; --lv3: #cbbd58; --lv4: #79bd6c; --lv5: #4fb5aa;
-    --good: #79bd6c; --warn: #d9a74f; --bad: #e07a68; --skip: #8a91a0;
+    --good: #79bd6c; --warn: #d9a74f; --bad: #e07a68; --skip: #8a91a0; --star: #e0b84a;
     --k0: #6ea4ea; --k1: #ec8a5c; --k2: #5cc29a; --k3: #e483b2; --k4: #a891f2; --k5: #dcc05c;
     --s0: #6ea4ea; --s1: #ec8a5c; --s2: #5cc29a; --s3: #e483b2; --s4: #a891f2; --s5: #dcc05c;
     --vmlp: #56c2d6;
@@ -59,7 +59,7 @@
   --ask: #b39af0; --ask-soft: #352e4c;
   --btn: #343942; --btn-hover: #3c424c; --btn-line: #454c58;
   --lv0: #4b515c; --lv1: #d0705e; --lv2: #d99d55; --lv3: #cbbd58; --lv4: #79bd6c; --lv5: #4fb5aa;
-  --good: #79bd6c; --warn: #d9a74f; --bad: #e07a68; --skip: #8a91a0;
+  --good: #79bd6c; --warn: #d9a74f; --bad: #e07a68; --skip: #8a91a0; --star: #e0b84a;
   --k0: #6ea4ea; --k1: #ec8a5c; --k2: #5cc29a; --k3: #e483b2; --k4: #a891f2; --k5: #dcc05c;
   --s0: #6ea4ea; --s1: #ec8a5c; --s2: #5cc29a; --s3: #e483b2; --s4: #a891f2; --s5: #dcc05c;
   --vmlp: #56c2d6;
@@ -1267,6 +1267,22 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* other courses' terms in the glossary (panels.js othersToggle): the switch, pressed while on; the course a term is from */
 .gl-others { height: 22px; padding: 0 7px; font-size: 11.5px; white-space: nowrap; }
 .gl-others .ico { width: 13px; height: 13px; }
+/* starred terms (#259): the learner's own mark, a gold star wherever the term is; filled when on */
+.star-btn.on { color: var(--star); }
+.star-btn.on .ico { fill: currentColor; }
+.star-btn.err { color: var(--bad); }
+.icon-btn.star-btn { color: var(--faint); }
+.icon-btn.star-btn.on, .icon-btn.star-btn.on:hover { color: var(--star); }
+.btn.star-btn.on { border-color: color-mix(in srgb, var(--star) 55%, var(--btn-line)); }
+.gl-row .gl-meta .star-btn { width: 24px; height: 22px; }
+.hc-head .star-btn { width: 22px; height: 20px; margin: -2px -6px -2px 0; }
+.gl-star { display: inline-flex; margin-left: 5px; color: var(--star); vertical-align: -1px; }
+.gl-star .ico { width: 12px; height: 12px; fill: currentColor; }
+.gl-item:not(.starred) .gl-star { display: none; }
+.gl-star-filter { height: 22px; padding: 0 6px; gap: 3px; font-size: 11.5px; white-space: nowrap; }
+.gl-star-filter .ico { width: 13px; height: 13px; }
+.gl-star-filter.on { background: color-mix(in srgb, var(--star) 16%, var(--btn)); border-color: color-mix(in srgb, var(--star) 55%, var(--btn-line)); color: var(--fg-strong); }
+.gl-star-filter.on .ico, .gl-role button[data-role="starred"] .ico, .mp-starred .group-h .ico { color: var(--star); fill: currentColor; }
 .gl-others.on { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent); }
 .dock-search .gl-others { padding: 0 6px; }
 .gl-course { display: inline-block; margin-left: 6px; padding: 0 5px; border: 1px solid var(--line); border-radius: 4px; font-size: 10.5px; font-weight: 600; line-height: 15px; color: var(--muted); background: var(--well); vertical-align: 1px; white-space: nowrap; max-width: 14em; overflow: hidden; text-overflow: ellipsis; }

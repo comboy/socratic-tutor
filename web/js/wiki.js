@@ -2,12 +2,12 @@
 // pages), the glossary, and a page per term and per skill, all read here in the middle. What is
 // about the learning rather than the knowledge (cheat sheet, progress, sessions, the learner
 // model, tutor notes) is in the Notebook (notebook.js); the learner asked for the split, 2026-12-04.
-import { h, flatSkills, levelOf, lvChip, meter, fmtDate, skillById, navLink } from './util.js';
+import { h, flatSkills, levelOf, lvChip, meter, fmtDate, skillById, navLink, store } from './util.js';
 import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go, hrefTo } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock, starBtn, noMatch, starredEntries } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -123,14 +123,14 @@ const P = {
           h('div', { class: 'gl-def-col' },
             t.full || t.native ? h('div', { class: 'gl-full-line' }, t.full ? h('span', { html: md(t.full, { inline: true }) }) : null, t.native ? nativeName(t.native) : null) : null,
             rich(t.short, 'gl-def hl-scope', { terms: false })),
-          h('div', { class: 'gl-meta' }, courseTag(t), t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? msgs(n) : '' }))));
+          h('div', { class: 'gl-meta' }, courseTag(t), t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? msgs(n) : '' }), starBtn(t))));
       }
-      if (!items.length) list.append(h('div', { class: 'empty-row', text: t('No matching terms.') }));
+      if (!items.length) list.append(noMatch(draw, 'wiki'));
     };
     q.addEventListener('input', draw);
     q.addEventListener('keydown', ev => { if (ev.key === 'Enter' && q.value.trim()) list.querySelector('.gl-name')?.click(); });
     el.append(sheet(group([t('Glossary'), h('span', { class: 'count', text: String(app.topic.glossary.length) }), sortToggle(draw), othersToggle(draw), h('span', { class: 'spacer' }), h('span', { class: 'group-note one-line', title: t('the coloured chip is your level on the skill the term belongs to'), text: t('the coloured chip is your level on the skill the term belongs to') })]),
-      h('div', { class: 'group-b gl-filter' }, q, roleToggle(draw)), list));
+      Object.assign(h('div', { class: 'group-b gl-filter' }, q, roleToggle(draw)), { __redraw: draw }), list));
     draw(); q.focus(); ensureOthers(draw);
   },
   term(el, name) { const d = sheet(); termPanel(d, name, { full: true }); el.append(d); },
@@ -216,6 +216,13 @@ function overview(el) {
   el.append(sheet({ class: 'mp-top' }, h('div', { class: 'group' }, h('div', { class: 'group-h' }, icon('wiki'), m.title, h('span', { class: 'spacer' }),
     h('span', { class: 'group-note', text: t('what you know: {list}', { list: [tn(listedPages().length, '{n} page', '{n} pages'), tn((app.topic.termPages || []).length, '{n} term page', '{n} term pages'), tn(G.length, '{n} term', '{n} terms')].join(' · ') }) }))),
     lead ? h('div', { class: 'sheet-pad mp-lead' }, rich(lead.text.replace(/^\s*#\s+[^\n]*\n/, ''), 'wiki-md page-md hl-scope')) : null));
+  // the terms the learner starred (#259: words they keep forgetting), newest star first, above the
+  // contents: where the wiki opens, so they come back to them without looking for them
+  const starred = starredEntries(), SHOW = 24;
+  if (starred.length) el.append(sheet({ class: 'mp-starred' }, group([icon('star'), t('Starred terms'), h('span', { class: 'count', text: String(starred.length) }), h('span', { class: 'spacer' }), h('span', { class: 'group-note', text: t('the words you starred to come back to; newest first') })]),
+    h('div', { class: 'group-b chips' }, ...starred.slice(0, SHOW).map(termChip)),
+    h('div', { class: 'ov-list' }, navLink(hrefTo('wiki', 'glossary'), { class: 'ov-row ov-all', onclick: () => { store.set('glossaryRole', 'starred'); go('wiki', 'glossary'); } }, icon('book'),
+      h('span', { class: 'ov-name', text: starred.length > SHOW ? t('All {n} starred, with their definitions', { n: starred.length }) : t('With their definitions, in the glossary') }), h('span', { class: 'muted', text: '›' })))));
   el.append(contents());
   // the terms learned last, as an encyclopedia shows its recent changes
   const newest = sortedGlossary('new', { own: true }).slice(0, 12);

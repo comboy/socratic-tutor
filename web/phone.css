@@ -229,3 +229,13 @@ html.phone .body-card { position: static; width: auto; max-height: none; border-
 html.phone .body-main > .body-card { grid-row: auto; }
 html.phone .body-card .btn { height: 34px; }
 html.phone .body-views [data-view="home"], html.phone .body-exp { display: none; }   /* (one row of controls above the picture: Whole body and the sides stay) */
+/* starred terms (#259): a star a thumb can hit, on a row, a card and the panel's filter */
+html.phone .gl-row .gl-meta .star-btn { width: 40px; height: 36px; }
+html.phone .gl-row .gl-meta .star-btn .ico { width: 20px; height: 20px; }
+html.phone .gl-star-filter { min-width: 40px; justify-content: center; }
+/* the wiki's glossary rows: the name and its star on a line, the definition under them, full width
+   (three columns left the definition a word wide) */
+html.phone .gl-row { grid-template-columns: minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; }
+html.phone .gl-row .gl-def-col { grid-column: 1 / -1; grid-row: 2; }
+html.phone .gl-row .gl-meta { grid-column: 2; grid-row: 1; }
+html.phone .gl-row .gl-name { flex-wrap: wrap; row-gap: 4px; min-width: 0; }
