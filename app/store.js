@@ -633,11 +633,12 @@ function starredTerms(slug, G = readGlossary(slug)) {
 // Star or unstar a glossary term. -> { term, on, terms } (terms: the file's map, as now)
 function starTerm(slug, name, on) {
   return withLock(starredPath(slug), () => {
-    const g = findTerm(readGlossary(slug), name);
+    const G = readGlossary(slug), g = findTerm(G, name);
     if (!g) throw new Error(`no term "${name}" in ${slug}'s glossary`);
     const s = readStarred(slug);
-    // (any older star under another of its names goes: one star per term)
-    for (const k of Object.keys(s.terms)) if (k === g.term || findTerm([g], k)) delete s.terms[k];
+    // (any older star under another of its names goes: one star per term; asked of the whole
+    // glossary, so a twin in other capitals keeps its own)
+    for (const k of Object.keys(s.terms)) if (k === g.term || findTerm(G, k)?.term === g.term) delete s.terms[k];
     if (on) s.terms[g.term] = new Date().toISOString();
     writeJSON(starredPath(slug), s);
     return { term: g.term, on: !!on, terms: s.terms };

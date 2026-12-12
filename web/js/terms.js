@@ -57,11 +57,13 @@ function looseOK(form, plural) {
 export function nativeForms(entry) {
   return String(entry?.native || '').split(/[(),;/]+/).map(s => s.trim()).filter(s => s.length > 1);
 }
-// The entry a name means: the term, an alias, or (only when neither has it) a native name.
+// The entry a name means: the term, an alias, or (only when neither has it) a native name. The
+// term spelled exactly so comes first: "Token" and "token" may be two entries, and a lookup by one
+// (a star, a role) must not land on the other.
 export function findTerm(entries, name) {
-  const n = String(name || '').trim().toLowerCase();
+  const raw = String(name || '').trim(), n = raw.toLowerCase();
   if (!n) return null;
-  return (entries || []).find(t => t.term.toLowerCase() === n || (t.aliases || []).some(a => a.toLowerCase() === n))
+  return (entries || []).find(t => t.term === raw) || (entries || []).find(t => t.term.toLowerCase() === n || (t.aliases || []).some(a => a.toLowerCase() === n))
     || (entries || []).find(t => nativeForms(t).some(a => a.toLowerCase() === n)) || null;
 }
 

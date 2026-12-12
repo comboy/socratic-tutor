@@ -320,12 +320,13 @@ export const starKeys = () => [...starredSet()].sort().join('\n');
 // Put on or take off at once (drawn before the server answers); taken back if it refuses.
 export async function toggleStar(t, on = !isStarred(t)) {
   const was = app.topic.starred || {}, next = { ...was };
-  for (const k of Object.keys(next)) if (k === t.term || findTerm([t], k)) delete next[k];
+  for (const k of Object.keys(next)) if (k === t.term || findTerm(app.topic.glossary, k)?.term === t.term) delete next[k];   // (as the server does: app/store.js starTerm)
   if (on) next[t.term] = new Date().toISOString();
   app.topic.starred = next;
   syncStars();
-  try { await postJSON('/api/star', { topic: app.topic.slug, term: t.term, on }, { tries: 3 }); return on; }
-  catch (e) { app.topic.starred = was; syncStars(); throw e; }
+  const slug = app.topic.slug;
+  try { await postJSON('/api/star', { topic: slug, term: t.term, on }, { tries: 3 }); return on; }
+  catch (e) { if (app.topic.slug === slug) { app.topic.starred = was; syncStars(); } throw e; }   // (not onto a topic opened meanwhile)
 }
 // every star and count on the screen follows, in place: nothing is redrawn, so the list being
 // read stays where it is (a starred term unstarred under the Starred filter stays until the next
