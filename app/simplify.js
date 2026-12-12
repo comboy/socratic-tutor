@@ -159,7 +159,13 @@ function simplify(m, budget) {
   for (;;) {
     H.clear();
     if (round === 0) for (const e of edges.keys()) push(Math.floor(e / nv), e % nv);
-    else for (let f = 0; f < nf; f++) if (faceOn[f]) for (let k = 0; k < 3; k++) { const a = tri[3 * f + k], b = tri[3 * f + (k + 1) % 3]; if (a < b) push(a, b); }
+    else {
+      const again = new Set();
+      for (let f = 0; f < nf; f++) if (faceOn[f]) for (let k = 0; k < 3; k++) {
+        const a = tri[3 * f + k], b = tri[3 * f + (k + 1) % 3], e = key(a, b);
+        if (!again.has(e)) { again.add(e); push(a, b); }
+      }
+    }
     const before = live;
     while (live > budget && H.size) {
       H.pop(out);
