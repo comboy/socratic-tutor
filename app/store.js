@@ -609,6 +609,41 @@ function setTermRole(slug, name, role) {
   });
 }
 
+// ---------- starred.json: the terms the learner starred, per topic ----------
+// { "terms": { "<term>": "<ISO time starred>" } }. The learner's own marks, not the tutor's: the
+// glossary is the tutor's file, and a star said in it would be lost to the next `term add` that
+// rewrote the entry. Asked for (#259): "pinning glossary items could be useful because some of
+// these I keep forgetting". Starred in the UI (POST /api/star); the Glossary filters by them and
+// `resume` names them, so reviews can lean on them. A star whose term is gone (renamed, removed)
+// is kept in the file but shown nowhere; one on an alias or a native name means its term.
+function starredPath(slug) { return path.join(topicDir(slug), 'starred.json'); }
+function readStarred(slug) {
+  const s = readJSON(starredPath(slug), null);
+  return { terms: s && typeof s.terms === 'object' && !Array.isArray(s.terms) ? s.terms : {} };
+}
+// The glossary's starred entries, newest star first: [{ entry, at }]
+function starredTerms(slug, G = readGlossary(slug)) {
+  const seen = new Set(), out = [];
+  for (const [name, at] of Object.entries(readStarred(slug).terms)) {
+    const entry = findTerm(G, name);
+    if (entry && !seen.has(entry.term)) { seen.add(entry.term); out.push({ entry, at: String(at || '') }); }
+  }
+  return out.sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0));
+}
+// Star or unstar a glossary term. -> { term, on, terms } (terms: the file's map, as now)
+function starTerm(slug, name, on) {
+  return withLock(starredPath(slug), () => {
+    const g = findTerm(readGlossary(slug), name);
+    if (!g) throw new Error(`no term "${name}" in ${slug}'s glossary`);
+    const s = readStarred(slug);
+    // (any older star under another of its names goes: one star per term)
+    for (const k of Object.keys(s.terms)) if (k === g.term || findTerm([g], k)) delete s.terms[k];
+    if (on) s.terms[g.term] = new Date().toISOString();
+    writeJSON(starredPath(slug), s);
+    return { term: g.term, on: !!on, terms: s.terms };
+  });
+}
+
 // ---------- notes.json: the tutor's working model of the learner, per topic ----------
 // { next, items: [{ id, kind, skill, text, ref, created, due, status: open|done, outcome, closed }] }
 //   review         re-test this later (spaced review), optional due date
@@ -946,7 +981,7 @@ module.exports = {
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
-  walkSkills, findSkill, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage,
+  walkSkills, findSkill, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath,

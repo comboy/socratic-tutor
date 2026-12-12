@@ -35,6 +35,7 @@ function topic(slug, { among } = {}) {
     slug,
     meta: S.loadTopicMeta(slug),
     glossary: S.parseGlossary(S.readText(path.join(d, 'glossary.md'), '')),
+    starred: (() => { try { return S.readStarred(slug).terms; } catch { return {}; } })(),   // { term: ISO time }: the learner's stars on terms (#259; web/js/panels.js)
     nativeLanguage: S.nativeLanguage(slug),
     cheatsheet: S.readText(path.join(d, 'cheatsheet.md'), ''),
     cheatsheetAt: (() => { try { return fs.statSync(path.join(d, 'cheatsheet.md')).mtime.toISOString(); } catch { return null; } })(),

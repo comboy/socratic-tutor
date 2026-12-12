@@ -154,6 +154,7 @@ function checkTopic(slug) {
   }
   try { S.readJSON(file('tags.json'), null); } catch (e) { bad('tags.json', e.message); }
   try { S.readJSON(file('wiki-read.json'), null); } catch (e) { bad('wiki-read.json', e.message); }   // (bin/learn wiki would read it as empty)
+  try { S.readJSON(file('starred.json'), null); } catch (e) { bad('starred.json', e.message); }   // (the learner's stars would show nowhere)
   let notes = null;
   try { notes = S.readJSON(file('notes.json'), null); } catch (e) { bad('notes.json', e.message); }
   for (const n of notes?.items || []) {
