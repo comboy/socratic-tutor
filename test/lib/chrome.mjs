@@ -219,6 +219,9 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     async tabs() { return (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).filter(t => t.type === 'page').map(({ id, url, title }) => ({ id, url, title })); },
     // the driven tab becomes the one in view again (opening tabs hides it, as in a real browser)
     async front() { await send('Page.bringToFront'); },
+    // requests whose URL matches one of these patterns ('*' a wildcard) fail as if the network had
+    // refused them, until called again (with none: nothing blocked)
+    async block(patterns = []) { await send('Network.enable'); await send('Network.setBlockedURLs', { urls: patterns }); },
     async closeTabs(ids) { for (const t of ids) await fetch(`http://127.0.0.1:${port}/json/close/${t}`).catch(() => {}); },
     // Who still answers, within ms: 'page' (the page's own thread runs a trivial command), 'stuck' (the
     // page's thread does not answer but the browser does: something in the page loops), 'crashed' (the

@@ -9520,6 +9520,20 @@ async function main() {
       assert(ph.stageH > 280 && ph.below && ph.sw <= 390, 'phone: ' + JSON.stringify(ph));
       await page.shot('body-phone');
       assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
+      // a component that fails to load in the browser (a file missing, an error in its code) is left out
+      // and said, and the rest of the app runs (its tab is not there; the conversation is drawn)
+      await page.size(1400, 900);
+      await page.block(['*/components/body/web/index.js']);
+      try {
+        await page.nav(`${B}/?static#/body/notebook/body`, 2000);   // (a new page: ?static, not only another hash)
+        await page.waitFor(`document.querySelectorAll('.view .tab').length > 0`, { timeout: 8000 });
+        const gone = await page.eval(`({ tabs: [...document.querySelectorAll('.view .tab')].map(t => t.dataset.tab) })`);
+        assert(!gone.tabs.includes('body') && gone.tabs.includes('cheatsheet'), 'without the component: ' + JSON.stringify(gone));
+        await page.nav(`${B}/?static#/body/learn`, 2000);
+        await page.waitFor(`document.querySelectorAll('.thread .msg').length > 0`, { timeout: 8000 });
+        assert(page.errors.some(e => /component body did not load/.test(e)), 'the failed component not said: ' + page.errors.join('\n'));
+        page.errors.length = 0;
+      } finally { await page.block([]); }
     } finally {
       await page.size(1400, 900);
       srv.kill();

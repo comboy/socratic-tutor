@@ -21,6 +21,7 @@ import * as mapView from './map.js';
 import * as tree from './tree.js';
 import * as wiki from './wiki.js';
 import * as notebook from './notebook.js';
+import { loaded as componentsLoaded } from './components.js';
 import * as system from './system.js';
 import * as questions from './questions.js';
 import * as waiting from './waiting.js';
@@ -703,6 +704,9 @@ async function boot() {
   initResizers();
   app.topics = await getJSON('/api/topics');
   app.status = await getJSON('/api/status');
+  // the components (the body): their tabs, words and markup, before anything is drawn (one that
+  // fails to load is left out: components.js)
+  await componentsLoaded;
   renderStatus();
   if (!/[?&]static\b/.test(location.search) && !RO) connect();   // ?static: no live updates (headless screenshots); a read-only copy has none
 

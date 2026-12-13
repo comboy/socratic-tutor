@@ -1,7 +1,16 @@
 // The components the UI loads (components/README.md; decision 13 on feedback #256): each one's
 // web/index.js, which adds its words and its markup when it loads and says what it puts in the app
-// (notebookTabs). One line per component; app/components.js is the server side's list.
-import * as body from '../components/body/web/index.js';
+// (notebookTabs). One name per component; app/components.js is the server side's list.
+//
+// Each is loaded on its own (import()), and the app waits for them before it draws anything (app.js
+// boot awaits `loaded`). One that fails to load (a file missing, an error in its code, a file a
+// builder is halfway through while the UI reloads itself) is left out and said in the console, and
+// the rest of the app runs: a static import took the whole UI down with it, the lesson included.
+// The server side does the same (app/components.js).
+const NAMES = ['body'];
 
-export const COMPONENTS = [body];
-export const notebookTabs = COMPONENTS.flatMap(c => c.notebookTabs || []);
+export const COMPONENTS = [];
+export const notebookTabs = [];
+export const loaded = Promise.all(NAMES.map(name => import(`../components/${name}/web/index.js`)
+  .catch(e => { console.error(`the component ${name} did not load, left out: ${e?.message || e}`); return null; })))
+  .then(mods => { for (const m of mods) if (m) { COMPONENTS.push(m); notebookTabs.push(...(m.notebookTabs || [])); } });

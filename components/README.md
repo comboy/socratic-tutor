@@ -61,8 +61,10 @@ All optional:
 
 ### Browser hooks (`web/index.js`)
 
-It runs when the UI loads, before anything is drawn: it adds its words (`addWords({ pl })`) and its
-markup (below), and exports what it puts in the app:
+It runs when the UI loads, before anything is drawn (`web/js/components.js` imports each one on its
+own and the app waits for them; one that fails to load is left out and said in the console, the
+rest of the app runs): it adds its words (`addWords({ pl })`) and its markup (below), and exports
+what it puts in the app:
 
 - `notebookTabs: [{ id, label, icon, after, shown(topic, RO), render(el, arg), refresh(part) }]`:
   a tab of the Notebook at `#/<topic>/notebook/<id>[/<arg>]`, after the tab `after`, for the

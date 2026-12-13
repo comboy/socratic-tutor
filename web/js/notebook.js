@@ -26,8 +26,9 @@ import { notebookTabs } from './components.js';
 export const routeAlways = true;
 // (a component's tab goes after the one it names: web/js/components.js)
 const OWN = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
-export const TABS = notebookTabs.reduce((tabs, c) => { const i = tabs.findIndex(([id]) => id === c.after); tabs.splice(i < 0 ? tabs.length : i + 1, 0, [c.id, c.label, c.icon]); return tabs; }, OWN.slice());
-const COMP = new Map(notebookTabs.map(c => [c.id, c]));
+// (worked out when used: the components load on their own, before the app draws: components.js)
+const tabs = () => notebookTabs.reduce((all, c) => { const i = all.findIndex(([id]) => id === c.after); all.splice(i < 0 ? all.length : i + 1, 0, [c.id, c.label, c.icon]); return all; }, OWN.slice());
+const COMP = { get: id => notebookTabs.find(c => c.id === id), has: id => notebookTabs.some(c => c.id === id) };
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
@@ -47,7 +48,7 @@ export function render(center, _app, args) {
   store.set('notebookTab', cur);
   const body = h('div', { class: 'view-body' });
   center.replaceChildren(h('div', { class: 'view notebook' },
-    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !hidden(id)).map(([id, label, ic]) =>
+    h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...tabs().filter(([id]) => !hidden(id)).map(([id, label, ic]) =>
       navLink(hrefTo('notebook', id), { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
     body));
   (COMP.get(page)?.render || P[page])(body, arg);
