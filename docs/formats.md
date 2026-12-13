@@ -265,7 +265,8 @@ ready-made one (`heart-inside`, `heart-outside`, `organs-front`, `organs-side`, 
 `chest-across`), a system's (`heart`, `lungs`, `gut`, `kidneys`, `nerves`, `glands`, `immune`,
 `skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
 takes changes for this once after `?`: `hl=` (these in colour, the rest of the view pale),
-`show=`, `faint=` (pale, for where things are), `frame=` (what the camera fits), `from=`
+`show=`, `faint=` (pale, for where things are: thin landmarks like ribs and spine, since pale is
+not see-through and an organ drawn faint in front of the subject hides it), `frame=` (what the camera fits), `from=`
 (`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
 that half cut away to see inside); with no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). Organ and system ids:

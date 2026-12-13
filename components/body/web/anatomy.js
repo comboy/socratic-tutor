@@ -193,7 +193,8 @@ export function linkProblems(links, glossary, skillExists) {
 // topic's own, made for its lessons, are in its anatomy.json "views", kept by the maintenance run.
 //   { id, name, note?, skills?: [skill ids, a topic's own view],
 //     show: [organ or system ids]   drawn in their colours
-//     faint?: [...]                 drawn pale, for where things are (ribs, spine)
+//     faint?: [...]                 drawn pale, for where things are (ribs, spine): pale, not
+//                                   see-through, so not an organ in front of what the view is about
 //     hl?: [...]                    brought forward: these in colour, the rest of `show` pale
 //     frame?: [...]                 what the camera fits (default: hl, else show, without the
 //                                   vessels and bones that run head to toe)
@@ -210,18 +211,26 @@ const VALVES = ['aortic-valve', 'pulmonary-valve', 'mitral-valve', 'tricuspid-va
 const GREAT_VESSELS = ['aorta', 'vena-cava', 'pulmonary-arteries', 'pulmonary-veins'];
 // the chest and belly, for where the organs sit (the visual asked for in a lesson, 12-01: "where's
 // heart related to them, how much space in back vs the front, not so clear")
+// (Drawn on the real model, 12-13: a faint organ is pale but not see-through, so one in front of
+// the view's subject hides it: lungs faint over the heart left only lungs to see, and the
+// diaphragm, a dome, drawn from the front or the back is a curtain over the liver, the stomach and
+// the spleen. Faint is for thin landmarks (ribs, spine); the diaphragm shows where it reads, in the
+// cut down the middle. And from the left side, uncut, only the left lung, the diaphragm and the
+// bowel show, the heart hidden behind the lung: the side view is that cut, which is what shows how
+// far forward or back each organ lies.)
 const TRUNK = ['lung-left', 'lung-right', 'trachea', ...CHAMBERS, 'aorta', 'vena-cava', 'diaphragm', 'esophagus', 'liver', 'gallbladder', 'stomach', 'pancreas', 'spleen',
   'kidney-left', 'kidney-right', 'adrenals', 'small-intestine', 'large-intestine', 'bladder'];
+const TRUNK_OPEN = TRUNK.filter(id => id !== 'diaphragm');
 const TRUNK_FRAME = ['lung-left', 'lung-right', ...CHAMBERS, 'liver', 'stomach', 'kidney-left', 'kidney-right', 'small-intestine', 'large-intestine', 'bladder'];
 const TRUNK_BONES = ['rib-cage', 'spine', 'pelvis'];
 export const VIEWS = [
   { id: 'heart-inside', name: 'The heart cut open, from the front', show: [...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'coronary-arteries'], frame: CHAMBERS, from: 'front', cut: 'front',
     note: 'The front half cut away: the four chambers, and the four valves between them and the great vessels.' },
-  { id: 'heart-outside', name: 'The heart and its great vessels', show: [...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'coronary-arteries'], faint: ['lung-left', 'lung-right'], frame: CHAMBERS, from: 'front' },
-  { id: 'organs-front', name: 'Where the organs sit, from the front', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'front' },
-  { id: 'organs-side', name: 'Where the organs sit, from the left side', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'left',
-    note: 'The body’s left side, the front to the left: how far forward or back each organ lies.' },
-  { id: 'organs-back', name: 'Where the organs sit, from the back', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'back',
+  { id: 'heart-outside', name: 'The heart and its great vessels', show: [...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'coronary-arteries'], frame: CHAMBERS, from: 'front' },
+  { id: 'organs-front', name: 'Where the organs sit, from the front', show: TRUNK_OPEN, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'front' },
+  { id: 'organs-side', name: 'Where the organs sit, cut down the middle, from the left', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'left', cut: 'left',
+    note: 'The left half cut away down the middle, seen from the left, the front to the left: how far forward or back each organ lies, the heart behind the breastbone, the spine at the back.' },
+  { id: 'organs-back', name: 'Where the organs sit, from the back', show: TRUNK_OPEN, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'back',
     note: 'From behind: the kidneys against the back wall, under the lowest ribs.' },
   { id: 'chest-across', name: 'The chest cut across at the heart, from above', show: ['lung-left', 'lung-right', ...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'esophagus'], faint: ['rib-cage', 'spine'],
     frame: ['lung-left', 'lung-right', ...CHAMBERS], cutAt: CHAMBERS, from: 'top', cut: 'top',
