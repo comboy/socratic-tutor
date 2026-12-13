@@ -17,6 +17,7 @@
 //   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit;
 //     media:file.png?w=420 draws it at most 420 px wide
 //   ![caption](visual:name?step=3) a drawing or animation prepared ahead (topics/<slug>/visuals/, web/viz/visual.js)
+//   ![caption](<scheme>:<ref>) a component's own markup (registerEmbed; the body's body:<view>), drawn as a viz of that type
 /* global marked, katex */
 import { commonsName } from './commons.js';
 import { asset } from './readonly.js';
@@ -189,6 +190,16 @@ function visualSpec(href, caption) {
   return spec;
 }
 
+// A component's markup in messages (components/README.md): ![caption](<scheme>:<ref>), drawn by the
+// viz component registered under the same name with { ref, caption } (the body's ![…](body:heart-inside)).
+const EMBEDS = new Set();
+export function registerEmbed(scheme) { if (/^[a-z][a-z0-9-]*$/.test(scheme) && !['media', 'visual', 'http', 'https', 'data'].includes(scheme)) EMBEDS.add(scheme); }
+function embedSpec(href, caption) {
+  const m = String(href || '').match(/^([a-z][a-z0-9-]*):(.*)$/);
+  return m && EMBEDS.has(m[1]) ? { type: m[1], ref: m[2].replace(/&amp;/g, '&'), caption } : null;
+}
+const embedRe = () => new RegExp(`!\\[([^\\]\\n]*)\\]\\((${[...EMBEDS].join('|') || '(?!)'}):[^)\\s]*\\)`, 'g');
+
 // One tilde is "about" here (~30 trillion cells … ~25 trillion of them), never strikethrough: GFM's
 // single-tilde <del> struck out whatever stood between two of them on a line. ~~two~~ still strikes.
 marked.use({ tokenizer: { del(src) {
@@ -210,6 +221,12 @@ function makeRenderer() {
   };
   // marked has already escaped the alt text and title
   r.image = (href, title, text) => {
+    const es = embedSpec(href, text || title || '');
+    if (es) {
+      const id = 'v' + (++vizSeq);
+      vizSpecs.set(id, { type: es.type, src: JSON.stringify({ ref: es.ref, caption: es.caption }) });
+      return `<div class="viz viz-embed viz-${es.type}" data-viz="${id}"></div>`;
+    }
     const vs = visualSpec(href, text || title || '');
     if (vs) {
       const id = 'v' + (++vizSeq);
@@ -269,7 +286,7 @@ export function md(src, { inline = false, question = false } = {}) {
   if (!inline) src = containers(src, { question });
   let html = inline ? marked.parseInline(src, { renderer, gfm: true }) : marked.parse(src, { renderer, gfm: true });
   // restore slots (may be wrapped in <p> when display math stood alone — unwrap)
-  html = html.replace(/<p>\s*(<div class="viz viz-visual" data-viz="v\d+"><\/div>)\s*<\/p>/g, '$1')   // a visual on its own line is a block
+  html = html.replace(/<p>\s*(<div class="viz viz-(?:visual|embed viz-[a-z0-9-]+)" data-viz="v\d+"><\/div>)\s*<\/p>/g, '$1')   // a visual (or a component's markup) on its own line is a block
              .replace(/<p>\s*\u0001(\d+)\u0002\s*<\/p>/g, (_, i) => slots[+i])
              .replace(/\u0001(\d+)\u0002/g, (_, i) => slots[+i]);
   return html;
@@ -281,7 +298,8 @@ export function md(src, { inline = false, question = false } = {}) {
 const VIZ_FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*viz[ \t]+([A-Za-z0-9_-]+)[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm;
 export function previewSource(src, max = 1400) {
   let t = String(src || '').replace(VIZ_FENCE, (_, f, type) => `\n<div class="viz-ph">${type.toLowerCase() === 'js' ? tr('Drawing') : tr('Diagram ({type})', { type: esc(type.toLowerCase()) })} · ${tr('open the message to see it')}</div>\n`)
-    .replace(/!\[([^\]\n]*)\]\(visual:[^)\s]+\)/g, (_, cap) => `\n<div class="viz-ph">${tr('Animation')}${cap ? ': ' + esc(cap) : ''} · ${tr('open the message to see it')}</div>\n`);
+    .replace(/!\[([^\]\n]*)\]\(visual:[^)\s]+\)/g, (_, cap) => `\n<div class="viz-ph">${tr('Animation')}${cap ? ': ' + esc(cap) : ''} · ${tr('open the message to see it')}</div>\n`)
+    .replace(embedRe(), (_, cap, scheme) => `\n<div class="viz-ph">${cap ? esc(cap) : esc(scheme)} · ${tr('open the message to see it')}</div>\n`);
   if (t.length <= max) return t;
   t = t.slice(0, max);
   const para = t.lastIndexOf('\n\n');

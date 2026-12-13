@@ -37,6 +37,31 @@ module.exports = {
   // topic folder (null when it has none). anatomy.json: the organs and views linked to lessons; its
   // presence gives the topic its Body tab.
   topicFiles: { anatomy: 'anatomy.json' },
+  // ![caption](body:<ref>) in a message or page, for post and check: the view must exist (an error:
+  // the learner would get a card that leads nowhere), an organ or system it names that the
+  // catalogue lacks is a warning (it is left out of the picture)
+  markup(slug) {
+    const H = require('../../app/host'), C = require('./web/anatomy.js');
+    const file = path.join(H.topicDir(slug), 'anatomy.json'), has = fs.existsSync(file);
+    let links = null; try { links = H.readJSON(file, null); } catch {}
+    let model = null; try { model = require('./server/anatomy').model(); } catch {}
+    return text => {
+      const out = [], add = (ref, why, error) => out.push({ type: 'body', id: ref, why, error });
+      for (const line of String(text || '').split('\n')) {
+        for (const m of line.matchAll(/(!?)\[([^\]\n]*)\]\(body:([^)\s]*)\)/g)) {
+          const ref = m[3];
+          if (!m[1]) { add(ref, 'written as a link: a view of the body is an image line, ![caption](body:' + ref + '), on its own line', true); continue; }
+          const { view, problems } = C.resolveView(ref, links);
+          for (const p of problems) add(ref, p.why, p.error);
+          if (view && !view.show.length) add(ref, 'it shows no organ', true);
+          if (!has) add(ref, `this topic has no anatomy.json, so no Body tab for the card to open (bin/learn anatomy init ${slug} makes one; the maintenance run keeps it)`, true);
+          else if (view && !model) add(ref, 'the body model is not on this computer yet (bin/learn anatomy fetch): the learner sees the card, and the tab says how to get the model', false);
+          if (line.replace(m[0], '').trim()) add(ref, 'not on a line of its own: it is drawn as a card, a block, so give it its own line', false);
+        }
+      }
+      return out;
+    };
+  },
   // bin/learn check <topic>: problems in this component's files of the topic. report: { bad, warn }
   check(slug, { bad, warn }) {
     if (!fs.existsSync(path.join(require('../../app/host').topicDir(slug), 'anatomy.json'))) return;

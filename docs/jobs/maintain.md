@@ -73,7 +73,12 @@ recipe:
   since the last run and which glossary terms name a body part no organ links to. Link the ones
   that are an organ (`terms` in anatomy.json: "kidney tubule" means the kidneys), leave the rest
   (a vagus nerve is not in the model), then `--mark`, and commit anatomy.json with the data. A
-  minute's look when terms were added; nothing when nothing moved.
+  minute's look when terms were added; nothing when nothing moved. Views (`views` in
+  anatomy.json; the learner asked for "lesson associated presets", #256): when the lessons reach a
+  chapter where where things sit matters (a pump's chambers, an organ's neighbours, a route through
+  the body), add a view for it linked to its skill, so the Body tab offers it in one click and the
+  tutor can put it in a lesson (`![…](body:<id>)`; `bin/learn anatomy views` lists what is there).
+  Look at it before keeping it (the ready-made ones and system views may already do).
 - Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
 - Doing little is fine when little is waiting. Say so.
 

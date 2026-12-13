@@ -1,7 +1,9 @@
 // The body component in the browser: what it adds to the app (components/README.md), read by
-// web/js/components.js. Its words and styles, and the Notebook's Body tab for a topic with an anatomy.json.
+// web/js/components.js. Its words and styles, its markup in messages (embed.js), and the Notebook's Body
+// tab for a topic with an anatomy.json.
 import { addWords } from '../../../js/host.js';
 import { bodyTab, bodyRefresh } from './body.js';
+import './embed.js';   // ![caption](body:<view>) in messages
 import pl from './i18n/pl.js';
 
 addWords({ pl });

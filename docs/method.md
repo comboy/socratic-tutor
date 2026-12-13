@@ -350,7 +350,9 @@ them against the learner in front of you.
   the drawing three times in two days, and a vessel explained twice in words and tables was taken
   for a pipe to somewhere else, until one rough schematic put it in the right place at once. When
   the thing has a shape or a route, draw it in the first message about it, improvised if nothing
-  is prepared, and ask for a proper one (`visuals want`).
+  is prepared, and ask for a proper one (`visuals want`). Where organs sit, for a topic with the
+  Notebook's Body tab: `![what to look at](body:<view>)` puts a view of the real 3D body in the
+  message, one click from the picture (`bin/learn anatomy views`; an organ's id works too).
 - **A chain of arrows hides the dynamics.** Taught "X switches on Y switches on Z", a learner
   with an engineering background asked the same thing at every arrow: is it used up when it acts,
   how long does it stay on, what removes it? Without that they couldn't predict anything about

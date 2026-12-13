@@ -19,14 +19,17 @@ page (`web/anatomy.js` `APPROX` says how).
 ## Files
 
 - `component.js`: the hooks (components/README.md): `bin/learn anatomy`, the model's route
-  `/anatomy/body.json|bin`, the topic's `anatomy.json` sent with the topic and checked.
+  `/anatomy/body.json|bin`, the topic's `anatomy.json` sent with the topic and checked, and
+  `body:` in messages checked by `post`.
 - `server/anatomy.js`: the build (reading the zip, the OBJ files, the missing parts, the binary
   format), a topic's coverage (`topicState`), `init`, `mark`. `server/simplify.js`: quadric
   edge-collapse simplification. `server/cli.js`: the command.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
-  BodyParts3D parts make each, their names in a glossary, colours), and which organs a topic covers.
+  BodyParts3D parts make each, their names in a glossary, colours), which organs a topic covers,
+  and views (`VIEWS`, one per system, `resolveView` for a `body:` ref).
 - `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library). `web/index.js`: the
-  browser hooks. `web/i18n/pl.js`: its Polish words.
+  browser hooks. `web/embed.js`: `![caption](body:<view>)` in a message, a card that opens the tab
+  at the view (why not the 3D picture itself: its first comment). `web/i18n/pl.js`: its Polish words.
 
 ## Course data (in the topic's folder, not here)
 

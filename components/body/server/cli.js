@@ -7,7 +7,7 @@ const path = require('path');
 const H = require('../../../app/host');
 const A = require('./anatomy');
 
-const USAGE = 'anatomy fetch [--from dir|url] [--force] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs';
+const USAGE = 'anatomy fetch [--from dir|url] [--force] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs · anatomy views [t]';
 
 async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
   const C = require('../web/anatomy.js');
@@ -24,6 +24,27 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
     for (const sys of C.SYSTEMS) console.log(`${sys.name} (${sys.id}):\n${C.ORGANS.filter(o => o.system === sys.id).map(o => `  ${o.id.padEnd(20)} ${o.name}${o.approx ? '  (drawn here: approximate)' : ''}`).join('\n')}`);
     return;
   }
+  // the views a lesson can show (![caption](body:<id>)): the topic's own, the ready-made ones, the systems
+  if (sub === 'views') {
+    const topic = topicOf(f);
+    let links = null; try { links = H.readJSON(path.join(H.topicDir(topic), 'anatomy.json'), null); } catch (e) { die(`${topic}/anatomy.json: ${e.message}`); }
+    const all = C.viewsOf(links), line = v => {
+      const r = C.resolveView(v.id, links).view, bits = [];
+      if (r.hl.length) bits.push('forward: ' + r.hl.join(', '));
+      if (v.system) bits.push('everything of that system');
+      else bits.push(`${r.show.length} organs${r.faint.length ? ` + ${r.faint.length} faint` : ''}`);
+      if (r.from && r.from !== 'front') bits.push('from ' + r.from);
+      if (r.cut) bits.push(r.cut + ' half cut away');
+      return `  ${v.id.padEnd(16)} ${v.name}${v.skills?.length ? `  [skill ${[].concat(v.skills).join(', ')}]` : ''}  (${bits.join('; ')})`;
+    };
+    const own = all.filter(v => v.own);
+    console.log(own.length ? `${topic}'s own (anatomy.json "views", kept by the maintenance run):\n${own.map(line).join('\n')}\n` : `${topic} has no views of its own${links ? '' : ' (and no anatomy.json: no Body tab, so no body: in its lessons; bin/learn anatomy init ' + topic + ')'}\n`);
+    console.log(`ready-made:\n${C.VIEWS.map(line).join('\n')}\n\none system alone:\n${C.systemViews().map(line).join('\n')}`);
+    console.log(`\nIn a lesson, on its own line: ![what to look at](body:heart-inside). An organ's id works too (body:liver: it in colour, its system pale),
+and any view takes changes for once: body:heart-inside?hl=mitral-valve,aortic-valve&from=left · body:?show=kidneys,spine&faint=rib-cage&from=back
+(show, faint, hl, frame, from: ${C.ANGLES.join('|')}|<yaw>,<pitch>, cut: ${C.CUTS.join('|')}). Organ ids: bin/learn anatomy organs.`);
+    return;
+  }
   if (sub === 'init') {
     const topic = topicOf(f, true);
     const links = A.init(topic);
@@ -31,7 +52,7 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
     console.log(`wrote ${topic}/anatomy.json${n ? `, linking skills from the map: ${Object.entries(links.skills).map(([o, s]) => `${o} ${s.join(',')}`).join(' · ')}` : ''}\nThe Body tab shows for this topic now. Next: bin/learn anatomy status ${topic}`);
     return;
   }
-  if (sub !== 'status') die(`anatomy: unknown ${sub} (fetch, status, init, organs)`);
+  if (sub !== 'status') die(`anatomy: unknown ${sub} (fetch, status, init, organs, views)`);
   const m = A.model();
   const topics = f.topic || f._.length ? [topicOf(f, true)] : H.listTopics().filter(t => fs.existsSync(path.join(H.topicDir(t), 'anatomy.json')));
   const states = topics.map(t => A.topicState(t));

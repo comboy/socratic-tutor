@@ -10,3 +10,7 @@ export { t, tn, addWords } from './i18n.js';
 export { rich } from './rich.js';
 export { nativeName } from './panels.js';
 export { RO } from './readonly.js';           // a read-only copy (bin/learn readonly): no server behind the page
+// a component's own markup in messages: ![caption](<scheme>:<ref>), claimed with registerEmbed(<scheme>) and
+// drawn by registerViz(<scheme>, (el, { ref, caption }, ctx) => …) wherever messages and pages are drawn
+export { registerEmbed } from './md.js';
+export { register as registerViz } from '../viz/index.js';

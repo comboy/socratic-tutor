@@ -9406,6 +9406,64 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-mode [data-mode="all"]').classList.contains('on') && [...document.querySelectorAll('.body-organ')].some(b => b.dataset.organ === 'spleen' && !b.classList.contains('fog'))`, { timeout: 6000 });
       assert(await page.eval(`window.__bodyCanvas === document.querySelector('.body-canvas')`), 'the picture was rebuilt for a glossary change');
       await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(200);
+      // ---- views (#256): the topic's own (anatomy.json "views", linked to a skill), the ready-made ones, "only" on a system
+      const withViews = { ...links, views: [{ id: 'kidneys-back', name: 'Where the kidneys sit', skills: ['1.2'], show: ['kidneys', 'spine'], faint: ['rib-cage'], hl: ['kidney-left', 'kidney-right'], from: 'back' }] };
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(withViews));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(!st.problems.length, 'a good view reported: ' + st.problems);
+      assert(/kidneys-back\s+Where the kidneys sit\s+\[skill 1\.2\]/.test(blearn('anatomy', 'views', 'body')) && /heart-inside/.test(blearn('anatomy', 'views', 'body')), 'anatomy views');
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...links, views: [{ id: 'bad view', show: ['nowhere'], skills: ['9'] }] }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      for (const w of [/lowercase letters/, /no name/, /no organ or system "nowhere"/, /no skill 9/]) assert(st.problems.some(p => w.test(p)), `bad view: ${w} not in ${st.problems}`);
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(withViews));
+      // the tab offers the topic's view first (it follows the file without a reload), the ready-made ones after
+      await page.waitFor(`!!document.querySelector('.body-view[data-view="kidneys-back"]')`, { timeout: 6000 });
+      const offered = await page.eval(`[...document.querySelectorAll('.body-view')].map(b => b.dataset.view)`);
+      assert(offered[0] === 'kidneys-back' && offered.includes('heart-inside') && offered.includes('organs-side'), 'views offered: ' + offered);
+      assert(await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').getAttribute('href')`) === '#/body/notebook/body/kidneys-back', 'a view is a real link');
+      // one click: just that view; its address; its name over the picture; the list is its organs; the learner's own choice is not shown as on
+      await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').click()`); await sleep(500);
+      const inView = await page.eval(`({ hash: location.hash, bar: document.querySelector('.body-viewbar:not([hidden])')?.innerText || '', rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ), mode: document.querySelectorAll('.body-mode .on').length, on: document.querySelector('.body-view.on')?.dataset.view })`);
+      assert(inView.hash === '#/body/notebook/body/kidneys-back' && /Where the kidneys sit/.test(inView.bar) && /not in this model/.test(inView.bar) && inView.on === 'kidneys-back' && !inView.mode, 'in the view: ' + JSON.stringify(inView));
+      assert(inView.rows.includes('kidney-left') && inView.rows.includes('kidney-right') && !inView.rows.includes('stomach') && !inView.rows.includes('spleen'), 'the view\'s organs: ' + inView.rows);
+      assert(await drawn() > 0, 'nothing drawn in the view');
+      await page.shot('body-view');
+      // leaving it gives back the learner's own choice (everything, as they left it)
+      await page.eval(`document.querySelector('[data-act="leave-view"]').click()`); await sleep(400);
+      const left = await page.eval(`({ hash: location.hash, bar: !document.querySelector('.body-viewbar').hidden, all: document.querySelector('.body-mode [data-mode="all"]').classList.contains('on'), rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ) })`);
+      assert(left.hash === '#/body/notebook/body' && !left.bar && left.all && left.rows.includes('stomach'), 'left the view: ' + JSON.stringify(left));
+      // "only" on a system: that system and nothing else (what the learner did by switching everything else off)
+      await page.eval(`document.querySelector('[data-only="heart"]').click()`); await sleep(400);
+      const only = await page.eval(`({ hash: location.hash, rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ) })`);
+      assert(only.hash === '#/body/notebook/body/heart' && only.rows.includes('ventricles') && !only.rows.includes('stomach') && !only.rows.includes('kidney-left'), 'only the heart: ' + JSON.stringify(only));
+      // a cut: from the side, the ventricles with their front half cut away are half as wide on screen
+      const red = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), w = c.width, row = new Uint8Array(4 * w); g.readPixels(0, Math.floor(c.height / 2), w, 1, g.RGBA, g.UNSIGNED_BYTE, row);
+        let n = 0; for (let i = 0; i < w; i++) if (row[4 * i] - row[4 * i + 1] > 40) n++; return n; })()`);
+      await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('?show=ventricles&from=left')}`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
+      const whole = await red();
+      await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('?show=ventricles&from=left&cut=front')}`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
+      const halved = await red();
+      assert(whole > 40 && halved > whole * 0.3 && halved < whole * 0.7, `the cut: ${whole} red pixels across the middle, ${halved} with the front half cut away`);
+      // ---- a view in a lesson: ![caption](body:<view>), checked by post, drawn as a card that opens the tab at the view
+      const post = (text, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'body', ...a], { env: benv, input: text, encoding: 'utf8' });
+      let pr = post('Look where they sit:\n\n![Where the kidneys sit](body:nowhere)\n');
+      assert(pr.status !== 0 && /error: link body:nowhere: no view or organ "nowhere"/.test(pr.stderr), 'an unknown view posted: ' + pr.stderr);
+      pr = post('Look:\n\nsee [this](body:kidneys-back)\n');
+      assert(pr.status !== 0 && /written as a link/.test(pr.stderr), 'a body: link posted: ' + pr.stderr);
+      pr = post('Look where they sit, against the back wall:\n\n![Where the kidneys sit](body:kidneys-back?hl=kidney-left,gizzard)\n\nAnd the heart, opened:\n\n![](body:heart-inside)\n');
+      assert(pr.status === 0 && /warning: link body:kidneys-back\?hl=kidney-left,gizzard: hl: no organ or system "gizzard"/.test(pr.stderr), 'posted with a warning: ' + pr.status + ' ' + pr.stderr);
+      await page.nav(`${B}/#/body/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-embed-card').length === 2`, { timeout: 6000 });
+      const cards = await page.eval(`[...document.querySelectorAll('.body-embed')].map(e => ({ name: e.querySelector('.body-embed-name')?.textContent, organs: e.querySelector('.body-embed-organs')?.innerText, href: e.querySelector('[data-act="open-view"]')?.getAttribute('href') }))`);
+      assert(cards[0].name === 'Where the kidneys sit' && /Left kidney/.test(cards[0].organs) && !/Right kidney/.test(cards[0].organs) && cards[0].href === '#/body/notebook/body/' + encodeURIComponent('kidneys-back?hl=kidney-left,gizzard'), 'the card: ' + JSON.stringify(cards[0]));
+      assert(cards[1].name === 'The heart cut open, from the front' && /Ventricles/.test(cards[1].organs), 'a card with no caption takes the view\'s name: ' + JSON.stringify(cards[1]));
+      await page.shot('body-embed');
+      await page.eval(`document.querySelector('.body-embed [data-act="open-view"]').click()`);
+      await page.waitFor(`location.hash.startsWith('#/body/notebook/body/') && /Where the kidneys sit/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
       // the browser takes the GPU back (a phone short of memory): the picture says so, and comes back drawn when it is given back
       await page.eval(`(() => { const c = document.querySelector('.body-canvas'); window.__lostCanvas = c; window.__lose = c.getContext('webgl').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()`);
       await page.waitFor(`!!document.querySelector('.body-stage .body-lost')`, { timeout: 4000 });

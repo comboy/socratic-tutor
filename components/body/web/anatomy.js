@@ -14,7 +14,8 @@
 // anatomy.json links to it is at level 1 or more. anatomy.json (in the topic folder, optional; kept
 // by the maintenance run, never the tutor: docs/formats.md) adds links the names can't find:
 //   { "terms": { "<organ id>": ["term", …] }, "skills": { "<organ id>": ["2.5", …] },
-//     "seen": ["<organ id>", …] }   (seen: the organs a run has already reported, `anatomy status --mark`)
+//     "seen": ["<organ id>", …],   (seen: the organs a run has already reported, `anatomy status --mark`)
+//     "views": [ … ] }             (the topic's own views, for its lessons: VIEWS below says what one is)
 
 export const SYSTEMS = [
   { id: 'heart', name: 'Heart and vessels', color: '#c0443a' },
@@ -166,7 +167,7 @@ export function linkProblems(links, glossary, skillExists) {
   const out = [];
   if (!links) return out;
   if (typeof links !== 'object' || Array.isArray(links)) return ['anatomy.json is not an object'];
-  for (const k of Object.keys(links)) if (!['terms', 'skills', 'seen', 'note'].includes(k)) out.push(`unknown key "${k}" (terms, skills, seen, note)`);
+  for (const k of Object.keys(links)) if (!['terms', 'skills', 'seen', 'note', 'views'].includes(k)) out.push(`unknown key "${k}" (terms, skills, seen, views, note)`);
   for (const [key, label] of [['terms', 'term'], ['skills', 'skill']]) {
     const m = links[key];
     if (m == null) continue;
@@ -181,5 +182,129 @@ export function linkProblems(links, glossary, skillExists) {
     }
   }
   if (links.seen != null && !Array.isArray(links.seen)) out.push('seen should be a list of organ ids');
+  return out.concat(viewProblems(links.views, skillExists));
+}
+
+// ---------------------------------------------------------------- views
+// A view: which organs show, which are brought forward, from where, and whether a half is cut away.
+// The Body tab offers them in one click (the learner had to switch everything else off to see the
+// heart and its vessels: #256), and a tutor puts one in a lesson with ![caption](body:<ref>)
+// (docs/formats.md, "The body in 3D"). Ready-made ones are here (VIEWS, and one per system); a
+// topic's own, made for its lessons, are in its anatomy.json "views", kept by the maintenance run.
+//   { id, name, note?, skills?: [skill ids, a topic's own view],
+//     show: [organ or system ids]   drawn in their colours
+//     faint?: [...]                 drawn pale, for where things are (ribs, spine)
+//     hl?: [...]                    brought forward: these in colour, the rest of `show` pale
+//     frame?: [...]                 what the camera fits (default: hl, else show, without the
+//                                   vessels and bones that run head to toe)
+//     from?: 'front' | 'back' | 'left' | 'right' | 'top' | '<yaw>,<pitch>' (degrees; 0,0 the front)
+//     cut?: 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'   that half cut away, through
+//                                   the middle of cutAt (default: frame), to see inside
+//     cutAt?: [...] }
+// Organs are named by id (bin/learn anatomy organs), a system by its id meaning all of its organs;
+// a name the model in use lacks is left out, so a new organ or a second body slots in by its id.
+export const ANGLES = ['front', 'back', 'left', 'right', 'top'];
+export const CUTS = ['front', 'back', 'left', 'right', 'top', 'bottom'];
+const CHAMBERS = ['left-atrium', 'right-atrium', 'ventricles'];
+const VALVES = ['aortic-valve', 'pulmonary-valve', 'mitral-valve', 'tricuspid-valve'];
+const GREAT_VESSELS = ['aorta', 'vena-cava', 'pulmonary-arteries', 'pulmonary-veins'];
+// the chest and belly, for where the organs sit (the visual asked for in a lesson, 12-01: "where's
+// heart related to them, how much space in back vs the front, not so clear")
+const TRUNK = ['lung-left', 'lung-right', 'trachea', ...CHAMBERS, 'aorta', 'vena-cava', 'diaphragm', 'esophagus', 'liver', 'gallbladder', 'stomach', 'pancreas', 'spleen',
+  'kidney-left', 'kidney-right', 'adrenals', 'small-intestine', 'large-intestine', 'bladder'];
+const TRUNK_FRAME = ['lung-left', 'lung-right', ...CHAMBERS, 'liver', 'stomach', 'kidney-left', 'kidney-right', 'small-intestine', 'large-intestine', 'bladder'];
+const TRUNK_BONES = ['rib-cage', 'spine', 'pelvis'];
+export const VIEWS = [
+  { id: 'heart-inside', name: 'The heart cut open, from the front', show: [...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'coronary-arteries'], frame: CHAMBERS, from: 'front', cut: 'front',
+    note: 'The front half cut away: the four chambers, and the four valves between them and the great vessels.' },
+  { id: 'heart-outside', name: 'The heart and its great vessels', show: [...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'coronary-arteries'], faint: ['lung-left', 'lung-right'], frame: CHAMBERS, from: 'front' },
+  { id: 'organs-front', name: 'Where the organs sit, from the front', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'front' },
+  { id: 'organs-side', name: 'Where the organs sit, from the left side', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'left',
+    note: 'The body’s left side, the front to the left: how far forward or back each organ lies.' },
+  { id: 'organs-back', name: 'Where the organs sit, from the back', show: TRUNK, faint: TRUNK_BONES, frame: TRUNK_FRAME, from: 'back',
+    note: 'From behind: the kidneys against the back wall, under the lowest ribs.' },
+  { id: 'chest-across', name: 'The chest cut across at the heart, from above', show: ['lung-left', 'lung-right', ...CHAMBERS, ...VALVES, ...GREAT_VESSELS, 'esophagus'], faint: ['rib-cage', 'spine'],
+    frame: ['lung-left', 'lung-right', ...CHAMBERS], cutAt: CHAMBERS, from: 'top', cut: 'top',
+    note: 'Everything above the middle of the heart cut away, seen from above, the front at the bottom: what lies in front of what.' },
+];
+// one per system: everything of that system, nothing else
+export const systemViews = () => SYSTEMS.filter(s => s.id !== 'skin').map(s => ({ id: s.id, name: s.name, show: [s.id], from: 'front', system: true }));
+
+const idList = v => (Array.isArray(v) ? v : typeof v === 'string' ? v.split(',') : []).map(x => String(x).trim()).filter(Boolean);
+// organ or system ids -> organ ids (and the names that are neither)
+export function expand(list) {
+  const out = [], unknown = [];
+  for (const id of idList(list)) {
+    if (SYSTEMS.some(s => s.id === id)) { for (const o of ORGANS) if ((o.system === id || (o.systems || []).includes(id)) && !out.includes(o.id)) out.push(o.id); }
+    else if (organById(id)) { if (!out.includes(id)) out.push(id); }
+    else unknown.push(id);
+  }
+  return { ids: out, unknown };
+}
+// the views on offer: the topic's own first (its anatomy.json), then the ready-made ones, then the systems
+export function viewsOf(links) {
+  const own = Array.isArray(links?.views) ? links.views.filter(v => v && typeof v === 'object' && v.id).map(v => ({ ...v, own: true })) : [];
+  return [...own, ...VIEWS, ...systemViews()];
+}
+// "heart-inside?hl=mitral-valve&from=left" -> { id, params }
+export function parseRef(ref) {
+  const s = String(ref || '').replace(/&amp;/g, '&').trim(), q = s.indexOf('?');
+  const dec = x => { try { return decodeURIComponent(x); } catch { return x; } };
+  const params = {};
+  for (const kv of (q < 0 ? '' : s.slice(q + 1)).split('&')) { if (!kv) continue; const i = kv.indexOf('='); params[dec(i < 0 ? kv : kv.slice(0, i)).trim()] = i < 0 ? '' : dec(kv.slice(i + 1)).trim(); }
+  return { id: dec(q < 0 ? s : s.slice(0, q)).trim(), params };
+}
+const PARAMS = ['show', 'faint', 'hl', 'frame', 'from', 'cut', 'cutAt'];
+const angleOk = a => a == null || a === '' || ANGLES.includes(a) || /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(a));
+const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);
+// What a ref shows: { view, problems: [{ why, error }] }, view null when the ref names nothing.
+// The ref: a view's id (the topic's, a ready-made one, a system), or an organ's id (it alone in
+// colour, the rest of its system pale), or nothing with show= (?show=kidneys,spine&from=back),
+// with any of PARAMS after ? changing the view for this once.
+export function resolveView(ref, links) {
+  const { id, params } = parseRef(ref), problems = [];
+  let base = id ? viewsOf(links).find(v => v.id === id) : null;
+  if (!base && id && organById(id)) {
+    const o = organById(id);
+    base = { id, name: o.name, show: o.systems || [o.system], hl: [id], frame: [id], organ: true };
+  }
+  if (!base && id) return { view: null, problems: [{ why: `no view or organ "${id}" (bin/learn anatomy views lists them${links?.views?.length ? '' : '; a topic\'s own go in its anatomy.json'})`, error: true }] };
+  if (!base && !params.show && !params.hl) return { view: null, problems: [{ why: 'nothing to show: name a view (body:heart-inside) or give show= (body:?show=kidneys,spine&from=back)', error: true }] };
+  for (const k of Object.keys(params)) if (!PARAMS.includes(k)) problems.push({ why: `unknown parameter "${k}" (${PARAMS.join(', ')})`, error: false });
+  const spec = { ...(base || { id: '', name: '' }), ...Object.fromEntries(PARAMS.filter(k => params[k] != null && k in params).map(k => [k, params[k]])) };
+  return { view: viewFrom(spec, problems), problems };
+}
+// a view's spec -> the organs it names, checked
+function viewFrom(spec, problems = []) {
+  const take = key => { const r = expand(spec[key]); for (const u of r.unknown) problems.push({ why: `${key}: no organ or system "${u}" (bin/learn anatomy organs)`, error: false }); return r.ids; };
+  let show = take('show'); const hl = take('hl'), faint = take('faint').filter(x => !show.includes(x));
+  for (const x of hl) if (!show.includes(x)) show = [...show, x];
+  const frame = take('frame'), cutAt = take('cutAt');
+  const from = spec.from == null || spec.from === '' ? null : String(spec.from), cut = spec.cut == null || spec.cut === '' || spec.cut === 'none' ? null : String(spec.cut);
+  if (!angleOk(from)) problems.push({ why: `from: "${from}" is not one of ${ANGLES.join(', ')} or "<yaw>,<pitch>" in degrees`, error: false });
+  if (!cutOk(cut)) problems.push({ why: `cut: "${cut}" is not one of ${CUTS.join(', ')}`, error: false });
+  return { id: spec.id || '', name: spec.name || '', note: spec.note || '', skills: idList(spec.skills), own: !!spec.own, system: !!spec.system, organ: !!spec.organ,
+    show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null };
+}
+// a topic's own views (anatomy.json "views"), for linkProblems
+function viewProblems(views, skillExists) {
+  const out = [];
+  if (views == null) return out;
+  if (!Array.isArray(views)) return ['views should be a list of { "id", "name", "show", … }'];
+  const seen = new Set();
+  for (const [i, v] of views.entries()) {
+    if (!v || typeof v !== 'object' || Array.isArray(v)) { out.push(`views[${i}] is not an object`); continue; }
+    const at = `views.${v.id || '[' + i + ']'}`;
+    if (!v.id || !/^[a-z0-9][a-z0-9-]*$/.test(String(v.id))) out.push(`${at}: an id of lowercase letters, digits and dashes is needed (it is how a lesson names it: body:<id>)`);
+    else if (seen.has(v.id)) out.push(`${at}: the id is used twice`);
+    seen.add(v.id);
+    if (!v.name) out.push(`${at}: no name (what the learner reads on its button)`);
+    for (const k of Object.keys(v)) if (!['id', 'name', 'note', 'skills', ...PARAMS].includes(k)) out.push(`${at}: unknown key "${k}" (id, name, note, skills, ${PARAMS.join(', ')})`);
+    const probs = [];
+    const view = viewFrom(v, probs);
+    if (!view.show.length) out.push(`${at}: show names no organ`);
+    for (const p of probs) out.push(`${at}: ${p.why}`);
+    if (skillExists) for (const s of view.skills) if (!skillExists(s)) out.push(`${at}: no skill ${s} in the tree`);
+  }
   return out;
 }

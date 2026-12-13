@@ -7,12 +7,21 @@
 // off, "Everything" shows the rest in pale grey, and an organ, clicked in the picture or the list,
 // says its name as the glossary has it, with its page and the skills it belongs to.
 //
+// Views (#256: "I currently need to e.g. deselect all everything else to view heart and vessels,
+// could be nice to have some lesson associated presets"): a named picture (which organs, which in
+// front, from where, a half cut away) picked in one click from the list's Views, or "only" on a
+// system; the topic's own views, made for its lessons by the maintenance run (anatomy.json), come
+// first. A view is a picture to look at, not a filter: while one is on, the list shows its organs,
+// and leaving it gives back the learner's own choice (covered or everything, the systems on).
+// Its address is the tab's with the view (#/<topic>/notebook/body/<view>), which is where a
+// lesson's ![…](body:<view>) leads (embed.js).
+//
 // The model is real anatomy (BodyParts3D, CC BY 4.0, built by `bin/learn anatomy fetch` into the data
 // home's cache: components/body/server/anatomy.js); which organs are covered comes from the glossary and the topic's
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
 import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
-import { SYSTEMS, ORGANS, APPROX, coverage, organById } from './anatomy.js';
-import { createViewer } from './body3d.js';
+import { SYSTEMS, ORGANS, APPROX, coverage, organById, resolveView, viewsOf, VIEWS } from './anatomy.js';
+import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
 let modelP = null, modelAt = null;
@@ -44,7 +53,7 @@ export function bodyRefresh(part) {
   if (!part || ['glossary.md', 'anatomy.json', 'topic.json'].includes(part)) live.refresh();
   return true;
 }
-export function bodyTab(el) {
+export function bodyTab(el, view = null) {
   if (viewer) { viewer.destroy(); viewer = null; }
   live = null;
   clearInterval(watch);
@@ -52,10 +61,10 @@ export function bodyTab(el) {
   el.append(box);
   box.append(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
   // (an error in drawing as well as in loading is said, not left as "Loading" for ever)
-  loadModel().then(m => draw(box, m)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
+  loadModel().then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
 }
 
-function draw(box, model) {
+function draw(box, model, initialView = null) {
   // the page was drawn again while the model loaded (a message arrived, the learner moved on): this
   // box is gone, and a viewer made for it would hold a WebGL context no one sees
   if (!box.isConnected) return;
@@ -73,6 +82,7 @@ function draw(box, model) {
   let mode = store.get('bodyMode', 'covered');
   const off = new Set(store.get('bodyOff', []));
   let selected = null;
+  let V = null;   // the view on (resolveView, with Sets), or null: the learner's own choice
 
   // ---- the picture
   const canvas = h('canvas', { class: 'body-canvas', 'aria-label': t('The human body in 3D: drag to turn, scroll or pinch to zoom') });
@@ -89,11 +99,12 @@ function draw(box, model) {
   const credits = h('div', { class: 'body-credit muted small' },
     t('Model: '), h('a', { href: credit.url, target: '_blank', rel: 'noopener', text: credit.name || 'BodyParts3D' }), ` © ${credit.by || ''}, `,
     h('a', { href: credit.licenseUrl, target: '_blank', rel: 'noopener', text: credit.license || 'CC BY 4.0' }), '. ', t(credit.changes || ''));
+  const viewBar = h('div', { class: 'body-viewbar', hidden: true });
   box.replaceChildren(h('div', { class: 'sheet body-sheet' },
     h('div', { class: 'actions body-bar' }, modeSeg, views,
       h('span', { class: 'chip body-exp', title: t('An experiment (you asked for it, #248): it may change or go. What you think of it is the evidence: System → Change the app.') }, t('experiment')),
       h('span', { class: 'muted small body-hint', text: matchMedia('(pointer: coarse)').matches ? t('drag to turn · pinch to zoom · two fingers to move') : t('drag to turn · scroll to zoom · right-drag to move · click an organ') })),
-    h('div', { class: 'body-main' }, stage, card, side), credits));
+    viewBar, h('div', { class: 'body-main' }, stage, card, side), credits));
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   let failed = null;
@@ -108,11 +119,14 @@ function draw(box, model) {
   v?.onLost(() => {
     tip.hidden = true;
     stage.append(h('div', { class: 'empty-row body-lost', text: t('The 3D picture was put away by the browser (it needed the memory). It comes back by itself; or open the tab again.') }));
-  }, () => { if (canvas.isConnected) draw(box, model); });
+  }, () => { if (canvas.isConnected) draw(box, model, V?.ref || null); });
 
   // what each organ looks like now
   const shown = o => systemsOf(o).some(s => !off.has(s));
-  const look = o => !shown(o) ? 'hidden' : o.context ? 'ghost' : cov[o.id]?.covered ? 'full' : mode === 'all' ? 'fog' : 'hidden';
+  // a view: its organs in colour (those it brings forward, when it does), the rest of it pale, the skin an outline
+  const inView = o => V.show.has(o.id) || V.faint.has(o.id);
+  const viewLook = o => o.context ? 'ghost' : (V.hl.size ? V.hl.has(o.id) : V.show.has(o.id)) ? 'full' : inView(o) ? 'fog' : 'hidden';
+  const look = o => V ? viewLook(o) : !shown(o) ? 'hidden' : o.context ? 'ghost' : cov[o.id]?.covered ? 'full' : mode === 'all' ? 'fog' : 'hidden';
   function apply() {
     if (!v) return;
     for (const o of organs) v.set(o.id, { mode: look(o), color: colorOf(o) });
@@ -123,26 +137,81 @@ function draw(box, model) {
   function list() {
     const n = organs.filter(o => !o.context && cov[o.id]?.covered).length;
     modeSeg.replaceChildren(...[['covered', t('Covered in lessons')], ['all', t('Everything')]].map(([m, label]) =>
-      h('button', { class: mode === m ? 'on' : '', 'data-mode': m, 'aria-pressed': String(mode === m), title: m === 'covered' ? t('Only the organs your lessons have covered') : t('Every organ in the model; those not covered yet in pale grey'),
-        onclick: () => { mode = m; store.set('bodyMode', m); list(); apply(); } }, label)));
-    side.replaceChildren(h('div', { class: 'body-sum muted small', text: tn(n, '{n} organ covered in your lessons', '{n} organs covered in your lessons') + ' · ' + t('{n} in the model', { n: organs.filter(o => !o.context).length }) }));
+      h('button', { class: !V && mode === m ? 'on' : '', 'data-mode': m, 'aria-pressed': String(!V && mode === m), title: m === 'covered' ? t('Only the organs your lessons have covered') : t('Every organ in the model; those not covered yet in pale grey'),
+        onclick: () => { mode = m; store.set('bodyMode', m); if (V) setView(null); else { list(); apply(); } } }, label)));
+    side.replaceChildren(viewsBox(), h('div', { class: 'body-sum muted small', text: tn(n, '{n} organ covered in your lessons', '{n} organs covered in your lessons') + ' · ' + t('{n} in the model', { n: organs.filter(o => !o.context).length }) }));
     for (const sys of SYSTEMS) {
       const mine = organs.filter(o => o.system === sys.id || (o.systems || []).includes(sys.id));
       if (!mine.length) continue;
-      const covered = mine.filter(o => cov[o.id]?.covered), isOff = off.has(sys.id), ctx = mine.every(o => o.context);
-      const rows = mine.filter(o => o.context || mode === 'all' || cov[o.id]?.covered);
-      const toggle = h('input', { type: 'checkbox', checked: !isOff, 'aria-label': t('Show {name}', { name: t(sys.name) }),
+      const covered = mine.filter(o => cov[o.id]?.covered), isOff = !V && off.has(sys.id), ctx = mine.every(o => o.context);
+      const rows = mine.filter(o => V ? inView(o) || o.context : o.context || mode === 'all' || cov[o.id]?.covered);
+      if (V && !rows.length) continue;
+      // (in a view the list is the view's organs: the systems' switches are the learner's own choice, back when the view is left)
+      const toggle = V ? null : h('input', { type: 'checkbox', checked: !isOff, 'aria-label': t('Show {name}', { name: t(sys.name) }),
         onchange: () => { if (toggle.checked) off.delete(sys.id); else off.add(sys.id); store.set('bodyOff', [...off]); list(); apply(); } });
+      const only = ctx ? null : navLink(hrefTo('notebook', 'body', sys.id), { class: 'body-only' + (V?.ref === sys.id ? ' on' : ''), 'data-only': sys.id, title: t('Show {name} only, nothing else', { name: t(sys.name) }), onclick: e => { e.stopPropagation(); setView(V?.ref === sys.id ? null : sys.id); } }, t('only'));
       side.append(h('div', { class: 'body-sys' + (isOff ? ' off' : ''), 'data-system': sys.id },
         h('label', { class: 'body-sys-h' }, toggle, h('span', { class: 'body-sw', style: { background: sys.color } }), h('span', { class: 'body-sys-name', text: t(sys.name), title: t(sys.name) }),
-          ctx ? h('span', { class: 'muted small', text: t('outline') }) : h('span', { class: 'count' + (covered.length ? '' : ' none'), title: t('covered in your lessons, of the organs in the model'), text: `${covered.length}/${mine.length}` })),
+          ctx ? h('span', { class: 'muted small', text: t('outline') }) : h('span', { class: 'count' + (covered.length ? '' : ' none'), title: t('covered in your lessons, of the organs in the model'), text: `${covered.length}/${mine.length}` }), only),
         isOff || !rows.length ? null : h('div', { class: 'body-organs' }, ...rows.map(o => {
           const c = cov[o.id], name = label(o);
-          return h('button', { class: 'body-organ' + (c?.covered || o.context ? '' : ' fog') + (selected === o.id ? ' on' : ''), 'data-organ': o.id, title: c?.covered ? name : t('{name}: not in your lessons yet', { name }),
+          return h('button', { class: 'body-organ' + ((V ? look(o) !== 'fog' : c?.covered) || o.context ? '' : ' fog') + (selected === o.id ? ' on' : ''), 'data-organ': o.id, title: c?.covered ? name : t('{name}: not in your lessons yet', { name }),
             onclick: () => select(selected === o.id ? null : o.id, { frame: true }) },
           h('span', { class: 'body-sw small', style: { background: colorOf(o) } }), h('span', { class: 'body-organ-name', text: name }), o.approx ? h('span', { class: 'body-approx', title: t('drawn here, approximate'), text: '≈' }) : null);
         }))));
     }
+  }
+
+  // ---- views: the topic's own (for its lessons), then the ready-made ones; "only" on a system is the rest
+  function viewsBox() {
+    const links = app.topic.anatomy, own = viewsOf(links).filter(x => x.own);
+    const row = x => {
+      const sk = (Array.isArray(x.skills) ? x.skills : []).map(id => skillById(app.topic.meta, id)).find(Boolean);
+      return navLink(hrefTo('notebook', 'body', x.id), { class: 'body-view' + (V?.ref === x.id ? ' on' : ''), 'data-view': x.id, title: [t(x.name), x.note ? t(x.note) : ''].filter(Boolean).join(': '),
+        onclick: () => setView(V?.ref === x.id ? null : x.id) },
+      icon('eye'), h('span', { class: 'body-view-name', text: x.own ? x.name : t(x.name) }), sk ? h('span', { class: 'body-view-skill', title: sk.name }, lvChip(levelOf(sk.node)), sk.id) : null);
+    };
+    return h('div', { class: 'body-views-box' },
+      h('div', { class: 'body-sys-h body-views-h' }, h('span', { class: 'body-sys-name', text: t('Views') }), h('span', { class: 'muted small', text: t('one click: just what it shows') })),
+      own.length ? h('div', { class: 'body-views-sub muted small', text: t('Made for your lessons') }) : null,
+      ...own.map(row),
+      own.length ? h('div', { class: 'body-views-sub muted small', text: t('Ready-made') }) : null,
+      ...VIEWS.map(row));
+  }
+  // a view on (its ref: an id, maybe with ?parameters, as a lesson's body: link has it), or off (null)
+  function setView(ref, { camera = true } = {}) {
+    const r = ref ? resolveView(ref, app.topic.anatomy) : null;
+    V = r?.view ? { ...r.view, ref, show: new Set(r.view.show), faint: new Set(r.view.faint), hl: new Set(r.view.hl) } : null;
+    // the address says the view, so a reload, a new tab or a copied link shows it too
+    const at = hrefTo('notebook', 'body', ...(V ? [ref] : []));
+    if (location.hash !== at && box.isConnected) { history.replaceState(history.state, '', at); if (app.args) app.args = ['body', ...(V ? [ref] : [])]; }
+    viewBar.hidden = !ref;
+    const missing = V ? [...V.show, ...V.faint].filter(id => !organs.some(o => o.id === id)) : [];
+    viewBar.replaceChildren(...(!ref ? [] : [
+      ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
+        icon('eye'), h('b', { class: 'body-viewbar-name', text: V.own || !V.name ? V.name || t('A view from the lesson') : t(V.name) }),
+        V.note ? h('span', { class: 'muted small body-viewbar-note', text: V.own ? V.note : t(V.note) }) : null,
+        missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null]),
+      h('span', { class: 'spacer' }),
+      h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: () => setView(null) }, icon('close'), t('Leave this view'))].filter(Boolean)));
+    if (selected) select(null);
+    list(); apply();
+    if (!v) return;
+    if (!V) { v.cut(null); return; }
+    if (!camera) { v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V)); return; }
+    const a = V.from || 'front', deg = /^(-?[\d.]+),(-?[\d.]+)$/.exec(a);
+    const [yaw, pitch] = deg ? [deg[1] * Math.PI / 180, deg[2] * Math.PI / 180] : ANGLES[a] || ANGLES.front;
+    v.angle(yaw, pitch);
+    if (V.organ) v.look(V.id); else v.fitTo(frameOf(V));
+    v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V));
+    v.home();
+  }
+  // what the camera fits: the view's frame, else what it brings forward, else what it shows, without the vessels and bones that run head to toe
+  function frameOf(view) {
+    if (view.frame.length) return view.frame;
+    if (view.hl.size) return [...view.hl];
+    const all = [...view.show].filter(id => organs.some(o => o.id === id)), core = all.filter(id => !organById(id)?.wide && organById(id)?.system !== 'skeleton');
+    return core.length ? core : all;
   }
 
   // ---- one organ: its name, what the glossary says, where to read more
@@ -184,8 +253,13 @@ function draw(box, model) {
   // it opens framed on what is drawn in full, the vessels and bones that run head to toe aside
   const full = organs.filter(o => look(o) === 'full' && !o.wide && o.system !== 'skeleton').map(o => o.id);
   if (v && full.length) { v.fitTo(full); v.home(); }
+  // or on the view its address names (a lesson's body: link, a reload)
+  if (initialView) setView(initialView);
   live = { alive: () => canvas.isConnected, refresh() {
     cov = coverage(app.topic.glossary, id => { const s = skillById(app.topic.meta, id); return s ? levelOf(s.node) : null; }, app.topic.anatomy);
-    list(); apply(); if (selected) select(selected);
+    const keep = selected;
+    // (the topic's views may have changed: the view is worked out again, the camera left where the learner put it)
+    if (V) setView(V.ref, { camera: false }); else { list(); apply(); }
+    if (keep && look(organById(keep)) !== 'hidden') select(keep);
   } };
 }
