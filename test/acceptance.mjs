@@ -9582,6 +9582,9 @@ async function main() {
         { name: 'Axillary nodes.g', type: 'empty', collections: ['6: Lymphoid organs'] },
         { name: 'Central axillary nodes.l', type: 'mesh', parent: 'Axillary nodes.g', collections: ['6: Lymphoid organs', 'Trunk'], ...node },
         { name: 'Origin of a muscle', type: 'mesh', collections: ['2: Muscular insertions'], ...ball([0, 0.1, 1]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        // (names from the file are never object keys: one called like an object's own property reads as any other)
+        { name: '__proto__', type: 'mesh', parent: 'constructor', collections: ['__proto__', 'hasOwnProperty'], ...ball([0, 0.1, 0.9]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'constructor', type: 'empty', collections: ['__proto__'] },
         { name: 'Vagus nerve (X).l', type: 'curve', collections: ['7: Nervous system & Sense organs', 'Cranial nerves'], splines: [{ points: [[[0.02, 0.06, 1.45], [0.02, 0.06, 1.42], [0.02, 0.06, 1.39]], [[0.02, 0.06, 1.30], [0.02, 0.06, 1.27], [0.02, 0.06, 1.24]]], radius: [4, 2] }] },
         { name: 'Sympathetic trunk.l', type: 'curve', collections: ['7: Nervous system & Sense organs'], splines: [{ points: [[[0.03, 0.1, 1.2], [0.03, 0.1, 1.15], [0.1, 0.1, 1.1]], [[0.3, 0.1, 1.1], [0.33, 0.1, 1.1], [0.36, 0.1, 1.1]]], radius: [1, 1] }] },
       ], { dupAddress: true });
@@ -9592,13 +9595,41 @@ async function main() {
       assert(Math.abs(nd.mesh.pos[0] - 0.1387) < 1e-4 && Math.abs(other.mesh.pos[1] - 0.0987) < 1e-4, 'meshes whose arrays share an address took each other\'s: ' + [nd.mesh.pos[0], other.mesh.pos[1]]);
       const vg = obs.find(o => o.name === 'Vagus nerve (X).l');
       assert(vg.type === 'curve' && vg.curve.splines[0].pts.length === 5 && Math.abs(vg.curve.splines[0].pts[2][2] - 1.345) < 0.005, 'the Bezier curve evaluated: ' + JSON.stringify(vg.curve.splines[0].pts));
+      const pr = obs.find(o => o.name === '__proto__');
+      assert(pr && pr.parent === 'constructor' && pr.collections.join() === '__proto__,hasOwnProperty' && pr.mesh.tri.length === 36, 'an object named __proto__: ' + JSON.stringify(pr && { p: pr.parent, c: pr.collections }));
       let bad = '';
       try { BL.parse(blend.subarray(0, blend.length - 900)); } catch (e) { bad = e.message; }
       assert(/out of bounds|cut short|no DNA1/.test(bad), 'a cut-short .blend was read: ' + bad);
+      // a file made to loop or to allocate without end (the download is untrusted) is read to an end, or refused:
+      // lists that come back on themselves (a collection's objects, a curve's splines) are followed once
+      const loopy = Buffer.from(blend), LB = BL.parse(loopy), LR = BL.reader(LB);
+      for (const b of LB.blocks) {
+        const sn = LB.structs[b.sdna]?.name;
+        if (b.code === 'DATA' && (sn === 'CollectionObject' || sn === 'Nurb')) loopy.writeBigUInt64LE(b.addr, b.at + LR.field(sn, 'next').off);
+      }
+      const looped = BL.objects(BL.parse(loopy));
+      assert(looped.every(o => o.collections.length <= 2 && (!o.curve || o.curve.splines.length === 1)), 'a cycle was followed round: ' + JSON.stringify(looped.map(o => [o.name, o.collections.length, o.curve?.splines.length])));
+      // a DNA whose int is 0 bytes wide (every size check would pass), and more points than any real file hands over
+      const narrow = Buffer.from(blend), tl = narrow.lastIndexOf('TLEN');
+      narrow.writeInt16LE(0, tl + 4 + 2 * 2);   // (the fixture's types: char, short, int, …)
+      bad = ''; try { BL.parse(narrow); } catch (e) { bad = e.message; }
+      assert(/bad size for int/.test(bad), 'a DNA with a 0-byte int: ' + bad);
+      bad = ''; try { BL.objects(B, { maxPoints: 20 }); } catch (e) { bad = e.message; }
+      assert(/more than 20 points/.test(bad), 'no cap on the points read: ' + bad);
+      // the zip's own checks: a Startup.blend whose checksum is not the zip's is damaged
+      if (zlib.crc32) {
+        const z = zipOf([['Z-Anatomy/Startup.blend', blend]]), cd = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
+        z.writeUInt32LE(z.readUInt32LE(cd + 16) ^ 1, cd + 16);
+        bad = ''; try { ZA.blendOf(z); } catch (e) { bad = e.message; }
+        assert(/damaged/.test(bad), 'a zip entry with the wrong checksum: ' + bad);
+      }
       fs.writeFileSync(path.join(src, 'Z-Anatomy.zip'), zipOf([['Z-Anatomy/Startup.blend', blend], ['Z-Anatomy/__init__.py', Buffer.from('raise SystemExit')]]));
       // the fetch
       const out = zlearn('anatomy', 'fetch', '--from', src);
       assert(/lymph-nodes-axillary: 1 objects from Z-Anatomy/.test(out) && /moved back under the skin/.test(out), 'fetch: ' + out);
+      // what the model lacks of the catalogue is said at the end of the fetch and by status, not left in the log
+      assert(/Not complete: the model lacks \d+ of the catalogue's organs \([^)]*lymph-nodes-neck/.test(out), 'fetch does not say what the model lacks: ' + out.slice(-400));
+      assert(/the model lacks \d+ of the catalogue's organs/.test(zlearn('anatomy', 'status')) && JSON.parse(zlearn('anatomy', 'status', '--json')).model.lacking.includes('spinal-nerves'), 'status does not say what the model lacks');
       const meta = JSON.parse(fs.readFileSync(path.join(zhome, 'cache', 'anatomy', 'body.json'), 'utf8')), ids = meta.organs.map(o => o.id);
       for (const id of ['lymph-nodes-axillary', 'vagus-nerves', 'sympathetic-trunks', 'skin', 'kidney-left']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
       assert(!ids.includes('spinal-nerves') && !ids.includes('lymph-nodes-neck'), 'organs nothing in the file makes: ' + ids);

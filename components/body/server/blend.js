@@ -2,7 +2,7 @@
 // parents, collections and world transforms, and each mesh's vertices and faces. Plain Node, no
 // Blender: the format describes itself (its last block, DNA1, lists every struct and its fields), so
 // fields are found by name, and a file from another Blender version reads the same as long as the
-// fields it uses are there. Made for Z-Anatomy (app/anatomy-extra.js, Blender 3.5), and kept small:
+// fields it uses are there. Made for Z-Anatomy (zanatomy.js, Blender 3.5), and kept small:
 // little-endian files with 8-byte pointers, uncompressed (a gzip-compressed file is inflated first),
 // meshes stored as Blender 3.x-4.x stores them (positions as an attribute or as MVert, faces as
 // MPoly or as offsets, corners as MLoop or as ".corner_vert").
@@ -13,6 +13,14 @@
 const zlib = require('zlib');
 
 const MAX_FILE = 1.5e9;
+// the basic types' widths in bytes (a DNA that says otherwise is not Blender's)
+const WIDTH = { char: 1, uchar: 1, int8_t: 1, short: 2, ushort: 2, int: 4, float: 4, double: 8, int64_t: 8, uint64_t: 8 };
+// what one file may hand over in all, vertices, corners and curve points together (Z-Anatomy's lymph
+// nodes and nerves come to about 1.5 million, every object in it to about 6.5 million, 2026-12-13):
+// a file whose objects point at the same big mesh over and over, or whose curves never end, stops here
+const MAX_POINTS = 2e7;
+// the largest field read (a name is 66 or 258 bytes, a matrix 64)
+const MAX_FIELD = 1 << 16;
 
 function parse(buf) {
   if (buf[0] === 0x1f && buf[1] === 0x8b) buf = zlib.gunzipSync(buf, { maxOutputLength: MAX_FILE });
@@ -24,7 +32,9 @@ function parse(buf) {
   // (an address may appear more than once: Blender writes some arrays from temporary buffers whose
   // addresses it reuses, e.g. 3.5's legacy MVert copies; such data follows the ID that owns it, so a
   // pointer is resolved to the block with that address in its owner's run first: `owner`)
-  const blocks = [], byAddr = new Map();
+  // (byAddr: the first block at each address; dups: per address written more than once, the first
+  // block at it in each owner's run, so a lookup costs the same however many repeats a file has)
+  const blocks = [], byAddr = new Map(), dups = new Map();
   let p = 12, dna = null, owner = -1;
   while (p + 24 <= buf.length) {
     const code = buf.toString('latin1', p, p + 4).replace(/\0+$/, '');
@@ -37,13 +47,21 @@ function parse(buf) {
     else {
       if (code !== 'DATA') owner = blocks.length;
       blocks.push(b);
-      if (addr) { const l = byAddr.get(addr); if (l) l.push(b); else byAddr.set(addr, [b]); }
+      if (addr) {
+        const first = byAddr.get(addr);
+        if (!first) byAddr.set(addr, b);
+        else {
+          let m = dups.get(addr);
+          if (!m) dups.set(addr, m = new Map([[first.owner, first]]));
+          if (!m.has(b.owner)) m.set(b.owner, b);
+        }
+      }
     }
     p = at + len;
   }
   if (!dna) throw new Error('no DNA1 block');
   const S = readDNA(buf, dna.at, dna.at + dna.len);
-  return { buf, version, blocks, byAddr, ...S };
+  return { buf, version, blocks, byAddr, dups, ...S };
 }
 
 // The struct catalogue: names, types and their sizes, and per struct its fields with their offsets.
@@ -63,18 +81,25 @@ function readDNA(buf, a, end) {
   tag('TYPE');
   const types = strs(int()); align();
   tag('TLEN');
-  const tlen = []; for (let i = 0; i < types.length; i++) { tlen.push(buf.readInt16LE(p)); p += 2; } align();
+  const short = () => { if (p + 2 > end) throw new Error('DNA cut short'); const v = buf.readInt16LE(p); p += 2; return v; };
+  const tlen = []; for (let i = 0; i < types.length; i++) tlen.push(short()); align();
+  // the sizes the reader relies on: none negative, and the basic types as wide as they are
+  // (a field's bounds are checked by its size, so a lying `int` of width 0 could read without end)
+  types.forEach((t, i) => { if (tlen[i] < 0 || (WIDTH[t] !== undefined && tlen[i] !== WIDTH[t])) throw new Error(`DNA: bad size for ${t}`); });
   tag('STRC');
   const n = int(), structs = [], byType = new Map();
+  if (n < 0 || n > 1e5) throw new Error('DNA: bad count');
   for (let i = 0; i < n; i++) {
-    const type = buf.readInt16LE(p), nf = buf.readInt16LE(p + 2); p += 4;
+    const type = short(), nf = short();
+    if (types[type] === undefined || nf < 0) throw new Error('DNA: bad struct');
     const fields = new Map();
     let off = 0;
     for (let k = 0; k < nf; k++) {
-      const ft = buf.readInt16LE(p), fn = names[buf.readInt16LE(p + 2)]; p += 4;
+      const ft = short(), fn = names[short()];
       if (fn === undefined || types[ft] === undefined) throw new Error('DNA: bad field');
       const isPtr = fn.startsWith('*') || fn.startsWith('(*');
       const dims = [...fn.matchAll(/\[(\d+)\]/g)].map(m => +m[1]), count = dims.reduce((s, d) => s * d, 1);
+      if (!(count <= 1e7)) throw new Error('DNA: bad field size');
       const size = (isPtr ? 8 : tlen[ft]) * count;
       const bare = fn.replace(/^\(?\*+/, '').replace(/\)\(.*$/, '').replace(/\[.*$/, '');
       fields.set(bare, { type: types[ft], ptr: isPtr, off, size, count, dims });
@@ -98,7 +123,8 @@ function reader(B) {
     const d = field(sname, f);
     if (!d) return undefined;
     const o = at + d.off;
-    if (o + d.size > buf.length) throw new Error('field out of bounds');
+    if (o < 0 || o + d.size > buf.length) throw new Error('field out of bounds');
+    if (d.size > MAX_FIELD) throw new Error(`field ${f} too large`);
     if (d.ptr) return d.count === 1 ? buf.readBigUInt64LE(o) : Array.from({ length: d.count }, (_, i) => buf.readBigUInt64LE(o + 8 * i));
     switch (d.type) {
       case 'char': return d.count > 1 ? buf.toString('utf8', o, buf.indexOf(0, o) >= 0 && buf.indexOf(0, o) < o + d.size ? buf.indexOf(0, o) : o + d.size) : buf.readInt8(o);
@@ -112,10 +138,10 @@ function reader(B) {
   // the block an address points to, from the block `from` (the one holding the pointer): the one in
   // the same owner's run when the address is not unique
   const block = (addr, from) => {
-    const l = addr ? byAddr.get(addr) : null;
-    if (!l) return null;
-    if (l.length === 1 || !from) return l[0];
-    return l.find(b => b.owner === from.owner) || l[0];
+    const first = addr ? byAddr.get(addr) : null;
+    if (!first || !from) return first || null;
+    const m = B.dups?.get(addr);
+    return (m && m.get(from.owner)) || first;
   };
   const structOf = b => structs[b.sdna];
   return { get, block, field, structOf };
@@ -126,8 +152,11 @@ function reader(B) {
 // (local coordinates), tri: Uint32Array } or, for a curve, curve: { bevel (its bevel depth: the
 // tube's radius), splines: [{ pts: [[x, y, z], …] (local, evaluated), radius: [r, …], cyclic }] } }].
 // `want(rec)` may skip objects (by name, collections, type) before their data is read.
-function objects(B, { want = () => true, maxVerts = 5e6 } = {}) {
-  const R = reader(B), { get, block } = R, buf = B.buf;
+function objects(B, { want = () => true, maxVerts = 5e6, maxPoints = MAX_POINTS } = {}) {
+  const R = reader(B), { get, block } = R;
+  // (each mesh and curve read takes from this; a linked list is followed until it comes back on itself)
+  R.left = maxPoints;
+  R.take = n => { if ((R.left -= n) < 0) throw new Error(`more than ${maxPoints} points in the objects read: not the file it should be`); };
   const name = (at, sname) => { const id = get(at, sname, 'id'); return id ? get(id.at, 'ID', 'name').slice(2) : ''; };
   // collections: which objects each holds (and the collections inside it)
   const colls = new Map();   // object address -> [collection names]
@@ -135,7 +164,8 @@ function objects(B, { want = () => true, maxVerts = 5e6 } = {}) {
     if (b.code !== 'GR') continue;
     const cname = name(b.at, 'Collection');
     const first = get(get(b.at, 'Collection', 'gobject').at, 'ListBase', 'first');
-    for (let link = block(first, b), guard = 0; link && guard < 1e6; link = block(get(link.at, 'CollectionObject', 'next'), b), guard++) {
+    for (let link = block(first, b), seen = new Set(); link && !seen.has(link); link = block(get(link.at, 'CollectionObject', 'next'), b)) {
+      seen.add(link);
       const ob = get(link.at, 'CollectionObject', 'ob');
       if (!colls.has(ob)) colls.set(ob, []);
       colls.get(ob).push(cname);
@@ -177,11 +207,14 @@ function readCurve(B, R, cu) {
   const res = Math.max(1, Math.min(32, get(cu.at, 'Curve', 'resolu') || 12));
   const splines = [];
   const BZ = B.byType.get('BezTriple'), BP = B.byType.get('BPoint');
+  if (!(BZ?.size > 0) || !(BP?.size > 0)) throw new Error('no curve points in the DNA');
   let nu = block(get(get(cu.at, 'Curve', 'nurb').at, 'ListBase', 'first'), cu);
-  for (let guard = 0; nu && guard < 1e5; nu = block(get(nu.at, 'Nurb', 'next'), cu), guard++) {
+  for (const seen = new Set(); nu && !seen.has(nu); nu = block(get(nu.at, 'Nurb', 'next'), cu)) {
+    seen.add(nu);
     const type = get(nu.at, 'Nurb', 'type'), n = get(nu.at, 'Nurb', 'pntsu'), cyclic = !!(get(nu.at, 'Nurb', 'flagu') & 1);
     if (!(n >= 1) || n > 1e5) continue;
     const r = Math.max(1, Math.min(32, get(nu.at, 'Nurb', 'resolu') || res));
+    R.take(type === 1 ? n * r : n);
     const pts = [], radius = [];
     if (type === 1) {   // CU_BEZIER: BezTriple { vec[3][3] (handle, point, handle), …, radius }
       const d = block(get(nu.at, 'Nurb', 'bezt'), cu);
@@ -228,9 +261,10 @@ function layers(B, R, at, me) {
 }
 function readMesh(B, R, me, maxVerts) {
   const { get, block } = R, buf = B.buf;
-  const nv = get(me.at, 'Mesh', 'totvert'), np = get(me.at, 'Mesh', 'totpoly') ?? get(me.at, 'Mesh', 'faces_num'), nl = get(me.at, 'Mesh', 'totloop') ?? get(me.at, 'Mesh', 'totloop');
+  const nv = get(me.at, 'Mesh', 'totvert') ?? get(me.at, 'Mesh', 'verts_num'), np = get(me.at, 'Mesh', 'totpoly') ?? get(me.at, 'Mesh', 'faces_num'), nl = get(me.at, 'Mesh', 'totloop') ?? get(me.at, 'Mesh', 'corners_num');
   if (!(nv > 0) || !(np > 0) || !(nl > 0)) return null;
-  if (nv > maxVerts || nl > maxVerts * 8) throw new Error(`mesh ${get(get(me.at, 'Mesh', 'id').at, 'ID', 'name')} too large`);
+  if (nv > maxVerts || nl > maxVerts * 8 || np > nl) throw new Error(`mesh ${get(get(me.at, 'Mesh', 'id').at, 'ID', 'name')} too large`);
+  R.take(nv + nl);
   const vd = layers(B, R, get(me.at, 'Mesh', 'vdata').at, me), pd = layers(B, R, get(me.at, 'Mesh', 'pdata').at, me), ld = layers(B, R, get(me.at, 'Mesh', 'ldata').at, me);
   // positions: a "position" float3 attribute (3.5+), or MVert { co[3], … }
   const pos = new Float32Array(nv * 3);
@@ -266,17 +300,23 @@ function readMesh(B, R, me, maxVerts) {
     for (let i = 0; i < np; i++) { start[i] = buf.readInt32LE(MP.data.at + i * s.size + ls); if (i === np - 1) start[np] = start[i] + buf.readInt32LE(MP.data.at + i * s.size + tl); }
     // (MPoly faces are in loop order in files Blender writes; checked below like offsets)
   } else return null;
-  const tri = [];
+  // (faces are checked first and the triangles counted, so their array is made once, at its size)
+  let nt = 0;
   for (let f = 0; f < np; f++) {
     const a = start[f], b = start[f + 1];
     if (b < a || b > nl || b - a > 1000) throw new Error('bad face');
+    if (b - a > 2) nt += b - a - 2;
+  }
+  const tri = new Uint32Array(3 * nt);
+  for (let f = 0, t = 0; f < np; f++) {
+    const a = start[f], b = start[f + 1];
     for (let k = a + 1; k + 1 < b; k++) {
       const i = corner[a], j = corner[k], l = corner[k + 1];
       if (i >= nv || j >= nv || l >= nv) throw new Error('bad corner');
-      tri.push(i, j, l);
+      tri[t++] = i; tri[t++] = j; tri[t++] = l;
     }
   }
-  return { pos, tri: new Uint32Array(tri) };
+  return { pos, tri };
 }
 
 // a point in object space carried to the world by a 4x4 column-major matrix (Blender's float[4][4]: m[col*4+row])

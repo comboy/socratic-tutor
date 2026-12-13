@@ -23,13 +23,18 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
+const crypto = require('crypto');
 const BL = require('./blend');
 const S = require('./settle');
 
 const COMMIT = 'bb293be456f6d2245191f37752d14ec76894740d';   // Z-Anatomy/The-blend, Z-Anatomy.zip of 2024-01-18
-const SOURCE = process.env.LEARN_ZANATOMY_SOURCE || `https://raw.githubusercontent.com/Z-Anatomy/The-blend/${COMMIT}/Z-Anatomy.zip`;
+const PINNED = `https://raw.githubusercontent.com/Z-Anatomy/The-blend/${COMMIT}/Z-Anatomy.zip`;
+// that file's sha256 (86,734,957 bytes, downloaded 2026-12-13): what comes from the pinned address is
+// checked against it, so a damaged or substituted download fails here, with this said, and not deep in the reading
+const SHA256 = 'e029688545627bd0214b269e1063143abb580aad72b2c2445d6d8a9a0d9da736';
+const SOURCE = process.env.LEARN_ZANATOMY_SOURCE || PINNED;
 const FILE = 'Z-Anatomy.zip', ENTRY = /(^|\/)Startup\.blend$/;
-const MAX_ZIP = 200e6, MAX_BLEND = 800e6;
+const MAX_ZIP = 200e6, MAX_BLEND = 600e6;   // (the zip is 87 MB, its Startup.blend 307 MB)
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
 const CREDIT = {
   name: 'Z-Anatomy',
@@ -55,13 +60,21 @@ async function getZip(from, log = () => {}) {
   if (!r.ok) throw new Error(`${r.status} ${r.statusText} for ${from}`);
   const len = Number(r.headers.get('content-length'));
   if (len > MAX_ZIP) throw new Error(`Z-Anatomy's zip is ${Math.round(len / 1e6)} MB, more than it should be`);
-  const chunks = []; let n = 0, last = Date.now();
+  // (into one buffer of the size the server gives, so the 87 MB are not held twice while joined)
+  let out = Buffer.allocUnsafe(len > 0 ? len : 16e6), n = 0, last = Date.now();
   for await (const c of r.body) {
-    if ((n += c.length) > MAX_ZIP) throw new Error('Z-Anatomy\'s zip is larger than it should be');
-    chunks.push(c);
+    if (n + c.length > MAX_ZIP) throw new Error('Z-Anatomy\'s zip is larger than it should be');
+    if (n + c.length > out.length) { const b = Buffer.allocUnsafe(Math.min(MAX_ZIP, Math.max(2 * out.length, n + c.length))); out.copy(b, 0, 0, n); out = b; }
+    out.set(c, n);
+    n += c.length;
     if (Date.now() - last > 5000) { last = Date.now(); log(`  ${Math.round(n / 1e6)} MB`); }
   }
-  return Buffer.concat(chunks);
+  out = out.subarray(0, n);
+  if (from === PINNED) {
+    const h = crypto.createHash('sha256').update(out).digest('hex');
+    if (h !== SHA256) throw new Error(`the zip from ${from} is not the file pinned (sha256 ${h.slice(0, 12)}…, ${n} bytes; expected ${SHA256.slice(0, 12)}…)`);
+  }
+  return out;
 }
 // the one entry the zip holds that we read (Startup.blend), inflated with a cap
 function blendOf(zip) {
@@ -71,7 +84,7 @@ function blendOf(zip) {
   const n = zip.readUInt16LE(e + 10), cdAt = zip.readUInt32LE(e + 16);
   for (let p = cdAt, k = 0; k < n; k++) {
     if (p + 46 > zip.length || zip.readUInt32LE(p) !== 0x02014b50) throw new Error('Z-Anatomy: bad zip directory');
-    const method = zip.readUInt16LE(p + 10), csize = zip.readUInt32LE(p + 20), size = zip.readUInt32LE(p + 24);
+    const method = zip.readUInt16LE(p + 10), crc = zip.readUInt32LE(p + 16), csize = zip.readUInt32LE(p + 20), size = zip.readUInt32LE(p + 24);
     const nl = zip.readUInt16LE(p + 28), xl = zip.readUInt16LE(p + 30), cl = zip.readUInt16LE(p + 32), at = zip.readUInt32LE(p + 42);
     const name = zip.toString('utf8', p + 46, p + 46 + nl);
     p += 46 + nl + xl + cl;
@@ -80,9 +93,12 @@ function blendOf(zip) {
     const start = at + 30 + zip.readUInt16LE(at + 26) + zip.readUInt16LE(at + 28);
     if (start + csize > zip.length) throw new Error('Z-Anatomy: Startup.blend cut short');
     const raw = zip.subarray(start, start + csize);
-    if (method === 0) return raw;
-    if (method === 8) return zlib.inflateRawSync(raw, { maxOutputLength: MAX_BLEND });
-    throw new Error(`Z-Anatomy: unknown compression ${method}`);
+    if (method !== 0 && method !== 8) throw new Error(`Z-Anatomy: unknown compression ${method}`);
+    // (one output chunk of the size the zip declares: inflated in pieces and joined, 307 MB would be held twice)
+    const out = method === 0 ? raw : zlib.inflateRawSync(raw, { maxOutputLength: MAX_BLEND, chunkSize: Math.max(64 << 10, size + 64) });
+    // (zlib.crc32 is Node 22.2+; without it, the inflating's own checks are what is left)
+    if (out.length !== size || (zlib.crc32 && zlib.crc32(out) !== crc)) throw new Error('Z-Anatomy: Startup.blend is damaged (its size or checksum is not what the zip says)');
+    return out;
   }
   throw new Error('Z-Anatomy: no Startup.blend in the zip');
 }
@@ -265,15 +281,18 @@ function pathsOf(objs) {
   return o => { const out = [o.name]; for (let p = o.parent, g = 0; p && g < 30; p = all.get(p), g++) out.unshift(p); return out.join(' / '); };
 }
 
+// the objects `want` takes, read out of the zip (the file they come from is let go when this returns)
+function read(zip, want) { return BL.objects(BL.parse(blendOf(zip)), { want }); }
+
 // The organs' meshes from Z-Anatomy: Map(organ id -> mesh), or null when there is no source.
 //   organs: ORGANS entries with `za`; from: SOURCE, a file or a folder; log
 async function build(organs, { from = SOURCE, log = () => {}, skin = null } = {}) {
   const want = organs.filter(o => o.za);
   if (!want.length) return new Map();
-  const zip = await getZip(from, log);
+  let zip = await getZip(from, log);
   if (!zip) return null;
-  const B = BL.parse(blendOf(zip));
-  const objs = BL.objects(B, { want: r => want.some(o => r.collections.some(c => o.za.in.test(c))) });
+  const objs = read(zip, r => want.some(o => r.collections.some(c => o.za.in.test(c))));
+  zip = null;   // (the 87 MB zip and the 307 MB file are not needed past here: what is placed below is the objects' own copies)
   const pathOf = pathsOf(objs);
   const out = new Map(), count = new Map(), keep = skin ? { I: S.index(skin), moved: 0 } : null;
   for (const rec of objs) {
@@ -292,4 +311,4 @@ async function build(organs, { from = SOURCE, log = () => {}, skin = null } = {}
   return res;
 }
 
-module.exports = { build, getZip, blendOf, displacement, prepare, place, pieces, tube, grow, T0, SOURCE, COMMIT, CREDIT, FILE };
+module.exports = { build, getZip, blendOf, displacement, prepare, place, pieces, tube, grow, T0, SOURCE, PINNED, SHA256, COMMIT, CREDIT, FILE };

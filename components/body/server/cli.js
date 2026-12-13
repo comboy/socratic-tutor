@@ -14,10 +14,17 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
   const spec = { topic: 'string', from: 'string', mark: 'bool', json: 'bool', force: 'bool' };
   const f = noStrayFlags(flags(argv, spec), spec, USAGE);
   const sub = f._.shift() || 'status';
+  // the catalogue's organs a built model lacks: a source that failed in its fetch (Z-Anatomy's
+  // download, say), or organs added to the catalogue since. Said by fetch and status, so it is not
+  // left at one line in a long log; a fetch tries every source again.
+  const lacking = m => (m ? C.ORGANS.filter(o => !(m.organs || []).some(x => x.id === o.id)).map(o => o.id) : []);
+  const lacks = m => { const l = lacking(m); return l.length ? `the model lacks ${l.length} of the catalogue's organs (${l.join(', ')}): bin/learn anatomy fetch builds them in (its output says why a source failed)` : ''; };
   if (sub === 'fetch') {
     H.ensureHome(); H.ignoreLine('cache/');
     const r = await A.build({ from: f.from ? (/^https?:/.test(f.from) ? f.from.replace(/\/?$/, '/') : path.resolve(f.from)) : A.SOURCE, log: m => console.log(m), force: f.force });
-    console.log(`The Body tab of the Notebook shows it now (topics with an anatomy.json). Credit: ${(A.model()?.credits || [A.CREDIT]).map(c => c.text).join('; ')}.`);
+    const m = A.model();
+    console.log(`The Body tab of the Notebook shows it now (topics with an anatomy.json). Credit: ${(m?.credits || [A.CREDIT]).map(c => c.text).join('; ')}.`);
+    if (lacks(m)) console.log(`Not complete: ${lacks(m)}.`);
     return r;
   }
   if (sub === 'organs') {
@@ -57,8 +64,9 @@ and any view takes changes for once: body:heart-inside?hl=mitral-valve,aortic-va
   const topics = f.topic || f._.length ? [topicOf(f, true)] : H.listTopics().filter(t => fs.existsSync(path.join(H.topicDir(t), 'anatomy.json')));
   const states = topics.map(t => A.topicState(t));
   if (f.mark) for (const st of states) A.mark(st.slug);
-  if (f.json) { console.log(JSON.stringify({ model: m ? { built: m.built, organs: m.organs.length, bytes: m.bytes } : null, topics: states.map(st => ({ topic: st.slug, has: st.has, covered: st.covered, fresh: st.fresh, unplaced: st.unplaced, problems: st.problems })) }, null, 1)); return; }
+  if (f.json) { console.log(JSON.stringify({ model: m ? { built: m.built, organs: m.organs.length, bytes: m.bytes, lacking: lacking(m) } : null, topics: states.map(st => ({ topic: st.slug, has: st.has, covered: st.covered, fresh: st.fresh, unplaced: st.unplaced, problems: st.problems })) }, null, 1)); return; }
   console.log(m ? `model: ${m.organs.length} organs, ${(m.bytes / 1e6).toFixed(1)} MB, built ${m.built.slice(0, 10)} (${A.cacheDir()})` : `model: not fetched yet (bin/learn anatomy fetch: about 150 MB downloaded once, ${A.cacheDir()})`);
+  if (lacks(m)) console.log(`  ${lacks(m)}`);
   if (!states.length) console.log('no topic has an anatomy.json yet (bin/learn anatomy init <topic>: its Body tab appears)');
   for (const st of states) {
     const name = id => C.organById(id)?.name || id;
