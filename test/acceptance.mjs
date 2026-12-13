@@ -2860,7 +2860,7 @@ async function main() {
   await test('a wait that listens while the code changes hands on to a fresh wait on the new code (same stdout, one extra process however many changes); what it prints is the new code\'s', async () => {
     // a copy of the code, so changing it touches nothing else that runs
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-newcode-')), code = path.join(root, 'code'), home = path.join(root, 'home');
-    for (const d of ['bin', 'app', 'web']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
+    for (const d of ['bin', 'app', 'web', 'components']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
     fs.cpSync(path.join(HOME, 'topics'), path.join(home, 'topics'), { recursive: true });
     const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[344] };
     delete cenv.LEARN_SESSION;

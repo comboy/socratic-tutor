@@ -23,9 +23,14 @@ const ROOT = path.join(S.CODE, 'components');
 // half-made folder, or one a branch left behind, changes nothing until it is named here.
 const NAMES = ['body'];
 
+// A component that fails to load (a folder missing, an error in its code) is left out and said on
+// stderr: every bin/learn command reads this list, and `wait` or `post` must not stop for it.
 let loaded = null;
 function all() {
-  return loaded ||= NAMES.map(name => ({ name, dir: path.join(ROOT, name), ...require(path.join(ROOT, name, 'component.js')) }));
+  return loaded ||= NAMES.flatMap(name => {
+    try { return [{ name, dir: path.join(ROOT, name), ...require(path.join(ROOT, name, 'component.js')) }]; }
+    catch (e) { console.error(`learn: the component ${name} did not load, left out: ${e.message.split('\n')[0]}`); return []; }
+  });
 }
 function webDirs() {
   return NAMES.map(name => ({ name, dir: path.join(ROOT, name, 'web') })).filter(c => fs.existsSync(c.dir));
