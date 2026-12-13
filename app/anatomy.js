@@ -21,6 +21,7 @@ const path = require('path');
 const zlib = require('zlib');
 const S = require('./store');
 const { simplify } = require('./simplify');
+const ZA = require('../components/body/zanatomy');
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
 const ZIP = 'isa_BP3D_4.0_obj_99.zip';
@@ -177,7 +178,8 @@ function bbox(pos) {
 // body.bin: per organ, its vertices as Int16 triples (quantised over the whole body's box: x =
 // box[0] + (q + 32767) / 65534 * (box[3] - box[0]), …) then its triangles as Uint16 (Uint32 when it
 // has more than 65535 vertices), each section starting on a 4-byte boundary. body.json: the box,
-// and per organ { id, name, system, approx?, v: [offset, count], t: [offset, count, bytes], box }.
+// and per organ { id, name, system, approx?, v: [offset, count], t: [offset, count, bytes], box };
+// credit (BodyParts3D's) and credits (every source used: BodyParts3D, and Z-Anatomy when its organs are in).
 function writeModel(dir, organs, info) {
   const all = organs.filter(o => o.mesh.tri.length);
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
@@ -378,7 +380,7 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   log(`${entries.size} part files to download (${mb.toFixed(0)} MB of the ${(src.size / 1e6).toFixed(0)} MB archive)`);
   let last = 0;
   const data = await zipRead(src, entries, (d, n) => { if (Date.now() - last > 3000 || d === n) { last = Date.now(); log(`  ${d} of ${n}`); } }).finally(() => src.close());
-  const organs = [], keep = { vertebrae: [], medulla: null };
+  const organs = [], keep = { vertebrae: [], medulla: null, skin: null };
   for (const o of C.ORGANS) {
     let mesh = null;
     if (o.parts) {
@@ -388,6 +390,7 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
       if (o.id === 'spine') keep.vertebrae = ms.filter(m => levelOf(m.name) >= 0);
       if (o.id === 'brainstem') { const md = ms.filter(m => /^medulla oblongata$/i.test(m.name)); if (md.length) keep.medulla = merge(md); }
       mesh = merge(ms);
+      if (o.id === 'skin') keep.skin = mesh;   // (what Z-Anatomy's parts are kept inside, below)
     } else if (o.v3) {
       const v = C.LUNG_FROM_V3, base = isLocal(from) ? from : new URL(`../${v.release}/`, from).href;
       const s3 = await opener(base, v.zip);
@@ -397,7 +400,8 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
         if (got.size !== ids.length) throw new Error(`release 3.0 lacks a lobe of the ${o.v3} lung`);
         mesh = transformed(merge(ids.map(id => parseObj(got.get(id).toString('utf8')))), v.transform);
       } finally { s3.close(); }
-    } else if (o.make === 'thyroid') mesh = makeThyroid();
+    } else if (o.za) continue;   // (below)
+    else if (o.make === 'thyroid') mesh = makeThyroid();
     else if (o.make === 'spinal-cord') { o.later = true; continue; }
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
@@ -412,6 +416,15 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
     organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, budgetOf(o)) });
     log(`  ${o.id}: ${mesh.tri.length / 3} triangles (drawn here)`);
   }
+  // what BodyParts3D lacks (lymph nodes, nerves), from Z-Anatomy, kept inside this body's skin:
+  // components/body/zanatomy.js. A local source folder holds its zip next to BodyParts3D's, or not
+  // (then they are left out).
+  const za = await zanatomy(C.ORGANS, from, log, keep.skin);
+  for (const o of C.ORGANS.filter(o => o.za && za?.has(o.id))) {
+    const mesh = za.get(o.id), before = mesh.tri.length / 3;
+    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, budgetOf(o)) });
+    log(`  ${o.id}: ${before} → ${organs[organs.length - 1].mesh.tri.length / 3} triangles (Z-Anatomy)`);
+  }
   const order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
   organs.sort((a, b) => order.get(a.id) - order.get(b.id));
   // a source that changed under its address (LATEST/: new lists, new names) gives fewer organs, not an
@@ -421,9 +434,19 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
     const lost = prev.organs.map(o => o.id).filter(id => !organs.some(o => o.id === id));
     throw new Error(`this build has ${organs.length} organs, the model in ${cacheDir()} has ${prev.organs.length} (missing now: ${lost.join(', ')}): kept that one. The source may have changed; --force writes the new one`);
   }
-  const r = writeModel(cacheDir(), organs, { built: new Date().toISOString(), source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0' } });
+  const zaUsed = organs.some(o => C.ORGANS.find(x => x.id === o.id)?.za);
+  const r = writeModel(cacheDir(), organs, { built: new Date().toISOString(), source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0', ...(zaUsed ? { zanatomy: ZA.COMMIT } : {}) },
+    credits: [CREDIT, ...(zaUsed ? [ZA.CREDIT] : [])] });
   log(`wrote ${r.organs} organs, ${r.triangles} triangles, ${(r.bytes / 1e6).toFixed(2)} MB to ${cacheDir()} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
   return r;
+}
+async function zanatomy(ORGANS, from, log, skin) {
+  if (!ORGANS.some(o => o.za)) return null;
+  try {
+    const za = await ZA.build(ORGANS, { from: isLocal(from) ? from : ZA.SOURCE, log, skin });
+    if (!za) log('  (no Z-Anatomy in the source folder: the lymph nodes and nerves are left out)');
+    return za;
+  } catch (e) { log(`  (Z-Anatomy could not be read, the lymph nodes and nerves are left out: ${e.message})`); return null; }
 }
 // the built model's description, or null
 function model() { return S.readJSON(path.join(cacheDir(), 'body.json'), null); }
