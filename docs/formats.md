@@ -856,7 +856,13 @@ An organ is covered when the glossary has a term for it or for something in it (
 glossary term to it, or when a skill `skills` links to it is at level 1 or more. Organ ids:
 `bin/learn anatomy organs`. `seen`: the organs a run has reported already (`status --mark`), so
 the next one says what is new. The model itself is not in the topic: it is built into the data
-home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0).
+home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0), with
+what it lacks (the lymph nodes by region, the tonsils, the vagus nerves, the sympathetic trunks, the
+cranial nerves and the nerves of the trunk and limbs) from Z-Anatomy (CC BY-SA 4.0): read from its
+Blender file by `components/body/blend.js`, placed in BodyParts3D's body by `components/body/zanatomy.js`
+(with the landmarks of `zanatomy-warp.json`, which `zanatomy-warp.js` derives) and kept under its skin
+(`settle.js`). Those organs are marked approximate, and `body.json`'s `credits` lists each source with
+its licence and what was changed (the page shows them under the picture).
 
 ### tags.json (optional)
 

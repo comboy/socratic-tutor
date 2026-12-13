@@ -15,6 +15,12 @@ history has the details.
   date, so the tutor isn't bothered with it.
 - **A smoother, more detailed body.** About five times the triangles, simplified in a way that
   keeps each organ's shape: no more blocky facets or holes in thin walls such as the heart's.
+- **Lymph nodes and nerves in the body.** The lymph nodes, in five regions (head and neck, armpit
+  and arm, chest, abdomen, pelvis and leg), the tonsils, the vagus nerves, the sympathetic chains,
+  the cranial nerves and the nerves of the trunk and limbs, from a second open atlas (Z-Anatomy)
+  and fitted into the same body beside their vessels and bones. They count as covered when your
+  glossary names them, like the other organs, and are marked ≈ (each node drawn as a small ball).
+  The next background run fetches them (about 90 MB more, once).
 - **Tables in lessons say what they compare.** The tutor is asked to give a table a line saying
   the situation and row names that are whole phrases, instead of bare "first meeting" or "some".
 - **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as

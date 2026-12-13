@@ -66,9 +66,9 @@ function draw(box, model) {
   if (!box.isConnected) return;
   if (!model) {
     box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'sheet-pad' },
-      h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 18 MB kept):') }),
+      h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 150 MB is downloaded, 20 MB kept):') }),
       h('pre', { class: 'body-cmd', text: 'bin/learn anatomy fetch' }),
-      h('p', { class: 'muted small', text: t('The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0.') }))));
+      h('p', { class: 'muted small', text: t('The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0; the lymph nodes and nerves are from Z-Anatomy, under CC BY-SA 4.0.') }))));
     return;
   }
   const { meta } = model;
@@ -90,10 +90,10 @@ function draw(box, model) {
     ['home', t('Reset'), t('Back to the view it opened on')], ['whole', t('Whole body'), t('The whole body, head to toe')]];
   const views = h('div', { class: 'body-views' }, ...VIEW_BTNS.map(([id, text, title]) =>
     h('button', { class: 'btn btn-small', 'data-view': id, title, onclick: () => (id === 'whole' ? viewer?.whole() : viewer?.look(id)) }, text)));
-  const credit = meta.credit || {};
-  const credits = h('div', { class: 'body-credit muted small' },
-    t('Model: '), h('a', { href: credit.url, target: '_blank', rel: 'noopener', text: credit.name || 'BodyParts3D' }), ` © ${credit.by || ''}, `,
-    h('a', { href: credit.licenseUrl, target: '_blank', rel: 'noopener', text: credit.license || 'CC BY 4.0' }), '. ', t(credit.changes || ''));
+  // (every source the model was made from, each with its licence: BodyParts3D, and Z-Anatomy for what it lacks)
+  const credits = h('div', { class: 'body-credit muted small' }, t('Model: '), ...(meta.credits || [meta.credit || {}]).flatMap(credit => [
+    h('a', { href: credit.url, target: '_blank', rel: 'noopener', text: credit.name || 'BodyParts3D' }), ` © ${credit.by || ''}, `,
+    h('a', { href: credit.licenseUrl, target: '_blank', rel: 'noopener', text: credit.license || 'CC BY 4.0' }), '. ', t(credit.changes || ''), ' ']));
   box.replaceChildren(h('div', { class: 'sheet body-sheet' },
     h('div', { class: 'actions body-bar' }, modeSeg, views,
       h('span', { class: 'chip body-exp', title: t('An experiment (you asked for it, #248): it may change or go. What you think of it is the evidence: System → Change the app.') }, t('experiment')),
@@ -145,7 +145,7 @@ function draw(box, model) {
           const c = cov[o.id], name = label(o);
           return h('button', { class: 'body-organ' + (c?.covered || o.context ? '' : ' fog') + (selected === o.id ? ' on' : ''), 'data-organ': o.id, title: c?.covered ? name : t('{name}: not in your lessons yet', { name }),
             onclick: () => select(selected === o.id ? null : o.id, { frame: true }) },
-          h('span', { class: 'body-sw small', style: { background: colorOf(o) } }), h('span', { class: 'body-organ-name', text: name }), o.approx ? h('span', { class: 'body-approx', title: t('drawn here, approximate'), text: '≈' }) : null);
+          h('span', { class: 'body-sw small', style: { background: colorOf(o) } }), h('span', { class: 'body-organ-name', text: name }), o.approx ? h('span', { class: 'body-approx', title: o.approx === 'z-anatomy' ? t('from another model, approximate') : t('drawn here, approximate'), text: '≈' }) : null);
         }))));
     }
   }
@@ -170,7 +170,7 @@ function draw(box, model) {
       term ? h('div', { class: 'body-def' }, lk(term, 'chip chip-btn body-term'), rich(term.short, 'hl-scope')) : h('p', { class: 'muted small body-def', text: c?.covered ? t('Covered in your lessons through the terms below.') : t('Not in your lessons yet.') }),
       c?.terms.length > 1 || c?.related.length ? h('div', { class: 'chips body-terms' }, h('span', { class: 'muted small', text: term ? t('Also in your glossary:') : t('In your glossary:') }), ...c.terms.slice(1).concat(c.related).map(e => lk(e))) : null,
       skills.length ? h('div', { class: 'chips body-skills' }, ...skills) : null,
-      o.approx ? h('details', { class: 'muted small body-approx-note' }, h('summary', { text: t('Approximate: drawn here, not from the model') }), h('p', { text: t(APPROX[o.approx] || '') })) : null,
+      o.approx ? h('details', { class: 'muted small body-approx-note' }, h('summary', { text: o.approx === 'z-anatomy' ? t('Approximate: from another model, moved into this one') : t('Approximate: drawn here, not from the model') }), h('p', { text: t(APPROX[o.approx] || '') })) : null,
       h('div', { class: 'body-card-acts' }, term ? navLink(hrefTo('wiki', 'term', term.term), { class: 'btn btn-small', 'data-act': 'page', onclick: () => go('wiki', 'term', term.term) }, icon('book'), t('Open its page')) : null,
         soloBtn, h('button', { class: 'btn btn-small', 'data-act': 'frame', title: t('Turn and zoom to it'), onclick: () => v?.look(id) }, icon('search'), t('Zoom to it')))].filter(Boolean));
     card.hidden = false;
