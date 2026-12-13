@@ -119,6 +119,14 @@ list stays short enough to remember.
   varies as a range with what sets it, one you computed with its sum from known values, and say
   "contested" in a clause where it is. A wrong mechanism costs more than a wrong digit, and one
   that reaches a rubric or a grade costs most.
+- **About something they might take, the effect is half the answer.** A learner who asked, while
+  ill, what supplements and remedies do got a reading whose every trial figure matched its source,
+  checked ahead; what it lacked was the other half: the dose that worked was twice the long-term
+  upper limit, with no "for a week, then stop", and a herbal remedy containing a stimulant was
+  described without its risks. They read it as guidance for their own body, so a missing caution
+  costs more there than a soft effect size. With a dose or a remedy, give for how long, the upper
+  limit, what it adds to or blocks among what they already take, and who shouldn't; say "ask a
+  pharmacist" only where it truly turns on their own case.
 
 ### What earlier sessions showed about questions
 
