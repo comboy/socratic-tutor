@@ -1,4 +1,4 @@
-// Mesh simplification for the body model (app/anatomy.js): fewer triangles, the shape kept.
+// Mesh simplification for the body model (components/body/server/anatomy.js): fewer triangles, the shape kept.
 //
 // Edge collapse by quadric error (Garland & Heckbert 1997): every vertex carries the planes of the
 // triangles around it (weighted by their area), and the edge whose two ends can be merged into one

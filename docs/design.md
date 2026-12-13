@@ -326,14 +326,19 @@ a minimalist "modern web" page.
 
 - **The body in 3D is real anatomy, filtered to what was learned.** The learner asked for a 3D
   body "only things already covered", by system, with where each organ is (#248). So the Notebook's
-  Body tab (`web/js/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
+  Body tab (`components/body/web/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
   in colour, with the skin as a faint outline to find one's way; "Everything" adds the rest in pale
   grey (the fog of the wiki), each system switches off, and an organ, clicked in the picture or the
   list, says its name with the glossary's words and page. An organ picked stays visible through
   what is in front of it (drawn faint through it): where it sits is the point. The model is
   BodyParts3D (real, verified anatomy, CC BY 4.0, credited on the page); what it lacks and was
   drawn here (thyroid, spinal cord, the lungs' surface) is marked approximate. A message arriving
-  never redraws the picture, so a view the learner turned stays turned. Our own WebGL viewer
+  never redraws the picture, so a view the learner turned stays turned. Named views (the heart cut
+  open, where the organs sit, one system alone, a lesson's own) are one click in the list, and
+  a view is a picture, not a filter: while it is on the list is its organs, and leaving it gives
+  back the learner's own choice (#256). A lesson's `![…](body:<view>)` is a card with a link to
+  the tab at that view, not the 3D picture in the message: one picture holds ~1M triangles in
+  the graphics card, and a conversation with a view every few messages would hold dozens. Our own WebGL viewer
   (`body3d.js`), not three.js: a few hundred lines do all it needs, where three.js is 700 KB more
   for a phone to load. The model is detailed (about a million triangles, 7.5 MB sent once and
   cached; the learner asked for more detail, #258), simplified by quadric error so it stays smooth.

@@ -13,6 +13,13 @@ history has the details.
   with the organs your lessons covered in colour. Turn systems on and off, show everything, turn
   it around, and click an organ for its name and glossary page. The background runs keep it up to
   date, so the tutor isn't bothered with it.
+- **Views of the body, one click each.** The Body tab lists views: the heart cut open, where the
+  organs sit (front, side, back), the chest cut across, and "only" on each system, so the heart
+  and its vessels no longer mean switching everything else off. Views made for your lessons come
+  first, and the tutor can put one in a lesson: a card with "Look at it in 3D" that opens the tab
+  at that view.
+- **A glossary word inside a question no longer gives its answer away.** The tutor is warned when
+  a word's card, which you see on hover in the question box, says what the answer needs.
 - **A smoother, more detailed body.** About five times the triangles, simplified in a way that
   keeps each organ's shape: no more blocky facets or holes in thin walls such as the heart's.
 - **Tables in lessons say what they compare.** The tutor is asked to give a table a line saying

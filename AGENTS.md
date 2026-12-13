@@ -76,13 +76,17 @@ Code and personal data are kept apart so the code can be shared:
   before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a message as the
   tutor reads it, drawings folded to a line (`reading.js`: `show`, `recent`, `resume`), a
   read-only copy of the learning to show someone, as plain files (`readonly.js`,
-  `bin/learn readonly`), the commands' client to the local server (`client.js`), the body in 3D,
-  built from BodyParts3D, and which organs a topic covered (`anatomy.js`, its meshes simplified by
-  `simplify.js`, with `web/js/anatomy.js`, `body.js`, `body3d.js`). No
-  dependencies.
+  `bin/learn readonly`), the commands' client to the local server (`client.js`), what a component
+  may use of the app and the list of components (`host.js`, `components.js`). No dependencies.
 - `web/`: the UI, plain ES modules with no build step; d3, marked and KaTeX vendored in
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
   visuals prepared ahead per topic, `app/visuals.js`, `docs/visuals.md`).
+- `components/`: reusable pieces other tutors and courses could use, one self-contained folder each
+  (its server side, its browser side, its README), reaching the app only through `app/host.js` and
+  `web/js/host.js`, so a folder can move to a repo of its own (`components/README.md`; the
+  learner's decision 13 on #256). Today `components/body/`: the body in 3D from BodyParts3D, the
+  Notebook's Body tab, its views and `![…](body:…)` in lessons. What a course makes with a
+  component stays in the topic's folder in `data/`, its downloads in `data/cache/`.
 - `CHANGELOG.md`: what changed in the app, a week at a time, in plain words for the people using it
   (shown in the app, System → What's new); the maintenance run adds to it.
 - `docs/`: protocol, method, bootstrap, formats, design, roadmap, job prompts, setup, and

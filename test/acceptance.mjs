@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -969,6 +969,30 @@ async function main() {
       // doctor with the fake tutor: the agent checks are skipped, Node and git must pass
       const doc = run('doctor');
       assert(doc.status === 0 && /✓ Node 22\+/.test(doc.stdout) && /✓ git/.test(doc.stdout) && /Chrome \(tests only\)/.test(doc.stdout) && /All set/.test(doc.stdout), doc.stdout + doc.stderr);
+    } finally { fs.rmSync(H, { recursive: true, force: true }); }
+  });
+  // #260: a term's card shows on hover inside the question box; one that says the box's rubric gives the answer away
+  await test('a glossary card linked from an open question box that repeats its rubric is warned about, by term add and by post (#260)', async () => {
+    const H = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-card-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(H, 'topics'), { recursive: true });
+    const env = { ...ENV, LEARN_HOME: H, LEARN_PORT: SPARE[206] };
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, ...a], { env, input, encoding: 'utf8' });
+    try {
+      let r = run('About the virus.\n\n:::question\n**Hepatitis B** is a virus that lives inside liver cells and barely harms them. Yet the liver gets inflamed. Where does that damage come from?\n:::', 'post', '--topic', 'cells',
+        '--expect', 'Killer T cells recognise the infected liver cells and destroy them by programmed cell death: the immune response, not the virus. Wrong: antibodies attacking the cells.');
+      assert(r.status === 0, 'the question: ' + r.stderr);
+      // a card that says the answer: warned (it is added all the same: the tutor rewords it)
+      r = run('', 'term', 'add', 'cells', 'hepatitis B', '--short', 'A liver virus: the damage comes from killer T cells that recognise the infected cells and destroy them; the immune response, not the virus, does the harm.');
+      assert(r.status === 0 && /warning: the card of "hepatitis B", linked from the open question box of [\d.-]+, repeats its rubric's words \([^)]*killer[^)]*\)/.test(r.stderr), 'term add: ' + r.stderr);
+      // one that says what the box says, or nothing of the rubric: not warned
+      r = run('', 'term', 'add', 'cells', 'liver', '--short', 'The large organ under the right ribs that stores sugar and makes bile.');
+      assert(r.status === 0 && !/warning: the card/.test(r.stderr), 'a harmless card warned: ' + r.stderr);
+      // post: the new box links a term whose card says the new rubric
+      run('', 'term', 'add', 'cells', 'killer T cell', '--short', 'A lymphocyte that reads virus pieces held in MHC cups on the surface of a cell, and makes that cell die.');
+      r = run('Next.\n\n:::question\nWhat does a killer T cell look for on an infected cell?\n:::', 'post', '--topic', 'cells', '--expect', 'Pieces of virus proteins held out in MHC cups on the surface of the infected cell.');
+      assert(r.status === 0 && /warning: the card of "killer T cell", linked from this message's question box, repeats its rubric's words/.test(r.stderr), 'post: ' + r.status + ' ' + r.stderr);
+      r = run('And.\n\n:::question\nWhat does a killer T cell do once it has found one?\n:::', 'post', '--topic', 'cells', '--expect', 'It makes the cell destroy itself; the virus factory goes with it.');
+      assert(r.status === 0 && !/warning: the card/.test(r.stderr), 'a card that keeps clear of the rubric warned: ' + r.stderr);
     } finally { fs.rmSync(H, { recursive: true, force: true }); }
   });
   await test('glossary metadata: full and parts parse; entries without them are unchanged', async () => {
@@ -2860,7 +2884,7 @@ async function main() {
   await test('a wait that listens while the code changes hands on to a fresh wait on the new code (same stdout, one extra process however many changes); what it prints is the new code\'s', async () => {
     // a copy of the code, so changing it touches nothing else that runs
     const root = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-newcode-')), code = path.join(root, 'code'), home = path.join(root, 'home');
-    for (const d of ['bin', 'app', 'web']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
+    for (const d of ['bin', 'app', 'web', 'components']) fs.cpSync(path.join(CODE, d), path.join(code, d), { recursive: true });
     fs.cpSync(path.join(HOME, 'topics'), path.join(home, 'topics'), { recursive: true });
     const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[344] };
     delete cenv.LEARN_SESSION;
@@ -9186,11 +9210,11 @@ async function main() {
   });
 
   console.log('\nBody (3D)');
-  // The model's simplifier (app/simplify.js): edge collapse by quadric error. Until #258 it was vertex
+  // The model's simplifier (components/body/server/simplify.js): edge collapse by quadric error. Until #258 it was vertex
   // clustering on a grid, which made stair steps and, where a wall is thinner than a grid cell (the
   // ventricles), let the inner and outer surfaces fall into each other and leave holes.
   await test('Body: the simplifier keeps the shape: a thin shell stays two closed surfaces, a sheet keeps its border, seams are welded (#258)', async () => {
-    const { simplify, weld } = require(path.join(CODE, 'app', 'simplify.js'));
+    const { simplify, weld } = require(path.join(CODE, 'components', 'body', 'server', 'simplify.js'));
     // a sphere of radius r as rings, facing out (or in)
     const sphere = (r, rings, seg, inward = false, base = 0) => {
       const pos = [0, 0, r], tri = [];
@@ -9246,7 +9270,7 @@ async function main() {
   // whole fan, so the work grew as the square (32,000 triangles took 52 s; a file within the limits,
   // hours). A star-shaped flat fan: its centre's edges are the cheapest and each is refused (a fold).
   await test('Body: the simplifier is not slowed to a halt by a vertex with a huge fan of triangles', async () => {
-    const { simplify } = require(path.join(CODE, 'app', 'simplify.js'));
+    const { simplify } = require(path.join(CODE, 'components', 'body', 'server', 'simplify.js'));
     const N = 60000, pos = [0, 0, 0], tri = [];
     for (let i = 0; i < N; i++) { const a = 2 * Math.PI * i / N, r = i % 2 ? 100 : 30; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0); }
     for (let i = 0; i < N; i++) tri.push(0, 1 + i, 1 + (i + 1) % N);
@@ -9254,7 +9278,7 @@ async function main() {
     assert(ms < 20000 && s.tri.length / 3 <= 100, `${N} triangles to ${s.tri.length / 3} in ${ms} ms`);
   });
 
-  // Notebook → Body (web/js/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
+  // Notebook → Body (components/body/web/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
   // BodyParts3D (a zip of a few boxes and its parts lists, written here: no test fetches anything),
   // in a home of its own with one topic about the body.
   await test('Body: anatomy fetch builds the model from the source, status and init per topic, the page draws and filters it', async () => {
@@ -9300,6 +9324,11 @@ async function main() {
     try {
       await srv.up(() => fetch(`http://localhost:${SPARE[205]}/api/ping`).then(r => r.ok).catch(() => false), 'body server');
       const B = `http://localhost:${SPARE[205]}`;
+      // a component's browser files are served from its web/ and nothing else of its folder (components/README.md)
+      const raw = p => new Promise(res => http.get({ host: '127.0.0.1', port: SPARE[205], path: p }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res({ status: r.statusCode, body: b })); }));
+      assert((await raw('/components/body/web/body3d.js')).body.includes('createViewer'), 'the component\'s browser file');
+      for (const p of ['/components/body/component.js', '/components/body/server/anatomy.js', '/components/body/web/%2e%2e/server/anatomy.js', '/components/body/web/..%2fcomponent.js', '/components/nothing/web/x.js'])
+        assert((await raw(p)).status === 404, 'served: ' + p);
       // before the fetch: no model, the page says how to get it; no anatomy.json, no Body tab
       assert((await fetch(B + '/anatomy/body.json')).status === 404, 'a model before the fetch');
       assert(/not fetched yet/.test(blearn('anatomy', 'status')), 'status before the fetch');
@@ -9315,7 +9344,7 @@ async function main() {
       assert(/wrote \d+ organs/.test(out), 'fetch: ' + out);
       assert(!fs.existsSync(path.join(path.dirname(src), 'escape.obj')) && !fs.existsSync(path.join(bhome, '..', 'escape.obj')), 'an entry outside its folder was written');
       // what the part files inflate to, all together, is capped (one is capped by itself): a source that is a zip bomb stops
-      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'app', 'anatomy.js'))});
+      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'components', 'body', 'server', 'anatomy.js'))});
         (async () => { const s = await A.opener(${JSON.stringify(src)}, A.ZIP), ix = await A.zipIndex(s);
           try { await A.zipRead(s, ix, null, { max: 600 }); console.log('read it all'); } catch (e) { console.log(e.message); } finally { s.close(); } })()`], { env: benv, encoding: 'utf8' });
       assert(/more than \d+ MB uncompressed/.test(bomb), 'the cap on all the part files: ' + bomb);
@@ -9401,6 +9430,64 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-mode [data-mode="all"]').classList.contains('on') && [...document.querySelectorAll('.body-organ')].some(b => b.dataset.organ === 'spleen' && !b.classList.contains('fog'))`, { timeout: 6000 });
       assert(await page.eval(`window.__bodyCanvas === document.querySelector('.body-canvas')`), 'the picture was rebuilt for a glossary change');
       await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(200);
+      // ---- views (#256): the topic's own (anatomy.json "views", linked to a skill), the ready-made ones, "only" on a system
+      const withViews = { ...links, views: [{ id: 'kidneys-back', name: 'Where the kidneys sit', skills: ['1.2'], show: ['kidneys', 'spine'], faint: ['rib-cage'], hl: ['kidney-left', 'kidney-right'], from: 'back' }] };
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(withViews));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(!st.problems.length, 'a good view reported: ' + st.problems);
+      assert(/kidneys-back\s+Where the kidneys sit\s+\[skill 1\.2\]/.test(blearn('anatomy', 'views', 'body')) && /heart-inside/.test(blearn('anatomy', 'views', 'body')), 'anatomy views');
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...links, views: [{ id: 'bad view', show: ['nowhere'], skills: ['9'] }] }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      for (const w of [/lowercase letters/, /no name/, /no organ or system "nowhere"/, /no skill 9/]) assert(st.problems.some(p => w.test(p)), `bad view: ${w} not in ${st.problems}`);
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(withViews));
+      // the tab offers the topic's view first (it follows the file without a reload), the ready-made ones after
+      await page.waitFor(`!!document.querySelector('.body-view[data-view="kidneys-back"]')`, { timeout: 6000 });
+      const offered = await page.eval(`[...document.querySelectorAll('.body-view')].map(b => b.dataset.view)`);
+      assert(offered[0] === 'kidneys-back' && offered.includes('heart-inside') && offered.includes('organs-side'), 'views offered: ' + offered);
+      assert(await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').getAttribute('href')`) === '#/body/notebook/body/kidneys-back', 'a view is a real link');
+      // one click: just that view; its address; its name over the picture; the list is its organs; the learner's own choice is not shown as on
+      await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').click()`); await sleep(500);
+      const inView = await page.eval(`({ hash: location.hash, bar: document.querySelector('.body-viewbar:not([hidden])')?.innerText || '', rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ), mode: document.querySelectorAll('.body-mode .on').length, on: document.querySelector('.body-view.on')?.dataset.view })`);
+      assert(inView.hash === '#/body/notebook/body/kidneys-back' && /Where the kidneys sit/.test(inView.bar) && /not in this model/.test(inView.bar) && inView.on === 'kidneys-back' && !inView.mode, 'in the view: ' + JSON.stringify(inView));
+      assert(inView.rows.includes('kidney-left') && inView.rows.includes('kidney-right') && !inView.rows.includes('stomach') && !inView.rows.includes('spleen'), 'the view\'s organs: ' + inView.rows);
+      assert(await drawn() > 0, 'nothing drawn in the view');
+      await page.shot('body-view');
+      // leaving it gives back the learner's own choice (everything, as they left it)
+      await page.eval(`document.querySelector('[data-act="leave-view"]').click()`); await sleep(400);
+      const left = await page.eval(`({ hash: location.hash, bar: !document.querySelector('.body-viewbar').hidden, all: document.querySelector('.body-mode [data-mode="all"]').classList.contains('on'), rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ) })`);
+      assert(left.hash === '#/body/notebook/body' && !left.bar && left.all && left.rows.includes('stomach'), 'left the view: ' + JSON.stringify(left));
+      // "only" on a system: that system and nothing else (what the learner did by switching everything else off)
+      await page.eval(`document.querySelector('[data-only="heart"]').click()`); await sleep(400);
+      const only = await page.eval(`({ hash: location.hash, rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ) })`);
+      assert(only.hash === '#/body/notebook/body/heart' && only.rows.includes('ventricles') && !only.rows.includes('stomach') && !only.rows.includes('kidney-left'), 'only the heart: ' + JSON.stringify(only));
+      // a cut: from the side, the ventricles with their front half cut away are half as wide on screen
+      const red = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), w = c.width, row = new Uint8Array(4 * w); g.readPixels(0, Math.floor(c.height / 2), w, 1, g.RGBA, g.UNSIGNED_BYTE, row);
+        let n = 0; for (let i = 0; i < w; i++) if (row[4 * i] - row[4 * i + 1] > 40) n++; return n; })()`);
+      await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('?show=ventricles&from=left')}`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
+      const whole = await red();
+      await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('?show=ventricles&from=left&cut=front')}`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
+      const halved = await red();
+      assert(whole > 40 && halved > whole * 0.3 && halved < whole * 0.7, `the cut: ${whole} red pixels across the middle, ${halved} with the front half cut away`);
+      // ---- a view in a lesson: ![caption](body:<view>), checked by post, drawn as a card that opens the tab at the view
+      const post = (text, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'body', ...a], { env: benv, input: text, encoding: 'utf8' });
+      let pr = post('Look where they sit:\n\n![Where the kidneys sit](body:nowhere)\n');
+      assert(pr.status !== 0 && /error: link body:nowhere: no view or organ "nowhere"/.test(pr.stderr), 'an unknown view posted: ' + pr.stderr);
+      pr = post('Look:\n\nsee [this](body:kidneys-back)\n');
+      assert(pr.status !== 0 && /written as a link/.test(pr.stderr), 'a body: link posted: ' + pr.stderr);
+      pr = post('Look where they sit, against the back wall:\n\n![Where the kidneys sit](body:kidneys-back?hl=kidney-left,gizzard)\n\nAnd the heart, opened:\n\n![](body:heart-inside)\n');
+      assert(pr.status === 0 && /warning: link body:kidneys-back\?hl=kidney-left,gizzard: hl: no organ or system "gizzard"/.test(pr.stderr), 'posted with a warning: ' + pr.status + ' ' + pr.stderr);
+      await page.nav(`${B}/#/body/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-embed-card').length === 2`, { timeout: 6000 });
+      const cards = await page.eval(`[...document.querySelectorAll('.body-embed')].map(e => ({ name: e.querySelector('.body-embed-name')?.textContent, organs: e.querySelector('.body-embed-organs')?.innerText, href: e.querySelector('[data-act="open-view"]')?.getAttribute('href') }))`);
+      assert(cards[0].name === 'Where the kidneys sit' && /Left kidney/.test(cards[0].organs) && !/Right kidney/.test(cards[0].organs) && cards[0].href === '#/body/notebook/body/' + encodeURIComponent('kidneys-back?hl=kidney-left,gizzard'), 'the card: ' + JSON.stringify(cards[0]));
+      assert(cards[1].name === 'The heart cut open, from the front' && /Ventricles/.test(cards[1].organs), 'a card with no caption takes the view\'s name: ' + JSON.stringify(cards[1]));
+      await page.shot('body-embed');
+      await page.eval(`document.querySelector('.body-embed [data-act="open-view"]').click()`);
+      await page.waitFor(`location.hash.startsWith('#/body/notebook/body/') && /Where the kidneys sit/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
       // the browser takes the GPU back (a phone short of memory): the picture says so, and comes back drawn when it is given back
       await page.eval(`(() => { const c = document.querySelector('.body-canvas'); window.__lostCanvas = c; window.__lose = c.getContext('webgl').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()`);
       await page.waitFor(`!!document.querySelector('.body-stage .body-lost')`, { timeout: 4000 });

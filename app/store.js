@@ -116,7 +116,7 @@ function ensureHome() {
 // photo of a lab sheet is health data, and the learner chose to keep them out (feedback, 2026-12-03).
 const GITIGNORE = 'state/\ncache/\n.DS_Store\ntopics/*/uploads/\n';
 const UPLOADS_IGNORE = 'topics/*/uploads/';
-// A line in the data home's .gitignore, added once: cache/ (the body model, app/anatomy.js) is
+// A line in the data home's .gitignore, added once: cache/ (the body model, components/body/server/anatomy.js) is
 // downloaded, not learning data.
 function ignoreLine(line) {
   const gi = path.join(ROOT, '.gitignore'), g = readText(gi, '');

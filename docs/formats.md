@@ -254,6 +254,25 @@ controls: ask what comes next), `text=0` (no captions), `hl=key,key`, and the vi
 `bin/learn visuals` lists them, `visuals find <words>` searches, `resume` shows the ones for where
 the lesson is. Works the same in term and wiki pages. Everything else: `docs/visuals.md`.
 
+**The body in 3D**: `![The kidneys against the back wall](body:organs-back)`, on its own line, in a
+topic with the Notebook's Body tab (an `anatomy.json`, below). It shows a card with the caption
+and the organs the view brings forward, and "Look at it in 3D", which opens the Body tab at that
+view; Back returns to the paragraph. Not the 3D picture itself in the message: the model is ~18 MB
+and a million triangles, each picture holds its own copy in the graphics card's memory (a page
+gets about sixteen, a phone fewer), and the tab keeps one loaded while the learner moves between
+views. What follows `body:` is a view's id: the topic's own (`anatomy.json` `views`), a
+ready-made one (`heart-inside`, `heart-outside`, `organs-front`, `organs-side`, `organs-back`,
+`chest-across`), a system's (`heart`, `lungs`, `gut`, `kidneys`, `nerves`, `glands`, `immune`,
+`skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
+takes changes for this once after `?`: `hl=` (these in colour, the rest of the view pale),
+`show=`, `faint=` (pale, for where things are), `frame=` (what the camera fits), `from=`
+(`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
+that half cut away to see inside); with no id, `show=` says it all
+(`body:?show=kidneys,spine&faint=rib-cage&from=back`). Organ and system ids:
+`bin/learn anatomy organs`; the views: `bin/learn anatomy views`. `post` refuses a view that
+doesn't exist or a topic without a Body tab, and warns about an organ it doesn't know (left out
+of the picture: a model without it draws the rest).
+
 **Visualizations**: fenced block with language `viz <type>`, whose body is a JS object
 literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 
@@ -838,7 +857,7 @@ tutor taking over doesn't miss what the learner asked for two messages ago.)
 
 ### anatomy.json (optional): the topic's organs in the 3D body
 
-Its presence gives the topic the Notebook's Body tab (web/js/body.js), the human body in 3D with
+Its presence gives the topic the Notebook's Body tab (components/body/), the human body in 3D with
 the organs the lessons covered in colour. Kept by the maintenance run, never the tutor (feedback
 #248); `bin/learn anatomy init <topic>` writes the first one, `bin/learn anatomy status` checks it,
 and `bin/learn check` warns about a link that leads nowhere.
@@ -847,15 +866,26 @@ and `bin/learn check` warns about a link that leads nowhere.
 {
   "terms": { "kidney-left": ["kidney tubule"], "lung-right": ["gas exchange"] },
   "skills": { "ventricles": ["2.1"], "thyroid": ["6.2"] },
-  "seen": ["aorta", "liver"]
+  "seen": ["aorta", "liver"],
+  "views": [
+    { "id": "two-loops-heart", "name": "The heart's two sides, opened", "skills": ["2.1"],
+      "show": ["heart"], "hl": ["left-atrium", "ventricles", "mitral-valve", "aortic-valve"],
+      "frame": ["left-atrium", "right-atrium", "ventricles"], "from": "front", "cut": "front",
+      "note": "The left side in colour: lungs to body." }
+  ]
 }
 ```
 
 An organ is covered when the glossary has a term for it or for something in it (the names in
-`web/js/anatomy.js`, matched like any lookup: term, alias or native name), when `terms` links a
+`components/body/web/anatomy.js`, matched like any lookup: term, alias or native name), when `terms` links a
 glossary term to it, or when a skill `skills` links to it is at level 1 or more. Organ ids:
 `bin/learn anatomy organs`. `seen`: the organs a run has reported already (`status --mark`), so
-the next one says what is new. The model itself is not in the topic: it is built into the data
+the next one says what is new. `views`: pictures made for this topic's lessons, offered first in
+the Body tab ("Made for your lessons", with the skill's level) and named in a lesson as
+`![…](body:<id>)` (above, "The body in 3D", for what each key does; organs and systems by id, so
+an organ a newer model adds slots in). A view needs an `id` (lowercase, digits, dashes), a `name`
+the learner reads and something to `show`; `skills` links it to the lesson it is for.
+`anatomy status` and `check` report a view that names an unknown organ, system or skill. The model itself is not in the topic: it is built into the data
 home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0).
 
 ### tags.json (optional)

@@ -1,4 +1,4 @@
-// A small WebGL viewer for the body model (app/anatomy.js writes it, web/js/body.js shows it): organs
+// A small WebGL viewer for the body model (components/body/server/anatomy.js writes it, components/body/web/body.js shows it): organs
 // as shaded meshes, orbit / zoom / pan with mouse, wheel and fingers, and picking (which organ is
 // under the pointer, from a second render where each organ is drawn in a colour that is its number).
 // No library: the model is about a million triangles in one coordinate frame, and this is all it
@@ -8,6 +8,9 @@
 //   meta: body.json; buffer: body.bin as an ArrayBuffer
 //   viewer.set(id, { mode: 'full' | 'fog' | 'ghost' | 'hidden', color: '#rrggbb' })
 //   viewer.select(id | null), viewer.look(name | organ id), viewer.onPick(fn(id, ev)), viewer.onHover(fn(id, x, y))
+//   viewer.angle(yaw, pitch) (radians; 0, 0: from the front), viewer.fitTo(ids)
+//   viewer.cut(side | null, ids): the half on that side ('front', 'back', 'left', 'right', 'top',
+//     'bottom') cut away, through the middle of those organs (all of them when none), to see inside
 //   viewer.onLost(fn, fnRestored): the browser took the GPU back / gave it back (draw anew then)
 //   viewer.render(), viewer.destroy()
 // Coordinates are BodyParts3D's: millimetres, +z up, -y the front of the body, +x the body's left.
@@ -24,8 +27,9 @@ void main() {
 const FS = `
 precision mediump float;
 varying vec3 vNor; varying vec3 vPos;
-uniform vec4 uColor; uniform vec3 uEye; uniform float uRim; uniform float uLift;
+uniform vec4 uColor; uniform vec3 uEye; uniform float uRim; uniform float uLift; uniform vec4 uClip;
 void main() {
+  if (dot(vPos, uClip.xyz) > uClip.w) discard;
   vec3 n = normalize(vNor);
   vec3 v = normalize(uEye - vPos);
   if (dot(n, v) < 0.0) n = -n;
@@ -41,8 +45,9 @@ void main() {
 }`;
 const PICK_FS = `
 precision mediump float;
-uniform vec4 uColor;
-void main() { gl_FragColor = uColor; }`;
+varying vec3 vPos;
+uniform vec4 uColor; uniform vec4 uClip;
+void main() { if (dot(vPos, uClip.xyz) > uClip.w) discard; gl_FragColor = uColor; }`;
 
 // ---- 4×4 matrices, column-major as WebGL wants them
 const mul = (a, b) => { const o = new Float32Array(16); for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++) { let s = 0; for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k]; o[c * 4 + r] = s; } return o; };
@@ -78,7 +83,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aNor');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}; for (const n of ['uMVP', 'uMin', 'uSpan', 'uColor', 'uEye', 'uRim', 'uLift']) u[n] = gl.getUniformLocation(p, n);
+    const u = {}; for (const n of ['uMVP', 'uMin', 'uSpan', 'uColor', 'uEye', 'uRim', 'uLift', 'uClip']) u[n] = gl.getUniformLocation(p, n);
     return { p, u };
   };
   const shade = prog(VS, FS), pick = prog(VS, PICK_FS);
@@ -112,6 +117,8 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   const cam = { yaw: 0, pitch: 0.08, dist: 2400, target: [(box[0] + box[3]) / 2, (box[1] + box[4]) / 2, (box[2] + box[5]) / 2], fov: 0.5 };
   const home = { ...cam, target: [...cam.target] };
   let selected = null, hovered = null, raf = 0, dead = false;
+  // the cut: what lies where dot(p, n) > d is not drawn (and can't be picked); none: nothing is
+  let clip = [0, 0, 0, 1];
   const eye = () => { const c = Math.cos(cam.pitch); return [cam.target[0] + cam.dist * Math.sin(cam.yaw) * c, cam.target[1] - cam.dist * Math.cos(cam.yaw) * c, cam.target[2] + cam.dist * Math.sin(cam.pitch)]; };
   const size = () => { const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2); return [Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr)), r]; };
   // fit the whole body (or a box) in the window
@@ -145,7 +152,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(shade.p);
-    gl.uniformMatrix4fv(shade.u.uMVP, false, mvp); gl.uniform3fv(shade.u.uMin, min); gl.uniform3fv(shade.u.uSpan, span); gl.uniform3fv(shade.u.uEye, e);
+    gl.uniformMatrix4fv(shade.u.uMVP, false, mvp); gl.uniform3fv(shade.u.uMin, min); gl.uniform3fv(shade.u.uSpan, span); gl.uniform3fv(shade.u.uEye, e); gl.uniform4fv(shade.u.uClip, clip);
     const solo = selected && byId.get(selected)?.solo;
     const look = o => {
       if (o.mode === 'hidden' || (solo && o.id !== selected && o.mode !== 'ghost')) return null;
@@ -199,7 +206,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(pick.p);
-    gl.uniformMatrix4fv(pick.u.uMVP, false, mvp); gl.uniform3fv(pick.u.uMin, min); gl.uniform3fv(pick.u.uSpan, span);
+    gl.uniformMatrix4fv(pick.u.uMVP, false, mvp); gl.uniform3fv(pick.u.uMin, min); gl.uniform3fv(pick.u.uSpan, span); gl.uniform4fv(pick.u.uClip, clip);
     const solo = selected && byId.get(selected)?.solo;
     for (const o of organs) {
       // what is drawn solid can be picked; a ghost (the skin) only where nothing else is
@@ -269,6 +276,11 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   canvas.addEventListener('webglcontextrestored', () => { if (onRestored && canvas.isConnected) onRestored(); });
   fit(box, false); Object.assign(home, { ...cam, target: [...cam.target] });
 
+  // the box around these organs (those of them in the model), or null
+  function boxOf(ids) {
+    const bs = (ids || []).map(id => byId.get(id)?.box).filter(Boolean); if (!bs.length) return null;
+    return [0, 1, 2].map(k => Math.min(...bs.map(b => b[k]))).concat([3, 4, 5].map(k => Math.max(...bs.map(b => b[k]))));
+  }
   // where an organ is on screen (for a label): [x, y] in CSS pixels, or null behind the camera
   function project(id) {
     const o = byId.get(id); if (!o) return null;
@@ -290,8 +302,16 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
       render();
     },
     fitTo(ids) {
-      const bs = ids.map(id => byId.get(id)?.box).filter(Boolean); if (!bs.length) return;
-      fit([0, 1, 2].map(k => Math.min(...bs.map(b => b[k]))).concat([3, 4, 5].map(k => Math.max(...bs.map(b => b[k])))));
+      const b = boxOf(ids); if (!b) return;
+      fit(b);
+      render();
+    },
+    angle(yaw, pitch) { cam.yaw = yaw; cam.pitch = Math.max(-1.5, Math.min(1.5, pitch)); render(); },
+    cut(side, ids = []) {
+      const b = boxOf(ids) || box, c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
+      // (-y is the front of the body, +x its left, +z up)
+      const n = { front: [0, -1, 0], back: [0, 1, 0], left: [1, 0, 0], right: [-1, 0, 0], top: [0, 0, 1], bottom: [0, 0, -1] }[side];
+      clip = n ? [...n, dot(n, c)] : [0, 0, 0, 1];
       render();
     },
     // what 'home' (the Whole body button's view, and the one it opened on) is: the view as it is now

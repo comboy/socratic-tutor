@@ -9,7 +9,7 @@ import learn from './pl/learn.js';
 import panels from './pl/panels.js';
 import wiki from './pl/wiki.js';
 import system from './pl/system.js';
-import body from './pl/body.js';
 
-const parts = [shell, app, learn, panels, wiki, system, body];
+// (a component's words are in its own folder, components/<name>/web/i18n/, added by it: i18n.js addWords)
+const parts = [shell, app, learn, panels, wiki, system];
 export default { ...Object.assign({}, ...parts), __patterns: parts.flatMap(p => p.__patterns || []) };

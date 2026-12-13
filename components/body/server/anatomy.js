@@ -1,4 +1,4 @@
-// The body in 3D (Notebook → Body, web/js/body.js): `bin/learn anatomy fetch` builds a small model
+// The body in 3D (Notebook → Body, components/body/web/body.js): `bin/learn anatomy fetch` builds a small model
 // of the organs from BodyParts3D, and `bin/learn anatomy status` says which organs a topic's lessons
 // have covered. The model is not in the code repo (the source is 140 MB; what is built is ~10 MB, about
 // a million triangles): it is fetched on demand into the data home's cache/ (gitignored), with its
@@ -10,7 +10,7 @@
 // 2025-02 (https://dbarchive.biosciencedbc.jp/en/bodyparts3d/lic.html). Its zip of OBJ files is
 // read over HTTP ranges, so only the parts the catalogue names are downloaded (~40 MB, not 140).
 // What it lacks (the thyroid gland, the spinal cord, the lungs' outer surface) is drawn here from its neighbours,
-// marked "approximate" (web/js/anatomy.js says how each was placed).
+// marked "approximate" (components/body/web/anatomy.js says how each was placed).
 //
 // Downloads are untrusted: they land in their own empty folder, every number is checked before it
 // is used, sizes are capped, and nothing in them is run. What the browser gets is our own binary
@@ -19,7 +19,7 @@
 const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
-const S = require('./store');
+const H = require('../../../app/host');   // the app, as a component sees it (components/README.md)
 const { simplify } = require('./simplify');
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
@@ -39,14 +39,14 @@ const MAX_FILE = 30e6, MAX_VERTS = 2e6;   // one OBJ inside the zip; anything bi
 // come to 218 MB (2026-12-11; the biggest 14.5 MB), so a source that inflates to more is not it
 const MAX_TOTAL = 1e9;
 
-// how many triangles an organ keeps: its `budget` in web/js/anatomy.js (the organs' shares, as they
+// how many triangles an organ keeps: its `budget` in components/body/web/anatomy.js (the organs' shares, as they
 // were set for a 200,000-triangle body) times this. 6 makes about a million triangles, ~10 MB (7.5 MB
 // as sent, gzipped); the learner asked for more detail (#258, 2026-12-11), and a GPU draws that
 // easily. An organ whose source has fewer keeps all of its own.
 const DETAIL = 6;
 const budgetOf = o => Math.round((o.budget || 2000) * DETAIL);
 
-const cacheDir = () => path.join(S.ROOT, 'cache', 'anatomy');
+const cacheDir = () => H.cacheDir('anatomy');
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
 
 // ---------------------------------------------------------------- reading the source: HTTP ranges or a local folder
@@ -346,7 +346,7 @@ function transformed(m, T) {
 
 // ---------------------------------------------------------------- the build
 // The parts lists say which FMA concepts each part file belongs to; each organ takes the parts whose
-// concepts match it (web/js/anatomy.js ORGANS), the first organ first.
+// concepts match it (components/body/web/anatomy.js ORGANS), the first organ first.
 function assign(lists, ORGANS) {
   const concepts = new Map();
   for (const text of lists) for (const line of text.split('\n').slice(1)) {
@@ -364,7 +364,7 @@ function assign(lists, ORGANS) {
   return by;
 }
 async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
-  const C = require('../web/js/anatomy.js');
+  const C = require('../web/anatomy.js');
   const t0 = Date.now();
   log(`reading the parts lists from ${from}`);
   const lists = await Promise.all(LISTS.map(n => getText(from, n)));
@@ -426,21 +426,21 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   return r;
 }
 // the built model's description, or null
-function model() { return S.readJSON(path.join(cacheDir(), 'body.json'), null); }
+function model() { return H.readJSON(path.join(cacheDir(), 'body.json'), null); }
 
 // ---------------------------------------------------------------- a topic's organs
-const linksPath = slug => path.join(S.topicDir(slug), 'anatomy.json');
+const linksPath = slug => path.join(H.topicDir(slug), 'anatomy.json');
 function topicState(slug) {
-  const C = require('../web/js/anatomy.js');
-  const meta = S.loadTopicMeta(slug), glossary = S.readGlossary(slug);
+  const C = require('../web/anatomy.js');
+  const meta = H.topicMeta(slug), glossary = H.glossary(slug);
   // a skill's level as the page reckons it (web/js/util.js levelOf): a skill with children is the
   // mean of theirs, so a link to a chapter counts the same here and in the Body tab
   const avg = s => (s.children?.length ? s.children.reduce((a, c) => a + avg(c), 0) / s.children.length : Number(s.level || 0));
-  const levelOf = id => { const s = S.findSkill(meta, id); return s ? avg(s) : null; };
+  const levelOf = id => { const s = H.findSkill(meta, id); return s ? avg(s) : null; };
   let links = null, problems = [];
   const has = fs.existsSync(linksPath(slug));   // (one that doesn't parse is there all the same: its problem says so)
   if (has) { try { links = JSON.parse(fs.readFileSync(linksPath(slug), 'utf8')); } catch (e) { problems.push(`anatomy.json: ${e.message}`); } }
-  problems = problems.concat(C.linkProblems(links, glossary, id => !!S.findSkill(meta, id)));
+  problems = problems.concat(C.linkProblems(links, glossary, id => !!H.findSkill(meta, id)));
   const cov = C.coverage(glossary, levelOf, links);
   const covered = C.ORGANS.filter(o => cov[o.id].covered && !o.context).map(o => o.id);
   const seen = new Set(Array.isArray(links?.seen) ? links.seen : []);
@@ -453,16 +453,16 @@ function topicState(slug) {
 // anatomy.json for a topic that has none: links from its map's nodes whose label names an organ
 // ("Lungs" with skill 2.5 -> both lungs), so its skills count too; the rest is the maintenance run's to add
 function init(slug) {
-  const C = require('../web/js/anatomy.js');
+  const C = require('../web/anatomy.js');
   if (fs.existsSync(linksPath(slug))) throw new Error(`${slug} has an anatomy.json already`);
-  const map = S.readJSON(path.join(S.topicDir(slug), 'map.json'), null), skills = {};
+  const map = H.readJSON(path.join(H.topicDir(slug), 'map.json'), null), skills = {};
   const sing = w => w.toLowerCase().trim().replace(/s$/, '');
   for (const n of map?.nodes || []) {
     if (!n.skill || !n.label) continue;
     for (const o of C.ORGANS) if ([...(o.names || []), o.name].some(x => sing(x) === sing(n.label))) (skills[o.id] ||= []).includes(String(n.skill)) || skills[o.id].push(String(n.skill));
   }
   const links = { terms: {}, skills, seen: [] };
-  S.writeJSON(linksPath(slug), links);
+  H.writeJSON(linksPath(slug), links);
   return links;
 }
 function mark(slug) {
@@ -470,7 +470,7 @@ function mark(slug) {
   if (!st.has) throw new Error(`${slug} has no anatomy.json (bin/learn anatomy init ${slug})`);
   if (!st.links || typeof st.links !== 'object' || Array.isArray(st.links)) throw new Error(`${slug}/anatomy.json: ${st.problems.join('; ') || 'not an object'}`);
   st.links.seen = [...new Set([...(Array.isArray(st.links.seen) ? st.links.seen : []), ...st.covered])];
-  S.writeJSON(linksPath(slug), st.links);
+  H.writeJSON(linksPath(slug), st.links);
   return st.fresh;
 }
 
