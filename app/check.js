@@ -767,14 +767,18 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   const n = boxes.length + 1, idf = w => Math.log((n + 1) / ((df.get(w) || 0) + 1)), mass = ws => ws.reduce((a, w) => a + idf(w), 0);
   const stemMass = mass([...mine.stem]) || 1, ideaMass = mass([...mine.idea]) || 1, skills = (msg.skills || []).map(String);
   const at = Date.parse(msg.ts || new Date().toISOString());
-  const hits = [];
+  let hits = [];
   for (const { e, p } of boxes) {
     // 3 hours from their answer, not from the box: a late answer's follow-up is the method (a re-ask after a miss)
     // ("I don't know", the app's button or the question's own option, showed nothing: with no --key
     // it waits ungraded for the tutor, and until then it read as answered, #224)
+    // A miss (wrong, partial, I don't know) is kept as evidence: once shown, it's known only until a
+    // later check misses it (a same-day pass, then a cold miss days later: asking it again is the
+    // review, feedback #262). A pass counts from 3 hours after it.
     const a = answered.get(e.id), g = grade.get(e.id);
-    if (!a || a.idk === true || (Array.isArray(a.choice) && a.choice.includes(S.CHOICE.choiceOf(e.text)?.idk))) continue;
-    if ((g && g.verdict !== 'correct') || msg.replyTo === a.id || !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
+    if (!a || msg.replyTo === a.id) continue;
+    const miss = a.idk === true || (Array.isArray(a.choice) && a.choice.includes(S.CHOICE.choiceOf(e.text)?.idk)) || (g && g.verdict !== 'correct');
+    if (!miss && !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
     const theirs = new Set([...(e.skills || []), ...(g?.skill ? [g.skill] : [])].map(String));
     const same = !theirs.size || !skills.length || skills.some(s => theirs.has(s));
     const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same ? [...mine.idea].filter(w => p.full.has(w)) : [];
@@ -783,9 +787,12 @@ function repeatedQuestion(slug, msg, { J } = {}) {
     const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - 0.5 : -1, back.length >= 4 && sScene >= 0.25 ? sBack - 0.6 : -1];
     if (Math.max(...over) < 0) continue;
     const k = over.indexOf(Math.max(...over)), how = ['scene', 'idea', 'idea'][k];
-    hits.push({ id: e.id, ts: e.ts || '', answer: a.id, verdict: g?.verdict || null, score: [sScene, sIdea, sBack][k], over: Math.max(...over), by: ['scene', 'idea', 'contain'][k],
+    hits.push({ id: e.id, ts: e.ts || '', answer: a.id, answeredAt: a.ts || '', miss: !!miss, verdict: g?.verdict || null, score: [sScene, sIdea, sBack][k], over: Math.max(...over), by: ['scene', 'idea', 'contain'][k],
       shared: [scene, idea, back][k], how, text: S.questionText(e.text) });
   }
+  // only the passes after the newest miss of the same idea: the latest evidence decides
+  const lastMiss = hits.filter(h => h.miss).reduce((t, h) => (h.answeredAt > t ? h.answeredAt : t), '');
+  hits = hits.filter(h => !h.miss && h.answeredAt > lastMiss).map(({ miss, answeredAt, ...h }) => h);
   if (!hits.length) return null;
   const best = hits.reduce((x, y) => (y.over > x.over ? y : x));
   return { ...best, others: hits.filter(h => h !== best).map(h => ({ id: h.id, ts: h.ts, verdict: h.verdict })) };

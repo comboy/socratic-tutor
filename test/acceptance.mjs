@@ -4608,6 +4608,17 @@ async function main() {
       out = lesson('On ensembles.\n\n:::question\nAn ensemble averages the answers of many separately trained models. Why is a network trained with dropout sometimes described as a cheap ensemble?\n:::', '--skill', '6.2', '--expect',
         'Every training step uses a different random subset of units, a different thinned network; switches off random units so no unit can count on any particular other unit; at test time all units on, scaled, is like averaging all those thinned networks. Wrong: it trains many full models.');
       assert(!/^asked before:/m.test(out), 'the old answer as a step in a new scene: ' + out);
+      // the same idea missed on a later cold check (partial): the latest evidence says not known, so
+      // asking it again is the review, not a repeat (#262: three queued reviews warned from same-day
+      // passes, each missed on a cold check days later)
+      fs.appendFileSync(path.join(copy, 'topics', 'demo', 'journal', '2026-01-07.jsonl'), [
+        { id: '2026-01-07.20', ts: '2026-01-07T20:00:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['6.2'], topic: 'demo', expect: 'Dropout switches off random units at every training step, so no unit can count on any particular other unit being there; each learns something useful on its own, and the network memorizes less.', text: ':::question\nWhy does a network trained with dropout do better on new data than without it?\n:::' },
+        { id: '2026-01-07.21', ts: '2026-01-07T20:02:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-07.20', text: 'it trains faster?', topic: 'demo' },
+        { id: '2026-01-07.22', ts: '2026-01-07T20:03:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-07.21', questionId: '2026-01-07.20', verdict: 'partial', skill: '6.2', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      out = lesson('Back to dropout, once more.\n\n:::question\nA network trained with dropout does better on new data than the same network trained without it. Why?\n:::', '--skill', '6.2', '--expect',
+        'Dropout switches off random units at every training step, so no unit can count on any particular other unit being there; each learns something useful on its own, and the network memorizes less.');
+      assert(!/^asked before:/m.test(out), 'an idea passed, then missed on a later check: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
