@@ -1,10 +1,12 @@
 // The body component in the browser: what it adds to the app (components/README.md), read by
-// web/js/components.js. Its words, and the Notebook's Body tab for a topic with an anatomy.json.
+// web/js/components.js. Its words and styles, and the Notebook's Body tab for a topic with an anatomy.json.
 import { addWords } from '../../../js/host.js';
 import { bodyTab, bodyRefresh } from './body.js';
 import pl from './i18n/pl.js';
 
 addWords({ pl });
+// its styles, next to it (import.meta.url: right at any address, a read-only copy's sub-path included)
+document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: new URL('./body.css', import.meta.url).href }));
 
 // a Notebook tab: id (its address: #/<topic>/notebook/<id>[/<arg>]), label and icon (icons.js), the tab
 // it comes after, whether this topic has it, render(el, arg), and refresh(part) -> true when it

@@ -25,7 +25,7 @@ page (`web/anatomy.js` `APPROX` says how).
   edge-collapse simplification. `server/cli.js`: the command.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
   BodyParts3D parts make each, their names in a glossary, colours), and which organs a topic covers.
-- `web/body.js`: the tab. `web/body3d.js`: the WebGL viewer (no library). `web/index.js`: the
+- `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library). `web/index.js`: the
   browser hooks. `web/i18n/pl.js`: its Polish words.
 
 ## Course data (in the topic's folder, not here)
