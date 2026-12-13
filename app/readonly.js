@@ -131,9 +131,8 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   const d = target(dir || path.join(os.homedir(), 'learn-readonly'));
 
   fs.cpSync(WEB, d, { recursive: true });
-  // the components' browser files, where the app's pages import them from (components/README.md)
-  const COMP = path.join(S.CODE, 'components');
-  for (const c of fs.readdirSync(COMP, { withFileTypes: true })) if (c.isDirectory() && fs.existsSync(path.join(COMP, c.name, 'web'))) fs.cpSync(path.join(COMP, c.name, 'web'), path.join(d, 'components', c.name, 'web'), { recursive: true });
+  // the components' browser files, where the app's pages import them from (app/components.js)
+  for (const c of require('./components').webDirs()) fs.cpSync(c.dir, path.join(d, 'components', c.name, 'web'), { recursive: true });
   // the UI's language as the server gives it (nothing to choose in a copy)
   fs.writeFileSync(path.join(d, 'js', 'settings.js'), P.settingsJs());
   const info = { made: now.toISOString(), topics: chosen, learner: !!learner };

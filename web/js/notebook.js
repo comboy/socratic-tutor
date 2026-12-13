@@ -1,5 +1,5 @@
 // Notebook: everything about the learning that is not the wiki, as tabs: the cheat sheet, the recaps,
-// the body in 3D (topics about the body, body.js), progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
+// the components' tabs (the body in 3D, for topics about the body: web/js/components.js), progress (where you stand, what's next, the statistics), skills, sessions, the tutor's picture of
 // you, books to read, the tutor's notes.
 //
 // Why a view of its own: the wiki is the learner's Wikipedia of what they know ("wiki should be like
@@ -21,10 +21,13 @@ import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
 import { recapsByChapter } from './recaps.js';
-import { bodyTab, bodyRefresh } from '../components/body/web/body.js';
+import { notebookTabs } from './components.js';
 
 export const routeAlways = true;
-export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['body', 'Body', 'body'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
+// (a component's tab goes after the one it names: web/js/components.js)
+const OWN = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
+export const TABS = notebookTabs.reduce((tabs, c) => { const i = tabs.findIndex(([id]) => id === c.after); tabs.splice(i < 0 ? tabs.length : i + 1, 0, [c.id, c.label, c.icon]); return tabs; }, OWN.slice());
+const COMP = new Map(notebookTabs.map(c => [c.id, c]));
 const PARENT = { session: 'sessions' };
 // the pages that were wiki tabs: wiki/<one of these> leads here (app.js route)
 export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes', 'skills']);
@@ -32,14 +35,14 @@ export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes
 // (made from their own reading history), unless it was made with them (bin/learn readonly
 // --learner): those tabs aren't in it
 const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes', 'reading'] : []);
-// Body (the 3D body, components/body/web/body.js) is a tab of the topics that have an anatomy.json (bin/learn
-// anatomy init: the maintenance run makes it for a topic about the body), and not in a read-only copy
-const hidden = id => LEFT_OUT.has(id) || (id === 'body' && (RO || !app.topic?.anatomy));
+// a component's tab is there when it says so (the body's: a topic with an anatomy.json, not in a read-only copy)
+const hidden = id => LEFT_OUT.has(id) || (COMP.has(id) && !COMP.get(id).shown(app.topic, RO));
 
 export function render(center, _app, args) {
   let [page, arg] = args;
-  if (!page || !(P[page]) || hidden(page)) page = store.get('notebookTab', 'cheatsheet');
-  if (!P[page] || hidden(page)) page = 'cheatsheet';
+  const has = id => (P[id] || COMP.has(id)) && !hidden(id);
+  if (!page || !has(page)) page = store.get('notebookTab', 'cheatsheet');
+  if (!has(page)) page = 'cheatsheet';
   const cur = PARENT[page] || page;
   store.set('notebookTab', cur);
   const body = h('div', { class: 'view-body' });
@@ -47,10 +50,10 @@ export function render(center, _app, args) {
     h('div', { class: 'view-bar tabbed' }, h('div', { class: 'tabs' }, ...TABS.filter(([id]) => !hidden(id)).map(([id, label, ic]) =>
       navLink(hrefTo('notebook', id), { class: 'tab' + (cur === id ? ' on' : ''), 'data-tab': id, onclick: () => go('notebook', id) }, icon(ic), t(label))))),
     body));
-  P[page](body, arg);
+  (COMP.get(page)?.render || P[page])(body, arg);
 }
-// (the Body tab is not redrawn for a message: a 3D view the learner has turned keeps its place, body.js)
-export function onTopic(part) { if ((app.args[0] || store.get('notebookTab')) === 'body' && bodyRefresh(part)) return; render(document.getElementById('center'), app, app.args); }
+// (a component's tab may update itself in place: the body's 3D view, turned by the learner, keeps its place)
+export function onTopic(part) { const c = COMP.get(app.args[0] || store.get('notebookTab')); if (c?.refresh?.(part)) return; render(document.getElementById('center'), app, app.args); }
 export function onLearner() { if (['you', 'progress', 'reading'].includes(app.args[0] || store.get('notebookTab', 'cheatsheet'))) onTopic(); }
 const sheet = (...kids) => { const o = kids[0] && !kids[0].nodeType && typeof kids[0] === 'object' && !Array.isArray(kids[0]) ? kids.shift() : null; return h('div', { class: 'sheet' + (o?.class ? ' ' + o.class : '') }, ...kids); };
 const printBtn = what => printButton(t('Print'), t('Print this {what}: on white whatever the theme, the page alone at full width, folded parts open, drawings at the step they show now', { what }), printPage, 'print-btn');
@@ -97,7 +100,6 @@ const P = {
     }
   },
   recaps(el) { recaps(el); },
-  body(el) { bodyTab(el); },
   progress(el) { progress(el); },
   you(el) { you(el); },
   reading(el) { reading(el); },

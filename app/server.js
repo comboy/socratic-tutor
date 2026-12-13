@@ -650,26 +650,17 @@ async function handle(req, res) {
       const src = require('./visuals').serve(p);
       return src == null ? send(res, 404, 'no such visual', 'text/plain') : send(res, 200, src, 'text/javascript; charset=utf-8');
     }
-    // the body in 3D (components/body/server/anatomy.js builds it into the data home's cache; components/body/web/body.js shows it):
-    // our own files only, by these two names; the model is gzipped ahead for whoever takes gzip
-    if ((p === '/anatomy/body.json' || p === '/anatomy/body.bin') && req.method === 'GET') {
-      const dir = require('../components/body/server/anatomy').cacheDir(), file = path.join(dir, path.basename(p));
-      if (!fs.existsSync(file)) return send(res, 404, { error: 'no body model yet: bin/learn anatomy fetch' });
-      const gz = p.endsWith('.bin') && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(file + '.gz');
-      res.writeHead(200, { 'content-type': p.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'x-content-type-options': 'nosniff',
-        'cache-control': p.endsWith('.json') ? 'no-store' : 'private, max-age=604800', ...(gz ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
-      return fs.createReadStream(gz ? file + '.gz' : file).pipe(res);
-    }
+    // the components' own routes (app/components.js; the body's model under /anatomy/)
+    if (req.method === 'GET' && require('./components').route(req, res, p)) return;
     if (p.startsWith('/api/')) return send(res, 404, { error: 'not found' });
     if (p === '/js/settings.js') return send(res, 200, P.settingsJs({ choose: S.setupOpen() }), 'text/javascript; charset=utf-8');
-    // a component's browser files (components/<name>/web/, components/README.md): that folder only
-    { const cm = p.match(/^\/components\/([a-z0-9-]+)\/web\/(.+)$/);
-      if (cm) {
-        const root = path.join(S.CODE, 'components', cm[1], 'web'), file = path.normalize(path.join(root, cm[2]));
-        if (!file.startsWith(root + path.sep) || !fs.existsSync(file) || fs.statSync(file).isDirectory()) return send(res, 404, 'not found', 'text/plain');
-        res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-        return fs.createReadStream(file).pipe(res);
-      } }
+    // a component's browser files (components/<name>/web/ and nothing else of its folder: app/components.js)
+    if (p.startsWith('/components/')) {
+      const file = require('./components').webFile(p);
+      if (!file) return send(res, 404, 'not found', 'text/plain');
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
+      return fs.createReadStream(file).pipe(res);
+    }
     // static
     let file = path.normalize(path.join(WEB, p === '/' ? 'index.html' : p));
     if (!file.startsWith(WEB)) return send(res, 403, 'forbidden', 'text/plain');
@@ -758,14 +749,17 @@ function watch() {
   if (S.LEARNER_OUTSIDE) try { S.ensureDir(S.LEARNER); watchTree(S.LEARNER, () => walk(S.LEARNER, 3), () => debounce('learner', () => broadcast({ type: 'learner' }), 200)); } catch {}
   // UI files: tell browsers the UI changed (they reload when idle, or offer a button)
   watchTree(WEB, () => walk(WEB, 4, r => r.startsWith('vendor')), rel => { if (!rel.startsWith('vendor')) debounce('web', () => broadcast({ type: 'reload-ui', file: rel }), 400); });
-  for (const c of fs.readdirSync(path.join(S.CODE, 'components'), { withFileTypes: true }).filter(d => d.isDirectory() && fs.existsSync(path.join(S.CODE, 'components', d.name, 'web')))) {
-    const root = path.join(S.CODE, 'components', c.name, 'web');
-    watchTree(root, () => walk(root, 4), rel => debounce('web', () => broadcast({ type: 'reload-ui', file: `components/${c.name}/web/${rel}` }), 400));
-  }
+  // and the components' browser files (components/<name>/web/)
+  for (const c of require('./components').webDirs()) watchTree(c.dir, () => walk(c.dir, 4), rel => debounce('web', () => broadcast({ type: 'reload-ui', file: `components/${c.name}/web/${rel}` }), 400));
   // server code changed (the builder job, or the tutor extending the app): restart into the new code,
   // unless background jobs are running (their runner restarts the server when they finish)
   try {
     fs.watch(path.join(S.CODE, 'app'), (_ev, f) => { if (f && f.endsWith('.js')) debounce('app', () => { if (!J.status().running) restart('app/' + f + ' changed'); else pendingRestart = 'app/' + f + ' changed'; }, 1500); });
+    // a component's server code (its component.js and server/) is server code too
+    for (const c of require('./components').all()) for (const d of [c.dir, path.join(c.dir, 'server')]) if (fs.existsSync(d)) {
+      const rel = path.relative(S.CODE, d);
+      fs.watch(d, (_ev, f) => { if (f && f.endsWith('.js')) debounce('app', () => { const why = `${rel}/${f} changed`; if (!J.status().running) restart(why); else pendingRestart = why; }, 1500); });
+    }
   } catch {}
   setInterval(computeStatus, 1000);
   // a code change that came while jobs ran: restart once they're done (their runner restarts the

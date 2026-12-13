@@ -262,6 +262,12 @@ What keeps a message from getting lost, and where to look when one seems to:
   Kept count: `journal.js`, `terms.js`, `markup.js`, `choice.js`, `kept.js` and others) lives in
   `web/js/`, touches no DOM, and is `require`d by `app/`, so it is written once: a helper both
   sides need goes there.
+- `components/<name>/`: reusable pieces (the 3D body today), each with its own server side, browser
+  side and README, reaching the app only through `app/host.js` and `web/js/host.js`, and wired in
+  by one line each in `app/components.js` and `web/js/components.js` (commands, routes, topic
+  files, checks, Notebook tabs, markup). Only a component's `web/` is served, at
+  `/components/<name>/web/`. Course material made with one stays in the topic's folder, its
+  downloads in the data home's `cache/`. Why and how: `components/README.md`.
 - `docs/`: `protocol.md` (the tutor's loop), `method.md` (how to teach), `bootstrap.md` (new
   topics), `formats.md` (files and markdown extensions), `design.md` (UI principles),
   `roadmap.md`, `jobs/` (background job prompts). `AGENTS.md` is the entry point for agents.

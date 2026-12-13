@@ -326,7 +326,7 @@ a minimalist "modern web" page.
 
 - **The body in 3D is real anatomy, filtered to what was learned.** The learner asked for a 3D
   body "only things already covered", by system, with where each organ is (#248). So the Notebook's
-  Body tab (`web/js/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
+  Body tab (`components/body/web/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
   in colour, with the skin as a faint outline to find one's way; "Everything" adds the rest in pale
   grey (the fog of the wiki), each system switches off, and an organ, clicked in the picture or the
   list, says its name with the glossary's words and page. An organ picked stays visible through

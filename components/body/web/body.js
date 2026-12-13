@@ -10,16 +10,9 @@
 // The model is real anatomy (BodyParts3D, CC BY 4.0, built by `bin/learn anatomy fetch` into the data
 // home's cache: components/body/server/anatomy.js); which organs are covered comes from the glossary and the topic's
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
-import { h, store, navLink, levelOf, skillById, lvChip } from '../../../js/util.js';
-import { app, go, hrefTo } from '../../../js/app.js';
-import { icon } from '../../../js/icons.js';
-import { t, tn, addWords } from '../../../js/i18n.js';
-import { rich } from '../../../js/rich.js';
-import { nativeName } from '../../../js/panels.js';
+import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
 import { SYSTEMS, ORGANS, APPROX, coverage, organById } from './anatomy.js';
 import { createViewer } from './body3d.js';
-import pl from './i18n/pl.js';
-addWords({ pl });
 
 let viewer = null, watch = 0, live = null;
 let modelP = null, modelAt = null;

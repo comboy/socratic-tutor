@@ -9300,6 +9300,11 @@ async function main() {
     try {
       await srv.up(() => fetch(`http://localhost:${SPARE[205]}/api/ping`).then(r => r.ok).catch(() => false), 'body server');
       const B = `http://localhost:${SPARE[205]}`;
+      // a component's browser files are served from its web/ and nothing else of its folder (components/README.md)
+      const raw = p => new Promise(res => http.get({ host: '127.0.0.1', port: SPARE[205], path: p }, r => { let b = ''; r.on('data', c => b += c); r.on('end', () => res({ status: r.statusCode, body: b })); }));
+      assert((await raw('/components/body/web/body3d.js')).body.includes('createViewer'), 'the component\'s browser file');
+      for (const p of ['/components/body/component.js', '/components/body/server/anatomy.js', '/components/body/web/%2e%2e/server/anatomy.js', '/components/body/web/..%2fcomponent.js', '/components/nothing/web/x.js'])
+        assert((await raw(p)).status === 404, 'served: ' + p);
       // before the fetch: no model, the page says how to get it; no anatomy.json, no Body tab
       assert((await fetch(B + '/anatomy/body.json')).status === 404, 'a model before the fetch');
       assert(/not fetched yet/.test(blearn('anatomy', 'status')), 'status before the fetch');
