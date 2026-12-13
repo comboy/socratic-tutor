@@ -14,7 +14,7 @@ history has the details.
   it around, and click an organ for its name and glossary page. The background runs keep it up to
   date, so the tutor isn't bothered with it.
 - **Views of the body, one click each.** The Body tab lists views: the heart cut open, where the
-  organs sit (front, side, back), the chest cut across, and "only" on each system, so the heart
+  organs sit (from the front, the back, and cut down the middle from the side), the chest cut across, and "only" on each system, so the heart
   and its vessels no longer mean switching everything else off. Views made for your lessons come
   first, and the tutor can put one in a lesson: a card with "Look at it in 3D" that opens the tab
   at that view.
@@ -27,7 +27,8 @@ history has the details.
   the cranial nerves and the nerves of the trunk and limbs, from a second open atlas (Z-Anatomy)
   and fitted into the same body beside their vessels and bones. They count as covered when your
   glossary names them, like the other organs, and are marked ≈ (each node drawn as a small ball).
-  The next background run fetches them (about 90 MB more, once).
+  Already in your copy; two views made for your lessons show them: the lymph nodes with the
+  thymus and spleen, and the vagus beside the heart and stomach.
 - **Tables in lessons say what they compare.** The tutor is asked to give a table a line saying
   the situation and row names that are whole phrases, instead of bare "first meeting" or "some".
 - **Choices on the buttons.** A decision on the "Waiting on you" page can come with its options as
