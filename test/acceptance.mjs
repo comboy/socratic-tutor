@@ -9655,6 +9655,29 @@ async function main() {
     }
   });
 
+  // the organs from Z-Anatomy by the words a glossary uses: each the organ it names, and the near
+  // misses not (Peyer's patches are in the gut's wall, not in its lymph nodes)
+  await test('Body: glossary terms find the lymph nodes, tonsils and nerves they name, and only those', async () => {
+    const C = require(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'));
+    const covers = term => Object.entries(C.coverage([{ term }], null, null)).filter(([, c]) => c.covered).map(([id]) => id).sort().join(' ');
+    const want = {
+      'lymph node': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'axillary lymph nodes': 'lymph-nodes-axillary', 'inguinal lymph nodes': 'lymph-nodes-pelvis', 'mediastinal lymph nodes': 'lymph-nodes-chest',
+      'vagus nerve': 'vagus-nerves', 'sympathetic nerves': 'sympathetic-trunks', 'sympathetic trunk': 'sympathetic-trunks',
+      'facial nerve': 'cranial-nerves', 'optic nerve': 'optic-nerves', 'sciatic nerve': 'spinal-nerves', 'brachial plexus': 'spinal-nerves',
+      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'synapse': '', 'nerve impulse': '', 'lymphocyte': '', 'cerebellar tonsil': '',
+    };
+    const wrong = Object.entries(want).filter(([t, ids]) => covers(t) !== ids).map(([t, ids]) => `${t}: ${covers(t) || '(none)'} (expected ${ids || 'none'})`);
+    assert(!wrong.length, 'terms that find the wrong organs:\n  ' + wrong.join('\n  '));
+    // every organ id is unique, and every one from Z-Anatomy is marked approximate and has its Polish name
+    const ids = C.ORGANS.map(o => o.id);
+    assert(new Set(ids).size === ids.length, 'organ ids repeat');
+    const pl = (await import('file://' + path.join(CODE, 'components', 'body', 'web', 'i18n', 'pl.js'))).default;
+    const za = C.ORGANS.filter(o => o.za);
+    assert(za.length === 10 && za.every(o => o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !(o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length)).map(o => o.id));
+  });
+
   if (opt.real) {
     console.log('\nReal topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));
