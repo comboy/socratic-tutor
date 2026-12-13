@@ -1,4 +1,4 @@
-// A small WebGL viewer for the body model (app/anatomy.js writes it, web/js/body.js shows it): organs
+// A small WebGL viewer for the body model (components/body/server/anatomy.js writes it, components/body/web/body.js shows it): organs
 // as shaded meshes, orbit / zoom / pan with mouse, wheel and fingers, and picking (which organ is
 // under the pointer, from a second render where each organ is drawn in a colour that is its number).
 // No library: the model is about a million triangles in one coordinate frame, and this is all it

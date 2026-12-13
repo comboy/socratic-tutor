@@ -1,10 +1,10 @@
-// The organs of the 3D body (Notebook → Body, web/js/body.js) and which of them a topic has covered.
-// Shared by the page and by `bin/learn anatomy` (app/anatomy.js, via require). No DOM.
+// The organs of the 3D body (Notebook → Body, components/body/web/body.js) and which of them a topic has covered.
+// Shared by the page and by `bin/learn anatomy` (components/body/server/anatomy.js, via require). No DOM.
 //
 // ORGANS says, for each organ: its system, which BodyParts3D parts make it (`parts`: a regular
 // expression over the FMA concept names each part belongs to, as the source's parts lists give them,
 // lowercased; `not`: concepts that keep a part out), its share of the triangles (`budget`, which
-// app/anatomy.js multiplies by its DETAIL), and the names that mean it in a glossary (`names`: the
+// components/body/server/anatomy.js multiplies by its DETAIL), and the names that mean it in a glossary (`names`: the
 // organ itself, in English and Polish; `also`: the things inside it, whose term means the organ was
 // taught too: an alveolus is in a lung). A part goes to the
 // first organ that takes it, so the specific organs come before the catch-alls (arteries, veins).

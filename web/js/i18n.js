@@ -19,6 +19,14 @@ import { LANG, dict, LANGUAGES, AUDIENCE, SETUP, SEND_KEY } from './settings.js'
 export { LANG, LANGUAGES, AUDIENCE, SETUP, SEND_KEY };
 export const CHILD = AUDIENCE === 'child';
 
+// A component's own words (components/<name>/web/i18n/<code>.js), kept in its folder so it can move
+// to a repo of its own: it adds them here when it loads, before anything is drawn. { pl: {…}, … }
+export function addWords(byLang) {
+  const d = byLang?.[LANG];
+  if (!d) return;
+  for (const [k, v] of Object.entries(d)) if (k !== '__patterns') dict[k] = v;
+  if (d.__patterns) for (const [re, to] of d.__patterns) patterns.push([new RegExp(re), to]);
+}
 const fill = (s, vars) => vars ? String(s).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? vars[k] : m)) : s;
 const plain = key => { const i = key.lastIndexOf('|'); return i > 0 && !/\s/.test(key.slice(i + 1)) ? key.slice(0, i) : key; };
 export function t(key, vars) {

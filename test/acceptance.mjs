@@ -9186,11 +9186,11 @@ async function main() {
   });
 
   console.log('\nBody (3D)');
-  // The model's simplifier (app/simplify.js): edge collapse by quadric error. Until #258 it was vertex
+  // The model's simplifier (components/body/server/simplify.js): edge collapse by quadric error. Until #258 it was vertex
   // clustering on a grid, which made stair steps and, where a wall is thinner than a grid cell (the
   // ventricles), let the inner and outer surfaces fall into each other and leave holes.
   await test('Body: the simplifier keeps the shape: a thin shell stays two closed surfaces, a sheet keeps its border, seams are welded (#258)', async () => {
-    const { simplify, weld } = require(path.join(CODE, 'app', 'simplify.js'));
+    const { simplify, weld } = require(path.join(CODE, 'components', 'body', 'server', 'simplify.js'));
     // a sphere of radius r as rings, facing out (or in)
     const sphere = (r, rings, seg, inward = false, base = 0) => {
       const pos = [0, 0, r], tri = [];
@@ -9246,7 +9246,7 @@ async function main() {
   // whole fan, so the work grew as the square (32,000 triangles took 52 s; a file within the limits,
   // hours). A star-shaped flat fan: its centre's edges are the cheapest and each is refused (a fold).
   await test('Body: the simplifier is not slowed to a halt by a vertex with a huge fan of triangles', async () => {
-    const { simplify } = require(path.join(CODE, 'app', 'simplify.js'));
+    const { simplify } = require(path.join(CODE, 'components', 'body', 'server', 'simplify.js'));
     const N = 60000, pos = [0, 0, 0], tri = [];
     for (let i = 0; i < N; i++) { const a = 2 * Math.PI * i / N, r = i % 2 ? 100 : 30; pos.push(Math.cos(a) * r, Math.sin(a) * r, 0); }
     for (let i = 0; i < N; i++) tri.push(0, 1 + i, 1 + (i + 1) % N);
@@ -9254,7 +9254,7 @@ async function main() {
     assert(ms < 20000 && s.tri.length / 3 <= 100, `${N} triangles to ${s.tri.length / 3} in ${ms} ms`);
   });
 
-  // Notebook → Body (web/js/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
+  // Notebook → Body (components/body/web/body.js): the model built by `bin/learn anatomy fetch` from a synthetic
   // BodyParts3D (a zip of a few boxes and its parts lists, written here: no test fetches anything),
   // in a home of its own with one topic about the body.
   await test('Body: anatomy fetch builds the model from the source, status and init per topic, the page draws and filters it', async () => {
@@ -9315,7 +9315,7 @@ async function main() {
       assert(/wrote \d+ organs/.test(out), 'fetch: ' + out);
       assert(!fs.existsSync(path.join(path.dirname(src), 'escape.obj')) && !fs.existsSync(path.join(bhome, '..', 'escape.obj')), 'an entry outside its folder was written');
       // what the part files inflate to, all together, is capped (one is capped by itself): a source that is a zip bomb stops
-      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'app', 'anatomy.js'))});
+      const bomb = execFileSync(process.execPath, ['-e', `const A = require(${JSON.stringify(path.join(CODE, 'components', 'body', 'server', 'anatomy.js'))});
         (async () => { const s = await A.opener(${JSON.stringify(src)}, A.ZIP), ix = await A.zipIndex(s);
           try { await A.zipRead(s, ix, null, { max: 600 }); console.log('read it all'); } catch (e) { console.log(e.message); } finally { s.close(); } })()`], { env: benv, encoding: 'utf8' });
       assert(/more than \d+ MB uncompressed/.test(bomb), 'the cap on all the part files: ' + bomb);

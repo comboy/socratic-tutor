@@ -23,7 +23,10 @@ function walk(d, out = []) {
   }
   return out;
 }
-const files = only.length ? only : walk(path.join(CODE, 'web'));
+// the app's UI and the components' browser files (components/<name>/web/, their dictionaries in its i18n/)
+const COMP = path.join(CODE, 'components');
+const compWeb = fs.existsSync(COMP) ? fs.readdirSync(COMP).map(c => path.join(COMP, c, 'web')).filter(d => fs.existsSync(d)) : [];
+const files = only.length ? only : [path.join(CODE, 'web'), ...compWeb].flatMap(d => walk(d));
 
 // a JS string literal starting at s[i] ('…', "…" or `…` without ${}) -> [value, end] or null
 function literal(s, i) {
@@ -82,7 +85,9 @@ let bad = 0;
 const dicts = fs.readdirSync(path.join(CODE, 'web', 'i18n')).filter(f => /^[a-z]{2,3}\.js$/.test(f));
 for (const d of dicts) {
   const lang = d.replace('.js', '');
-  const dict = (await import(pathToFileURL(path.join(CODE, 'web', 'i18n', d)))).default;
+  const dict = { ...(await import(pathToFileURL(path.join(CODE, 'web', 'i18n', d)))).default };
+  // and the components' own words for this language (added by them at load: web/js/i18n.js addWords)
+  for (const c of compWeb.map(w => path.join(w, 'i18n', d)).filter(f => fs.existsSync(f))) Object.assign(dict, (await import(pathToFileURL(c))).default);
   const cats = new Intl.PluralRules(lang).resolvedOptions().pluralCategories;
   const plain = k => { const i = k.lastIndexOf('|'); return i > 0 && !/\s/.test(k.slice(i + 1)) ? k.slice(0, i) : k; };
   const missing = new Map(), wrong = [];
@@ -101,8 +106,11 @@ for (const d of dicts) {
   // a key in two part files (web/i18n/<code>/*.js) with two different translations: the later file
   // wins without a word, and one of the two places reads wrong (a '|context' key separates them)
   const partsDir = path.join(CODE, 'web', 'i18n', lang), seen = new Map();
-  if (fs.existsSync(partsDir)) for (const f of fs.readdirSync(partsDir).filter(f => f.endsWith('.js')).sort()) {
-    const part = (await import(pathToFileURL(path.join(partsDir, f)))).default || {};
+  const partFiles = [...(fs.existsSync(partsDir) ? fs.readdirSync(partsDir).filter(f => f.endsWith('.js')).sort().map(f => path.join(partsDir, f)) : []),
+    ...compWeb.map(d => path.join(d, 'i18n', lang + '.js')).filter(f => fs.existsSync(f))];
+  for (const file of partFiles) {
+    const f = path.relative(CODE, file);
+    const part = (await import(pathToFileURL(file))).default || {};
     for (const [k, v] of Object.entries(part)) {
       if (k === '__patterns') continue;
       const prev = seen.get(k);

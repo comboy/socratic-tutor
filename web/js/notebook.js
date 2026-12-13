@@ -21,7 +21,7 @@ import { statsBody } from './stats.js';
 import { RO } from './readonly.js';
 import { t, tn, ts, LOCALE } from './i18n.js';
 import { recapsByChapter } from './recaps.js';
-import { bodyTab, bodyRefresh } from './body.js';
+import { bodyTab, bodyRefresh } from '../components/body/web/body.js';
 
 export const routeAlways = true;
 export const TABS = [['cheatsheet', 'Cheat sheet', 'sheet'], ['recaps', 'Recaps', 'notes'], ['body', 'Body', 'body'], ['progress', 'Progress', 'progress'], ['skills', 'Skills', 'skills'], ['sessions', 'Sessions', 'sessions'], ['you', 'You', 'hole'], ['reading', 'Books', 'book'], ['notes', 'Tutor notes', 'compose']];
@@ -32,7 +32,7 @@ export const MOVED = new Set(['cheatsheet', 'you', 'sessions', 'session', 'notes
 // (made from their own reading history), unless it was made with them (bin/learn readonly
 // --learner): those tabs aren't in it
 const LEFT_OUT = new Set(RO && !RO.learner ? ['you', 'notes', 'reading'] : []);
-// Body (the 3D body, web/js/body.js) is a tab of the topics that have an anatomy.json (bin/learn
+// Body (the 3D body, components/body/web/body.js) is a tab of the topics that have an anatomy.json (bin/learn
 // anatomy init: the maintenance run makes it for a topic about the body), and not in a read-only copy
 const hidden = id => LEFT_OUT.has(id) || (id === 'body' && (RO || !app.topic?.anatomy));
 
