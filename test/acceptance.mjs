@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -969,6 +969,30 @@ async function main() {
       // doctor with the fake tutor: the agent checks are skipped, Node and git must pass
       const doc = run('doctor');
       assert(doc.status === 0 && /✓ Node 22\+/.test(doc.stdout) && /✓ git/.test(doc.stdout) && /Chrome \(tests only\)/.test(doc.stdout) && /All set/.test(doc.stdout), doc.stdout + doc.stderr);
+    } finally { fs.rmSync(H, { recursive: true, force: true }); }
+  });
+  // #260: a term's card shows on hover inside the question box; one that says the box's rubric gives the answer away
+  await test('a glossary card linked from an open question box that repeats its rubric is warned about, by term add and by post (#260)', async () => {
+    const H = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-card-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(H, 'topics'), { recursive: true });
+    const env = { ...ENV, LEARN_HOME: H, LEARN_PORT: SPARE[206] };
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, ...a], { env, input, encoding: 'utf8' });
+    try {
+      let r = run('About the virus.\n\n:::question\n**Hepatitis B** is a virus that lives inside liver cells and barely harms them. Yet the liver gets inflamed. Where does that damage come from?\n:::', 'post', '--topic', 'cells',
+        '--expect', 'Killer T cells recognise the infected liver cells and destroy them by programmed cell death: the immune response, not the virus. Wrong: antibodies attacking the cells.');
+      assert(r.status === 0, 'the question: ' + r.stderr);
+      // a card that says the answer: warned (it is added all the same: the tutor rewords it)
+      r = run('', 'term', 'add', 'cells', 'hepatitis B', '--short', 'A liver virus: the damage comes from killer T cells that recognise the infected cells and destroy them; the immune response, not the virus, does the harm.');
+      assert(r.status === 0 && /warning: the card of "hepatitis B", linked from the open question box of [\d.-]+, repeats its rubric's words \([^)]*killer[^)]*\)/.test(r.stderr), 'term add: ' + r.stderr);
+      // one that says what the box says, or nothing of the rubric: not warned
+      r = run('', 'term', 'add', 'cells', 'liver', '--short', 'The large organ under the right ribs that stores sugar and makes bile.');
+      assert(r.status === 0 && !/warning: the card/.test(r.stderr), 'a harmless card warned: ' + r.stderr);
+      // post: the new box links a term whose card says the new rubric
+      run('', 'term', 'add', 'cells', 'killer T cell', '--short', 'A lymphocyte that reads virus pieces held in MHC cups on the surface of a cell, and makes that cell die.');
+      r = run('Next.\n\n:::question\nWhat does a killer T cell look for on an infected cell?\n:::', 'post', '--topic', 'cells', '--expect', 'Pieces of virus proteins held out in MHC cups on the surface of the infected cell.');
+      assert(r.status === 0 && /warning: the card of "killer T cell", linked from this message's question box, repeats its rubric's words/.test(r.stderr), 'post: ' + r.status + ' ' + r.stderr);
+      r = run('And.\n\n:::question\nWhat does a killer T cell do once it has found one?\n:::', 'post', '--topic', 'cells', '--expect', 'It makes the cell destroy itself; the virus factory goes with it.');
+      assert(r.status === 0 && !/warning: the card/.test(r.stderr), 'a card that keeps clear of the rubric warned: ' + r.stderr);
     } finally { fs.rmSync(H, { recursive: true, force: true }); }
   });
   await test('glossary metadata: full and parts parse; entries without them are unchanged', async () => {

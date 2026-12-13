@@ -18,6 +18,8 @@ history has the details.
   and its vessels no longer mean switching everything else off. Views made for your lessons come
   first, and the tutor can put one in a lesson: a card with "Look at it in 3D" that opens the tab
   at that view.
+- **A glossary word inside a question no longer gives its answer away.** The tutor is warned when
+  a word's card, which you see on hover in the question box, says what the answer needs.
 - **A smoother, more detailed body.** About five times the triangles, simplified in a way that
   keeps each organ's shape: no more blocky facets or holes in thin walls such as the heart's.
 - **Tables in lessons say what they compare.** The tutor is asked to give a table a line saying

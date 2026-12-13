@@ -886,4 +886,52 @@ function shownLine(ev, J, { max = 8, byId, all = false } = {}) {
   return shown.join(' · ') + (items.length > max ? ` (+${items.length - max} earlier)` : '');
 }
 
-module.exports = { checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+// A glossary card that gives away the answer to an open question box (#260): the learner sees the
+// card of every term linked in the box on hover, right where they answer, and `post` checks the box's
+// text against its rubric (store.js rubricIn), not the cards of the terms it links. A card that
+// takes up the rubric's own words, beyond those the box itself says, is said back to the tutor (a
+// warning: some words in common are ordinary, so it takes four, and a fair share of the card).
+// The rubric's "Wrong: …" part lists the answers that are wrong, which a card may well name.
+//   boxes: [{ id, text, expect }] (default: the open questions with a rubric); terms: only these terms' cards
+// -> [{ term, id, words: [rubric words the card repeats] }]
+const GIVE_STOP = words(`that this with from have been they them their there which what when where into more most only than then also
+does each some such very will would could should about other these those your just like over being itself because while after before
+until through without within between under against again still even much many make makes made used uses using same different`);
+// (four words not in the box, and a third of the card's, or seven: on the 581 question boxes with a
+// rubric of three topics (2026-12-13), it marks 22 cards, nearly all of them saying the answer; three
+// words and a quarter marked 97, half of them for words like "blood" and "cells")
+const GIVE_MIN = 4, GIVE_MANY = 7, GIVE_SHARE = 0.35;
+const giveKeys = s => {
+  const out = new Map();
+  for (const w of String(s || '').toLowerCase().replace(/\$[^$]*\$/g, ' ').match(/\p{L}[\p{L}'-]*/gu) || []) {
+    if (w.length < 4 || GIVE_STOP.has(w)) continue;
+    const k = (w.length > 4 ? w.replace(/s$/, '') : w).slice(0, 5);   // (acids and acid, cells and cell: one word)
+    if (!out.has(k)) out.set(k, w);
+  }
+  return out;
+};
+function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } = {}) {
+  G ||= S.readGlossary(slug);
+  if (!boxes) {
+    J ||= S.readJournal(slug);
+    const qs = S.queueState(J), seen = new Set();
+    boxes = [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), S.pendingQuestion(J), ...qs.open, ...qs.held, ...qs.holding.filter(e => e.question)]
+      .filter(e => e && e.expect && !seen.has(e.id) && seen.add(e.id)).map(e => ({ id: e.id, text: S.questionText(e.text) || e.text, expect: e.expect }));
+  }
+  const want = terms ? new Set(terms.map(t => String(t).toLowerCase())) : null, m = termMatcher(G), out = [];
+  for (const b of boxes) {
+    if (!b?.expect || !b.text) continue;
+    const rubric = giveKeys(String(b.expect).split(/\bwrong\b\s*:/i)[0]), inBox = giveKeys(b.text);
+    const linked = [...new Map(m.find(String(b.text).replace(/```[\s\S]*?```|`[^`\n]*`/g, ' ')).map(x => [x.entry.term, x.entry])).values()];
+    for (const g of linked) {
+      if (want && ![g.term, ...(g.aliases || [])].some(f => want.has(String(f).toLowerCase()))) continue;
+      const card = giveKeys(`${g.short || ''}\n${g.body || ''}`);
+      const shared = [...card.keys()].filter(k => rubric.has(k) && !inBox.has(k));
+      if (shared.length >= GIVE_MIN && (shared.length >= GIVE_MANY || shared.length / Math.max(1, card.size) >= GIVE_SHARE)) out.push({ term: g.term, id: b.id || null, words: shared.map(k => card.get(k)) });
+    }
+  }
+  return out;
+}
+const cardWarning = (w, box = `the open question box of ${w.id}`) => `the card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. Word the card without them (its definition line in glossary.md), or unlink it there.`;
+
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

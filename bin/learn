@@ -1099,6 +1099,8 @@ commands.post = async () => {
     const lastPara = text.replace(/```[\s\S]*?```/g, '').trim().split(/\n\s*\n/).pop() || '';
     if (!question && !f.meta && /\?\s*$/.test(lastPara) && !f.force) die('not posted: the message ends with a question outside a :::question block, so the learner won\'t see it above the answer box. Put it in :::question … ::: (with --expect), or pass --force if it is rhetorical.');
     if (f.expect && !question) console.error('warning: --expect given but the message has no :::question block');
+    // a glossary card linked in the box, on the learner's screen as they answer, that says the rubric (#260)
+    if (question && f.expect) { const C = require('../app/check'); for (const w of C.cardGivesAway(topic, { boxes: [{ text: S.questionText(text), expect: f.expect }] })) console.error('warning: ' + C.cardWarning(w, 'this message\'s question box')); }
     // a choice question: options a learner can pick, and a key that names them (web/js/choice.js)
     if (key && !question) die('not posted: --key is the key of a choice question, and the message has no :::question block');
     if (question) {
@@ -1669,6 +1671,8 @@ commands.term = () => {
     S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, role: f.context ? 'context' : null, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
     const missing = list(f.parts).filter(p => !S.readGlossary(topic).some(g => [g.term, ...g.aliases].some(x => x.toLowerCase() === p.toLowerCase())));
     console.log(`added "${name}" to ${topic}/glossary.md${f.context ? ' as context (named for orientation, not to learn)' : ''}${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);
+    // its card shows on hover inside an open question box that names it: one that says that box's rubric gives the answer away (#260)
+    { const C = require('../app/check'); for (const w of C.cardGivesAway(topic, { terms: [name] })) console.error('warning: ' + C.cardWarning(w)); }
   } else if (sub === 'set') {
     // core (to learn) or context (named so they can follow, not to learn): the learner's distinction (#245)
     if (!name || !!f.context === !!f.core) die('usage: term set [t] "name" --context | --core');
