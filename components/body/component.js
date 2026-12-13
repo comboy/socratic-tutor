@@ -5,13 +5,13 @@ const fs = require('fs');
 const path = require('path');
 
 module.exports = {
-  about: 'The human body in 3D, from real anatomy (BodyParts3D, CC BY 4.0): the Notebook\'s Body tab, its views, and ![…](body:…) in lessons',
+  about: 'The human body in 3D, from real anatomy (BodyParts3D, CC BY 4.0; lymph nodes and nerves from Z-Anatomy, CC BY-SA 4.0): the Notebook\'s Body tab, its views, and ![…](body:…) in lessons',
   // bin/learn <name>: (argv, cli) -> …
   commands: { anatomy: (argv, cli) => require('./server/cli').anatomy(argv, cli) },
   help: [
     'bin/learn anatomy fetch [--from dir|url] [--force] · anatomy status [t] [--mark] [--json] · anatomy init [t] · anatomy organs · anatomy views [t]',
     'the body in 3D (Notebook → Body): the model, fetched once into the data home\'s cache/',
-    '(BodyParts3D, CC BY 4.0), and per topic the organs its lessons covered (anatomy.json;',
+    '(BodyParts3D, CC BY 4.0; lymph nodes and nerves from Z-Anatomy, CC BY-SA 4.0), and per topic the organs its lessons covered (anatomy.json;',
     'kept by the maintenance run, not the tutor)',
   ],
   // GET routes under prefixes this component owns: (req, res, p) -> true when answered.

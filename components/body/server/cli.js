@@ -17,11 +17,11 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
   if (sub === 'fetch') {
     H.ensureHome(); H.ignoreLine('cache/');
     const r = await A.build({ from: f.from ? (/^https?:/.test(f.from) ? f.from.replace(/\/?$/, '/') : path.resolve(f.from)) : A.SOURCE, log: m => console.log(m), force: f.force });
-    console.log(`The Body tab of the Notebook shows it now (topics with an anatomy.json). Credit: ${A.CREDIT.text}.`);
+    console.log(`The Body tab of the Notebook shows it now (topics with an anatomy.json). Credit: ${(A.model()?.credits || [A.CREDIT]).map(c => c.text).join('; ')}.`);
     return r;
   }
   if (sub === 'organs') {
-    for (const sys of C.SYSTEMS) console.log(`${sys.name} (${sys.id}):\n${C.ORGANS.filter(o => o.system === sys.id).map(o => `  ${o.id.padEnd(20)} ${o.name}${o.approx ? '  (drawn here: approximate)' : ''}`).join('\n')}`);
+    for (const sys of C.SYSTEMS) console.log(`${sys.name} (${sys.id}):\n${C.ORGANS.filter(o => o.system === sys.id).map(o => `  ${o.id.padEnd(20)} ${o.name}${o.approx === 'z-anatomy' ? '  (from Z-Anatomy: approximate)' : o.approx ? '  (drawn here: approximate)' : ''}`).join('\n')}`);
     return;
   }
   // the views a lesson can show (![caption](body:<id>)): the topic's own, the ready-made ones, the systems
@@ -58,7 +58,7 @@ and any view takes changes for once: body:heart-inside?hl=mitral-valve,aortic-va
   const states = topics.map(t => A.topicState(t));
   if (f.mark) for (const st of states) A.mark(st.slug);
   if (f.json) { console.log(JSON.stringify({ model: m ? { built: m.built, organs: m.organs.length, bytes: m.bytes } : null, topics: states.map(st => ({ topic: st.slug, has: st.has, covered: st.covered, fresh: st.fresh, unplaced: st.unplaced, problems: st.problems })) }, null, 1)); return; }
-  console.log(m ? `model: ${m.organs.length} organs, ${(m.bytes / 1e6).toFixed(1)} MB, built ${m.built.slice(0, 10)} (${A.cacheDir()})` : `model: not fetched yet (bin/learn anatomy fetch: about 65 MB downloaded once, ${A.cacheDir()})`);
+  console.log(m ? `model: ${m.organs.length} organs, ${(m.bytes / 1e6).toFixed(1)} MB, built ${m.built.slice(0, 10)} (${A.cacheDir()})` : `model: not fetched yet (bin/learn anatomy fetch: about 150 MB downloaded once, ${A.cacheDir()})`);
   if (!states.length) console.log('no topic has an anatomy.json yet (bin/learn anatomy init <topic>: its Body tab appears)');
   for (const st of states) {
     const name = id => C.organById(id)?.name || id;

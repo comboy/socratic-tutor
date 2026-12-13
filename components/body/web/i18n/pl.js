@@ -8,10 +8,10 @@ export default {
     'Eksperyment (prośba z #248): może się zmienić albo zniknąć. Twoje wrażenia są tu dowodem: System → Zmień aplikację.',
   'Loading the body…': 'Wczytuję ciało…',
   'Could not load the body model: ': 'Nie udało się wczytać modelu ciała: ',
-  'The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 65 MB is downloaded, 18 MB kept):':
-    'Trójwymiarowego ciała nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 65 MB, zostaje 18 MB):',
-  'The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0.':
-    'Model to BodyParts3D, zrobiony przez Database Center for Life Science (Japonia) na podstawie prawdziwej anatomii, na licencji CC BY 4.0.',
+  'The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 150 MB is downloaded, 20 MB kept):':
+    'Trójwymiarowego ciała nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 150 MB, zostaje 20 MB):',
+  'The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0; the lymph nodes and nerves are from Z-Anatomy, under CC BY-SA 4.0.':
+    'Model to BodyParts3D, zrobiony przez Database Center for Life Science (Japonia) na podstawie prawdziwej anatomii, na licencji CC BY 4.0; węzły chłonne i nerwy pochodzą z Z-Anatomy, na licencji CC BY-SA 4.0.',
   'The human body in 3D: drag to turn, scroll or pinch to zoom': 'Ciało człowieka w 3D: przeciągnij, żeby obrócić, przewiń albo zsuń palce, żeby przybliżyć',
   'Front': 'Przód',
   'Look from the front': 'Widok z przodu',
@@ -42,6 +42,7 @@ export default {
   'covered in your lessons, of the organs in the model': 'ile było na lekcjach, z narządów w modelu',
   '{name}: not in your lessons yet': '{name}: jeszcze nie było na lekcjach',
   'drawn here, approximate': 'narysowane tutaj, w przybliżeniu',
+  'from another model, approximate': 'z innego modelu, w przybliżeniu',
   'Show this organ alone, the rest faint (again: everything)': 'Pokaż sam ten narząd, resztę blado (jeszcze raz: wszystko)',
   'Show the rest': 'Pokaż resztę',
   'Show it alone': 'Pokaż sam',
@@ -50,6 +51,7 @@ export default {
   'Also in your glossary:': 'W słowniczku także:',
   'In your glossary:': 'W słowniczku:',
   'Approximate: drawn here, not from the model': 'W przybliżeniu: narysowane tutaj, nie z modelu',
+  'Approximate: from another model, moved into this one': 'W przybliżeniu: z innego modelu, przeniesione do tego',
   'Turn and zoom to it': 'Obróć i przybliż do niego',
   'Zoom to it': 'Przybliż',
 
@@ -105,6 +107,10 @@ export default {
   'Brainstem': 'Pień mózgu',
   'Spinal cord': 'Rdzeń kręgowy',
   'Optic nerves': 'Nerwy wzrokowe',
+  'Vagus nerves': 'Nerwy błędne',
+  'Sympathetic trunks': 'Pnie współczulne',
+  'Cranial nerves': 'Nerwy czaszkowe',
+  'Nerves of the trunk and limbs': 'Nerwy tułowia i kończyn',
   'Pituitary gland': 'Przysadka',
   'Thyroid gland': 'Tarczyca',
   'Adrenal glands': 'Nadnercza',
@@ -113,6 +119,12 @@ export default {
   'Prostate': 'Prostata',
   'Thymus': 'Grasica',
   'Spleen': 'Śledziona',
+  'Lymph nodes of the head and neck': 'Węzły chłonne głowy i szyi',
+  'Lymph nodes of the armpit and arm': 'Węzły chłonne pachy i ręki',
+  'Lymph nodes of the chest': 'Węzły chłonne klatki piersiowej',
+  'Lymph nodes of the abdomen': 'Węzły chłonne brzucha',
+  'Lymph nodes of the pelvis and leg': 'Węzły chłonne miednicy i nogi',
+  'Palatine tonsils': 'Migdałki podniebienne',
   'Skull': 'Czaszka',
   'Spine': 'Kręgosłup',
   'Rib cage': 'Klatka piersiowa',
@@ -131,6 +143,10 @@ export default {
     'BodyParts3D nie ma rdzenia kręgowego: ten jest narysowany tutaj jako rurka środkiem kanału kręgowego tego ciała, od rdzenia przedłużonego do krążka między 1. a 2. kręgiem lędźwiowym, o szerokości z podręczników (13 mm w zgrubieniu szyjnym, 10 mm w klatce piersiowej). Przebieg jest prawdziwy, powierzchnia uproszczona.',
   'BodyParts3D has no thyroid gland: this one is drawn here from textbook measurements (lobes about 5 cm long, the isthmus over the 2nd to 4th rings of the trachea, the upper poles at the thyroid cartilage, the lower ones at the 5th–6th ring), around this body’s own trachea and larynx. Its place is right, its shape only approximate.':
     'BodyParts3D nie ma tarczycy: ta jest narysowana tutaj według wymiarów z podręczników (płaty długości około 5 cm, cieśń na 2.–4. chrząstce tchawicy, górne bieguny przy chrząstce tarczowatej, dolne przy 5.–6. chrząstce tchawicy), wokół tchawicy i krtani tego ciała. Miejsce jest prawdziwe, kształt tylko przybliżony.',
+  'BodyParts3D has none of these: they are from Z-Anatomy (CC BY-SA 4.0), an atlas built on BodyParts3D with what it lacks added by hand. Its parts are moved into this body by the shift that lays its organs on these (exact for the kidneys and the spleen), then by how far this body’s bones and vessels lie from Z-Anatomy’s around each point, so that a node keeps its place by its vessel and a nerve follows its bones. Checked: half the nodes lie within 6 mm of the vessel they lie by in Z-Anatomy (2 mm there), none inside a bone, all under the skin. Each node is drawn as a 6 mm ball (real ones are 2 mm to 2 cm), each nerve as a smooth tube along its course; the small nerves of the fingers and toes are left out.':
+    'BodyParts3D nie ma żadnego z nich: pochodzą z Z-Anatomy (CC BY-SA 4.0), atlasu zbudowanego na BodyParts3D, w którym to, czego brakuje, dodano ręcznie. Jego części są przeniesione do tego ciała przesunięciem, które kładzie jego narządy na tutejszych (dokładnie dla nerek i śledziony), a potem o tyle, o ile kości i naczynia tego ciała leżą obok tych z Z-Anatomy wokół każdego punktu, tak że węzeł zostaje przy swoim naczyniu, a nerw idzie za swoimi kośćmi. Sprawdzone: połowa węzłów leży do 6 mm od naczynia, przy którym leży w Z-Anatomy (tam 2 mm), żaden w kości, wszystkie pod skórą. Każdy węzeł jest narysowany jako kulka 6 mm (prawdziwe mają od 2 mm do 2 cm), każdy nerw jako gładka rurka wzdłuż swojego przebiegu; drobne nerwy palców rąk i stóp są pominięte.',
+  'Lymph nodes, tonsils and nerves taken from its Blender file, nerves drawn as tubes along its curves, all moved into BodyParts3D’s body (marked approximate); this model, as far as it is made from Z-Anatomy, is shared under the same licence.':
+    'Węzły chłonne, migdałki i nerwy wzięte z jego pliku Blendera, nerwy narysowane jako rurki wzdłuż jego krzywych, wszystko przeniesione do ciała BodyParts3D (oznaczone jako przybliżone); ten model, w części zrobionej z Z-Anatomy, jest udostępniany na tej samej licencji.',
   'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).':
     'Części połączone w narządy, uproszczone do mniejszej liczby trójkątów i skwantowane; tarczyca, rdzeń kręgowy i zewnętrzna powierzchnia płuc, których w BodyParts3D brakuje, dorysowane według sąsiednich narządów (oznaczone jako przybliżone).',
 

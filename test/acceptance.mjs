@@ -9541,6 +9541,78 @@ async function main() {
     }
   });
 
+  // What BodyParts3D lacks, from Z-Anatomy (components/body/server/zanatomy.js): a synthetic Blender file
+  // (test/lib/blend-fixture.mjs), zipped as Z-Anatomy's is, next to a synthetic BodyParts3D
+  await test('Body: anatomy fetch adds lymph nodes and nerves from a Z-Anatomy Blender file, placed in the body and kept under its skin', async () => {
+    const { writeBlend, zipOf } = await import('./lib/blend-fixture.mjs');
+    const BL = require(path.join(CODE, 'components', 'body', 'server', 'blend.js')), ZA = require(path.join(CODE, 'components', 'body', 'server', 'zanatomy.js'));
+    const zhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-za-')), src = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-za-src-'));
+    const zlearn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: { ...ENV, LEARN_HOME: zhome }, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    try {
+      // BodyParts3D: the skin (a box around the body: millimetres, +z up, -y front) and a kidney, and release 3.0's lobes
+      const box = (name, [cx, cy, cz], [sx, sy, sz]) => {
+        const v = [], f = [];
+        for (const x of [-1, 1]) for (const y of [-1, 1]) for (const z of [-1, 1]) v.push(`v ${cx + x * sx / 2} ${cy + y * sy / 2} ${cz + z * sz / 2}`);
+        for (const q of [[1, 3, 4, 2], [5, 6, 8, 7], [1, 2, 6, 5], [3, 7, 8, 4], [1, 5, 7, 3], [2, 4, 8, 6]]) f.push(`f ${q[0]} ${q[1]} ${q[2]}`, `f ${q[0]} ${q[2]} ${q[3]}`);
+        return Buffer.from(`# English name : ${name}\n${v.join('\n')}\n${f.join('\n')}\n`);
+      };
+      const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
+      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2']]));
+      fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([]));
+      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', box('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', box('Left kidney', [60, -80, 1030], [50, 40, 110])]]));
+      fs.writeFileSync(path.join(src, 'BodyParts3D_3.0_obj_99.zip'), zipOf(['FMA7370', 'FMA7371', 'FMA7333', 'FMA7383', 'FMA7337'].map((id, i) => [`BodyParts3D_3.0_obj_99/${id}.obj`, box('lobe', [i < 2 ? 60 : -60, -110, 1200 + 10 * i], [80, 90, 100])])));
+      // Z-Anatomy (metres, its own origin): a cluster of two lymph nodes under their group, an object
+      // of a collection no organ takes, the vagus as a Bezier curve, and a sympathetic trunk that runs
+      // out past the side of the body (to x 0.33 m: the skin ends at 300 mm)
+      const ball = c => ({ verts: [[-1, -1, -1], [1, -1, -1], [1, 1, -1], [-1, 1, -1], [-1, -1, 1], [1, -1, 1], [1, 1, 1], [-1, 1, 1]].map(v => v.map((x, k) => c[k] + x * 0.0013)) });
+      const two = [ball([0.14, 0.035, 1.31]), ball([0.15, 0.035, 1.30])];
+      const node = { verts: [...two[0].verts, ...two[1].verts], faces: [0, 8].flatMap(o => [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]].map(q => q.map(i => i + o))) };
+      const blend = writeBlend([
+        { name: 'Axillary nodes.g', type: 'empty', collections: ['6: Lymphoid organs'] },
+        { name: 'Central axillary nodes.l', type: 'mesh', parent: 'Axillary nodes.g', collections: ['6: Lymphoid organs', 'Trunk'], ...node },
+        { name: 'Origin of a muscle', type: 'mesh', collections: ['2: Muscular insertions'], ...ball([0, 0.1, 1]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'Vagus nerve (X).l', type: 'curve', collections: ['7: Nervous system & Sense organs', 'Cranial nerves'], splines: [{ points: [[[0.02, 0.06, 1.45], [0.02, 0.06, 1.42], [0.02, 0.06, 1.39]], [[0.02, 0.06, 1.30], [0.02, 0.06, 1.27], [0.02, 0.06, 1.24]]], radius: [4, 2] }] },
+        { name: 'Sympathetic trunk.l', type: 'curve', collections: ['7: Nervous system & Sense organs'], splines: [{ points: [[[0.03, 0.1, 1.2], [0.03, 0.1, 1.15], [0.1, 0.1, 1.1]], [[0.3, 0.1, 1.1], [0.33, 0.1, 1.1], [0.36, 0.1, 1.1]]], radius: [1, 1] }] },
+      ], { dupAddress: true });
+      // the reader itself: objects, parents, collections, the curve evaluated; the vertex arrays written at one address told apart by the mesh they follow
+      const B = BL.parse(blend), obs = BL.objects(B);
+      const nd = obs.find(o => o.name === 'Central axillary nodes.l'), other = obs.find(o => o.name === 'Origin of a muscle');
+      assert(nd && nd.parent === 'Axillary nodes.g' && nd.collections.includes('Trunk') && nd.mesh.tri.length === 2 * 12 * 3, 'the node read: ' + JSON.stringify(nd && { p: nd.parent, c: nd.collections, t: nd.mesh.tri.length }));
+      assert(Math.abs(nd.mesh.pos[0] - 0.1387) < 1e-4 && Math.abs(other.mesh.pos[1] - 0.0987) < 1e-4, 'meshes whose arrays share an address took each other\'s: ' + [nd.mesh.pos[0], other.mesh.pos[1]]);
+      const vg = obs.find(o => o.name === 'Vagus nerve (X).l');
+      assert(vg.type === 'curve' && vg.curve.splines[0].pts.length === 5 && Math.abs(vg.curve.splines[0].pts[2][2] - 1.345) < 0.005, 'the Bezier curve evaluated: ' + JSON.stringify(vg.curve.splines[0].pts));
+      let bad = '';
+      try { BL.parse(blend.subarray(0, blend.length - 900)); } catch (e) { bad = e.message; }
+      assert(/out of bounds|cut short|no DNA1/.test(bad), 'a cut-short .blend was read: ' + bad);
+      fs.writeFileSync(path.join(src, 'Z-Anatomy.zip'), zipOf([['Z-Anatomy/Startup.blend', blend], ['Z-Anatomy/__init__.py', Buffer.from('raise SystemExit')]]));
+      // the fetch
+      const out = zlearn('anatomy', 'fetch', '--from', src);
+      assert(/lymph-nodes-axillary: 1 objects from Z-Anatomy/.test(out) && /moved back under the skin/.test(out), 'fetch: ' + out);
+      const meta = JSON.parse(fs.readFileSync(path.join(zhome, 'cache', 'anatomy', 'body.json'), 'utf8')), ids = meta.organs.map(o => o.id);
+      for (const id of ['lymph-nodes-axillary', 'vagus-nerves', 'sympathetic-trunks', 'skin', 'kidney-left']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
+      assert(!ids.includes('spinal-nerves') && !ids.includes('lymph-nodes-neck'), 'organs nothing in the file makes: ' + ids);
+      assert(meta.credits?.some(c => c.name === 'Z-Anatomy' && c.license === 'CC BY-SA 4.0') && meta.credits.some(c => c.license === 'CC BY 4.0') && meta.source.zanatomy === ZA.COMMIT, 'the credits: ' + JSON.stringify(meta.credits));
+      assert(meta.organs.find(o => o.id === 'vagus-nerves').approx === 'z-anatomy', 'marked approximate');
+      // placed: the nodes' centres where T0 and the warp put them, each grown to a 6 mm ball
+      const nb = meta.organs.find(o => o.id === 'lymph-nodes-axillary').box;
+      const want = [[0.14, 0.035, 1.31], [0.15, 0.035, 1.30]].map(p => ZA.place([p])[0]);
+      const lo = [0, 1, 2].map(k => Math.min(...want.map(w => w[k])) - 3), hi = [0, 1, 2].map(k => Math.max(...want.map(w => w[k])) + 3);
+      assert([0, 1, 2].every(k => Math.abs(nb[k] - lo[k]) < 0.6 && Math.abs(nb[k + 3] - hi[k]) < 0.6), `the nodes are not where they belong: ${nb} (expected ${lo} - ${hi})`);
+      assert(Math.abs(want[0][0] - 140) < 40 && Math.abs(want[0][2] - (1310 - 74.8)) < 40, 'T0 is not millimetres with Z-Anatomy\'s origin moved: ' + want[0]);
+      // kept under the skin: the trunk that ran out of the body ends inside it
+      const sb = meta.organs.find(o => o.id === 'sympathetic-trunks').box;
+      assert(sb[3] < 300 && sb[3] > 200, 'the nerve that left the body was not brought back under the skin: ' + sb);
+      // a Z-Anatomy that can't be read leaves its organs out, and the model already here is not replaced by the poorer one
+      fs.writeFileSync(path.join(src, 'Z-Anatomy.zip'), zipOf([['Z-Anatomy/Startup.blend', blend.subarray(0, 4000)]]));
+      let poorer = '';
+      try { zlearn('anatomy', 'fetch', '--from', src); } catch (e) { poorer = String(e.stdout || '') + String(e.stderr || e.message); }
+      assert(/Z-Anatomy could not be read/.test(poorer) && /kept that one/.test(poorer) && /vagus-nerves/.test(poorer), 'a broken Z-Anatomy: ' + poorer);
+      assert(JSON.parse(fs.readFileSync(path.join(zhome, 'cache', 'anatomy', 'body.json'), 'utf8')).built === meta.built, 'the model was replaced');
+    } finally {
+      fs.rmSync(zhome, { recursive: true, force: true }); fs.rmSync(src, { recursive: true, force: true });
+    }
+  });
+
   if (opt.real) {
     console.log('\nReal topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));

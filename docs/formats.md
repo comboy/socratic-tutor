@@ -887,7 +887,13 @@ the Body tab ("Made for your lessons", with the skill's level) and named in a le
 an organ a newer model adds slots in). A view needs an `id` (lowercase, digits, dashes), a `name`
 the learner reads and something to `show`; `skills` links it to the lesson it is for.
 `anatomy status` and `check` report a view that names an unknown organ, system or skill. The model itself is not in the topic: it is built into the data
-home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0).
+home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0), with
+what it lacks (the lymph nodes by region, the tonsils, the vagus nerves, the sympathetic trunks, the
+cranial nerves and the nerves of the trunk and limbs) from Z-Anatomy (CC BY-SA 4.0): read from its
+Blender file by `components/body/server/blend.js`, placed in BodyParts3D's body by `components/body/server/zanatomy.js`
+(with the landmarks of `zanatomy-warp.json`, which `zanatomy-warp.js` derives) and kept under its skin
+(`settle.js`). Those organs are marked approximate, and `body.json`'s `credits` lists each source with
+its licence and what was changed (the page shows them under the picture).
 
 ### tags.json (optional)
 
