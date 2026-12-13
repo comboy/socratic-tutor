@@ -118,7 +118,11 @@ function keptLine(slug, J, meta) {
 function focusTermsWithoutPage(slug) {
   const meta = S.loadTopicMeta(slug), G = S.readGlossary(slug), TP = S.readTermPages(slug);
   const near = new Set(); if (meta.focus) { const f = S.findSkill(meta, meta.focus); if (f) S.walkSkills([f], x => near.add(String(x.id))); }
-  return G.filter(g => !S.pageForTerm(g, TP) && g.skills.some(x => near.has(String(x)))).map(g => g.term);
+  // only terms a posted lesson has taught (in bold): cards are often written ahead from a draft
+  // lesson, and a page for a term not taught yet would be news to the learner (wiki run, 2026-12-13)
+  let taught = null;
+  try { const text = S.readJournal(slug).filter(e => e.role === 'tutor' && e.text).map(e => e.text).join('\n\n'); taught = new Set(require('./check').taughtTerms(slug, text).map(t => t.term)); } catch {}
+  return G.filter(g => !S.pageForTerm(g, TP) && g.skills.some(x => near.has(String(x))) && (!taught || taught.has(g.term))).map(g => g.term);
 }
 function counts() {
   const out = { feedback: S.openFeedback().length, sessionsSinceReview: 0 };
