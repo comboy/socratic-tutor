@@ -4243,7 +4243,7 @@ async function main() {
   });
   await test('a link to a passage of a message (#277): msg:ID#"words" shows that paragraph (or table row) in its card with the words marked, a click opens the message there, marked; a plain link whose words stand in a long message does the same; post refuses words that are not there', async () => {
     post('cells', ['A long reply about pumps.', '', 'First, the membrane keeps ions apart.', '', 'The **sodium pump** pushes sodium out of the cell, three at a time, and it spends ATP on every turn.', '',
-      '- one point in a list', '- the gradient is a store of energy', '', '| ion | where |', '|---|---|', '| sodium | out |', '| potassium | in |', '', 'And a last paragraph, so the message is long enough to hunt through.'].join('\n'));
+      '- one point in a list', '- the gradient is a store of energy', '', '| ion | where |', '|---|---|', '| sodium | out |', '| potassium | in |', '', 'And a last paragraph, so the message is long enough to hunt through.', '', ':::nitty How it turns', 'The folded words about the hinge.', ':::'].join('\n'));
     const src = lastTutor('cells').id;
     const bad = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: `As [said](msg:${src}#"pumps potassium out").` });
     assert(bad.status !== 0 && /the passage "pumps potassium out" is not in/.test(bad.stdout + bad.stderr), 'refused: ' + bad.stdout + bad.stderr);
@@ -4273,8 +4273,9 @@ async function main() {
     assert(!c.kind && /^A long reply about pumps/.test(c.text), 'a plain link whose words stand in two places: the message from its start: ' + JSON.stringify(c));
     // shown a second time, the words are marked again (the first marks, faded, don't stop it)
     const again = await page.eval(`import('/js/panels.js').then(P => { const m = document.querySelector('[id="m-${src}"]'); P.showBlock(m, '"three at a time"'); P.showBlock(m, '"spends ATP"'); P.showBlock(m, '"spends ATP"');
-      return [...m.querySelectorAll('mark.passage-mark')].map(x => x.textContent).join('|') + ' / ' + P.findBlock(m, '"sodium"', { unique: true }); })`);
-    assert(again === 'spends ATP / null', 'marked afresh, once; unique finds none for words in two places: ' + again);
+      const marks = [...m.querySelectorAll('mark.passage-mark')].map(x => x.textContent).join('|') + ' / ' + P.findBlock(m, '"sodium"', { unique: true });
+      const d = m.querySelector('details.callout-nitty'), shut = !d.open; P.showBlock(m, '"about the hinge"'); return marks + ' / ' + (shut && d.open); })`);
+    assert(again === 'spends ATP / null / true', 'marked afresh, once; unique finds none for words in two places; a passage in a folded block unfolds it: ' + again);
     await away();
     await page.click('#zz-pas0', 600);
     const dock = await page.waitFor(`(() => { const p = document.querySelector('#dock .msg p.block-flash'); return p && { text: p.textContent, marks: [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|') }; })()`, { timeout: 3000 });

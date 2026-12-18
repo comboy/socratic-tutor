@@ -772,6 +772,8 @@ export function blockRoot(t) {
 export function showBlock(root, name, opts) {
   const b = findBlock(root, name, opts);
   if (!b) return false;
+  // (inside a folded block, :::nitty or :::details: unfolded, or the scroll goes to nothing to see)
+  for (let d = (b.row || b.el).closest('details'); d; d = d.parentElement?.closest('details')) d.open = true;
   (b.row || b.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
   // a passage: its paragraph (or row) flashes and its words stay marked a while
   for (const x of b.words != null ? [b.row || b.el] : [b.el, b.row]) if (x) { x.classList.remove('block-flash'); void x.getBoundingClientRect(); x.classList.add('block-flash'); }
