@@ -9795,6 +9795,11 @@ async function main() {
       await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
       const halved = await red();
       assert(whole > 40 && halved > whole * 0.3 && halved < whole * 0.7, `the cut: ${whole} red pixels across the middle, ${halved} with the front half cut away`);
+      // only the male body built (an install that never fetched the female): no switch, and a lesson's view about her says why it is empty
+      await page.nav(`${B}/#/body/notebook/body/uterus`, 1500);
+      await page.waitFor(`/Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      const her = await page.eval(`({ which: !!document.querySelector('.body-which'), note: document.querySelector('.body-viewbar-other')?.textContent || '' })`);
+      assert(!her.which && /female body, which is not on this computer: bin\/learn anatomy fetch/.test(her.note), 'a view about the female body on a male-only install: ' + JSON.stringify(her));
       // ---- a view in a lesson: ![caption](body:<view>), checked by post, drawn as a card that opens the tab at the view
       const post = (text, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'body', ...a], { env: benv, input: text, encoding: 'utf8' });
       let pr = post('Look where they sit:\n\n![Where the kidneys sit](body:nowhere)\n');
@@ -10032,6 +10037,10 @@ async function main() {
         assert(why.test(err), 'a bad mesh read: ' + err);
       }
       { const b = G.write([{ name: 'r' }]); b.writeUInt32LE(b.length + 5, 8); let err = ''; try { await G.open(openBuf(b)); } catch (e) { err = e.message; } assert(/header says/.test(err), 'a GLB whose length lies: ' + err); }
+      // a small file whose many primitives share one big accessor: read once, it would be unpacked for each (gigabytes)
+      { const b = G.write([{ name: 'r', children: [1] }, { name: 'big', mesh: { pos: Array.from({ length: 3 * 30000 }, (_, i) => i % 7), tri: Array.from({ length: 30000 }, (_, i) => i) } }]), s1 = openBuf(b), g = await G.open(s1);
+        g.json.meshes[0].primitives = Array(2000).fill(g.json.meshes[0].primitives[0]);
+        let err = ''; try { await G.meshes(s1, g, G.meshNodes(g.json)); } catch (e) { err = e.message; } assert(/MB unpacked/.test(err), 'primitives sharing an accessor, unpacked: ' + err); }
       // the fit's geometry: an affine map is reproduced by the warp, a similarity found from three points
       const A = p => [1.1 * p[0] + 0.1 * p[2] + 5, 0.9 * p[1] - 3, 0.95 * p[2] + 0.05 * p[0] - 800];
       const pts = Array.from({ length: 30 }, (_, i) => [Math.sin(i) * 200, Math.cos(i * 1.7) * 150, i * 50]);
@@ -10094,6 +10103,16 @@ async function main() {
       await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 }); await sleep(800);
       assert(await page.eval(`document.querySelector('.body-which .on')?.dataset.body`) === 'male', 'switched back to her body against the learner\'s choice');
+      assert(/about the female body: Female, above, shows it/.test(await page.eval(`document.querySelector('.body-viewbar-other')?.textContent || ''`)), 'her view on his body says which body it is about');
+      // the phone: the switch is a thumb's size and nothing runs off the screen
+      try {
+        await page.phone(390, 844);
+        await page.nav(`${B}/#/body/notebook/body`, 2000);
+        await page.waitFor(`!!document.querySelector('.body-which button') && document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+        const ph = await page.eval(`(() => { const r = [...document.querySelectorAll('.body-which button, .body-mode button')].map(b => b.getBoundingClientRect()); return { h: Math.min(...r.map(x => x.height)), right: Math.max(...r.map(x => x.right)), sideways: document.scrollingElement.scrollWidth > innerWidth + 1 }; })()`);
+        assert(ph.h >= 30 && ph.right <= 390 && !ph.sideways, 'the switch on a phone: ' + JSON.stringify(ph));
+        await page.shot('body-female-phone');
+      } finally { await page.size(1400, 900); await sleep(300); }
       assert(/body: "other" is not one of male, female/.test((await import(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'))).resolveView('heart-inside?body=other').problems.map(p => p.why).join()), 'a bad body= in a view');
       assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     } finally {

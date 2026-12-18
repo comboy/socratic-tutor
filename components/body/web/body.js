@@ -241,7 +241,12 @@ function draw(box, model, initialView = null) {
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
         icon('eye'), h('b', { class: 'body-viewbar-name', text: V.own || !V.name ? V.name || t('A view from the lesson') : t(V.name) }),
         V.note ? h('span', { class: 'muted small body-viewbar-note', text: V.own ? V.note : t(V.note) }) : null,
-        missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null]),
+        missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null,
+        // a view about the other body shown on this one (the learner's switch, or the other not built):
+        // its organs are left out, so the bar says why rather than showing an empty view
+        want && want !== model.body ? h('span', { class: 'muted small body-viewbar-other', 'data-body': want, text: model.have?.[want]
+          ? (want === 'female' ? t('(about the female body: Female, above, shows it)') : t('(about the male body: Male, above, shows it)'))
+          : (want === 'female' ? t('(about the female body, which is not on this computer: bin/learn anatomy fetch builds it)') : t('(about the male body, which is not on this computer: bin/learn anatomy fetch builds it)')) }) : null]),
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: () => setView(null) }, icon('close'), t('Leave this view'))].filter(Boolean)));
     if (selected) select(null);

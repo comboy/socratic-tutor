@@ -106,6 +106,10 @@ async function meshes(src, glb, list, { frame = (x, y, z) => [x, y, z], max = 5,
       jobs.push({ e, pos: where(glb, p.attributes.POSITION, a => a.type === 'VEC3' && a.componentType === 5126), idx: where(glb, p.indices, a => a.type === 'SCALAR' && [5121, 5123, 5125].includes(a.componentType)) });
     }
   }
+  // (what the meshes come to once unpacked: accessors shared by many primitives are read once but
+  // unpacked for each, so a file of a few MB could otherwise ask for gigabytes)
+  const unpacked = jobs.reduce((s, j) => s + j.pos.count * 12 + j.idx.count * 4, 0);
+  if (unpacked > MAX_READ) throw new Error(`the meshes asked for come to ${Math.round(unpacked / 1e6)} MB unpacked, more than any body should`);
   // the byte ranges, joined where they lie close together
   const spans = jobs.flatMap(j => [j.pos, j.idx]).filter(s => s.end > s.at).sort((a, b) => a.at - b.at), ranges = [];
   for (const s of spans) {
