@@ -394,7 +394,7 @@ function strayWork() {
 // running for over an hour, read from /proc (Linux; elsewhere nothing). They now stop when their
 // checkout or data home is deleted, but one started before that, or one whose temp home is still
 // there, can run on. A process whose parent is listed is folded into it. -> lines for the snapshot
-function strayServers(minAgeS = 3600) {
+function strayServers(minAgeS = 3600, max = 12) {
   if (process.platform !== 'linux') return [];
   let up; try { up = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch { return []; }
   const mine = S.realish(S.ROOT), found = new Map();
@@ -423,7 +423,7 @@ function strayServers(minAgeS = 3600) {
   }
   const top = [...found.entries()].filter(([, x]) => !found.has(x.ppid));
   const kids = pid => [...found.values()].filter(x => x.ppid === pid).length;
-  return top.slice(0, 12).map(([pid, x]) => x.text + (kids(pid) ? ` (and ${kids(pid)} of its own processes)` : '')).concat(top.length > 12 ? [`- (+${top.length - 12} more)`] : []);
+  return top.slice(0, max).map(([pid, x]) => x.text + (kids(pid) ? ` (and ${kids(pid)} of its own processes)` : '')).concat(top.length > max ? [`- (+${top.length - max} more)`] : []);
 }
 
 // ---------------------------------------------------------------- runner (detached process)
