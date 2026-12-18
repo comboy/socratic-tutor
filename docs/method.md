@@ -47,7 +47,9 @@ list stays short enough to remember.
    drew a miss ran 470–520 words with the point in the last third. "Still not clear" after a
    second explanation means it answered something else: find the objection in their words ("but
    you can't have one without the other?") and answer that, at the top, not under another
-   answer's table. ("Pacing and the path")
+   answer's table. A "how" answered in one line reads as the whole answer ("gave me zero
+   understanding how it happens … it looks like you are answering it"): answer it, or say it is
+   the next lesson. ("Pacing and the path")
 4. **Grade what is written.** "Wrong" for something written, "not shown" for what isn't there. A
    line that reads like a slip gets a question before a grade; a guess they call a guess, or an
    answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
@@ -62,11 +64,16 @@ list stays short enough to remember.
 8. **One question, at the end, asking for one definite thing**; (a)/(b) only for parts that stand
    apart; no length hints. ("One question per box")
 9. **A mechanism is a system with state**: per player, is it used up by acting, how long it stays
-   on, what removes it; states compared in a table with a result column. ("A chain of arrows")
+   on, what removes it; states compared in a table with a result column. A table of kinds
+   (programme, set by, does) is a classification, not the mechanism: it drew "feeling of knowing
+   but not understanding". Asked "how would it know?", say what the part can physically sense and
+   what follows from that ("it doesn't know; it only feels…"). ("A chain of arrows")
 10. **Say the link to what they know from another topic**, with a `msg:` link: those hooks land
     fastest. ("Connect knowledge islands")
-11. **Wrong is corrected in place** (`post --corrects`), and an answer given on the wrong version
-    isn't counted against them. ("Wrong is corrected in place")
+11. **Not landing after two explanations: check their parts, not the mechanism.** Have them say,
+    or read off their own wording, what each part is, who makes it and what is stuck to what.
+    The usual block is a part they took to be one from an earlier lesson. ("Lost after
+    re-explaining")
 12. **Depth they may skip goes in `:::nitty Title`** (folded; the learner asked for it, 2026-12-04):
     say what to keep before it, never test or grade what is only inside it, and say inside where a
     step isn't known yet. Where the line falls: a fact that changes what they'd predict is lesson;
@@ -101,6 +108,19 @@ list stays short enough to remember.
   resolved it was a table with one row per quantity (the pressure inside a vessel vs the pressure
   used up across it), the earlier sentence's gap named. Before re-explaining, find the two things
   being called by one name.
+- **Lost after re-explaining: the parts, not the mechanism.** A signalling mechanism (a surface
+  molecule that triggers only when two are held together) was explained five ways over three days,
+  each version clearer than the last, and each came back "I don't understand it at any level",
+  "how would the receptor know what's further down". The learner had taken the molecule on the
+  cell's surface to be the cell's own receptor, made by the cell, because an earlier lesson had a
+  different cell whose receptor really is that kind of molecule. So the "receptor underneath" every
+  explanation leaned on was, for them, the same object as the thing on top. Their wording showed it
+  days before it was found ("why would an antibody fit the X receptor", "it's part of the cell, so
+  no school"). What resolved it was a table of what is stuck to what and what can still move, then
+  a plain statement of who makes the molecule and who only carries it ("oooh, that makes everything
+  so much clearer"). The mechanism was never the problem. When a second explanation doesn't land,
+  stop explaining it: ask them to name the parts and say what each is attached to, or read that off
+  their last messages, and look for a part they merged with one from an earlier lesson.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
 - **Below the textbook summary, check before you post.** Three independent fact-checks of one
