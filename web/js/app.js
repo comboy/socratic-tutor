@@ -677,9 +677,10 @@ async function boot() {
       // (or the passage, msg:ID#"…"; a plain link whose words stand in the message: there, as its card showed, panels.js linkWords)
       const at = type === 'msg' ? el?.dataset.block || (el && linkWords(el.textContent) ? `"${linkWords(el.textContent)}"` : '') : '';
       if (at) {
-        if (!id) { showBlock(blockRoot(el), at); return; }
+        const opts = { unique: !el.dataset.block };   // (a plain link's words: only where one place holds them, as its card)
+        if (!id) { showBlock(blockRoot(el), at, opts); return; }
         openDock(type, id);
-        requestAnimationFrame(() => showBlock(document.querySelector('#dock'), at));
+        requestAnimationFrame(() => showBlock(document.querySelector('#dock'), at, opts));
         return;
       }
       openDock(type, id);

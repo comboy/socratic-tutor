@@ -4247,7 +4247,7 @@ async function main() {
     const src = lastTutor('cells').id;
     const bad = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: `As [said](msg:${src}#"pumps potassium out").` });
     assert(bad.status !== 0 && /the passage "pumps potassium out" is not in/.test(bad.stdout + bad.stderr), 'refused: ' + bad.stdout + bad.stderr);
-    post('cells', `Recall [the pump](msg:${src}#"pushes Sodium out of the cell, three"), [the store](msg:${src}#"a store of energy"), [the potassium row](msg:${src}#"potassium") and [the sodium pump](msg:${src}); [the message](msg:${src}).`);
+    post('cells', `Recall [the pump](msg:${src}#"pushes Sodium out of the cell, three"), [the store](msg:${src}#"a store of energy"), [the potassium row](msg:${src}#"potassium") and [the sodium pump](msg:${src}); [the message](msg:${src}); [sodium](msg:${src}).`);
     const id = lastTutor('cells').id, sel = `[id="m-${id}"] .msg-body`;
     await page.nav(`${BASE}/#/cells/learn`, 1200);
     await page.waitFor(`document.querySelectorAll('${sel} .ref-passage').length === 3`, { timeout: 4000 });
@@ -4268,6 +4268,13 @@ async function main() {
     assert(c.kind === 'passage' && /^The sodium pump pushes/.test(c.text) && c.marks === 'sodium pump' && /The part about “the sodium pump”/.test(c.foot), 'a plain link whose words stand in the long message: that passage: ' + JSON.stringify(c));
     await away(); await page.hover('#zz-pas4', 700); c = await card();
     assert(!c.kind && /^A long reply about pumps/.test(c.text), 'words that only point ("the message"): the message from its start: ' + JSON.stringify(c));
+    // words said in two places (a paragraph and a table cell): which one is meant can't be told
+    await away(); await page.hover('#zz-pas5', 700); c = await card();
+    assert(!c.kind && /^A long reply about pumps/.test(c.text), 'a plain link whose words stand in two places: the message from its start: ' + JSON.stringify(c));
+    // shown a second time, the words are marked again (the first marks, faded, don't stop it)
+    const again = await page.eval(`import('/js/panels.js').then(P => { const m = document.querySelector('[id="m-${src}"]'); P.showBlock(m, '"three at a time"'); P.showBlock(m, '"spends ATP"'); P.showBlock(m, '"spends ATP"');
+      return [...m.querySelectorAll('mark.passage-mark')].map(x => x.textContent).join('|') + ' / ' + P.findBlock(m, '"sodium"', { unique: true }); })`);
+    assert(again === 'spends ATP / null', 'marked afresh, once; unique finds none for words in two places: ' + again);
     await away();
     await page.click('#zz-pas0', 600);
     const dock = await page.waitFor(`(() => { const p = document.querySelector('#dock .msg p.block-flash'); return p && { text: p.textContent, marks: [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|') }; })()`, { timeout: 3000 });

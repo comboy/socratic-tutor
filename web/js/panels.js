@@ -668,9 +668,10 @@ export function otherMsg(slug, id) {
 // Why: "the third row of the table" sent the learner on a hunt for the table; the link's card
 // shows that table, and a click leads to it.
 const BLOCK = /^(table|fig)(\d*)(?:-row(\d+))?$/;
-export function findBlock(root, name) {
+// (unique: a passage only when one place holds the words; app.js, a plain link's own words)
+export function findBlock(root, name, { unique = false } = {}) {
   const words = passageOf(name);
-  if (words != null) return findPassage(root, words);
+  if (words != null) return findPassage(root, words, unique);
   const m = String(name || '').match(BLOCK);
   if (!m || !root) return null;
   const all = m[1] === 'table' ? [...root.querySelectorAll('table')].filter(x => !x.closest('.viz'))
@@ -691,12 +692,16 @@ function seenText(el) {
   while (w.nextNode()) s += w.currentNode.nodeValue;
   return s;
 }
-function findPassage(root, words) {
+function findPassage(root, words, unique = false) {
   const k = passageKey(words);
   if (!k || !root) return null;
   const holds = x => !x.closest('.viz') && passageKey(seenText(x)).includes(k);
-  let el = [...root.querySelectorAll(PASSAGE_IN)].find(holds);
+  const all = [...root.querySelectorAll(PASSAGE_IN)].filter(holds);
+  let el = all[0];
   if (!el) return null;
+  // a plain link's own words ("the example", "ATP") said in two places: which one it means can't be
+  // told, and a card of the first would show the wrong one as the one meant: the message instead
+  if (unique && all.filter(x => !all.some(y => y !== x && x.contains(y))).length > 1) return null;
   for (let inner; (inner = [...el.querySelectorAll(PASSAGE_IN)].find(holds)); ) el = inner;   // (a list item's own paragraph)
   const row = el.closest('tr'), table = row && el.closest('table');
   return { el: table || el, row, words, label: tr('passage|block') };
@@ -746,6 +751,7 @@ const POINTING = new Set(`a an the this that these those it its my your our thei
   for with as by and or what which when where how why did does do is was were be said wrote told taught explained asked answered
   see saw shown showed message messages reply replies answer answers question questions recap table tables figure figures
   drawing drawings picture pictures diagram diagram image lesson lessons part one two given again thread
+  example examples explanation explanations summary analogy point points idea version note notes section paragraph sentence line lines bit
   jan feb mar apr may jun jul aug sep oct nov dec january february march april june july august september october november december`.split(/\s+/));
 export function linkWords(text) {
   const k = passageKey(text);
@@ -763,13 +769,19 @@ export function blockRoot(t) {
   return r;
 }
 // Lead the eye to a block and its row where it stands (the conversation, the side panel).
-export function showBlock(root, name) {
-  const b = findBlock(root, name);
+export function showBlock(root, name, opts) {
+  const b = findBlock(root, name, opts);
   if (!b) return false;
   (b.row || b.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
   // a passage: its paragraph (or row) flashes and its words stay marked a while
   for (const x of b.words != null ? [b.row || b.el] : [b.el, b.row]) if (x) { x.classList.remove('block-flash'); void x.getBoundingClientRect(); x.classList.add('block-flash'); }
-  if (b.words != null && !(b.row || b.el).querySelector('.passage-mark')) markPassage(b.row || b.el, b.words, 'passage-mark passage-fade');
+  // (marks left by an earlier click, faded by now, go first: this click's words are marked afresh)
+  if (b.words != null) {
+    const at = b.row || b.el;
+    for (const m of at.querySelectorAll('mark.passage-fade')) m.replaceWith(...m.childNodes);
+    at.normalize();
+    markPassage(at, b.words, 'passage-mark passage-fade');
+  }
   return true;
 }
 
@@ -837,7 +849,7 @@ function blockCard(t, e0, from, block, here, auto = false) {
   const plainText = e0 && (/^table/.test(block) || passageOf(block) != null);
   const full = e0 ? rich(plainText ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
   if (auto && full.children.length < 4 && full.textContent.length < 900) return null;
-  const b = findBlock(e0 ? full : here, block);
+  const b = findBlock(e0 ? full : here, block, { unique: auto });
   if (!b) return null;
   let el = e0 ? b.el : b.el.cloneNode(true);
   (e0 ? b.row : b.row && el.querySelectorAll('tr')[[...b.el.querySelectorAll('tr')].indexOf(b.row)])?.classList.add('hc-row');
