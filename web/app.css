@@ -375,6 +375,7 @@ button.badge { cursor: pointer; }
 .re-handle .re-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-handle .ico { width: 12px; height: 12px; flex: none; }
 .re-handle:hover, .re-handle.open { color: var(--fg); border-color: var(--accent-line); }
+a.re-handle { text-decoration: none; box-sizing: border-box; }   /* a reply's "re: …" to the message it answers (#273): a link there */
 .grade-ctx { display: grid; gap: 4px; padding: 6px 14px 7px; border-bottom: 1px solid var(--line-soft); background: var(--well); font-size: 12.5px; }
 .gc-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gc-l { flex: none; width: 64px; color: var(--muted); font-weight: 600; font-size: 11.5px; }

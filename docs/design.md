@@ -112,6 +112,9 @@ a minimalist "modern web" page.
   question and the answer when they are not right above it (other messages between, or the
   question older than half an hour). Typed out above every grade it read heavy in an active
   session (the learner, 2026-12-04: hidden while it's right there, shown when coming back).
+  A reply that grades nothing gets a "re: “their words”" link to the message it answers, only
+  when something came between or half an hour passed (#273: "some reference that I can click and
+  be scrolled back to it"); a click scrolls there (`learn.js` `replyHandle`).
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
   and by default no switch either: the learner just writes, a line begun with `?` is a question

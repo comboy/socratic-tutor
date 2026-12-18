@@ -801,6 +801,7 @@ export function messageNode(e, opts = {}) {
   }
   const ctx = tutor && e.kind === 'message' && !e._meta && !folded ? gradeContext(e, compact, art, head) : null;
   if (ctx) head.append(ctx.handle);
+  else if (tutor && e.kind === 'message' && !e._meta && !folded) { const rh = replyHandle(e, compact); if (rh) head.append(rh); }
   if (!folded || e.kind === 'action') head.append(h('span', { class: 'spacer' }));
   head.append(h('time', { title: e.ts + (authorOf(e) ? '\n' + t('Written by {who}', { who: authorOf(e) }) : ''), text: compact ? shortId(e.id) : fmtTime(e.ts) }));
   if (!compact) head.append(navLink(hrefTo('learn', 'm', e.id), { class: 'msg-id', title: t('Open this message in the side panel'), text: '#' + e.id.split('.')[1], onclick: () => openDock('msg', e.id) }));
@@ -895,8 +896,32 @@ function gradeFor(e) {
 // each lesson message's place among those shown (one conversation, or the thread on screen)
 function shownLessonIdx() {
   const d = app.d, key = merged() ? 'm' : curTrack() || '-';
-  if (d._lessonIdx?.key !== key) { const m = new Map(); let i = 0; for (const x of ordered()) if (lessonEntry(x) && visible(x)) m.set(x.id, i++); d._lessonIdx = { key, m }; }
+  if (d._lessonIdx?.key !== key) { const m = new Map(), list = []; for (const x of ordered()) if (lessonEntry(x) && visible(x)) { m.set(x.id, list.length); list.push(x); } d._lessonIdx = { key, m, list }; }
   return d._lessonIdx.m;
+}
+// A reply that grades nothing still answers a message of theirs (post's replyTo: their last message
+// in the thread when it was posted). Read right under it, nothing needs saying. Come back to it
+// past the other thread, a side question or half an hour, and "what was this about?" sent the
+// learner scrolling (#273: "let it have some reference that I can click and be scrolled back to
+// it"). So then a "re: …" handle in its header, with their own words, that leads to their message.
+// Only for the replies of the tutor's turn right after it: replyTo also names it on a message
+// posted a day later in a quiet thread (a new review question), which answers nothing of theirs.
+const REPLY_TURN = 20 * 60e3;
+function replyHandle(e, compact) {
+  const d = app.d, a = !compact && e.replyTo ? d.byId.get(e.replyTo) : null;
+  if (!a || !lessonEntry(a) || a.role !== 'user' || a.kind === 'start') return null;
+  if (!d._firstReply) { d._firstReply = new Map(); for (const x of app.topic.journal) if (x.role === 'tutor' && x.kind === 'message' && x.replyTo && !d._firstReply.has(x.replyTo)) d._firstReply.set(x.replyTo, x.ts); }
+  if (Date.parse(e.ts) - Date.parse(d._firstReply.get(a.id) || e.ts) > REPLY_TURN) return null;
+  // right under it: nothing between but other replies to it, and not long ago
+  const idx = shownLessonIdx(), ie = idx.get(e.id), ia = idx.get(a.id), list = d._lessonIdx.list;
+  const near = Date.parse(e.ts) - Date.parse(a.ts) <= CONTEXT_AWAY && ie != null && ia != null && ia < ie
+    && list.slice(ia + 1, ie).every(x => x.role === 'tutor' && x.replyTo === a.id);
+  if (near) return null;
+  // their own words: not the lines of the tutor's they quoted (> …), nor the ? that marks a question
+  const own = String(a.kind === 'action' ? ts(a.text || '') : a.text || a.toTutor || '').split('\n').filter(l => !/^\s*>/.test(l)).join('\n').replace(/^\s*\?\s*/gm, '');
+  const words = plain(own, 90) || shortId(a.id);
+  return navLink(hrefTo('learn', 'm', a.id), { class: 're-handle re-reply', title: t('It answers your message of {time}: “{text}”. Click to go to it', { time: fmtTime(a.ts), text: plain(own, 240) }),
+    onclick: () => reveal(a.id) }, icon('link'), h('span', { class: 're-t', text: t('re: ') + '“' + words + '”' }));
 }
 function contextFar(e, a, q) {
   if (q && Date.parse(e.ts) - Date.parse(q.ts) > CONTEXT_AWAY) return true;

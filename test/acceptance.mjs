@@ -2321,6 +2321,39 @@ async function main() {
     // a reply that grades nothing has no handle
     assert(!(await ctxOf(journal().filter(e => e.role === 'tutor' && e.kind === 'message' && /A remark between/.test(e.text)).pop().id)).handle, 'a remark has no handle');
   });
+  await test('a reply that grades nothing says what it answers when other messages came between (#273): a "re: …" handle with the learner\'s own words, a link that leads to their message; none right under it', async () => {
+    learn('track', 'cells', 'open', 'Main', 'Side');
+    const lastIn = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => e.role === 'tutor').at(-1);
+    const tpost = (track, text) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track, '--now'], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return lastIn(); };
+    try {
+      await page.eval(`localStorage.removeItem('learn:threadsView')`);
+      // (the fake tutor answers an ask at once, right under it: its echo is the reply with nothing between)
+      const all = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+      const echo = id => until(() => all().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === id), 'the fake tutor\'s reply to ' + id);
+      const ask = await api('/api/send', { topic: 'cells', kind: 'ask', text: '> a line of the tutor quoted\n\nREPLYCHECK why does the pump need ATP?', track: 'a' });
+      const echo1 = await echo(ask.id);
+      const side = tpost('b', 'Meanwhile, in the side thread, a note.');
+      const reply = tpost('a', 'Because it pushes against the gradient.');
+      const more = tpost('a', 'And a second part of the same reply.');
+      const ask2 = await api('/api/send', { topic: 'cells', kind: 'ask', text: 'REPLYCHECK and right away?', track: 'a' });
+      const reply2 = await echo(ask2.id);
+      await page.nav(`${BASE}/#/cells/learn`, 1200);
+      const handle = id => page.eval(`document.querySelector('[id="m-${id}"] .msg-head .re-reply')?.innerText.trim() || null`);
+      await page.waitFor(`document.querySelector('[id="m-${reply2.id}"]')`, { timeout: 5000 });
+      assert(side.track === 'b' && reply.replyTo === ask.id, 'set up: ' + JSON.stringify([ask, side, reply]));
+      const h1 = await handle(reply.id), h2 = await handle(more.id);
+      assert(h1 === 're: “REPLYCHECK why does the pump need ATP?”' && h2 === h1, 'the other thread came between: the handle, their words without the quoted line: ' + JSON.stringify([h1, h2]));
+      assert(!(await handle(echo1.id)) && !(await handle(reply2.id)) && !(await handle(side.id)), 'right under it, or nothing of theirs in its thread: no handle');
+      assert(await page.eval(`document.querySelector('[id="m-${reply.id}"] .re-reply').getAttribute('href')`) === `#/cells/learn/m/${ask.id}`, 'a real link to their message');
+      await page.eval(`document.querySelector('[id="m-${reply.id}"]').scrollIntoView({ block: 'center' })`); await sleep(300);
+      await page.shot('reply-handle');
+      await page.click(`[id="m-${reply.id}"] .re-reply`);
+      await page.waitFor(`document.querySelector('[id="m-${ask.id}"]').classList.contains('flash')`, { timeout: 3000 });
+    } finally {
+      learn('track', 'cells', 'close');
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
+    }
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);
