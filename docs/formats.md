@@ -262,13 +262,15 @@ and a million triangles, each picture holds its own copy in the graphics card's 
 gets about sixteen, a phone fewer), and the tab keeps one loaded while the learner moves between
 views. What follows `body:` is a view's id: the topic's own (`anatomy.json` `views`), a
 ready-made one (`heart-inside`, `heart-outside`, `organs-front`, `organs-side`, `organs-back`,
-`chest-across`), a system's (`heart`, `lungs`, `gut`, `kidneys`, `nerves`, `glands`, `immune`,
-`skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
+`brain`, `brain-inside`, `brain-deep`, `pelvic-organs`, `chest-across`), a system's (`heart`, `lungs`,
+`gut`, `kidneys`, `nerves`, `glands`, `reproductive`, `immune`, `skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
 takes changes for this once after `?`: `hl=` (these in colour, the rest of the view pale),
 `show=`, `faint=` (pale, for where things are: thin landmarks like ribs and spine, since pale is
 not see-through and an organ drawn faint in front of the subject hides it), `frame=` (what the camera fits), `from=`
 (`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
-that half cut away to see inside); with no id, `show=` says it all
+that half cut away to see inside), `body=` (`male|female`: which of the two bodies; without it the
+learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
+body); with no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). Organ and system ids:
 `bin/learn anatomy organs`; the views: `bin/learn anatomy views`. `post` refuses a view that
 doesn't exist or a topic without a Body tab, and warns about an organ it doesn't know (left out
