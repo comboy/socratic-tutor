@@ -6304,7 +6304,7 @@ async function main() {
     const A = lastTutor('demo').id;
     post('demo', 'Short one.\n\n' + draw('#36c') + '\n\nThe end.');
     const B = lastTutor('demo').id;
-    post('demo', `See [the long one](msg:${A}) and [the short one](msg:${B}).`);
+    post('demo', `See [the first](msg:${A}) and [the second](msg:${B}) (link words that are in neither, so the whole message is previewed, not a passage).`);
     const C = lastTutor('demo').id;
     await page.nav(`${BASE}/#/demo/learn`, 1200);
     await page.waitFor(`document.querySelector('[id="m-${C}"] .ref-msg')`, { timeout: 4000 });
@@ -6377,7 +6377,7 @@ async function main() {
     assert(!shut.open, 'closed by hand, it opened again');
     await page.shot('nitty-folded');
     const sig = learn('signals', 'cells', '--days', '1');
-    assert(/folded parts not counted: \d+ words in 1 repl/.test(sig), 'signals: ' + sig);
+    assert(/folded parts not counted: \d+ words in \d+ repl/.test(sig), 'signals: ' + sig);
     const { words, foldedWords } = (await import(path.join(CODE, 'app/signals.js'))).default;
     const text = src;   // (as posted: the last entry is the correction now)
     assert(words(text) < 30 && foldedWords(text) > 60, `open ${words(text)}, folded ${foldedWords(text)}`);

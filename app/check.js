@@ -452,8 +452,13 @@ function otherChapterLinks(slug, text, skills, { self = null } = {}) {
 }
 // The other glossary entries a short form is short for as well ("type 2": two terms' names begin
 // with it): linked, it opens one of them whatever is meant. -> [entry]
+// (a word inside a hyphenated compound of the other name doesn't count: "head" is not short for
+// "multi-head attention", where it only qualifies; "type 2" is short for "type 2 immunity")
+const wholeWords = f => String(f).trim().toLowerCase().replace(/^(the|an?)\s+/, '').split(/\s+/).filter(Boolean).map(stemWord);
 function shortForBoth(G, form, entry) {
-  return G.filter(o => o !== entry && o.term !== entry.term && [o.term, ...(o.aliases || [])].some(f => f.toLowerCase() !== String(form).toLowerCase() && isShortForm(form, f)));
+  const a = wholeWords(form);
+  return G.filter(o => o !== entry && o.term !== entry.term && [o.term, ...(o.aliases || [])].some(f => f.toLowerCase() !== String(form).toLowerCase() && isShortForm(form, f)
+    && (t => a.every(w => t.has(w)))(new Set(wholeWords(f)))));
 }
 // ---------------------------------------------------------------- words the lessons lean on, unnamed
 // A word the tutor keeps using that is no glossary term: missingTerms only sees bold phrases, and
