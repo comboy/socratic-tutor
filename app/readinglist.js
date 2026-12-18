@@ -53,17 +53,38 @@ function archive(gone, day = S.localDate()) {
   write(ARCHIVE(), text);
 }
 
+// Who wrote it: the first line's words after the title, before " · added" (", Author (year)"), so
+// a title whose spelling or subtitle was edited is still the same book, not one leaving.
+const bylineOf = e => keyOf(e.lines[0].replace(/^[-*] +\*\*.+?\*\*/, '').split(' · ')[0]);
+const sameBook = (a, b) => a.key === b.key || (Math.min(a.key.length, b.key.length) > 3 && (a.key.startsWith(b.key + ' ') || b.key.startsWith(a.key + ' '))) || (a.by.length > 3 && a.by === b.by);
+
 // Compare the list with the one seen last; move what left it without reaching the archive. Returns
 // the titles it moved. Cheap when nothing changed (two small reads).
+// A list written a moment ago may be half written (an editor or an agent truncates, then writes:
+// a GET in between read it as every book removed and archived them all) or be one half of a move
+// whose other half, into the archive, is coming: what it seems to drop is looked at again a few
+// seconds later, not archived now.
+const SETTLE = 3000;
+let retry = null;
 function sweep() {
   const cur = read(LIST());
   if (cur == null) return [];             // no list (yet, or for now): what it held is kept for when it is back
   const last = read(LAST());
   let moved = [];
   if (last != null && last !== cur) {
-    const have = new Set(entries(cur).map(e => e.key)), kept = new Set(entries(read(ARCHIVE()) || '').map(e => e.key));
-    const gone = entries(last).filter(e => !have.has(e.key) && !kept.has(e.key));
-    if (gone.length) { archive(gone); moved = gone.map(e => e.title); }
+    const have = entries(cur), kept = entries(read(ARCHIVE()) || '');
+    for (const e of [...have, ...kept]) e.by = bylineOf(e);
+    const gone = entries(last).filter(e => { e.by = bylineOf(e); return !have.some(x => sameBook(x, e)) && !kept.some(x => sameBook(x, e)); });
+    if (gone.length) {
+      let age = Infinity; try { age = Date.now() - fs.statSync(LIST()).mtimeMs; } catch {}
+      if (age < SETTLE) {
+        if (!retry) { retry = setTimeout(() => { retry = null; safeSweep(); }, SETTLE - Math.max(0, age) + 200); retry.unref?.(); }
+        return [];
+      }
+      archive(gone); moved = gone.map(e => e.title);
+      // (moved by the app, not by an agent that commits its work: committed here, so it is not left lying in the data repo)
+      if (!process.env.LEARN_NO_GIT) try { S.commitData(`Books: ${moved.join(', ')} left the reading list, kept in the archive`.slice(0, 200), [ARCHIVE()]); } catch {}
+    }
   }
   if (last !== cur) { try { write(LAST(), cur); } catch {} }
   return moved;

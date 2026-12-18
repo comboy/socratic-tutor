@@ -605,15 +605,20 @@ under the list as "Previously recommended", with how many. Nothing is deleted fr
 
       Taken off: one line on why (replaced by a better one on the same thing, the lessons moved on, turned down).
 
-- Taking a book off the list is moving it here: cut the entry, paste it at the top (under the lead),
-  add ` · removed <date> (from "<section>")` to its first line and a `Taken off:` line. Moving one
-  between sections of the list, or to `## Read`, is not taking it off.
+- Taking a book off the list is moving it here: copy the entry to the top (under the lead), add
+  ` · removed <date> (from "<section>")` to its first line and a `Taken off:` line, and only then
+  delete it from the list (the other way round, the app may see it leave the list first and archive
+  it itself, without the why, and yours makes two). Moving one between sections of the list, or to
+  `## Read`, is not taking it off.
 - The app keeps the promise if an edit forgets: whenever the list is read for the learner (the Books
   tab, the maintenance snapshot) it compares the list with the one it saw last
   (`state/reading-last.md`) and moves any entry that left without reaching the archive, with the
-  date and section and no `Taken off:` line (`app/readinglist.js`). An entry is a list item that
-  begins with a bold title, matched by the title alone (case and punctuation aside), so a title
-  that is edited reads as one book leaving and another arriving.
+  date and section and no `Taken off:` line (`app/readinglist.js`), and commits the archive. An
+  entry is a list item that begins with a bold title, matched by the title (case and punctuation
+  aside; a subtitle added or dropped is the same book) or by what follows it on its first line
+  (the author and year: a title whose spelling was fixed is the same book). A list written in the
+  last few seconds is looked at again a moment later before anything is archived (it may be half
+  written).
 - A book recommended again goes back on the list as a new entry; its archived one can stay.
 
 ### feedback.md

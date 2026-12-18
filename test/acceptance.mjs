@@ -3766,6 +3766,35 @@ async function main() {
     } finally { fs.rmSync(f, { force: true }); fs.rmSync(arch, { force: true }); fs.rmSync(path.join(HOME, 'state', 'reading-last.md'), { force: true }); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
+  await test('books archive (#275): a list read while half written is not "every book removed" (it is looked at again once it settles); a title edited is the same book; what the app moves it commits', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-books-'));
+    try {
+      fs.mkdirSync(path.join(home, 'learner'), { recursive: true });
+      const env = { ...ENV, LEARN_HOME: home }; delete env.LEARN_NO_GIT;
+      spawnSync('git', ['init', '-q'], { cwd: home }); spawnSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'start'], { cwd: home });
+      const f = path.join(home, 'learner', 'reading.md'), arch = path.join(home, 'learner', 'reading-archive.md');
+      const entry = (title, by) => [`- **${title}**, ${by} · added 2020-01-01`, '', `  Why you: ${title}.`, ''];
+      const old = Date.now() / 1000 - 60, aged = () => fs.utimesSync(f, old, old);
+      // (one process per call: a sweep that defers sets a timer, and this waits for it)
+      const sweep = (wait = 0) => spawnSync(process.execPath, ['-e', `console.log(JSON.stringify(require(${JSON.stringify(path.join(CODE, 'app', 'readinglist.js'))}).sweep())); setTimeout(() => {}, ${wait})`],
+        { env: { ...env, GIT_AUTHOR_NAME: 't', GIT_AUTHOR_EMAIL: 't@t', GIT_COMMITTER_NAME: 't', GIT_COMMITTER_EMAIL: 't@t' }, encoding: 'utf8', timeout: 30000 }).stdout.trim();
+      fs.writeFileSync(f, ['# Reading', '', '## Beyond your topics', ...entry('A Made-up Atlas', 'A. Writer (2001)'), ...entry('Invented Machines', 'B. Author (2019)'), ...entry('Fictional Rivers', 'C. Person (2010)')].join('\n'));
+      aged(); sweep();
+      // half written: the file cut short, a moment old: nothing archived now
+      fs.writeFileSync(f, '# Reading\n\n## Beyond your topics\n- **A Made-up At');
+      assert(sweep() === '[]' && !fs.existsSync(arch), 'a fresh, cut-short list archives nothing');
+      // the whole list lands: nothing was removed, nothing is archived, even once it has settled
+      fs.writeFileSync(f, ['# Reading', '', '## Beyond your topics', ...entry('A Made-up Atlas', 'A. Writer (2001)'), ...entry('Invented Machines: How They Work', 'B. Author (2019)'), ...entry('Fictionall Rivers', 'C. Person (2010)')].join('\n'));
+      aged();
+      assert(sweep() === '[]' && !fs.existsSync(arch), 'a subtitle added and a misspelt title are the same books: ' + (fs.existsSync(arch) && fs.readFileSync(arch, 'utf8')));
+      // one really dropped, written just now: archived a few seconds later by the sweep's own second look
+      fs.writeFileSync(f, ['# Reading', '', '## Beyond your topics', ...entry('A Made-up Atlas', 'A. Writer (2001)'), ...entry('Fictionall Rivers', 'C. Person (2010)')].join('\n'));
+      assert(sweep(4500) === '[]', 'not at once');
+      const a = fs.existsSync(arch) ? fs.readFileSync(arch, 'utf8') : '';
+      assert(/^- \*\*Invented Machines: How They Work\*\*, B\. Author \(2019\) · added 2020-01-01 · removed \d{4}-\d\d-\d\d \(from "Beyond your topics"\)$/m.test(a) && !/Atlas|Rivers/.test(a), 'the dropped one, once settled: ' + a);
+      assert(/left the reading list/.test(spawnSync('git', ['log', '-1', '--format=%s', '--', 'learner/reading-archive.md'], { cwd: home, encoding: 'utf8' }).stdout), 'the archive committed');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
     // the commands, on a copy without a server (level appends to the journal)
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-rounds-'));
