@@ -957,6 +957,9 @@ commands.wait = async () => {
 const UNVISITED = { answers: 8, minutes: 60 };
 function unvisited(J, fresh) {
   if (!S.tracksState(J).open) return [];
+  // as it will be once what is held is shown: a held reply asks nothing either, and now is the
+  // moment to add the question, not after the learner has found the thread empty
+  J = J.map(e => (e.hold ? { ...e, hold: undefined } : e));
   const qs = S.queueState(J), out = [];
   for (const t of ['a', 'b']) {
     for (const q of [S.pendingQuestion(J, t), ...qs.open.filter(x => S.trackOf(x) === t)]) {
@@ -1256,11 +1259,34 @@ function postNudges(topic, text, msg, question) {
   // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
   const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });
   if (ng) out.push(`no grade: ${ng.ungraded.length} of the last ${ng.of} questions the learner answered here (${ng.hours} h) closed without a grade (${ng.ungraded.join(', ')}), each a round trip that taught nothing new. Before they answer this box: which fact does its answer turn on, and was it given in this lesson or before? If not, give it above the box: \`bin/learn post --corrects ${id} --note "…"\` (docs/method.md, "Ask only for what can be deduced").`);
+  // a thread left with nothing to answer (#279): the learner switches to it after sending and finds
+  // it dead ("why the second thread seems dead?", 2 days with nothing open in b). Said on every post
+  // while it lasts, about the other thread, and about this one when this message asks nothing.
+  if (!msg.meta && !msg.queue) out.push(...idleThreads(J, msg, question).map(t => `thread ${t.track}: nothing for the learner to answer there${t.last ? ` since ${t.last.id} (${ago(Date.now() - Date.parse(t.last.ts))})` : ''}, and nothing queued: when they switch to it after sending, it looks dead. Give it a question (\`post --track ${t.track}\`, or \`--queue --track ${t.track}\` review questions)${t.track === S.trackOf(msg) ? ' unless your next post here asks one' : ''}, or close the second thread (\`bin/learn track close\`).`));
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
   const W = require('../app/wikireview');
   // (only a message that counts, so a run of review questions doesn't say the same number again)
   if (W.teaches(msg)) for (const d of W.debt(topic, msg.skills || [], { J }))
     if (d.n >= 8 && (d.n - 8) % 4 === 0) out.push(`wiki: ${d.n} lessons on ${d.id} (${d.name}) since ${d.newest ? `its pages were last written (${d.newest.file}, ${d.newest.mtime.slice(5, 16).replace('T', ' ')} UTC)` : 'the start, and no page is about it yet'}${d.terms.length ? `; terms they used with no page: ${d.terms.slice(0, 8).join(', ')}${d.terms.length > 8 ? ` (+${d.terms.length - 8})` : ''}` : ''}. Write it down while the lesson is still in your context (after re-arming wait): the wiki job only has the journal.`);
+  return out;
+}
+
+// The threads with nothing open for the learner after this post: no open question, nothing queued or
+// held there, and no message of theirs waiting for a reply (the tutor is about to write there anyway).
+// Only with two threads open: a single thread between questions is the lesson itself.
+function idleThreads(J, msg, question) {
+  if (!S.tracksState(J).open) return [];
+  // as it will be once what is held is shown: a held reply asks nothing either, and now is the
+  // moment to add the question, not after the learner has found the thread empty
+  J = J.map(e => (e.hold ? { ...e, hold: undefined } : e));
+  const qs = S.queueState(J), out = [];
+  for (const t of ['a', 'b']) {
+    if (t === S.trackOf(msg) && question) continue;
+    if (S.pendingQuestion(J, t) || S.awaitingReply(J, t)) continue;
+    if ([...qs.open, ...qs.held, ...qs.holding].some(q => q.question && S.trackOf(q) === t)) continue;
+    const last = J.findLast(e => e.role === 'tutor' && e.kind === 'message' && e.question && S.trackOf(e) === t);
+    out.push({ track: t, last });
+  }
   return out;
 }
 

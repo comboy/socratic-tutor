@@ -4664,6 +4664,34 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('two threads: post says when a thread is left with nothing for the learner to answer and nothing queued (#279), not while a question or a reply is due there', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-idle-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const post = (text, ...a) => { const r = run(['post', '--topic', 'cells', ...a], text); assert(r.status === 0, r.stderr); return { out: r.stdout, id: (r.stdout.match(/posted message (\S+)/) || [])[1] }; };
+    const idle = t => new RegExp(`^thread ${t}: nothing for the learner to answer`, 'm');
+    try {
+      // one thread: never said
+      let p = post('A plain message.');
+      assert(!/^thread /m.test(p.out), 'one thread: ' + p.out);
+      assert(run(['track', '--topic', 'cells', 'open', 'main', 'second']).status === 0, 'track open');
+      p = post('Main line.\n\n:::question\nWhere is the DNA kept?\n:::', '--track', 'a', '--expect', 'nucleus');
+      assert(idle('b').test(p.out) && !idle('a').test(p.out) && /bin\/learn track close/.test(p.out), 'b has nothing yet: ' + p.out);
+      const qb = post('Second line.\n\n:::question\nWhat copies it?\n:::', '--track', 'b', '--expect', 'polymerase');
+      assert(!/^thread /m.test(qb.out), 'both have a question: ' + qb.out);
+      // the learner answers b; the tutor's reply there asks nothing: b is idle, said with "unless your next post"
+      const ans = JSON.parse(execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); console.log(JSON.stringify(S.appendJournal('cells', [{ role: 'user', kind: 'answer', track: 'b', replyTo: '${qb.id}', text: 'an enzyme' }])))`], { env: cenv, encoding: 'utf8' }))[0];
+      p = post('Right, DNA polymerase.', '--track', 'b', '--grade', 'correct', '--grade-skill', '1.1');
+      assert(ans.id && idle('b').test(p.out) && /unless your next post here asks one/.test(p.out) && !idle('a').test(p.out), p.out);
+      // a review question queued in b: b is not idle any more
+      p = post('Review.\n\n:::question\nWhat does a ribosome read?\n:::', '--track', 'b', '--queue', '--expect', 'mRNA');
+      p = post('More of the main line.', '--track', 'a');
+      assert(!idle('b').test(p.out) && !idle('a').test(p.out), 'a still has its question, b a queued one: ' + p.out);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not; what the lesson said before, copied onto a page or a card, is named by post --corrects and the review (#253)', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-corr-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
