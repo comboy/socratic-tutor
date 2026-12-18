@@ -938,6 +938,10 @@ An RL algorithm that improves the policy in small, clipped steps.
   the term (it made one question read as another). So no alias that begins with an article
   (`term add` refuses "the chain"), and `post` lists the short forms it linked inside a question
   when the message never gives the term's full name: reword those when another sense is meant.
+  `post` also names a short form linked from a chapter its term isn't in ("type 2", short for a
+  term of another chapter, where this chapter has its own "type 2" thing): the first time from
+  that chapter, and every time when the short form is short for a term of the message's chapter
+  as well; `bin/learn check` warns about an alias that is short for two terms' names (#278).
 - `refs`: message ids where it was explained best (comma separated). The UI also finds
   occurrences automatically, so refs are only for the canonical explanation.
 - `skill` may be a comma list (`4.4, 6.1`). The first one is the primary skill.

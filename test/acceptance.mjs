@@ -4621,6 +4621,37 @@ async function main() {
     assert(r.fast, 'the second call read every lesson again: ' + JSON.stringify(r));
     assert(r.before === 'mentioned' && r.after === 'explained', 'a corrected message is read again: ' + JSON.stringify(r));
   });
+  await test('a short form linked to a term of another chapter (#278): post says so the first time from a chapter, every time when it is short for a term of that chapter too; check warns about an alias short for two terms', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-chapter-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[346], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'cells'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, skill) => { const r = run(['post', '--topic', 'cells', ...tr, '--skill', skill], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      assert(run(['term', 'add', 'cells', 'type 4 pump', '--short', 'A made-up pump of chapter 1.', '--skill', '1.1', '--aliases', 'type 4']).status === 0);
+      // in its own chapter: nothing to say
+      let out = post('The type 4 is busy at rest.', '1.1');
+      assert(!/another chapter/.test(out), 'its own chapter: ' + out);
+      // from another chapter, the first time: said, with what to do
+      out = post('In division the type-4 kind of signal starts it.', '3.1');
+      assert(/auto-links from another chapter: "type-4" → type 4 pump \(1\.1\): .*--skill 3\.1.*first time.*post --corrects \d{4}-\d\d-\d\d\.\d+ .*drop it from the term's aliases/.test(out), out);
+      // kept: not again from that chapter; the full name in the message: not at all
+      out = post('Again the type 4 kind.', '3.2');
+      assert(!/another chapter/.test(out), 'second time from chapter 3: ' + out);
+      out = post('The type 4 pump, the type 4, in energy.', '2.1');
+      assert(!/another chapter/.test(out), 'the full name given: ' + out);
+      // short for a term of the message's chapter too: said every time
+      assert(run(['term', 'add', 'cells', 'type 4 signal', '--short', 'A made-up signal of chapter 3.', '--skill', '3.1']).status === 0);
+      for (let i = 0; i < 2; i++) {
+        out = post('Then the type 4 kind fires.', '3.1');
+        assert(/auto-links from another chapter: "type 4" → type 4 pump \(1\.1\), though it is short for this chapter's "type 4 signal" too/.test(out), 'short for a term of this chapter too, time ' + (i + 1) + ': ' + out);
+      }
+      const ck = run(['check', 'cells']);
+      assert(/glossary "type 4 pump": alias "type 4" is short for "type 4 signal" too/.test(ck.stdout + ck.stderr), 'check: ' + ck.stdout + ck.stderr);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('asked before: post says when a question box is close to one the learner answered (correctly) hours or days ago; not for one they got wrong, nor a new one', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asked-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
