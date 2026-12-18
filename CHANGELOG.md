@@ -3,6 +3,20 @@
 What changed in the app, a week at a time, newest first. Only what you would notice; the git
 history has the details.
 
+## 14–20 December 2026
+
+- **A link back to an earlier message shows just the part meant.** Hovering it shows the
+  paragraph or table row it is about, with the words marked, not the whole reply; a click opens
+  the message at that spot and flashes it. Your "About #N" quotes open at the words you quoted.
+- **"re:" on replies that came later.** When the tutor's reply doesn't sit right under your
+  message (the other thread came between, or time passed), its header says `re: "your words"`,
+  and a click takes you back to what you wrote.
+- **"type 2" no longer opens the diabetes card in the immune lessons.** The tutor is now warned
+  when a short word links to a term from another chapter.
+- **The second thread shouldn't go quiet.** The tutor is told when a thread is left with nothing
+  for you to answer.
+- **Codex as the tutor now hands over before its memory fills,** like Claude does.
+
 ## 7–13 December 2026
 
 - **Star the words you keep forgetting.** A star on each glossary term (in the wiki's glossary,
