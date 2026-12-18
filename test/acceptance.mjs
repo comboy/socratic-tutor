@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -2592,7 +2592,7 @@ async function main() {
   await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
-    const q = (config, code) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home }, cwd: CODE, encoding: 'utf8' })); };
+    const q = (config, code, env = {}) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home, ...env }, cwd: CODE, encoding: 'utf8' })); };
     try {
       const d = q({ model: 'opus' }, `return [A.agent('tutor').name, A.agent('job').name, A.modelFor('tutor'), A.modelFor('job')]`);
       assert(JSON.stringify(d) === JSON.stringify(['claude', 'claude', 'opus', 'opus']), 'default: ' + JSON.stringify(d));
@@ -2621,6 +2621,36 @@ async function main() {
       assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
       const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);
       assert(x[0] === 'mine' && x[1] === null && x[2] === 'codex' && /^--agent: unknown agent "nope"/.test(x[3]), 'custom agent, --agent: ' + JSON.stringify(x));
+      // Codex assigns its own thread id. Only the matching listener links it to this session.
+      const thread = '01234567-89ab-7abc-8000-0123456789ab', dir = path.join(home, 'sessions/2026/01/02');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ id: 'S1', agent: 'codex', startedAt: '2026-01-01T22:42:00Z' }));
+      const file = path.join(dir, 'rollout-2026-01-02T00-42-02-' + thread + '.jsonl');
+      const count = total_tokens => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: {
+        model_context_window: 100000, total_token_usage: { total_tokens: 500000 }, last_token_usage: { total_tokens, cached_input_tokens: 1234 }
+      } } }) + '\n';
+      fs.writeFileSync(file, count(8000) + count(4312) + '{"type":"event_msg","payload":{"type":"token_count","info":null}}\n{"type":"token_count"');
+      fs.writeFileSync(file.replace(thread, thread.slice(0, -1) + 'c'), count(77777));
+      const meter = (id, cap = 150000) => q({}, `
+        process.env.CODEX_HOME = process.env.LEARN_HOME;
+        process.env.CODEX_THREAD_ID = '${thread}';
+        const T = require('./app/session');
+        T.registerListener('${id}')();
+        delete process.env.CODEX_THREAD_ID;
+        return [T.contextTokens('S1'), A.PRESETS.codex.contextTokens('S2')]`, { LEARN_HANDOFF_TOKENS: String(cap) });
+      assert(!meter('S2')[0], 'another session must not bind a thread');
+      // a subagent of the tutor (same LEARN_SESSION, its own thread) running wait doesn't take the meter
+      const sub = '01234567-89ab-7abc-8000-0123456789ff', subFile = path.join(dir, 'rollout-2026-01-02T00-50-00-' + sub + '.jsonl');
+      fs.writeFileSync(subFile, JSON.stringify({ type: 'session_meta', payload: { id: sub, source: { subagent: { thread_spawn: { parent_thread_id: thread } } } } }) + '\n' + count(99999));
+      const bySub = q({}, `process.env.CODEX_HOME = process.env.LEARN_HOME; process.env.CODEX_THREAD_ID = '${sub}'; const T = require('./app/session'); T.registerListener('S1')(); return T.contextTokens('S1')`);
+      assert(!bySub, 'a subagent does not bind its thread: ' + JSON.stringify(bySub));
+      fs.unlinkSync(subFile);
+      const [ctx, stale] = meter('S1');
+      assert(ctx?.tokens === 4312 && ctx.limit === 80000 && !stale, 'last Codex context, own session, room to hand over: ' + JSON.stringify(ctx));
+      fs.appendFileSync(file, '\n' + count(8012));
+      assert(meter('S1', 50000)[0].limit === 50000 && meter('S1')[0].tokens === 8012, 'smaller configured handoff threshold and fresh counts');
+      fs.unlinkSync(file);
+      assert(!meter('S1')[0], 'missing Codex transcript falls back to counting messages');
       // the author: the session that posts (LEARN_SESSION), with the agent it was started with
       fs.writeFileSync(path.join(home, 'state', 'session.json'), JSON.stringify({ id: 'S1', agent: 'codex', model: 'gpt-z' }));
       const a = q({}, `return [A.author('S1'), A.author('S2'), A.sessionAgent({ agent: 'codex' }).name]`);
@@ -3096,6 +3126,48 @@ async function main() {
     await page.waitFor(`document.querySelector('#answerBox').value === '' && !document.querySelector('.send-error')`, { timeout: 5000 });
     await until(() => journal().some(e => e.text === 'kept through a failure'), 'sent on retry');
   });
+  await test('throwaway servers (#267, #269): a restart keeps the pid; a server stops when its data home is deleted, or when its temp home has had no use and no owner; the snapshot lists other copies still running', async () => {
+    const mk = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-stray-')); fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(h, 'topics'), { recursive: true }); return h; };
+    const exited = srv => new Promise(r => srv.exitCode != null || srv.signalCode ? r() : srv.once('exit', r));
+    const soon = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error('timed out: ' + what); })]);
+    const homes = [], srvs = [];
+    try {
+      // a restart (code changed, an update, POST /api/restart) is the same process: its starter's pid stops it
+      const h1 = mk(), p1 = SPARE[350]; homes.push(h1);
+      const s1 = serveOwn({ ...ENV, LEARN_HOME: h1, LEARN_PORT: p1 }); srvs.push(s1);
+      let out1 = ''; s1.stdout.on('data', d => out1 += d);
+      const ping = p => fetch(`http://localhost:${p}/api/ping`).then(r => r.ok).catch(() => false);
+      await s1.up(() => ping(p1));
+      await fetch(`http://localhost:${p1}/api/restart`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"reason":"test"}' });
+      await until(() => (out1.match(/learn: http:\/\/localhost:\d+ \(pid (\d+)/g) || []).length >= 2, 'the restarted server says it listens: ' + out1, 30000);
+      const pids = [...out1.matchAll(/\(pid (\d+)/g)].map(m => Number(m[1]));
+      assert(pids.length >= 2 && pids.every(p => p === s1.pid) && s1.exitCode == null, `restarted under the same pid ${s1.pid}: ${pids}`);
+      await s1.up(() => ping(p1), 'server after the restart');
+      s1.kill(); await exited(s1);
+      assert(!(await ping(p1)), 'stopping the pid it was started as stops the server');
+      // its data home deleted: it stops (checked twice, here every 300 ms)
+      const h2 = mk(), p2 = SPARE[351]; homes.push(h2);
+      const s2 = serveOwn({ ...ENV, LEARN_HOME: h2, LEARN_PORT: p2, LEARN_GONE_CHECK_MS: '300' }); srvs.push(s2);
+      await s2.up(() => ping(p2));
+      // the snapshot's list of other copies still running (age 0 here; an hour in the snapshot)
+      const listed = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/jobs').strayServers(0)))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+      assert(listed.some(l => l.includes(`pid ${s2.pid} (both there`) && l.includes(`port ${p2}`) && l.includes(h2)), 'listed: ' + listed.join('\n'));
+      assert(!listed.some(l => l.includes(`data ${HOME}`) && !/stray/.test(l)), 'the server of this data home is not listed: ' + listed.join('\n'));
+      // (deleted and at once made again, as the server's own state writes do within a second)
+      fs.rmSync(h2, { recursive: true, force: true }); fs.mkdirSync(path.join(h2, 'state'), { recursive: true });
+      await soon(exited(s2), 10000, 'the server whose data home was deleted stops');
+      // a temp home, nobody it belongs to (no LEARN_PARENT_PID, no launcher), no request: it stops
+      const h3 = mk(); homes.push(h3);
+      const env3 = { ...ENV, LEARN_HOME: h3, LEARN_PORT: p2, LEARN_GONE_CHECK_MS: '300', LEARN_IDLE_STOP_MS: '1500' }; delete env3.LEARN_PARENT_PID;
+      const s3 = serveOwn(env3); srvs.push(s3);
+      await s3.up(() => ping(p2));
+      await soon(exited(s3), 15000, 'an unused throwaway server with no owner stops');
+    } finally {
+      for (const s of srvs) try { s.kill(); } catch {}
+      for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
+
   await test('no stray listeners: exactly one wait process for the current session', async () => {
     const cur = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
     const liveNow = () => fs.readdirSync(path.join(HOME, 'state/listeners')).filter(f => { try { process.kill(Number(f), 0); return true; } catch { return false; } });
@@ -8627,8 +8699,27 @@ async function main() {
   // (first of the phone tests: the server tells a topic's tutor once an hour)
   await test('phone: opening the app on a phone tells the listening tutor once (not a message, nothing in the conversation, nothing to reply to); not again on a reload; never from a desktop', async () => {
     const opened = () => fakeLog().filter(l => l.event === 'waited' && /OPENED THE APP ON THE PHONE/.test(l.out));
+    // what the server answered each phone-open of demo (its log): told, or why not (server.js /api/phone-open)
+    const phoneSaid = () => fs.readFileSync(path.join(HOME, 'state/server.log'), 'utf8').split('\n').filter(l => /phone-open demo: /.test(l) && !/ on the phone$/.test(l));
+    const sid = () => JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
+    // The server tells a tutor listening on demo, once an hour a session, and not when the learner's
+    // last message came from the phone. Earlier tests in the suite (a phone in the recaps and the
+    // starred terms tests) could leave either, and this test waited out its clock on a notice the
+    // server had decided not to send (#270): so those are met first.
     await tutorOnDemo();
-    const n0 = opened().length, j0 = journal().length;
+    const lastUser = journal().filter(e => e.role === 'user' && !e.meta && !e.imported).at(-1);
+    if (lastUser?.via === 'phone') {
+      const sent = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Back at the desk: anything?' });
+      await until(() => fakeLog().some(l => l.event === 'replied' && l.id === sent.id), 'a reply at the desk', 60000);
+      await tutorOnDemo();
+    }
+    if (phoneSaid().some(l => l.includes(`the tutor is told (session ${sid()})`))) {
+      const was = sid();
+      await api('/api/handoff', { topic: 'demo', force: true });
+      await until(() => sid() !== was, 'a fresh tutor', 60000);
+      await tutorOnDemo();
+    }
+    let n0 = opened().length, j0 = journal().length;
     await page.nav(`${BASE}/#/demo/learn`, 300);
     await page.eval(`localStorage.removeItem('learn:phoneOpenTold:demo')`);
     // the desktop, a narrow window included: nothing
@@ -8637,8 +8728,20 @@ async function main() {
     assert(opened().length === n0 && journal().length === j0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
     try {
       await page.phone(390, 844);
+      const l0 = phoneSaid().length;
       await page.nav(`${BASE}/#/demo/learn`, 300);
-      const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
+      // the server's answer, then the notice through `wait`: events, waited for as long as a busy machine needs
+      let said = await until(() => phoneSaid()[l0], 'the server answered the phone', 60000);
+      // (a tutor between two waits is "nobody heard": the app says it again when it next comes to the front)
+      for (let i = 0; i < 3 && /no tutor listening|another topic/.test(said); i++) {
+        await tutorOnDemo();
+        n0 = opened().length; j0 = journal().length;
+        const l1 = phoneSaid().length;
+        await page.eval(`document.dispatchEvent(new Event('visibilitychange'))`);
+        said = await until(() => phoneSaid()[l1], 'the server answered the phone again', 60000);
+      }
+      assert(/the tutor is told/.test(said), 'the server tells the tutor: ' + said);
+      const out = (await until(() => opened()[n0], 'wait printed the phone notice', 60000)).out;
       assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);

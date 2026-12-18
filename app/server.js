@@ -31,7 +31,7 @@ function broadcast(ev) {
 
 // ---------- tutor status ----------
 // phase: listening | thinking | handoff (old tutor wrapping up / new one booting) | starting | offline
-const phoneTold = new Map();   // topic -> when the tutor was last told the app was opened on the phone
+const phoneTold = new Map();   // topic -> { at, session }: when which tutor was last told the app was opened on the phone
 const status = { phase: 'offline', queued: 0, inbox: [], stalled: [], pickedAt: 0, tutorAt: 0, context: null, health: null, launcher: false, kind: null };
 let ctxAt = 0, ctxFor = null, lastSent = '';
 // The status light (app/sysstats.js tutorHealth): whether a fresh tutor would be sensible, and why.
@@ -75,8 +75,7 @@ function computeStatus(force) {
   const fresh = Date.now() - ctxAt > 4000 || force || (sess?.id || null) !== ctxFor;
   if (fresh) {
     ctxAt = Date.now(); ctxFor = sess?.id || null;
-    const c = launcher && sess ? T.contextTokens(sess.id) : null;
-    status.context = c ? { tokens: c.tokens, model: c.model, limit: T.HANDOFF_TOKENS } : null;
+    status.context = launcher && sess ? T.contextTokens(sess.id) : null;
   }
   // (a "Fresh tutor" still waiting for the old one to be between replies: "Restart now" can cut it short)
   Object.assign(status, { phase, queued, inbox, launcher, kind: sess?.kind || null, waitingIdle: !!(launcher && hreq?.idle && !hreq.force) });
@@ -492,17 +491,18 @@ const routes = {
     if (b.mark) return { told: false, marked, why: 'only the mark' };
     // (retry: nobody heard it, so the app may say it again the next time it comes to the front)
     const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, marked, why: w, retry });
-    if (now - (phoneTold.get(b.topic) || 0) < 3600e3) return why('told less than an hour ago');
-    const sess = T.readSession();
+    const sess = T.readSession(), told = phoneTold.get(b.topic);
+    // once an hour to a tutor: a fresh one (a handoff since) hasn't heard it and can still use it
+    if (told && told.session === sess?.id && now - told.at < 3600e3) return why('told less than an hour ago');
     // (another topic's tutor would read a notice of this one as a topic switch)
     if (!sess || sess.topic !== b.topic) return why('the tutor is on another topic, or none', true);
     if (!T.listeners().some(l => !l.session || l.session === sess.id)) return why('no tutor listening', true);
-    phoneTold.set(b.topic, now);
+    phoneTold.set(b.topic, { at: now, session: sess.id });
     const last = S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)).reverse().find(e => e.role === 'user' && !e.meta && !e.imported);
     if (last?.via === 'phone' && now - Date.parse(last.ts) < 3600e3) return why('their last message came from the phone: the tutor knows');
     S.enqueue(T.phoneOpenEntry(b.topic));
     status.noticeAt = now;   // computeStatus: the tutor preparing for it is not "offline"
-    log(`phone-open ${b.topic}: the tutor is told`);
+    log(`phone-open ${b.topic}: the tutor is told (session ${sess.id})`);
     return { told: true, marked };
   },
   // Back at the computer (web/js/app.js backAtDesk: the first key or click there while the
@@ -585,7 +585,9 @@ function upload(req, res, url) {
   req.on('error', () => {});
 }
 
+let lastRequest = Date.now();
 async function handle(req, res) {
+  lastRequest = Date.now();
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   if (A.tokenVisit(req, res, url)) return;
@@ -794,9 +796,18 @@ function restart(reason) {
   log(`learn: restarting (${reason})`);
   try { server.close(); } catch {}
   for (const c of clients) { try { c.end(); } catch {} }
-  const fd = fs.openSync(path.join(S.STATE, 'server.log'), 'a');
-  spawn(process.execPath, [path.join(S.CODE, 'bin', 'learn'), 'serve'], { detached: true, stdio: ['ignore', fd, fd], env: process.env }).unref();
-  setTimeout(() => process.exit(0), 100);
+  // In place, under the same pid (process.execve, Node 22.15+/23.11+): whoever started this server
+  // stops it by the pid it got. A restart used to be a new process under a new pid, so an agent that
+  // stopped the pid it had started missed the live one, which then ran on for days (#269, #267).
+  // Same stdout too (server.log, a test's pipe, a terminal). The listening socket closes on exec
+  // (libuv opens it close-on-exec); start() retries the port while it is still being let go.
+  setTimeout(() => {
+    const argv = [process.execPath, path.join(S.CODE, 'bin', 'learn'), 'serve'];
+    if (typeof process.execve === 'function') try { process.execve(process.execPath, argv, process.env); } catch (e) { log(`learn: restart in place failed (${e.message}): starting a new process`); }
+    const fd = fs.openSync(path.join(S.STATE, 'server.log'), 'a');
+    spawn(process.execPath, argv.slice(1), { detached: true, stdio: ['ignore', fd, fd], env: process.env }).unref();
+    setTimeout(() => process.exit(0), 100);
+  }, 100);
 }
 function titleFrom(goal) {
   const t = goal.replace(/^(i (want|would like|'d like) to (learn|understand|know)( about| how)?|teach me( about)?|learn( about)?|how (do|does))\s+/i, '')
@@ -826,6 +837,22 @@ function start() {
   // server was to listen (#178)
   const parent = Number(process.env.LEARN_PARENT_PID) || 0;
   if (parent) setInterval(() => { try { process.kill(parent, 0); } catch (e) { if (e.code === 'ESRCH') process.exit(0); } }, 2000).unref();
+  // Nor what it serves (#267): its checkout or data home deleted (S.vanished), seen at two checks in
+  // a row (a checkout rewriting files is a moment); or a temporary data home (under the system's temp
+  // folder) that no process owns (no LEARN_PARENT_PID, no launcher) and nobody has used for hours: an
+  // agent's throwaway, started by hand and forgotten. The learner's own server has neither.
+  S.vanished();   // (takes the data home's identity now)
+  const tmpHome = !parent && S.inside(S.realish(S.ROOT), S.realish(require('os').tmpdir()));
+  const idleMs = Number(process.env.LEARN_IDLE_STOP_MS) || 6 * 3600e3;
+  let gone = 0;
+  setInterval(() => {
+    const why = S.vanished() || (tmpHome && !clients.size && Date.now() - lastRequest > idleMs && !T.launcherAlive()
+      ? `a temporary data home nobody has used for ${Math.round((Date.now() - lastRequest) / 60e3)} min, and no process it belongs to` : null);
+    if (!why) { gone = 0; return; }
+    if (++gone < 2) return;
+    log(`learn: stopping: ${why}`);
+    process.exit(0);
+  }, Number(process.env.LEARN_GONE_CHECK_MS) || 60e3).unref();
   for (const slug of S.listTopics()) seenSet(slug);
   watch();
   updateChecks();

@@ -30,6 +30,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const S = require('./store');
 const T = require('./session');
@@ -234,6 +235,8 @@ function snapshot({ needs = true } = {}) {
   } catch {}
   const stray = strayWork();
   if (stray.length) out.push('', '## Code: work not on the current branch (a run that stopped early leaves it here: review, test and merge it, or drop it)', ...stray);
+  const strays = strayServers();
+  if (strays.length) out.push('', '## Other copies of the app still running, over an hour old (servers, launchers, demos: an agent\'s throwaway left behind holds a port for days, #267; stop a stray one with `kill <pid>`; the learner\'s own, on this data home, is not listed)', ...strays);
   const nb = needs && S.needsBrief();
   if (nb) out.push('', '## Waiting on the learner (needs-you.md: on their "Waiting on you" page, behind the away button)', nb);
   const reps = reports(6);
@@ -387,6 +390,42 @@ function strayWork() {
   return out;
 }
 
+// `bin/learn serve|start|demo` processes of other copies of the app (another checkout or data home),
+// running for over an hour, read from /proc (Linux; elsewhere nothing). They now stop when their
+// checkout or data home is deleted, but one started before that, or one whose temp home is still
+// there, can run on. A process whose parent is listed is folded into it. -> lines for the snapshot
+function strayServers(minAgeS = 3600) {
+  if (process.platform !== 'linux') return [];
+  let up; try { up = Number(fs.readFileSync('/proc/uptime', 'utf8').split(' ')[0]); } catch { return []; }
+  const mine = S.realish(S.ROOT), found = new Map();
+  let pids = []; try { pids = fs.readdirSync('/proc').filter(d => /^\d+$/.test(d)); } catch {}
+  for (const pid of pids) {
+    try {
+      const args = fs.readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0'), i = args.findIndex(a => /(^|\/)bin\/learn$/.test(a));
+      if (i < 0 || !['serve', 'start', 'demo'].includes(args[i + 1])) continue;
+      const stat = fs.readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ').pop().split(' ');
+      const age = up - Number(stat[19]) / 100, ppid = stat[1];
+      if (age < minAgeS) continue;
+      const env = {}; for (const l of fs.readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0')) { const k = l.indexOf('='); if (k > 0) env[l.slice(0, k)] = l.slice(k + 1); }
+      let cwd = '/'; try { cwd = fs.readlinkSync(`/proc/${pid}/cwd`).replace(/ \(deleted\)$/, ''); } catch {}
+      const code = path.dirname(path.dirname(path.resolve(cwd, args[i]))), codeGone = !fs.existsSync(path.join(code, 'bin', 'learn'));
+      const home = path.resolve(cwd, env.LEARN_HOME || path.join(code, 'data'));
+      // (a deleted home is made again at once by the processes still writing their state there: a
+      // temporary one without its topics/ is taken as that)
+      const homeGone = !fs.existsSync(home) || (S.inside(S.realish(home), S.realish(os.tmpdir())) && !fs.existsSync(path.join(home, 'topics')));
+      if (!codeGone && S.realish(home) === mine) continue;
+      const days = age / 86400;
+      // (a demo's own data is its child's temp copy: its LEARN_HOME says nothing)
+      const demo = args[i + 1] === 'demo', verdict = codeGone ? 'stray, its code is deleted' : homeGone && !demo ? 'stray, its data is deleted' : 'both there: look before stopping it';
+      found.set(pid, { ppid, text: `- pid ${pid} (${verdict}): bin/learn ${args.slice(i + 1).filter(Boolean).join(' ')}, running ${days >= 1 ? Math.round(days) + ' day(s)' : Math.round(age / 3600) + ' h'}` +
+        `${env.LEARN_PORT ? `, port ${env.LEARN_PORT}` : ''}; code ${code}${demo ? '' : `; data ${home}`}` });
+    } catch {}
+  }
+  const top = [...found.entries()].filter(([, x]) => !found.has(x.ppid));
+  const kids = pid => [...found.values()].filter(x => x.ppid === pid).length;
+  return top.slice(0, 12).map(([pid, x]) => x.text + (kids(pid) ? ` (and ${kids(pid)} of its own processes)` : '')).concat(top.length > 12 ? [`- (+${top.length - 12} more)`] : []);
+}
+
 // ---------------------------------------------------------------- runner (detached process)
 async function runAll(names) {
   const st = readState();
@@ -513,4 +552,4 @@ function cli(argv) {
   console.log(`started: ${s.queue.join(', ')}${s.queue.length === 1 ? what[s.queue[0]] || '' : ''} (reports go to ${path.relative(S.CODE, S.REPORTS)}/)`);
 }
 
-module.exports = { available, status, start, stop, reports, readReport, tail, readLog, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, openDue, did };
+module.exports = { available, status, start, stop, reports, readReport, tail, readLog, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, strayServers, openDue, did };

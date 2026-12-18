@@ -569,7 +569,7 @@ addEventListener('popstate', e => {
 // Opened on the phone: the tutor is told once a visit, so it can have reviews ready before the
 // learner asks (it otherwise learns it from their first message, and they wait while it
 // prepares). Sent when a topic opens and when the app comes back to the front; the server tells a
-// listening tutor at most once an hour a topic (server.js /api/phone-open). Never from a desktop,
+// listening tutor at most once an hour a topic and session (server.js /api/phone-open). Never from a desktop,
 // a narrow window included (util.js onPhone). An answer of "nobody heard" (retry) is said again
 // at the next return to the front; anything else waits for the hour.
 function phoneOpened() {

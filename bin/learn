@@ -253,6 +253,12 @@ commands.demo = () => {
   // behind (with --real that copy is personal data). A SIGKILL can't be caught: the launcher then
   // notices LEARN_PARENT_PID is gone and stops itself; the temp dir stays (kill it with SIGTERM).
   for (const sig of ['SIGTERM', 'SIGHUP']) process.on(sig, () => child.kill(sig));
+  // and when the checkout it runs from or its copy is deleted (an agent's worktree removed under a
+  // demo it forgot: #267), seen twice in a row
+  // (its processes write their state there again within a second: S.sameFolder tells)
+  let gone = 0;
+  const still = S.sameFolder(home);
+  setInterval(() => { if (fs.existsSync(path.join(S.CODE, 'bin', 'learn')) && still()) gone = 0; else if (++gone >= 2) child.kill('SIGTERM'); }, Number(process.env.LEARN_GONE_CHECK_MS) || 60e3).unref();
   child.on('exit', code => { if (!f.keep) fs.rmSync(home, { recursive: true, force: true }); process.exit(code ?? 0); });
 };
 
@@ -936,8 +942,8 @@ commands.wait = async () => {
   1. Update "Resume here" in ${mineSess.topic}'s progress.md, and \`bin/learn commit "…"\`.
   2. Run \`bin/learn handoff --topic ${after.topic} --reason "topic switch"\`. A fresh tutor picks up ${after.topic} with those messages queued for it.`);
   else if (handoff) out(HANDOFF_STEPS('The learner asked for a fresh tutor.'));
-  else if (ctx && ctx.tokens >= T.HANDOFF_TOKENS)
-    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(T.HANDOFF_TOKENS / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`));
+  else if (ctx && ctx.tokens >= ctx.limit)
+    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(ctx.limit / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`));
   else if (!ctx && turns >= T.HANDOFF_MESSAGES)
     out(HANDOFF_STEPS(`This session has posted ${turns} messages (handoff after ${T.HANDOFF_MESSAGES} when the context size is unknown).${picked.length ? ' Reply to the message above first.' : ''}`));
   else if (!picked.length) out('(no reply: prepare what helps, if anything; then re-run `bin/learn wait` in the background)');

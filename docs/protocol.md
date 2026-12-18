@@ -539,8 +539,9 @@ it or in a pause, name its `--needs`, and treat it from then on like the ones yo
 
 You are one of a series of tutor sessions, all reading the same files, so a fresh session loses
 almost nothing. Sessions are replaced *before* the context fills up:
-- `wait` reports your context size. Past the threshold (default 400k tokens, or 80 messages for
-  agents without a context meter) its output ends with a `── HANDOFF ──` block. Then: reply to
+- `wait` reports your context size. At the threshold (default 400k tokens, capped at 80% of
+  the reported window for Codex, or 80 messages if size is unknown) its output ends with a
+  `── HANDOFF ──` block. Then: reply to
   the message as usual, update "Resume here" in progress.md, `bin/learn commit`, and run
   `bin/learn handoff`. Don't re-arm: the launcher stops this session and requeues anything
   unanswered for the fresh one.

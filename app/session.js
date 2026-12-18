@@ -8,7 +8,7 @@
 //   state/listeners/<pid>  one file per running `bin/learn wait`, containing its session id
 //   state/delivered.json what `wait` printed to the tutor and when: { "<topic>/<id>": { at, pid, session, again } }
 //
-// Context size comes from the agent adapter (app/agent.js): Claude Code's transcript, or nothing.
+// Context size comes from the agent adapter (app/agent.js): the latest usage in the agent transcript.
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -48,6 +48,11 @@ function listeners() {
 }
 function registerListener(sessionId) {
   S.ensureDir(LISTENERS);
+  // Metering is optional. A missing transcript must never stop the listener.
+  try {
+    const session = readSession();
+    if (sessionId && session?.id === sessionId && session.agent === 'codex') require('./agent').sessionAgent(session).bindThread?.(session);
+  } catch {}
   const me = path.join(LISTENERS, String(process.pid));
   fs.writeFileSync(me, sessionId || '');
   return () => { try { fs.unlinkSync(me); } catch {} };
@@ -126,10 +131,16 @@ function newsSince(sessionId, topic) {
   return out;
 }
 
-// ---------- context size (Claude Code only; null for other agents) ----------
+// ---------- context size (null if unavailable) ----------
 // (the agent this session was started with: `--agent` or config.json at the time, app/agent.js sessionAgent)
 const agentOf = id => { const s = readSession(), Ag = require('./agent'); return s?.id === id ? Ag.sessionAgent(s) : Ag.agent('tutor'); };
-function contextTokens(id) { return agentOf(id).contextTokens(id); }
+function contextTokens(id) {
+  const c = agentOf(id).contextTokens(id);
+  if (!c) return null;
+  // Leave room for the reply, tools and handover before a smaller model window fills.
+  const limit = Number.isSafeInteger(c.window) && c.window > 1 ? Math.min(HANDOFF_TOKENS, Math.floor(0.8 * c.window)) : HANDOFF_TOKENS;
+  return { tokens: c.tokens, model: c.model, limit };
+}
 // When the agent last did anything (ms), or null when it can't be told (an agent without a transcript).
 function lastActivity(id) { const a = agentOf(id); return a.lastActivity ? a.lastActivity(id) : null; }
 function answering(id) { const a = agentOf(id); return a.answering ? a.answering(id) : null; }

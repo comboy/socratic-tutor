@@ -74,6 +74,30 @@ function realish(p) {
   return up === p ? p : path.join(realish(up), path.basename(p));
 }
 const inside = (p, dir) => { const r = path.relative(dir, p); return !r.startsWith('..') && !path.isAbsolute(r); };
+// This copy of the app is gone: its checkout deleted (an agent's worktree, removed when the agent
+// was done) or its data home deleted (a temporary copy). A server, launcher or demo left running on
+// one is a stray: five such ran for days on 2026-12-13, holding ports, their worktrees long gone
+// (#267). They stop on it (app/server.js, app/launcher.js, bin/learn demo). -> why, or null
+// The data home counts only when it is a temporary one (under the system's temp folder): the
+// learner's own may be replaced on purpose (a fresh clone of their learning repo), and stopping
+// their lesson for that would be worse than a server left running. Deleted is "not the folder it
+// was": a running server or tutor writes its state there again within a second, so mere existence
+// says nothing (seen when this was built). The first call takes the folder's identity.
+let homeStill = null;
+function vanished() {
+  if (!fs.existsSync(path.join(CODE, 'bin', 'learn'))) return `its code (${CODE}) is gone`;
+  if (inside(realish(ROOT), realish(require('os').tmpdir()))) {
+    homeStill ??= sameFolder(ROOT);
+    if (!homeStill()) return `its data home (${ROOT}) was deleted`;
+  }
+  return null;
+}
+// -> () => true while p is still the folder it was at this call (not deleted, not deleted and made again)
+function sameFolder(p) {
+  const id = () => { try { const s = fs.statSync(p); return `${s.dev}:${s.ino}:${s.birthtimeMs}`; } catch { return null; } };
+  const first = id();
+  return () => first != null && id() === first;
+}
 const LEARNER = (() => {
   const c = config().learner;
   return typeof c === 'string' && c.trim() ? path.resolve(realish(ROOT), c.trim()) : path.join(ROOT, 'learner');
@@ -979,7 +1003,7 @@ module.exports = {
   explainedElsewhere,
   RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, choiceQuestion, CHOICE,
   LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, sendKey, birthYear,
-  CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, dataRepo, shown,
+  CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,

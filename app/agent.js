@@ -11,7 +11,7 @@
 //
 // Why the tutor has a setting of its own: the learner tries other models as tutors while the
 // maintenance run and its builders, which look after the whole system, stay on Claude (#225).
-// An agent other than Claude has no session ids and no context meter here, so handoffs happen by
+// When the agent does not report its context size, handoffs happen by
 // message count (config "handoffMessages", default 80) instead of by tokens. Everything the tutor
 // needs is in AGENTS.md and docs/, so any agent that can run shell commands can tutor.
 // LEARN_CLAUDE overrides the command (tests use test/fake-tutor.mjs, which speaks Claude's flags);
@@ -97,8 +97,7 @@ const claude = {
 };
 
 // ---------- other CLIs ----------
-// Neither keeps a transcript this app reads, so: no context meter (handoff by message count), no
-// session ids, no progress lines for a background run (its output is the report). What they need
+// Neither accepts a session id from the launcher or provides progress lines for a job. What they need
 // to tutor: run shell commands without anyone approving them (the terminal is unwatched), reach
 // the local server (bin/learn talks to it over 127.0.0.1) and write the data home, which may lie
 // outside the code checkout they run in.
@@ -149,8 +148,10 @@ function codexEnv(env = {}) {
 // for 20 s, after 14.5), so a long poll costs nothing in speed. Its ceiling is
 // background_terminal_max_timeout (300000 ms by default; a real config key: a string there is
 // refused); an hour here, and the prompt (waitHint, app/launcher.js) asks for polls that long, so
-// an idle hour is a few turns instead of ~120. Not yet seen on a real run: whether the exec cell and
-// its `wait` take an hour too (if they are capped lower, the polls are only less rare).
+// an idle hour is a few turns instead of ~120. Seen on the first real lesson (2026-12-14, codex-cli
+// 0.177, #257): all 15 polls asked for an hour in the cell and in write_stdin and returned only when
+// `wait` ended (a message), after up to 570 s, past the old 300 s ceiling; no poll came back empty,
+// so the idle stretches cost no turns. An hour-long idle stretch hasn't been seen yet.
 const CODEX_POLL_MS = 3600000;
 const codex = {
   name: 'codex',
@@ -161,7 +162,8 @@ const codex = {
   // `exec` prints its last message on stdout (the report) and its progress on stderr (the log)
   headless: ({ prompt, model, env }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
-  contextTokens: () => null,
+  bindThread: bindCodexThread,
+  contextTokens: codexContext,
   // asked for, else the default in its config.toml (a top-level `model = "…"`)
   modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
   // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
@@ -333,6 +335,51 @@ function agentEnv(extra = {}, A = agent()) {
   return env;
 }
 
+// Codex assigns its own thread id. Only the tutor's listener knows both ids. Choosing
+// the newest file would count a background job or subagent as the tutor (#271).
+// Codex puts CODEX_THREAD_ID in every command's environment (seen 2026-12-15, codex-cli 0.177:
+// a subagent's command printed its own thread id, the one in its rollout's name), and its
+// rollouts are ~/.codex/sessions/<local start date>/rollout-<local time>-<thread id>.jsonl.
+const codexBinding = path.join(S.STATE, 'codex-thread.json');
+function bindCodexThread(session) {
+  const thread = process.env.CODEX_THREAD_ID;
+  if (!session.id || !/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(thread)) return;
+  // Rollouts are filed by local start date. Include adjacent days for midnight
+  // launches and timezone differences. A lesson can keep running for days.
+  for (const offset of [0, -1, 1]) {
+    const day = new Date(Date.parse(session.startedAt) + offset * 86400000).toISOString().slice(0, 10).replaceAll('-', '/');
+    let files;
+    try { files = fs.readdirSync(path.join(codexHome(), 'sessions', day)); } catch { continue; }
+    const file = files.find(f => f.startsWith('rollout-') && f.endsWith('-' + thread + '.jsonl'));
+    if (!file) continue;
+    // a subagent the tutor started inherits LEARN_SESSION but has its own thread (its session_meta
+    // names a parent_thread_id): its `wait`, if it ran one, must not take the tutor's meter
+    if (/"parent_thread_id"/.test(head(path.join(codexHome(), 'sessions', day, file), 4096))) return;
+    S.writeJSON(codexBinding, { id: session.id, day, file });
+    return;
+  }
+}
+function head(f, n) {
+  let fd;
+  try { fd = fs.openSync(f, 'r'); const b = Buffer.alloc(n); return b.toString('utf8', 0, fs.readSync(fd, b, 0, n, 0)); } catch { return ''; } finally { if (fd != null) fs.closeSync(fd); }
+}
+function codexContext(id) {
+  let link;
+  try { link = JSON.parse(fs.readFileSync(codexBinding, 'utf8')); } catch { return null; }
+  if (!id || link?.id !== id || !/^\d{4}\/\d\d\/\d\d$/.test(link.day) || !/^rollout-[0-9T-]+-[a-f0-9-]+\.jsonl$/.test(link.file)) return null;
+  const file = path.join(codexHome(), 'sessions', link.day, link.file);
+  return lastUsage(file, '"token_count"', d => {
+    if (d.type !== 'event_msg' || d.payload?.type !== 'token_count') return;
+    // last_token_usage is the last model call: its input_tokens already include the cached ones
+    // (OpenAI counts cached_input_tokens inside input_tokens), so total_tokens = input + output
+    // is the context. total_token_usage sums every call, idle polls too: in the 2026-12-14
+    // lesson (codex-cli 0.177) it ended at 3.27M while the context was 66K of a 258K window.
+    const info = d.payload.info, tokens = info?.last_token_usage?.total_tokens;
+    if (!Number.isSafeInteger(tokens) || tokens <= 0) return;
+    return { tokens, model: null, window: info.model_context_window };
+  });
+}
+
 // ---------- context size from the Claude Code transcript ----------
 // (~/.claude/projects/*/<session id>.jsonl): the last assistant turn's input + cache + output tokens.
 const transcriptCache = new Map();
@@ -352,7 +399,15 @@ function findTranscript(id) {
 }
 // -> { tokens, model } or null when unknown (no transcript yet, or not a real claude)
 function contextTokens(id) {
-  const f = findTranscript(id);
+  return lastUsage(findTranscript(id), '"usage"', d => {
+    if (d.type !== 'assistant' || d.isSidechain || !d.message?.usage) return;
+    const u = d.message.usage;
+    const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
+    return { tokens, model: d.message.model || null };
+  });
+}
+// Read a bounded tail, tolerating a partial line while the agent is writing.
+function lastUsage(f, marker, extract) {
   if (!f) return null;
   let fd;
   try {
@@ -362,12 +417,10 @@ function contextTokens(id) {
     fs.readSync(fd, buf, 0, n, size - n);
     const lines = buf.toString('utf8').split('\n');
     for (let i = lines.length - 1; i >= 0; i--) {
-      if (!lines[i].includes('"usage"')) continue;
+      if (!lines[i].includes(marker)) continue;
       let d; try { d = JSON.parse(lines[i]); } catch { continue; }
-      if (d.type !== 'assistant' || d.isSidechain || !d.message?.usage) continue;
-      const u = d.message.usage;
-      const tokens = (u.input_tokens || 0) + (u.cache_creation_input_tokens || 0) + (u.cache_read_input_tokens || 0) + (u.output_tokens || 0);
-      return { tokens, model: d.message.model || null };
+      const usage = d && extract(d);
+      if (usage) return usage;
     }
   } catch {} finally { if (fd != null) fs.closeSync(fd); }
   return null;
