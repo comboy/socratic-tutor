@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 17 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -3093,6 +3093,48 @@ async function main() {
     await page.waitFor(`document.querySelector('#answerBox').value === '' && !document.querySelector('.send-error')`, { timeout: 5000 });
     await until(() => journal().some(e => e.text === 'kept through a failure'), 'sent on retry');
   });
+  await test('throwaway servers (#267, #269): a restart keeps the pid; a server stops when its data home is deleted, or when its temp home has had no use and no owner; the snapshot lists other copies still running', async () => {
+    const mk = () => { const h = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-stray-')); fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(h, 'topics'), { recursive: true }); return h; };
+    const exited = srv => new Promise(r => srv.exitCode != null || srv.signalCode ? r() : srv.once('exit', r));
+    const soon = (p, ms, what) => Promise.race([p, sleep(ms).then(() => { throw new Error('timed out: ' + what); })]);
+    const homes = [], srvs = [];
+    try {
+      // a restart (code changed, an update, POST /api/restart) is the same process: its starter's pid stops it
+      const h1 = mk(), p1 = SPARE[350]; homes.push(h1);
+      const s1 = serveOwn({ ...ENV, LEARN_HOME: h1, LEARN_PORT: p1 }); srvs.push(s1);
+      let out1 = ''; s1.stdout.on('data', d => out1 += d);
+      const ping = p => fetch(`http://localhost:${p}/api/ping`).then(r => r.ok).catch(() => false);
+      await s1.up(() => ping(p1));
+      await fetch(`http://localhost:${p1}/api/restart`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{"reason":"test"}' });
+      await until(() => (out1.match(/learn: http:\/\/localhost:\d+ \(pid (\d+)/g) || []).length >= 2, 'the restarted server says it listens: ' + out1, 30000);
+      const pids = [...out1.matchAll(/\(pid (\d+)/g)].map(m => Number(m[1]));
+      assert(pids.length >= 2 && pids.every(p => p === s1.pid) && s1.exitCode == null, `restarted under the same pid ${s1.pid}: ${pids}`);
+      await s1.up(() => ping(p1), 'server after the restart');
+      s1.kill(); await exited(s1);
+      assert(!(await ping(p1)), 'stopping the pid it was started as stops the server');
+      // its data home deleted: it stops (checked twice, here every 300 ms)
+      const h2 = mk(), p2 = SPARE[351]; homes.push(h2);
+      const s2 = serveOwn({ ...ENV, LEARN_HOME: h2, LEARN_PORT: p2, LEARN_GONE_CHECK_MS: '300' }); srvs.push(s2);
+      await s2.up(() => ping(p2));
+      // the snapshot's list of other copies still running (age 0 here; an hour in the snapshot)
+      const listed = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/jobs').strayServers(0)))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+      assert(listed.some(l => l.includes(`pid ${s2.pid} (both there`) && l.includes(`port ${p2}`) && l.includes(h2)), 'listed: ' + listed.join('\n'));
+      assert(!listed.some(l => l.includes(`data ${HOME}`) && !/stray/.test(l)), 'the server of this data home is not listed: ' + listed.join('\n'));
+      // (deleted and at once made again, as the server's own state writes do within a second)
+      fs.rmSync(h2, { recursive: true, force: true }); fs.mkdirSync(path.join(h2, 'state'), { recursive: true });
+      await soon(exited(s2), 10000, 'the server whose data home was deleted stops');
+      // a temp home, nobody it belongs to (no LEARN_PARENT_PID, no launcher), no request: it stops
+      const h3 = mk(); homes.push(h3);
+      const env3 = { ...ENV, LEARN_HOME: h3, LEARN_PORT: p2, LEARN_GONE_CHECK_MS: '300', LEARN_IDLE_STOP_MS: '1500' }; delete env3.LEARN_PARENT_PID;
+      const s3 = serveOwn(env3); srvs.push(s3);
+      await s3.up(() => ping(p2));
+      await soon(exited(s3), 15000, 'an unused throwaway server with no owner stops');
+    } finally {
+      for (const s of srvs) try { s.kill(); } catch {}
+      for (const h of homes) fs.rmSync(h, { recursive: true, force: true });
+    }
+  });
+
   await test('no stray listeners: exactly one wait process for the current session', async () => {
     const cur = JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
     const liveNow = () => fs.readdirSync(path.join(HOME, 'state/listeners')).filter(f => { try { process.kill(Number(f), 0); return true; } catch { return false; } });

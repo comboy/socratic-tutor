@@ -584,7 +584,9 @@ function upload(req, res, url) {
   req.on('error', () => {});
 }
 
+let lastRequest = Date.now();
 async function handle(req, res) {
+  lastRequest = Date.now();
   const url = new URL(req.url, 'http://x');
   const p = decodeURIComponent(url.pathname);
   if (A.tokenVisit(req, res, url)) return;
@@ -793,9 +795,18 @@ function restart(reason) {
   log(`learn: restarting (${reason})`);
   try { server.close(); } catch {}
   for (const c of clients) { try { c.end(); } catch {} }
-  const fd = fs.openSync(path.join(S.STATE, 'server.log'), 'a');
-  spawn(process.execPath, [path.join(S.CODE, 'bin', 'learn'), 'serve'], { detached: true, stdio: ['ignore', fd, fd], env: process.env }).unref();
-  setTimeout(() => process.exit(0), 100);
+  // In place, under the same pid (process.execve, Node 22.15+/23.11+): whoever started this server
+  // stops it by the pid it got. A restart used to be a new process under a new pid, so an agent that
+  // stopped the pid it had started missed the live one, which then ran on for days (#269, #267).
+  // Same stdout too (server.log, a test's pipe, a terminal). The listening socket closes on exec
+  // (libuv opens it close-on-exec); start() retries the port while it is still being let go.
+  setTimeout(() => {
+    const argv = [process.execPath, path.join(S.CODE, 'bin', 'learn'), 'serve'];
+    if (typeof process.execve === 'function') try { process.execve(process.execPath, argv, process.env); } catch (e) { log(`learn: restart in place failed (${e.message}): starting a new process`); }
+    const fd = fs.openSync(path.join(S.STATE, 'server.log'), 'a');
+    spawn(process.execPath, argv.slice(1), { detached: true, stdio: ['ignore', fd, fd], env: process.env }).unref();
+    setTimeout(() => process.exit(0), 100);
+  }, 100);
 }
 function titleFrom(goal) {
   const t = goal.replace(/^(i (want|would like|'d like) to (learn|understand|know)( about| how)?|teach me( about)?|learn( about)?|how (do|does))\s+/i, '')
@@ -825,6 +836,22 @@ function start() {
   // server was to listen (#178)
   const parent = Number(process.env.LEARN_PARENT_PID) || 0;
   if (parent) setInterval(() => { try { process.kill(parent, 0); } catch (e) { if (e.code === 'ESRCH') process.exit(0); } }, 2000).unref();
+  // Nor what it serves (#267): its checkout or data home deleted (S.vanished), seen at two checks in
+  // a row (a checkout rewriting files is a moment); or a temporary data home (under the system's temp
+  // folder) that no process owns (no LEARN_PARENT_PID, no launcher) and nobody has used for hours: an
+  // agent's throwaway, started by hand and forgotten. The learner's own server has neither.
+  S.vanished();   // (takes the data home's identity now)
+  const tmpHome = !parent && S.inside(S.realish(S.ROOT), S.realish(require('os').tmpdir()));
+  const idleMs = Number(process.env.LEARN_IDLE_STOP_MS) || 6 * 3600e3;
+  let gone = 0;
+  setInterval(() => {
+    const why = S.vanished() || (tmpHome && !clients.size && Date.now() - lastRequest > idleMs && !T.launcherAlive()
+      ? `a temporary data home nobody has used for ${Math.round((Date.now() - lastRequest) / 60e3)} min, and no process it belongs to` : null);
+    if (!why) { gone = 0; return; }
+    if (++gone < 2) return;
+    log(`learn: stopping: ${why}`);
+    process.exit(0);
+  }, Number(process.env.LEARN_GONE_CHECK_MS) || 60e3).unref();
   for (const slug of S.listTopics()) seenSet(slug);
   watch();
   updateChecks();

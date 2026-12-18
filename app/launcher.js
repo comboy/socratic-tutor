@@ -133,6 +133,10 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
   // started by another process that must outlive us (bin/learn demo): stop when it's gone
   const parent = Number(process.env.LEARN_PARENT_PID) || 0;
   if (parent) setInterval(() => { try { process.kill(parent, 0); } catch { shutdown(129, true); } }, 2000).unref();
+  // or when its checkout or data home is deleted (an agent's worktree, a temp copy: #267), seen twice
+  let vanished = 0;
+  S.vanished();   // (takes the data home's identity now)
+  setInterval(() => { if (!S.vanished()) vanished = 0; else if (++vanished >= 2) shutdown(129, true); }, Number(process.env.LEARN_GONE_CHECK_MS) || 60e3).unref();
 
   // the server must outlive anything that kills it (a crash, a restart into code that dies on
   // load): if it's gone at two checks in a row (a normal restart takes under a second), start it again
