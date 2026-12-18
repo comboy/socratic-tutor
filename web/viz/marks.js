@@ -131,11 +131,16 @@ export function markStep(svg, from, to, start, o = {}) {
     const area = (o.w || 760) * (o.h || 360), keep = new Set(o.keys || []);
     const hit = e => (e.getAttribute?.('data-k') || '').split(/\s+/).some(k => keep.has(k));
     const named = el => { for (let e = el; e && e !== svg; e = e.parentNode) if (hit(e)) return true; return [...el.querySelectorAll('[data-k]')].some(hit); };   // (a label with a named word in it)
+    // (measured first, greyed after: an attribute set between two getBBox calls makes the browser
+    // work out the styles again for each, which on a drawing of a thousand shapes is felt)
+    const grey = [];
     for (const el of leaves) {
       if (now.has(el) || was.has(el) || neutral.has(el) || inside(el, now) || inside(el, was) || inside(el, neutral) || (keep.size && named(el))) continue;
       if (/^(rect|path|ellipse|circle|polygon|image)$/.test(el.localName)) { let bb = null; try { bb = el.getBBox(); } catch {} if (bb && bb.width * bb.height > area / 3) continue; }
-      el.setAttribute('data-sc', 'dim'); dim++;
+      grey.push(el);
     }
+    for (const el of grey) el.setAttribute('data-sc', 'dim');
+    dim = grey.length;
   }
   svg.classList.add('sc-marked');
   if (o.fresh !== false) { svg.classList.remove('sc-fresh'); void svg.getBoundingClientRect(); svg.classList.add('sc-fresh'); }

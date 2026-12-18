@@ -293,7 +293,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .sysline { display: flex; gap: 8px; align-items: center; margin: 8px auto; width: fit-content; padding: 4px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .lvchange.up { color: var(--good); } .lvchange.down { color: var(--bad); }
 
-.msg { margin: 12px 0; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: clip; }   /* (clip, not hidden: hidden makes it a scroll box of its own, and a visual's caption can't stay in view inside one: .sc-dock) */
+.msg { margin: 12px 0; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; overflow: clip; }   /* (clip, not hidden: hidden makes it a scroll box of its own, and a visual's caption can't stay in view inside one: .sc-dock; hidden first for a browser without clip, Safari before 16, where the corners and a wide table are still cut) */
 .msg-head { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line-soft); background: color-mix(in srgb, var(--band) 60%, var(--card)); font-size: 12px; }
 .who { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--fg-strong); }
 .who .ico { width: 15px; height: 15px; }
@@ -1094,7 +1094,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* the Notebook's eight tabs: where they would wrap to a second row, words only (the words say more) */
 .notebook > .view-bar.tabbed { container: nbtabs / inline-size; }
 @container nbtabs (max-width: 760px) { .tab .ico { display: none; } .tab { padding: 0 9px; } }
-.sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: clip; }
+.sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: hidden; overflow: clip; }   /* (clip as .msg, for a visual's caption: .sc-dock) */
 .sheet-pad { padding: 16px 26px 24px; }
 .sheet > .group:last-child { border-bottom: 0; }
 

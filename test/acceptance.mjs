@@ -8101,6 +8101,21 @@ async function main() {
     const ctl = () => page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'); return { off: s.classList.contains('sc-off'), disabled: s.querySelector('input').disabled }; })()`);
     assert(JSON.stringify(await ctl()) === '{"off":true,"disabled":true}', 'a step disables a control: ' + JSON.stringify(await ctl()));
     await page.shot('visual');
+    // … and it really stays in view: on a short window, with the top of the picture at the top of the conversation,
+    // the caption and controls sit on the conversation's bottom edge, over the picture, not below it out of sight
+    try {
+      await page.size(1400, 440); await sleep(300);
+      const dockAt = hide => page.eval(`(() => { const v = document.querySelector('${sel}'), d = v.querySelector('.sc-dock'), svg = v.querySelector('.sc-svg');
+        v.closest('.msg').style.overflow = ${hide ? "'hidden'" : "''"};
+        let sc = v.parentElement; while (sc && !/(auto|scroll)/.test(getComputedStyle(sc).overflowY)) sc = sc.parentElement;
+        sc.scrollTop += svg.getBoundingClientRect().top - sc.getBoundingClientRect().top - 4;
+        const r = d.getBoundingClientRect(), s = svg.getBoundingClientRect(), c = sc.getBoundingClientRect();
+        return { dockBottom: Math.round(r.bottom), edge: Math.round(c.bottom), over: r.top < s.bottom }; })()`);
+      const stuck = await dockAt(false), held = await dockAt(true);
+      await page.eval(`document.querySelector('${sel}').closest('.msg').style.overflow = ''`);
+      assert(Math.abs(stuck.dockBottom - stuck.edge) <= 2 && stuck.over, 'the caption stays in view under a tall picture: ' + JSON.stringify(stuck));
+      assert(!held.over, 'with the message hiding its overflow (a scroll box) it would not: ' + JSON.stringify(held));
+    } finally { await page.size(1400, 900); await sleep(300); await page.eval(`document.querySelector('${sel} .sc-svg').scrollIntoView({ block: 'center' })`); }
     await page.eval(`document.querySelector('${sel} .sc-bar .btn').click()`);
     assert((await state()).count === '2 / 3', 'Back');
     mk = await marks();
