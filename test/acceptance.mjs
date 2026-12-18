@@ -9853,9 +9853,11 @@ async function main() {
         return Buffer.from(`# English name : ${name}\n${v.join('\n')}\n${f.join('\n')}\n`);
       };
       const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
-      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2']]));
+      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2'], ['FMA3', 'thalamus', 'FJ3'], ['FMA4', 'hippocampus', 'FJ4']]));
       fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([]));
-      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', box('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', box('Left kidney', [60, -80, 1030], [50, 40, 110])]]));
+      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', box('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', box('Left kidney', [60, -80, 1030], [50, 40, 110])],
+        // (the brain's thalamus and hippocampus: what Z-Anatomy's deep parts of the brain are laid by)
+        ['isa_BP3D_4.0_obj_99/FJ3.obj', box('Left thalamus', [12, -80, 1555], [20, 30, 25])], ['isa_BP3D_4.0_obj_99/FJ4.obj', box('Left hippocampus', [28, -85, 1540], [15, 35, 20])]]));
       fs.writeFileSync(path.join(src, 'BodyParts3D_3.0_obj_99.zip'), zipOf(['FMA7370', 'FMA7371', 'FMA7333', 'FMA7383', 'FMA7337'].map((id, i) => [`BodyParts3D_3.0_obj_99/${id}.obj`, box('lobe', [i < 2 ? 60 : -60, -110, 1200 + 10 * i], [80, 90, 100])])));
       // Z-Anatomy (metres, its own origin): a cluster of two lymph nodes under their group, an object
       // of a collection no organ takes, the vagus as a Bezier curve, and a sympathetic trunk that runs
@@ -9871,6 +9873,10 @@ async function main() {
         { name: '__proto__', type: 'mesh', parent: 'constructor', collections: ['__proto__', 'hasOwnProperty'], ...ball([0, 0.1, 0.9]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
         { name: 'constructor', type: 'empty', collections: ['__proto__'] },
         { name: 'Vagus nerve (X).l', type: 'curve', collections: ['7: Nervous system & Sense organs', 'Cranial nerves'], splines: [{ points: [[[0.02, 0.06, 1.45], [0.02, 0.06, 1.42], [0.02, 0.06, 1.39]], [[0.02, 0.06, 1.30], [0.02, 0.06, 1.27], [0.02, 0.06, 1.24]]], radius: [4, 2] }] },
+        // the deep brain: Z-Anatomy's thalamus and hippocampus (only measured) and a putamen (taken), 9 and 7 mm off this body's
+        { name: 'Thalamus.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.012, 0.009, 1.630]), verts: ball([0.012, 0.009, 1.630]).verts.map(v => v.map((x, k) => x + (v[k] - [0.012, 0.009, 1.630][k]) * 6)), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'Hippocampus.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.028, 0.004, 1.615]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'Putamen.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.026, 0.004, 1.632]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
         { name: 'Sympathetic trunk.l', type: 'curve', collections: ['7: Nervous system & Sense organs'], splines: [{ points: [[[0.03, 0.1, 1.2], [0.03, 0.1, 1.15], [0.1, 0.1, 1.1]], [[0.3, 0.1, 1.1], [0.33, 0.1, 1.1], [0.36, 0.1, 1.1]]], radius: [1, 1] }] },
       ], { dupAddress: true });
       // the reader itself: objects, parents, collections, the curve evaluated; the vertex arrays written at one address told apart by the mesh they follow
@@ -9904,7 +9910,7 @@ async function main() {
       // the zip's own checks: a Startup.blend whose checksum is not the zip's is damaged
       if (zlib.crc32) {
         const z = zipOf([['Z-Anatomy/Startup.blend', blend]]), cd = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-        z.writeUInt32LE(z.readUInt32LE(cd + 16) ^ 1, cd + 16);
+        z.writeUInt32LE((z.readUInt32LE(cd + 16) ^ 1) >>> 0, cd + 16);   // (unsigned: a checksum with its top bit set turns negative under ^)
         bad = ''; try { ZA.blendOf(z); } catch (e) { bad = e.message; }
         assert(/damaged/.test(bad), 'a zip entry with the wrong checksum: ' + bad);
       }
@@ -9913,13 +9919,23 @@ async function main() {
       const out = zlearn('anatomy', 'fetch', '--from', src);
       assert(/lymph-nodes-axillary: 1 objects from Z-Anatomy/.test(out) && /moved back under the skin/.test(out), 'fetch: ' + out);
       // what the model lacks of the catalogue is said at the end of the fetch and by status, not left in the log
-      assert(/Not complete: the model lacks \d+ of the catalogue's organs \([^)]*lymph-nodes-neck/.test(out), 'fetch does not say what the model lacks: ' + out.slice(-400));
-      assert(/the model lacks \d+ of the catalogue's organs/.test(zlearn('anatomy', 'status')) && JSON.parse(zlearn('anatomy', 'status', '--json')).model.lacking.includes('spinal-nerves'), 'status does not say what the model lacks');
+      assert(/Not complete: the male body lacks \d+ of the organs its sources give \([^)]*lymph-nodes-neck/.test(out), 'fetch does not say what the model lacks: ' + out.slice(-400));
+      assert(/the male body lacks \d+ of the organs its sources give/.test(zlearn('anatomy', 'status')) && JSON.parse(zlearn('anatomy', 'status', '--json')).model.lacking.includes('spinal-nerves'), 'status does not say what the model lacks');
+      // (no HuBMAP file in the source folder: no female body, and that is said)
+      assert(/no HuBMAP file in the source folder/.test(out) && /No female body/.test(out) && !fs.existsSync(path.join(zhome, 'cache', 'anatomy', 'female.json')), 'a female body from nothing: ' + out.slice(-300));
       const meta = JSON.parse(fs.readFileSync(path.join(zhome, 'cache', 'anatomy', 'body.json'), 'utf8')), ids = meta.organs.map(o => o.id);
       for (const id of ['lymph-nodes-axillary', 'vagus-nerves', 'sympathetic-trunks', 'skin', 'kidney-left']) assert(ids.includes(id), `no ${id} in the model: ${ids}`);
       assert(!ids.includes('spinal-nerves') && !ids.includes('lymph-nodes-neck'), 'organs nothing in the file makes: ' + ids);
       assert(meta.credits?.some(c => c.name === 'Z-Anatomy' && c.license === 'CC BY-SA 4.0') && meta.credits.some(c => c.license === 'CC BY 4.0') && meta.source.zanatomy === ZA.COMMIT, 'the credits: ' + JSON.stringify(meta.credits));
       assert(meta.organs.find(o => o.id === 'vagus-nerves').approx === 'z-anatomy', 'marked approximate');
+      // each organ says where it comes from, by the id of a credit the model has (its card shows that credit)
+      assert(meta.organs.every(o => o.src?.length && o.src.every(id => meta.credits.some(c => c.id === id))) && meta.organs.find(o => o.id === 'vagus-nerves').src.join() === 'z-anatomy', 'sources without their credit: ' + JSON.stringify(meta.organs.map(o => [o.id, o.src])) + JSON.stringify(meta.credits.map(c => c.id)));
+      // the deep brain: the putamen moved by the shift that lays Z-Anatomy's thalamus and hippocampus (their centre) on this body's
+      const centre = pts => [0, 1, 2].map(k => pts.reduce((t, p) => t + p[k], 0) / pts.length);
+      const placedC = c => centre(ZA.place(ball(c).verts));
+      const theirs = centre([placedC([0.012, 0.009, 1.630]), placedC([0.028, 0.004, 1.615])]), ours = centre([[12, -80, 1555], [28, -85, 1540]]);
+      const pb = meta.organs.find(o => o.id === 'basal-ganglia'), pc = [0, 1, 2].map(k => (pb.box[k] + pb.box[k + 3]) / 2), want2 = placedC([0.026, 0.004, 1.632]).map((v, k) => v + ours[k] - theirs[k]);
+      assert(pb.approx === 'z-anatomy-brain' && pb.src.join() === 'z-anatomy' && Math.hypot(...pc.map((v, k) => v - want2[k])) < 0.6 && /deep parts of the brain moved/.test(out), 'the putamen laid by the thalamus and hippocampus: ' + pc + ' (expected ' + want2 + ')');
       // placed: the nodes' centres where T0 and the warp put them, each grown to a 6 mm ball
       const nb = meta.organs.find(o => o.id === 'lymph-nodes-axillary').box;
       const want = [[0.14, 0.035, 1.31], [0.15, 0.035, 1.30]].map(p => ZA.place([p])[0]);
@@ -9937,6 +9953,123 @@ async function main() {
       assert(JSON.parse(fs.readFileSync(path.join(zhome, 'cache', 'anatomy', 'body.json'), 'utf8')).built === meta.built, 'the model was replaced');
     } finally {
       fs.rmSync(zhome, { recursive: true, force: true }); fs.rmSync(src, { recursive: true, force: true });
+    }
+  });
+
+  // The female body (#268, decision 14): HuBMAP's reference organs, a binary glTF (components/body/server/glb.js,
+  // hubmap.js), written here from boxes (metres, +y up, +z the front, as HuBMAP's is) next to a little
+  // BodyParts3D. Too few landmarks in so small a source to fit the male parts to her: nothing is fitted, and
+  // that is said. Each organ of each body says where it comes from (src, credits), on its card too.
+  await test('Body: a female body from HuBMAP\'s glTF (#268): organs read and placed, each one\'s source said, the tab switches bodies', async () => {
+    const { zipOf } = await import('./lib/blend-fixture.mjs');
+    const G = require(path.join(CODE, 'components', 'body', 'server', 'glb.js')), F = require(path.join(CODE, 'components', 'body', 'server', 'fit.js'));
+    const fhome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-fem-')), src = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-fem-src-'));
+    const fenv = { ...ENV, LEARN_HOME: fhome, LEARN_PORT: SPARE[346] };
+    const flearn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: fenv, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
+    const corners = ([cx, cy, cz], [sx, sy, sz]) => [-1, 1].flatMap(x => [-1, 1].flatMap(y => [-1, 1].flatMap(z => [cx + x * sx / 2, cy + y * sy / 2, cz + z * sz / 2])));
+    const QUADS = [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]];
+    const boxMesh = (c, sz) => ({ pos: corners(c, sz), tri: QUADS.flatMap(([a, b, c2, d]) => [a, b, c2, a, c2, d]) });
+    let srv = null;
+    try {
+      // BodyParts3D: the skin, a kidney and the stomach (millimetres, +z up, -y the front)
+      const obj = (name, c, sz) => { const p = corners(c, sz), v = []; for (let i = 0; i < p.length; i += 3) v.push(`v ${p[i]} ${p[i + 1]} ${p[i + 2]}`); return Buffer.from(`# English name : ${name}\n${v.join('\n')}\n${QUADS.flatMap(([a, b, c2, d]) => [`f ${a + 1} ${b + 1} ${c2 + 1}`, `f ${a + 1} ${c2 + 1} ${d + 1}`]).join('\n')}\n`); };
+      const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
+      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2'], ['FMA3', 'stomach', 'FJ3']]));
+      fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([]));
+      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', obj('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', obj('Left kidney', [60, -80, 1030], [50, 40, 110])], ['isa_BP3D_4.0_obj_99/FJ3.obj', obj('Stomach', [40, -150, 1100], [90, 60, 110])]]));
+      fs.writeFileSync(path.join(src, 'BodyParts3D_3.0_obj_99.zip'), zipOf(['FMA7370', 'FMA7371', 'FMA7333', 'FMA7383', 'FMA7337'].map((id, i) => [`BodyParts3D_3.0_obj_99/${id}.obj`, obj('lobe', [i < 2 ? 60 : -60, -110, 1200 + 10 * i], [80, 90, 100])])));
+      // HuBMAP's woman: her skin (a node moved by its own transform), uterus, ovaries, a kidney, and a placenta no organ takes
+      const tree = [['VH_F_integumentary_system', 'VH_F_skin', [0, 0, 0], [0.42, 1.7, 0.26], [0, 0.85, -0.1]],
+        ['VH_F_reproductive_system / VH_F_uterus', 'VH_F_body_of_uterus', [-0.01, 0.95, 0.04], [0.05, 0.07, 0.04]],
+        ['VH_F_reproductive_system / VH_F_ovary', 'VH_F_left_ovary', [0.05, 0.97, 0.03], [0.03, 0.02, 0.015]],
+        ['VH_F_reproductive_system / VH_F_ovary', 'VH_F_right_ovary', [-0.06, 0.97, 0.03], [0.03, 0.02, 0.015]],
+        ['VH_F_urinary_system / VH_F_kidney / VH_F_left_kidney', 'VH_F_kidney_capsule_L', [0.06, 1.03, -0.08], [0.05, 0.11, 0.04]],
+        ['VH_F_reproductive_system / VH_F_placenta', 'VH_F_amnion', [0, 1.0, 0.2], [0.2, 0.2, 0.05]]];
+      const glbOf = rows => {
+        const nodes = [{ name: 'VH_F', children: [] }], at = new Map([['', 0]]);
+        for (const [parents, name, c, sz, t] of rows) {
+          let up = '';
+          for (const p of parents.split(' / ')) { const key = up + '/' + p; if (!at.has(key)) { at.set(key, nodes.length); nodes[at.get(up)].children.push(nodes.length); nodes.push({ name: p, children: [] }); } up = key; }
+          nodes[at.get(up)].children.push(nodes.length); nodes.push({ name, mesh: boxMesh(c, sz), ...(t ? { translation: t } : {}) });
+        }
+        return G.write(nodes);
+      };
+      fs.writeFileSync(path.join(src, '3d-vh-f-united.glb'), glbOf(tree));
+      // the reader refuses what a mesh can't be (the file is untrusted): an index past its vertices, a vertex that is not a number
+      const openBuf = b => ({ size: b.length, read: async (x, y) => b.subarray(x, y), close() {} });
+      for (const [why, mesh] of [[/index past its vertices/, { pos: corners([0, 0, 0], [1, 1, 1]), tri: [0, 1, 99] }], [/not a sane number/, { pos: [NaN, 0, 0, 1, 0, 0, 0, 1, 0], tri: [0, 1, 2] }]]) {
+        const b = G.write([{ name: 'r', children: [1] }, { name: 'bad', mesh }]), s1 = openBuf(b), g = await G.open(s1);
+        let err = ''; try { await G.meshes(s1, g, G.meshNodes(g.json)); } catch (e) { err = e.message; }
+        assert(why.test(err), 'a bad mesh read: ' + err);
+      }
+      { const b = G.write([{ name: 'r' }]); b.writeUInt32LE(b.length + 5, 8); let err = ''; try { await G.open(openBuf(b)); } catch (e) { err = e.message; } assert(/header says/.test(err), 'a GLB whose length lies: ' + err); }
+      // the fit's geometry: an affine map is reproduced by the warp, a similarity found from three points
+      const A = p => [1.1 * p[0] + 0.1 * p[2] + 5, 0.9 * p[1] - 3, 0.95 * p[2] + 0.05 * p[0] - 800];
+      const pts = Array.from({ length: 30 }, (_, i) => [Math.sin(i) * 200, Math.cos(i * 1.7) * 150, i * 50]);
+      const w = F.tps(pts, pts.map(A)), q = [33, -12, 400], e1 = Math.hypot(...w(q).map((v, k) => v - A(q)[k]));
+      const S = p => [0.8 * -p[1] + 10, 0.8 * p[0] - 20, 0.8 * p[2] + 30], sim = F.similarity([[0, 0, 0], [100, 0, 0], [0, 50, 20]], [[0, 0, 0], [100, 0, 0], [0, 50, 20]].map(S)), e2 = Math.hypot(...sim([40, 40, 40]).map((v, k) => v - S([40, 40, 40])[k]));
+      assert(e1 < 0.01 && e2 < 0.01, `the warp off an affine map by ${e1} mm, the similarity by ${e2} mm`);
+      // the fetch: both bodies
+      const out = flearn('anatomy', 'fetch', '--from', src);
+      assert(/reading HuBMAP's female body/.test(out) && /too few landmarks to fit/.test(out) && /The female body: \d+ organs/.test(out), 'fetch: ' + out.slice(-600));
+      const fm = JSON.parse(fs.readFileSync(path.join(fhome, 'cache', 'anatomy', 'female.json'), 'utf8')), ids = fm.organs.map(o => o.id);
+      for (const id of ['skin', 'uterus', 'ovaries', 'kidney-left']) assert(ids.includes(id), `no ${id} in her body: ${ids}`);
+      assert(!ids.includes('stomach') && fm.organs.length === 4, 'what is in her body: ' + ids);
+      assert(fm.body === 'female' && fm.organs.every(o => o.src?.join() === 'hubmap' && !o.approx) && fm.credits[0].id === 'hubmap' && fm.credits[0].license === 'CC BY 4.0' && /HuBMAP/.test(fm.credits[0].by), 'her sources: ' + JSON.stringify({ src: fm.organs.map(o => o.src), credits: fm.credits }));
+      // placed in this app's frame: millimetres, z up, -y the front; the skin by its node's own transform
+      const near = (b, want) => b.every((v, k) => Math.abs(v - want[k]) < 0.6);
+      const ub = fm.organs.find(o => o.id === 'uterus').box, sb = fm.organs.find(o => o.id === 'skin').box;
+      assert(near(ub, [-35, -60, 915, 15, -20, 985]) && near(sb, [-210, -30, 0, 210, 230, 1700]), 'placed: uterus ' + ub + ', skin ' + sb);
+      const male = JSON.parse(fs.readFileSync(path.join(fhome, 'cache', 'anatomy', 'body.json'), 'utf8')), mo = id => male.organs.find(o => o.id === id);
+      assert([fm, male].every(m => m.organs.every(o => o.src.every(id => m.credits.some(c => c.id === id)))), 'a source without its credit');
+      assert(mo('stomach').src.join() === 'bodyparts3d' && mo('thyroid').src.join() === 'here' && mo('thyroid').approx === 'thyroid' && male.credits.some(c => c.id === 'here') && male.credits.some(c => c.id === 'bodyparts3d'), 'his sources: ' + JSON.stringify(male.organs.map(o => [o.id, o.src])));
+      assert(/uterus\s+Uterus\s+female: hubmap/.test(flearn('anatomy', 'organs')) && /female body: 4 organs/.test(flearn('anatomy', 'status')), 'organs and status say which body has what');
+      // served: hers by its own names, nothing else under /anatomy/
+      fs.mkdirSync(path.join(fhome, 'topics', 'body'), { recursive: true });
+      fs.writeFileSync(path.join(fhome, 'topics', 'body', 'topic.json'), JSON.stringify({ title: 'The body', target: 4, skills: [{ id: '1', name: 'Organs', level: 1 }] }));
+      fs.writeFileSync(path.join(fhome, 'topics', 'body', 'glossary.md'), '# Glossary\n\n## uterus\nskill: 1\nThe womb.\n\n## stomach\nskill: 1\nThe bag the food waits in.\n\n## thyroid gland\nskill: 1\nA gland in the neck.\n');
+      flearn('anatomy', 'init', 'body');
+      srv = serveOwn(fenv);
+      await srv.up(() => fetch(`http://localhost:${SPARE[346]}/api/ping`).then(r => r.ok).catch(() => false), 'body server');
+      const B = `http://localhost:${SPARE[346]}`;
+      assert((await fetch(B + '/anatomy/female.json')).ok && (await (await fetch(B + '/anatomy/female.bin')).arrayBuffer()).byteLength === fm.bytes && !/octet-stream/.test((await fetch(B + '/anatomy/female.bin.gz')).headers.get('content-type') || ''), 'her files served (and only by their names)');
+      // the tab: the male body first, the switch, his cards say where each organ comes from
+      await page.nav(`${B}/#/body/notebook/body`, 2000);
+      await page.eval(`localStorage.removeItem('learn:bodyWhich')`);
+      await page.nav(`${B}/#/body/notebook/body`, 2000);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0 && document.querySelector('.body-which')`, { timeout: 8000 });
+      const cardOf = async id => { await page.eval(`document.querySelector('.body-organ[data-organ="${id}"]').click()`); await sleep(300); return page.eval(`({ src: document.querySelector('.body-card .body-source')?.innerText || '', approx: document.querySelector('.body-card .body-approx-note summary')?.textContent || '' })`); };
+      assert(await page.eval(`document.querySelector('.body-which .on')?.dataset.body`) === 'male', 'the male body first');
+      let c = await cardOf('stomach');
+      assert(/From: BodyParts3D \(CC BY 4\.0\)/.test(c.src) && !c.approx, 'his stomach\'s card: ' + JSON.stringify(c));
+      c = await cardOf('thyroid');
+      assert(/From: Drawn here \(MIT\)/.test(c.src) && /drawn here/.test(c.approx), 'his thyroid\'s card: ' + JSON.stringify(c));
+      // hers: her organs, the uterus's card says HuBMAP; what she lacks is listed, not hidden; the choice is kept
+      await page.eval(`document.querySelector('.body-which [data-body="female"]').click()`);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && !!document.querySelector('.body-organ[data-organ="uterus"]')`, { timeout: 8000 });
+      const rows = await page.eval(`[...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ)`);
+      assert(rows.includes('uterus') && !rows.includes('stomach') && !rows.includes('testes'), 'her organs: ' + rows);
+      c = await cardOf('uterus');
+      assert(/From: HuBMAP Human Reference Atlas \(CC BY 4\.0\)/.test(c.src) && !c.approx, 'her uterus\'s card: ' + JSON.stringify(c));
+      const absent = await page.eval(`document.querySelector('.body-absent')?.innerText || ''`);
+      assert(/Not in this body/.test(absent) && /Stomach/.test(await page.eval(`document.querySelector('.body-absent p')?.textContent || ''`)), 'what her body lacks: ' + absent);
+      assert(/HuBMAP/.test(await page.eval(`document.querySelector('.body-credit').innerText`)), 'her credit line');
+      await page.shot('body-female');
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female'`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 });
+      // a view about her (a lesson's body:uterus) opens on her body, for once; the learner's switch still wins
+      await page.nav(`${B}/#/body/notebook/body/uterus`, 1500);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && /Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 }); await sleep(800);
+      assert(await page.eval(`document.querySelector('.body-which .on')?.dataset.body`) === 'male', 'switched back to her body against the learner\'s choice');
+      assert(/body: "other" is not one of male, female/.test((await import(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'))).resolveView('heart-inside?body=other').problems.map(p => p.why).join()), 'a bad body= in a view');
+      assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
+    } finally {
+      srv?.kill();
+      fs.rmSync(fhome, { recursive: true, force: true }); fs.rmSync(src, { recursive: true, force: true });
     }
   });
 
@@ -9960,7 +10093,9 @@ async function main() {
     assert(new Set(ids).size === ids.length, 'organ ids repeat');
     const pl = (await import('file://' + path.join(CODE, 'components', 'body', 'web', 'i18n', 'pl.js'))).default;
     const za = C.ORGANS.filter(o => o.za);
-    assert(za.length === 10 && za.every(o => o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !(o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length)).map(o => o.id));
+    // (the lymph nodes and nerves, and since #268 the deep parts of the male brain, placed their own way)
+    const zaOk = o => (o.za.brain ? o.approx === 'z-anatomy-brain' : o.approx === 'z-anatomy') && C.APPROX[o.approx] && pl[o.name] && o.pl?.length;
+    assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
   });
 
   if (opt.real) {

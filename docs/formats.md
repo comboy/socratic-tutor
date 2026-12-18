@@ -273,13 +273,15 @@ and a million triangles, each picture holds its own copy in the graphics card's 
 gets about sixteen, a phone fewer), and the tab keeps one loaded while the learner moves between
 views. What follows `body:` is a view's id: the topic's own (`anatomy.json` `views`), a
 ready-made one (`heart-inside`, `heart-outside`, `organs-front`, `organs-side`, `organs-back`,
-`chest-across`), a system's (`heart`, `lungs`, `gut`, `kidneys`, `nerves`, `glands`, `immune`,
-`skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
+`brain`, `brain-inside`, `brain-deep`, `pelvic-organs`, `chest-across`), a system's (`heart`, `lungs`,
+`gut`, `kidneys`, `nerves`, `glands`, `reproductive`, `immune`, `skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
 takes changes for this once after `?`: `hl=` (these in colour, the rest of the view pale),
 `show=`, `faint=` (pale, for where things are: thin landmarks like ribs and spine, since pale is
 not see-through and an organ drawn faint in front of the subject hides it), `frame=` (what the camera fits), `from=`
 (`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
-that half cut away to see inside); with no id, `show=` says it all
+that half cut away to see inside), `body=` (`male|female`: which of the two bodies; without it the
+learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
+body); with no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). Organ and system ids:
 `bin/learn anatomy organs`; the views: `bin/learn anatomy views`. `post` refuses a view that
 doesn't exist or a topic without a Body tab, and warns about an organ it doesn't know (left out
@@ -932,7 +934,12 @@ cranial nerves and the nerves of the trunk and limbs) from Z-Anatomy (CC BY-SA 4
 Blender file by `components/body/server/blend.js`, placed in BodyParts3D's body by `components/body/server/zanatomy.js`
 (with the landmarks of `zanatomy-warp.json`, which `zanatomy-warp.js` derives) and kept under its skin
 (`settle.js`). Those organs are marked approximate, and `body.json`'s `credits` lists each source with
-its licence and what was changed (the page shows them under the picture).
+its licence and what was changed (the page shows them under the picture). A second body, a woman's,
+is built next to it as `female.json`/`.bin` from HuBMAP's reference organs (CC BY 4.0;
+`components/body/server/hubmap.js`, `glb.js`), with what that source lacks carried over from the male
+body (`fit.js`). In both, each organ's entry has `src` (the ids of the `credits` it comes from:
+`bodyparts3d`, `z-anatomy`, `hubmap`, `here` for drawn by this app) and `approx` (how it was made, when
+not taken as it is: the keys of `APPROX` in `components/body/web/anatomy.js`).
 
 ### tags.json (optional)
 

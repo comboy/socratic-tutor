@@ -22,11 +22,13 @@ const zlib = require('zlib');
 const H = require('../../../app/host');   // the app, as a component sees it (components/README.md)
 const { simplify } = require('./simplify');
 const ZA = require('./zanatomy');
+const HB = require('./hubmap');
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
 const ZIP = 'isa_BP3D_4.0_obj_99.zip';
 const LISTS = ['isa_element_parts.txt', 'partof_element_parts.txt'];
 const CREDIT = {
+  id: 'bodyparts3d',
   name: 'BodyParts3D',
   by: 'The Database Center for Life Science (DBCLS), Japan',
   text: 'BodyParts3D, © The Database Center for Life Science licensed under CC Attribution 4.0 International',
@@ -34,6 +36,18 @@ const CREDIT = {
   licenseUrl: 'https://creativecommons.org/licenses/by/4.0/',
   url: 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/',
   changes: 'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).',
+};
+// what this app drew itself where no source has the part (the thyroid, the spinal cord), from textbook
+// measurements around the model's own neighbours: part of the app, under its licence
+const HERE = {
+  id: 'here',
+  name: 'Drawn here',
+  by: 'this app, from textbook measurements (Gray’s Anatomy)',
+  text: 'drawn by this app from textbook measurements around the model’s own organs',
+  license: 'MIT',
+  licenseUrl: 'https://opensource.org/license/mit',
+  url: '',
+  changes: 'Approximate: where each one lies is right, its shape is simplified (the organ’s card says how it was drawn).',
 };
 const MAX_FILE = 30e6, MAX_VERTS = 2e6;   // one OBJ inside the zip; anything bigger is not what we asked for
 // all the OBJs read, uncompressed (they are held in memory until parsed): BodyParts3D 4.0's 1,463 parts
@@ -180,7 +194,7 @@ function bbox(pos) {
 // has more than 65535 vertices), each section starting on a 4-byte boundary. body.json: the box,
 // and per organ { id, name, system, approx?, v: [offset, count], t: [offset, count, bytes], box };
 // credit (BodyParts3D's) and credits (every source used: BodyParts3D, and Z-Anatomy when its organs are in).
-function writeModel(dir, organs, info) {
+function writeModel(dir, organs, info, name = 'body') {
   const all = organs.filter(o => o.mesh.tri.length);
   const box = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];
   for (const o of all) { o.box = bbox(o.mesh.pos); for (let k = 0; k < 3; k++) { box[k] = Math.min(box[k], o.box[k]); box[k + 3] = Math.max(box[k + 3], o.box[k + 3]); } }
@@ -194,17 +208,17 @@ function writeModel(dir, organs, info) {
     const vAt = off; parts.push(Buffer.from(q.buffer)); off += q.byteLength; pad();
     const wide = nv > 65535, idx = wide ? new Uint32Array(tri) : new Uint16Array(tri);
     const tAt = off; parts.push(Buffer.from(idx.buffer)); off += idx.byteLength; pad();
-    meta.push({ id: o.id, name: o.name, system: o.system, ...(o.approx ? { approx: o.approx } : {}), v: [vAt, nv], t: [tAt, tri.length, wide ? 4 : 2], box: o.box.map(x => Math.round(x * 10) / 10) });
+    meta.push({ id: o.id, name: o.name, system: o.system, ...(o.approx ? { approx: o.approx } : {}), ...(o.src ? { src: o.src } : {}), v: [vAt, nv], t: [tAt, tri.length, wide ? 4 : 2], box: o.box.map(x => Math.round(x * 10) / 10) });
   }
   fs.mkdirSync(dir, { recursive: true });
-  const tmp = path.join(dir, `.body-${process.pid}`);
+  const tmp = path.join(dir, `.${name}-${process.pid}`);
   const bin = Buffer.concat(parts);
   fs.writeFileSync(tmp + '.bin', bin);
   fs.writeFileSync(tmp + '.bin.gz', zlib.gzipSync(bin, { level: 9 }));   // (what the server sends a browser that takes gzip)
-  fs.writeFileSync(tmp + '.json', JSON.stringify({ format: 1, ...info, credit: CREDIT, box, bytes: off, organs: meta }, null, 1));
-  fs.renameSync(tmp + '.bin', path.join(dir, 'body.bin'));
-  fs.renameSync(tmp + '.bin.gz', path.join(dir, 'body.bin.gz'));
-  fs.renameSync(tmp + '.json', path.join(dir, 'body.json'));
+  fs.writeFileSync(tmp + '.json', JSON.stringify({ format: 1, ...info, credit: info.credit || CREDIT, box, bytes: off, organs: meta }, null, 1));
+  fs.renameSync(tmp + '.bin', path.join(dir, name + '.bin'));
+  fs.renameSync(tmp + '.bin.gz', path.join(dir, name + '.bin.gz'));
+  fs.renameSync(tmp + '.json', path.join(dir, name + '.json'));
   return { bytes: off, organs: meta.length, triangles: meta.reduce((s, o) => s + o.t[1] / 3, 0) };
 }
 
@@ -365,13 +379,18 @@ function assign(lists, ORGANS) {
   }
   return by;
 }
-async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
-  const C = require('../web/anatomy.js');
+// `bodies`: which to write, 'male' (BodyParts3D, with Z-Anatomy for what it lacks: body.json/.bin)
+// and 'female' (HuBMAP, with what it lacks fitted from the male: female.json/.bin). The female needs
+// the male's parts, so BodyParts3D is read either way; Z-Anatomy only for the male.
+async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['male', 'female'] } = {}) {
+  const C = require('../web/anatomy.js'), F = require('./fit');
   const t0 = Date.now();
   log(`reading the parts lists from ${from}`);
   const lists = await Promise.all(LISTS.map(n => getText(from, n)));
   const by = assign(lists, C.ORGANS);
-  const wanted = new Set([...by.values()].flat());
+  // (and the parts only measured, for fitting the female body to: his eyes)
+  const extra = assign(lists, [{ id: 'extra', parts: F.MALE_EXTRA }]).get('extra');
+  const wanted = new Set([...by.values(), ...(bodies.includes('female') ? [extra] : [])].flat());
   const src = await opener(from, ZIP);
   let index;
   try { index = await zipIndex(src); } catch (e) { src.close(); throw e; }
@@ -381,14 +400,21 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
   let last = 0;
   const data = await zipRead(src, entries, (d, n) => { if (Date.now() - last > 3000 || d === n) { last = Date.now(); log(`  ${d} of ${n}`); } }).finally(() => src.close());
   const organs = [], keep = { vertebrae: [], medulla: null, skin: null };
+  // what the female body is fitted by and made of (fit.js): his parts by name, his ribs without the breastbone
+  const him = { parts: new Map(), organs: new Map(), ribs: [] };
+  const KEYS = [...F.BONES, ...F.LIMBS].map(b => [b[0], b[1]]);
+  const measure = m => { for (const [k, re] of KEYS) if (re.test(m.name)) him.parts.set(k, him.parts.has(k) ? merge([him.parts.get(k), m]) : m); };
+  for (const id of extra) if (data.has(id)) { measure(parseObj(data.get(id).toString('utf8'))); data.delete(id); }
   for (const o of C.ORGANS) {
     let mesh = null;
     if (o.parts) {
       const ms = by.get(o.id).filter(id => data.has(id)).map(id => { const m = parseObj(data.get(id).toString('utf8')); data.delete(id); return m; });
-      if (!ms.length) { log(`  (no parts for ${o.id})`); continue; }
+      if (!ms.length) { if (!o.hra || o.sex === 'male') log(`  (no parts for ${o.id})`); continue; }
       // (what the spinal cord is drawn from, below)
       if (o.id === 'spine') keep.vertebrae = ms.filter(m => levelOf(m.name) >= 0);
       if (o.id === 'brainstem') { const md = ms.filter(m => /^medulla oblongata$/i.test(m.name)); if (md.length) keep.medulla = merge(md); }
+      for (const m of ms) measure(m);
+      if (o.id === 'rib-cage') him.ribs = ms.filter(m => !/sternum|manubrium|xiphoid/i.test(m.name));
       mesh = merge(ms);
       if (o.id === 'skin') keep.skin = mesh;   // (what Z-Anatomy's parts are kept inside, below)
     } else if (o.v3) {
@@ -406,50 +432,106 @@ async function build({ from = SOURCE, log = () => {}, force = false } = {}) {
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
     mesh = simplify(mesh, budgetOf(o));
-    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh });
+    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: [o.make ? 'here' : 'bodyparts3d'], mesh });
     log(`  ${o.id}: ${before} → ${mesh.tri.length / 3} triangles`);
   }
   // made from parts of organs that come after it in the list
   for (const o of C.ORGANS.filter(o => o.later)) {
     const mesh = o.make === 'spinal-cord' ? makeSpinalCord(keep.vertebrae, keep.medulla) : null;
     if (!mesh) { log(`  (could not draw ${o.id})`); continue; }
-    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, budgetOf(o)) });
+    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: ['here'], mesh: simplify(mesh, budgetOf(o)) });
     log(`  ${o.id}: ${mesh.tri.length / 3} triangles (drawn here)`);
   }
-  // what BodyParts3D lacks (lymph nodes, nerves), from Z-Anatomy, kept inside this body's skin:
-  // components/body/server/zanatomy.js. A local source folder holds its zip next to BodyParts3D's, or not
-  // (then they are left out).
-  const za = await zanatomy(C.ORGANS, from, log, keep.skin);
-  for (const o of C.ORGANS.filter(o => o.za && za?.has(o.id))) {
-    const mesh = za.get(o.id), before = mesh.tri.length / 3;
-    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, mesh: simplify(mesh, budgetOf(o)) });
-    log(`  ${o.id}: ${before} → ${organs[organs.length - 1].mesh.tri.length / 3} triangles (Z-Anatomy)`);
+  for (const o of organs) him.organs.set(o.id, o.mesh);
+  const out = {};
+  if (bodies.includes('male')) {
+    // what BodyParts3D lacks (lymph nodes, nerves), from Z-Anatomy, kept inside this body's skin:
+    // components/body/server/zanatomy.js. A local source folder holds its zip next to BodyParts3D's, or not
+    // (then they are left out).
+    const brainRef = ['thalamus', 'hippocampus'].map(id => him.organs.get(id)).filter(Boolean);
+    const za = await zanatomy(C.ORGANS, from, log, keep.skin, brainRef.length === 2 ? merge(brainRef) : null);
+    for (const o of C.ORGANS.filter(o => o.za && za?.has(o.id))) {
+      const mesh = za.get(o.id), before = mesh.tri.length / 3;
+      organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: ['z-anatomy'], mesh: simplify(mesh, budgetOf(o)) });
+      log(`  ${o.id}: ${before} → ${organs[organs.length - 1].mesh.tri.length / 3} triangles (Z-Anatomy)`);
+    }
+    const zaUsed = organs.some(o => C.ORGANS.find(x => x.id === o.id)?.za);
+    const here = organs.some(o => o.src.includes('here'));
+    out.male = save('body', organs, { built: new Date().toISOString(), body: 'male', source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0', ...(zaUsed ? { zanatomy: ZA.COMMIT } : {}) },
+      credits: [CREDIT, ...(zaUsed ? [ZA.CREDIT] : []), ...(here ? [HERE] : [])] }, { force, log });
   }
-  const order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
+  if (bodies.includes('female')) {
+    try { out.female = await female({ from, log, force, him }); } catch (e) {
+      if (!bodies.includes('male')) throw e;
+      log(`  (the female body could not be built, the male one is written: ${e.message})`);
+    }
+  }
+  log(`done in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  return out.male || out.female;
+}
+// the organs in the catalogue's order, written as `name` (body, female) unless that would replace a
+// richer model: a source that changed under its address (LATEST/: new lists, new names) gives fewer
+// organs, not an error, and the model already here is not replaced by a poorer one without being asked
+function save(name, organs, info, { force, log }) {
+  const C = require('../web/anatomy.js'), order = new Map(C.ORGANS.map((o, i) => [o.id, i]));
   organs.sort((a, b) => order.get(a.id) - order.get(b.id));
-  // a source that changed under its address (LATEST/: new lists, new names) gives fewer organs, not an
-  // error: the model already here is not replaced by a poorer one without being asked
-  const prev = model();
+  const prev = model(name);
   if (prev && !force && organs.length < (prev.organs?.length || 0)) {
     const lost = prev.organs.map(o => o.id).filter(id => !organs.some(o => o.id === id));
     throw new Error(`this build has ${organs.length} organs, the model in ${cacheDir()} has ${prev.organs.length} (missing now: ${lost.join(', ')}): kept that one. The source may have changed; --force writes the new one`);
   }
-  const zaUsed = organs.some(o => C.ORGANS.find(x => x.id === o.id)?.za);
-  const r = writeModel(cacheDir(), organs, { built: new Date().toISOString(), source: { zip: new URL(ZIP, isLocal(from) ? 'file:///' : from).href.replace(/^file:\/\/\//, ''), release: '4.0', lungs: '3.0', ...(zaUsed ? { zanatomy: ZA.COMMIT } : {}) },
-    credits: [CREDIT, ...(zaUsed ? [ZA.CREDIT] : [])] });
-  log(`wrote ${r.organs} organs, ${r.triangles} triangles, ${(r.bytes / 1e6).toFixed(2)} MB to ${cacheDir()} in ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+  const r = writeModel(cacheDir(), organs, info, name);
+  log(`wrote ${r.organs} organs, ${r.triangles} triangles, ${(r.bytes / 1e6).toFixed(2)} MB to ${path.join(cacheDir(), name + '.json')}`);
   return r;
 }
-async function zanatomy(ORGANS, from, log, skin) {
+// The female body (components/body/server/hubmap.js), and what it lacks carried over from the male
+// (fit.js). A local source folder holds HuBMAP's file next to BodyParts3D's, or not (then no female body).
+async function female({ from, log, force, him }) {
+  const C = require('../web/anatomy.js'), F = require('./fit');
+  const her = await HB.build(C.ORGANS, { from: isLocal(from) ? from : HB.SOURCE, opener, log, marks: F.FEMALE_MARKS });
+  if (!her) { log('  (no HuBMAP file in the source folder: no female body)'); return null; }
+  const make = new Map(Object.keys(F.FITTED).map(id => [id, id === 'rib-cage' ? (him.ribs.length ? merge(him.ribs) : null) : him.organs.get(id)]));
+  log('fitting what her body lacks from the male one');
+  let fitted = new Map();
+  try { fitted = F.fit(him, her, make, { log }).organs; } catch (e) { log(`  (the male body's parts could not be fitted to hers, left out: ${e.message})`); }
+  const organs = [];
+  for (const o of C.ORGANS) {
+    const own = her.organs.get(o.id), fit = fitted.get(o.id);
+    if (!own && !fit) continue;
+    if (o.id === 'rib-cage' && own && fit) {
+      // her own breastbone, his ribs and costal cartilages fitted to it
+      const ribs = simplify(fit, budgetOf(o)), bone = simplify(own, 1500);
+      organs.push({ id: o.id, name: o.name, system: o.system, approx: 'fitted-ribs', src: ['hubmap', 'bodyparts3d'], mesh: merge([bone, ribs]) });
+    } else if (own) {
+      const before = own.tri.length / 3, mesh = simplify(own, budgetOf(o));
+      organs.push({ id: o.id, name: o.name, system: o.system, src: ['hubmap'], mesh });
+      log(`  ${o.id}: ${before} → ${mesh.tri.length / 3} triangles`);
+    } else {
+      // (his thyroid was drawn here; the rest are BodyParts3D's)
+      organs.push({ id: o.id, name: o.name, system: o.system, approx: { arm: 'fitted-arm', foot: 'fitted-foot' }[F.FITTED[o.id]] || 'fitted', src: [o.make ? 'here' : 'bodyparts3d'], mesh: fit.tri.length / 3 > budgetOf(o) ? simplify(fit, budgetOf(o)) : fit });
+      log(`  ${o.id}: fitted from the male body`);
+    }
+  }
+  const credits = [HB.CREDIT, ...(organs.some(o => o.src.includes('bodyparts3d')) ? [CREDIT] : []), ...(organs.some(o => o.src.includes('here')) ? [HERE] : [])];
+  return save('female', organs, { built: new Date().toISOString(), body: 'female', source: { file: her.file, version: her.version, fitted: 'BodyParts3D 4.0' }, credit: HB.CREDIT, credits }, { force, log });
+}
+async function zanatomy(ORGANS, from, log, skin, brain) {
   if (!ORGANS.some(o => o.za)) return null;
   try {
-    const za = await ZA.build(ORGANS, { from: isLocal(from) ? from : ZA.SOURCE, log, skin });
+    const za = await ZA.build(ORGANS, { from: isLocal(from) ? from : ZA.SOURCE, log, skin, brain });
     if (!za) log('  (no Z-Anatomy in the source folder: the lymph nodes and nerves are left out)');
     return za;
   } catch (e) { log(`  (Z-Anatomy could not be read, the lymph nodes and nerves are left out: ${e.message})`); return null; }
 }
-// the built model's description, or null
-function model() { return H.readJSON(path.join(cacheDir(), 'body.json'), null); }
+// the catalogue's organs a body is built with when every source is read: the male from BodyParts3D
+// (and what is drawn here, and Z-Anatomy), the female from HuBMAP and what is fitted from the male
+function expected(body) {
+  const C = require('../web/anatomy.js'), F = require('./fit');
+  return C.ORGANS.filter(o => (!o.sex || o.sex === body) && (body === 'female' ? !!(o.hra || F.FITTED[o.id]) : !!(o.parts || o.v3 || o.za || o.make))).map(o => o.id);
+}
+// the built model's description, or null: 'body' the male, 'female' the female
+const BODIES = { male: 'body', female: 'female' };
+function model(name = 'body') { return H.readJSON(path.join(cacheDir(), (BODIES[name] || name) + '.json'), null); }
 
 // ---------------------------------------------------------------- a topic's organs
 const linksPath = slug => path.join(H.topicDir(slug), 'anatomy.json');
@@ -497,4 +579,4 @@ function mark(slug) {
   return st.fresh;
 }
 
-module.exports = { build, model, topicState, init, mark, assign, makeThyroid, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, simplify, bbox, writeModel };
+module.exports = { build, model, expected, BODIES, HERE, topicState, init, mark, assign, makeThyroid, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, simplify, bbox, writeModel };

@@ -70,9 +70,9 @@ recipe:
   say why). A light touch most runs, nothing when nothing moved.
 - The body in 3D (the Notebook's Body tab, `bin/learn anatomy`) is kept by these runs, not the
   tutor, at the learner's request (#248: "let's not bother tutor with updating that, leaving that
-  for maintenance"). The model is fetched once (`bin/learn anatomy fetch`, ~150 MB downloaded into
-  the data home's `cache/`, 20 MB kept; again when `status` says the model lacks organs: a source
-  that failed, or organs added to the catalogue); a topic about the body gets its tab with `bin/learn
+  for maintenance"). The models are fetched once (`bin/learn anatomy fetch`: a male body and a female
+  one, ~230 MB downloaded into the data home's `cache/`, 40 MB kept; again when `status` says a body
+  lacks organs: a source that failed, or organs added to the catalogue); a topic about the body gets its tab with `bin/learn
   anatomy init <topic>` (an `anatomy.json`, format in `docs/formats.md`). Which organs are covered
   is worked out from the glossary by itself; `bin/learn anatomy status` says what became covered
   since the last run and which glossary terms name a body part no organ links to. Link the ones

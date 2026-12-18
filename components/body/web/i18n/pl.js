@@ -8,10 +8,28 @@ export default {
     'Eksperyment (prośba z #248): może się zmienić albo zniknąć. Twoje wrażenia są tu dowodem: System → Zmień aplikację.',
   'Loading the body…': 'Wczytuję ciało…',
   'Could not load the body model: ': 'Nie udało się wczytać modelu ciała: ',
-  'The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 150 MB is downloaded, 20 MB kept):':
-    'Trójwymiarowego ciała nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 150 MB, zostaje 20 MB):',
-  'The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0; the lymph nodes and nerves are from Z-Anatomy, under CC BY-SA 4.0.':
-    'Model to BodyParts3D, zrobiony przez Database Center for Life Science (Japonia) na podstawie prawdziwej anatomii, na licencji CC BY 4.0; węzły chłonne i nerwy pochodzą z Z-Anatomy, na licencji CC BY-SA 4.0.',
+  'The 3D bodies are not on this computer yet. The next maintenance run fetches them, or run this once (about 230 MB is downloaded, 40 MB kept):':
+    'Trójwymiarowych ciał nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 230 MB, zostaje 40 MB):',
+  'The male body is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0, with lymph nodes and nerves from Z-Anatomy, under CC BY-SA 4.0; the female body is HuBMAP’s Human Reference Atlas, from the Visible Human female, under CC BY 4.0.':
+    'Ciało męskie to BodyParts3D, zrobione przez Database Center for Life Science (Japonia) na podstawie prawdziwej anatomii, na licencji CC BY 4.0, z węzłami chłonnymi i nerwami z Z-Anatomy, na licencji CC BY-SA 4.0; ciało żeńskie to Human Reference Atlas projektu HuBMAP, z kobiety z Visible Human, na licencji CC BY 4.0.',
+  // ---- the two bodies (#268) and where each organ comes from
+  'Which body': 'Które ciało',
+  'Male': 'Mężczyzna',
+  'Female': 'Kobieta',
+  'A woman’s body (HuBMAP); what its source lacks is fitted from the male body and marked ≈': 'Ciało kobiety (HuBMAP); to, czego brakuje w jego źródle, jest dopasowane z ciała męskiego i oznaczone ≈',
+  'A man’s body (BodyParts3D, with Z-Anatomy’s lymph nodes and nerves)': 'Ciało mężczyzny (BodyParts3D, z węzłami chłonnymi i nerwami z Z-Anatomy)',
+  'Not in this body: {n}': 'Nie ma w tym ciele: {n}',
+  'Her source has none of these, and they are not fitted from the male body: switch to it to see them.': 'Jej źródło nie ma żadnego z nich i nie są dopasowane z ciała męskiego: przełącz na nie, żeby je zobaczyć.',
+  'Its sources have none of these; the other body may.': 'Jego źródła nie mają żadnego z nich; drugie ciało może je mieć.',
+  'from the male body, fitted to hers, approximate': 'z ciała męskiego, dopasowane do jej ciała, w przybliżeniu',
+  'Approximate: the male body’s, fitted to hers': 'W przybliżeniu: z ciała męskiego, dopasowane do jej ciała',
+  'From: ': 'Źródło: ',
+  'HuBMAP Human Reference Atlas': 'HuBMAP Human Reference Atlas',
+  'Drawn here': 'Narysowane tutaj',
+  'The organs of its female body merged by organ, simplified to fewer triangles and quantised, turned into this app’s frame (millimetres, z up).':
+    'Narządy jego ciała żeńskiego połączone w narządy, uproszczone do mniejszej liczby trójkątów i skwantowane, przeniesione do układu tej aplikacji (milimetry, oś z w górę).',
+  'Approximate: where each one lies is right, its shape is simplified (the organ’s card says how it was drawn).':
+    'W przybliżeniu: miejsce każdego jest właściwe, kształt uproszczony (karta narządu mówi, jak był narysowany).',
   'The human body in 3D: drag to turn, scroll or pinch to zoom': 'Ciało człowieka w 3D: przeciągnij, żeby obrócić, przewiń albo zsuń palce, żeby przybliżyć',
   'Front': 'Przód',
   'Look from the front': 'Widok z przodu',
@@ -65,6 +83,7 @@ export default {
   'Immune organs': 'Narządy odporności',
   'Skeleton': 'Szkielet',
   'Body outline': 'Zarys ciała',
+  'Reproductive organs': 'Narządy rozrodcze',
 
   // ---- the organs (anatomy.js ORGANS)
   'Aortic valve': 'Zastawka aortalna',
@@ -102,6 +121,11 @@ export default {
   'Urinary bladder': 'Pęcherz moczowy',
   'Urethra': 'Cewka moczowa',
   'Hypothalamus': 'Podwzgórze',
+  'Thalamus': 'Wzgórze',
+  'Basal ganglia': 'Jądra podstawy',
+  'Hippocampus': 'Hipokamp',
+  'Amygdala': 'Ciało migdałowate',
+  'Corpus callosum': 'Ciało modzelowate',
   'Cerebrum': 'Kresomózgowie',
   'Cerebellum': 'Móżdżek',
   'Brainstem': 'Pień mózgu',
@@ -117,6 +141,12 @@ export default {
   'Pineal gland': 'Szyszynka',
   'Testes': 'Jądra',
   'Prostate': 'Prostata',
+  'Uterus': 'Macica',
+  'Ovaries': 'Jajniki',
+  'Uterine tubes': 'Jajowody',
+  'Vagina': 'Pochwa',
+  'Breasts': 'Piersi',
+  'Mammary glands': 'Gruczoły sutkowe',
   'Thymus': 'Grasica',
   'Spleen': 'Śledziona',
   'Lymph nodes of the head and neck': 'Węzły chłonne głowy i szyi',
@@ -150,6 +180,17 @@ export default {
   'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).':
     'Części połączone w narządy, uproszczone do mniejszej liczby trójkątów i skwantowane; tarczyca, rdzeń kręgowy i zewnętrzna powierzchnia płuc, których w BodyParts3D brakuje, dorysowane według sąsiednich narządów (oznaczone jako przybliżone).',
 
+  'HuBMAP’s female body has none: this is the male body’s (BodyParts3D; his thyroid is drawn here), made to fit hers by a smooth warp of space that lays 52 structures both bodies have onto hers (her vertebrae, breastbone, hip and thigh bones, eyes, brain and organs) and 8 points of the skin of her head and shoulders (5 mm left over on average). Where it lies is right to a centimetre or so, among her own organs; its shape is a man’s (a woman’s skull is smaller and smoother). Her organs and his differ in shape (her liver is larger and reaches further left): where a soft part landed inside one of hers, it was pushed out to that organ’s surface, so it is dented where they meet (a quarter of the stomach had to move; 2% still overlaps).':
+    'Ciało żeńskie z HuBMAP tego nie ma: to część ciała męskiego (BodyParts3D; jego tarczyca jest narysowana tutaj), dopasowana do niej płynnym odkształceniem przestrzeni, które kładzie 52 struktury obecne w obu ciałach na jej struktury (kręgi, mostek, kości biodrowe i udowe, oczy, mózg i narządy) oraz 8 punktów skóry głowy i ramion (średnio zostaje 5 mm). Położenie jest właściwe z dokładnością do mniej więcej centymetra, wśród jej własnych narządów; kształt jest męski (czaszka kobiety jest mniejsza i gładsza). Jej narządy różnią się kształtem od jego (jej wątroba jest większa i sięga dalej w lewo): tam, gdzie miękka część wypadła wewnątrz któregoś z jej narządów, została wypchnięta na jego powierzchnię, więc w miejscu styku jest wgnieciona (przesunąć trzeba było jedną czwartą żołądka; 2% nadal nachodzi).',
+  'BodyParts3D’s archive lacks the part files of these: they are from Z-Anatomy (CC BY-SA 4.0), whose brain is made of BodyParts3D’s own parts. They are moved into this body by the shift that lays Z-Anatomy’s thalamus and hippocampus on this body’s own (9 mm), so they keep their places around them.':
+    'W archiwum BodyParts3D brakuje plików tych części: pochodzą z Z-Anatomy (CC BY-SA 4.0), którego mózg jest zbudowany z części samego BodyParts3D. Przeniesione do tego ciała przesunięciem, które kładzie wzgórze i hipokamp z Z-Anatomy na własne wzgórze i hipokamp tego ciała (9 mm), więc zachowują swoje miejsca wokół nich.',
+  'The breastbone is her own (HuBMAP). Her source has no ribs: these ribs and their cartilages are the male body’s (BodyParts3D), made to fit her by a smooth warp of space that lays 52 structures both bodies have onto hers (her vertebrae, breastbone, organs and others; 5 mm left over on average), so they reach from her spine to her breastbone around her lungs. Their shape is a man’s: a woman’s ribs are slighter.':
+    'Mostek jest jej własny (HuBMAP). Jej źródło nie ma żeber: te żebra i ich chrząstki są z ciała męskiego (BodyParts3D), dopasowane do niej płynnym odkształceniem przestrzeni, które kładzie 52 struktury obecne w obu ciałach na jej struktury (kręgi, mostek, narządy i inne; średnio zostaje 5 mm), więc sięgają od jej kręgosłupa do jej mostka wokół jej płuc. Kształt mają męski: żebra kobiety są delikatniejsze.',
+  'HuBMAP’s female body has no arm or hand bones: these are the male body’s (BodyParts3D). Her arms hang further from her sides than his, so each arm is turned and scaled onto hers as a whole: the middle line of his arm (from his skin, shoulder to fingertip) laid on the middle line of hers, and twisted so his palm faces as hers does. Each bone is in its place along her arm to a centimetre or two; their shape and thickness are a man’s.':
+    'Ciało żeńskie z HuBMAP nie ma kości rąk i dłoni: te są z ciała męskiego (BodyParts3D). Jej ręce są bardziej odsunięte od tułowia niż jego, więc każda ręka jest obrócona i przeskalowana na jej rękę w całości: środkowa linia jego ręki (z jego skóry, od barku do końca palców) położona na środkowej linii jej ręki i skręcona tak, żeby jego dłoń była zwrócona jak jej. Każda kość jest na swoim miejscu wzdłuż jej ręki z dokładnością do centymetra czy dwóch; kształt i grubość są męskie.',
+  'HuBMAP’s female body has no foot bones: these are the male body’s (BodyParts3D), each foot moved, turned and scaled as a whole so that his ankle, the tip of his toes and his heel land on hers (within a centimetre). Their shape is a man’s.':
+    'Ciało żeńskie z HuBMAP nie ma kości stóp: te są z ciała męskiego (BodyParts3D), każda stopa przesunięta, obrócona i przeskalowana w całości tak, żeby jego kostka, czubek palców i pięta wypadły na jej (z dokładnością do centymetra). Kształt mają męski.',
+
   // ---- views (#256) and a view in a lesson (embed.js)
   'Show {name} only, nothing else': 'Pokaż tylko: {name}, nic więcej',
   'only': 'tylko',
@@ -177,6 +218,16 @@ export default {
   'The left half cut away down the middle, seen from the left, the front to the left: how far forward or back each organ lies, the heart behind the breastbone, the spine at the back.': 'Lewa połowa odcięta przez środek, widok od lewej, przód po lewej: jak daleko z przodu albo z tyłu leży każdy narząd, serce za mostkiem, kręgosłup z tyłu.',
   'Where the organs sit, from the back': 'Gdzie leżą narządy, od tyłu',
   'From behind: the kidneys against the back wall, under the lowest ribs.': 'Od tyłu: nerki przy tylnej ścianie, pod najniższymi żebrami.',
+  'The brain, from the left': 'Mózg, od lewej',
+  'The brain cut down the middle, from the left': 'Mózg przecięty przez środek, od lewej',
+  'The left half cut away down the middle, the front to the left: the corpus callosum joining the two halves, the thalamus and the hypothalamus under it, the pituitary hanging below, the brainstem and the cerebellum at the back.':
+    'Lewa połowa odcięta przez środek, przód po lewej: ciało modzelowate łączące obie półkule, pod nim wzgórze i podwzgórze, niżej zwisająca przysadka, z tyłu pień mózgu i móżdżek.',
+  'The deep parts of the brain': 'Głębokie części mózgu',
+  'The cortex taken away, seen from the front and the left: the thalamus in the middle, the basal ganglia around it, the hippocampus and the amygdala below, the corpus callosum arching over.':
+    'Bez kory, widok z przodu i z lewej: wzgórze pośrodku, wokół niego jądra podstawy, niżej hipokamp i ciało migdałowate, nad nimi łuk ciała modzelowatego.',
+  'The organs of the pelvis, cut down the middle, from the left': 'Narządy miednicy, przecięcie przez środek, od lewej',
+  'The left half cut away down the middle, the front to the left: the bladder behind the pubic bone; in the female body the uterus leaning over it and the vagina below, in the male the prostate under the bladder.':
+    'Lewa połowa odcięta przez środek, przód po lewej: pęcherz za kością łonową; w ciele żeńskim pochylona nad nim macica i niżej pochwa, w męskim prostata pod pęcherzem.',
   'The chest cut across at the heart, from above': 'Klatka piersiowa przecięta w poprzek na wysokości serca, od góry',
   'Everything above the middle of the heart cut away, seen from above, the front at the bottom: what lies in front of what.': 'Wszystko powyżej środka serca odcięte, widok od góry, przód na dole: co leży przed czym.',
 };

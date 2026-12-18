@@ -103,3 +103,10 @@ html.phone .body-viewbar-note { white-space: normal; flex-basis: 100%; order: 3;
 .body-embed-none { flex: none; }
 html.phone .body-embed-card { flex-wrap: wrap; }
 html.phone .body-embed-open { height: 34px; margin-left: 42px; }
+/* which body (#268), where an organ comes from, what this body lacks */
+.body-which button { min-width: 64px; }
+.body-source { padding: 4px 0 2px; }
+.body-source a { color: inherit; }
+.body-absent { padding: 6px 12px; border-bottom: 1px solid var(--line-soft); }
+.body-absent summary { cursor: pointer; }
+.body-absent p { margin: 4px 0 0; }
