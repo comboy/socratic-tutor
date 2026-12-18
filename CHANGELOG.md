@@ -20,6 +20,15 @@ history has the details.
   and what hasn't changed is greyed (point at the picture to bring it back). The step's title and
   text sit with the Back/Next buttons, in a panel that stays beside the picture, and numbered
   buttons let you jump to any step.
+- **A female body in Notebook → Body.** Switch between Male and Female above the body. Hers comes
+  from the HuBMAP atlas (the Visible Human female), with the womb, ovaries, tubes, breasts, a
+  detailed brain and her trunk organs; the bones and few organs it lacks (skull, ribs, arms, the
+  stomach…) are fitted in from the male and marked ≈. "Not in this body" lists what is missing.
+- **Every organ says where it comes from** on its card: which atlas (or drawn here), and its
+  licence, with how an approximate part was made.
+- **The brain's deep parts** (thalamus, hippocampus, basal ganglia, amygdala, corpus callosum) in
+  both bodies, with views: the brain from the side, cut down the middle, and its deep parts. Also
+  a view of the organs of the pelvis.
 - **Books never disappear.** A book taken off your reading list moves to "Previously
   recommended", folded under the list in Notebook → Books.
 
