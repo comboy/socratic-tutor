@@ -4131,6 +4131,42 @@ async function main() {
     await page.click('#zz-own', 500);
     assert(await page.eval(`(() => { const t = document.querySelectorAll('[id="m-${src}"] table')[1]; return t.classList.contains('block-flash') && t.querySelector('tr.block-flash')?.textContent.includes('nitrogen') && !document.querySelector('.hovercard'); })()`), 'own table shown in place');
   });
+  await test('a link to a passage of a message (#277): msg:ID#"words" shows that paragraph (or table row) in its card with the words marked, a click opens the message there, marked; a plain link whose words stand in a long message does the same; post refuses words that are not there', async () => {
+    post('cells', ['A long reply about pumps.', '', 'First, the membrane keeps ions apart.', '', 'The **sodium pump** pushes sodium out of the cell, three at a time, and it spends ATP on every turn.', '',
+      '- one point in a list', '- the gradient is a store of energy', '', '| ion | where |', '|---|---|', '| sodium | out |', '| potassium | in |', '', 'And a last paragraph, so the message is long enough to hunt through.'].join('\n'));
+    const src = lastTutor('cells').id;
+    const bad = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: `As [said](msg:${src}#"pumps potassium out").` });
+    assert(bad.status !== 0 && /the passage "pumps potassium out" is not in/.test(bad.stdout + bad.stderr), 'refused: ' + bad.stdout + bad.stderr);
+    post('cells', `Recall [the pump](msg:${src}#"pushes Sodium out of the cell, three"), [the store](msg:${src}#"a store of energy"), [the potassium row](msg:${src}#"potassium") and [the sodium pump](msg:${src}); [the message](msg:${src}).`);
+    const id = lastTutor('cells').id, sel = `[id="m-${id}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .ref-passage').length === 3`, { timeout: 4000 });
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-msg')].forEach((b, i) => b.id = 'zz-pas' + i)`);
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { kind: c.querySelector('.hc-kind')?.textContent || '', text: c.querySelector('.hc-body')?.innerText.replace(/\\s+/g, ' ').trim(),
+      marks: [...c.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|'), li: c.querySelectorAll('.hc-body ul > li').length, row: c.querySelector('tr.hc-row')?.innerText.replace(/\\s+/g, ' ').trim(), foot: c.querySelector('.hc-foot')?.textContent }; })()`, { timeout: 2500 });
+    const away = async () => { await page.mouse('mouseMoved', 5, 5); await sleep(500); };
+    await page.hover('#zz-pas0', 700);
+    let c = await card();
+    assert(c.kind === 'passage' && /^The sodium pump pushes sodium out of the cell, three at a time/.test(c.text) && !/membrane|gradient/.test(c.text) && c.marks === 'pushes sodium out of the cell, three', 'the paragraph, its words marked: ' + JSON.stringify(c));
+    await page.shot('passage-card-dark');
+    await page.dark(false); await sleep(250); await page.shot('passage-card-light'); await page.dark(true);
+    await away(); await page.hover('#zz-pas1', 700); c = await card();
+    assert(c.kind === 'passage' && c.li === 1 && c.text === 'the gradient is a store of energy' && c.marks === 'a store of energy', 'a list item, in its list: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas2', 700); c = await card();
+    assert(c.kind === 'passage' && c.row === 'potassium in' && c.marks === 'potassium', 'a table cell: the table, its row marked: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas3', 700); c = await card();
+    assert(c.kind === 'passage' && /^The sodium pump pushes/.test(c.text) && c.marks === 'sodium pump' && /The part about “the sodium pump”/.test(c.foot), 'a plain link whose words stand in the long message: that passage: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas4', 700); c = await card();
+    assert(!c.kind && /^A long reply about pumps/.test(c.text), 'words that only point ("the message"): the message from its start: ' + JSON.stringify(c));
+    await away();
+    await page.click('#zz-pas0', 600);
+    const dock = await page.waitFor(`(() => { const p = document.querySelector('#dock .msg p.block-flash'); return p && { text: p.textContent, marks: [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|') }; })()`, { timeout: 3000 });
+    assert(/^The sodium pump pushes/.test(dock.text) && dock.marks === 'pushes sodium out of the cell, three', 'the side panel, at the passage, marked: ' + JSON.stringify(dock));
+    await page.shot('passage-dock');
+    await page.click('#zz-pas3', 600);
+    const dock2 = await page.waitFor(`(() => { const m = [...document.querySelectorAll('#dock .msg mark.passage-mark')].map(m => m.textContent); return m.includes('sodium pump') && m; })()`, { timeout: 3000 });
+    assert(dock2, 'a plain link: the side panel at the passage its words stand in');
+  });
   await test('a link to another topic\'s message: msg:<topic>/<id> shows it in a card with its topic\'s name (a block too), a click opens that topic at it with a way back; post refuses an unknown topic, a missing message, and a bare id only another topic has', async () => {
     const refuse = text => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: text }); return r.status !== 0 ? r.stdout + r.stderr : null; };
     let out = refuse('See [this](msg:nosuch/2026-01-05.2).');

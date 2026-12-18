@@ -165,6 +165,9 @@ export default {
   'Click to open the message at this place': 'Kliknij, żeby otworzyć wiadomość w tym miejscu',
   'Not found in this message': 'Nie ma tego w tej wiadomości',
   'Click to open {title} at this message': 'Kliknij, żeby otworzyć temat „{title}” przy tej wiadomości',
+  // (a passage of a message: msg:ID#"words", or a plain link whose words stand in a long message)
+  'passage|block': 'fragment',
+  'The part about “{words}” · click to open the message there': 'Fragment o „{words}” · kliknij, żeby otworzyć wiadomość w tym miejscu',
 
   // ---- complete.js
   '(no definition yet)': '(nie ma jeszcze definicji)',

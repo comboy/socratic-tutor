@@ -41,3 +41,42 @@ export function withoutPrivate(src, mark = '') {
   }
   return out.join('\n').replace(/\n{3,}/g, '\n\n');
 }
+
+// ---------------------------------------------------------------- passages
+// A passage of a message, named in a msg: link by words copied from it:
+// [the goat antibody](msg:2026-12-17.12#"a goat antibody made against the stem"). Its card shows
+// that paragraph (list item, table row) with the words marked, and a click opens the message
+// there, instead of a whole long reply to hunt through for one fact (#277: "anything you can,
+// bring me on a plate"). The words are compared as passageKey: case, punctuation and markdown
+// marks don't count, so "**IgE** binds" names "IgE binds".
+// -> the words inside the quotes of a link's #"…", or null (not a passage: #table, #fig…)
+export function passageOf(block) {
+  const m = String(block ?? '').trim().match(/^["“”„](.*?)["“”]?$/s);
+  return m && passageKey(m[1]) ? m[1].trim() : null;
+}
+export const passageKey = s => String(s ?? '').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+// The places in a markdown text a passage can stand in, as the UI draws them (a paragraph, a list
+// item, a heading, a table cell), each as a passageKey: what `post` checks a passage link against.
+// Code, drawings and maths are left out (the UI looks for the words in the text around them).
+export function sourcePlaces(src) {
+  const text = String(src || '')
+    .replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '\n\n')
+    .replace(/\$\$[\s\S]*?\$\$/g, ' ').replace(/\$[^$\n]*\$/g, ' ')
+    .replace(/!\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ' ')
+    .replace(/\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1');
+  const out = [];
+  let cur = [];
+  const end = () => { if (cur.length) out.push(passageKey(plainNames(cur.join(' ')))); cur = []; };
+  for (const line of text.split('\n')) {
+    if (!line.trim() || /^\s*:::/.test(line) || /^\s*\|?\s*:?-{3,}/.test(line)) { end(); continue; }
+    if (/^\s*\|/.test(line)) { end(); for (const c of line.split('|')) if (c.trim()) out.push(passageKey(plainNames(c))); continue; }
+    if (/^\s*(#{1,6}\s|[-*+]\s|\d+[.)]\s|>)/.test(line)) end();
+    cur.push(line.replace(/^\s*(#{1,6}\s+|[-*+]\s+(\[[ xX]\]\s+)?|\d+[.)]\s+|>\s?)/, ''));
+  }
+  end();
+  return out.filter(Boolean);
+}
+export function hasPassage(src, words) {
+  const k = passageKey(words);
+  return !!k && sourcePlaces(src).some(p => p.includes(k));
+}

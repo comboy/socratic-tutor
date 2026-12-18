@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
+const { passageOf, hasPassage } = require('../web/js/markup.js');
 
 const LINK = /\]\((msg|term|skill|map|wiki):([^)\n]+)\)/g;
 const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|questions|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
@@ -51,7 +52,10 @@ function linkChecker(slug) {
       const written = id;
       if (type === 'msg') {
         // msg:ID#table2-row3 names a block of the message; msg:#table one of the text the link stands in
-        let block = null; [id, block] = id.split('#').map(s => s.trim());
+        // (at the first #: a passage's words, msg:ID#"…", may hold another)
+        let block = null;
+        if (id.includes('#')) { block = id.slice(id.indexOf('#') + 1).trim(); id = id.slice(0, id.indexOf('#')).trim(); }
+        const words = passageOf(block);
         // msg:<topic>/<id> is a message of another topic (the UI shows it with its topic's name and
         // opens that topic at it); a bare id is this topic's only: the UI looks for it nowhere else
         const xt = id.match(/^([a-z0-9][a-z0-9-]*)\/(.+)$/), other = xt && xt[1] !== slug ? xt[1] : null;
@@ -59,10 +63,12 @@ function linkChecker(slug) {
         if (other && !S.listTopics().includes(other)) { out.push({ type, id: written, why: `no topic "${other}" (topics: ${S.listTopics().join(', ')})`, error: true }); continue; }
         const e = !id ? null : other ? S.findEntry(`${other}/${id}`) : byId.get(id) || S.findEntry(`${slug}/${id}`), bm = block != null ? block.match(/^(table|fig)(\d*)(?:-row(\d+))?$/) : null;
         const tables = t => (String(t || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ').match(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm) || []).filter(l => l.includes('|')).length;
-        if (block != null && !bm) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2)`;
+        if (block != null && !bm && words == null) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2, or #"words copied from it" for a passage)`;
         else if (!id && block == null) why = 'no such message';
         else if (id && !e && other) why = `no such message in ${other}`;
         else if (id && !e) { const t = S.listTopics().find(t => t !== slug && S.findEntry(`${t}/${id}`)); why = t ? `no such message in this topic; ${t} has one: if that is the one, write msg:${t}/${id}` : 'no such message'; }
+        // a passage: its words must stand in one paragraph, list item or table cell, as the UI looks for them
+        else if (words != null && !hasPassage(id ? e.text : text, words)) why = `the passage "${words}" is not in ${id || 'this text'} as written: copy the words from one paragraph, list item or table cell of it (\`bin/learn show ${id || '<id>'}\`); case, punctuation and **marks** don't count`;
         else if (bm && bm[1] === 'table' && tables(id ? e.text : text) < (+bm[2] || 1)) why = `${id || 'this text'} has ${tables(id ? e.text : text) || 'no'} table${tables(id ? e.text : text) === 1 ? '' : 's'}, the link wants table ${+bm[2] || 1}`;
         else if (!id) why = null;
         else if (!TEXT_KINDS.has(e.kind)) why = `${id} is a ${e.kind} entry, not a message${e.kind === 'grade' ? ` (it grades ${e.target})` : ''}`;

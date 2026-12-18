@@ -11,7 +11,7 @@ import { roundState } from './rounds.js';
 import { onPhoneNow } from './journal.js';
 import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
-import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef, starKeys } from './panels.js';
+import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef, starKeys, linkWords } from './panels.js';
 import { openSearch } from './search.js';
 import { renderStatus, togglePopover } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
@@ -674,10 +674,12 @@ async function boot() {
         id = r.id;
       }
       // msg:#table (a block of the message the link stands in): go to it where it is; msg:ID#table: the message in the side panel, at the block
-      if (type === 'msg' && el?.dataset.block) {
-        if (!id) { showBlock(blockRoot(el), el.dataset.block); return; }
+      // (or the passage, msg:ID#"…"; a plain link whose words stand in the message: there, as its card showed, panels.js linkWords)
+      const at = type === 'msg' ? el?.dataset.block || (el && linkWords(el.textContent) ? `"${linkWords(el.textContent)}"` : '') : '';
+      if (at) {
+        if (!id) { showBlock(blockRoot(el), at); return; }
         openDock(type, id);
-        requestAnimationFrame(() => showBlock(document.querySelector('#dock'), el.dataset.block));
+        requestAnimationFrame(() => showBlock(document.querySelector('#dock'), at));
         return;
       }
       openDock(type, id);

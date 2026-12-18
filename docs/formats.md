@@ -183,6 +183,16 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   message (or wiki page) the link stands in: use it whenever you say "the table", "the second
   row", "the figure": the learner said such a reference sent them "on a hunt" for which table
   was meant. `post` checks that the message has that many tables.
+  **One passage of it**: `[the goat antibody](msg:2026-11-13.42#"an antibody made against the stem")`:
+  words copied from one paragraph, list item or table cell of the message (case, punctuation and
+  `**marks**` don't count; no parentheses or line breaks). Hovering shows that paragraph (the
+  list item, the table with its row marked) with the words marked; a click opens the message in
+  the side panel at it, marked a while. Use it whenever the link means one fact of a long
+  message: the learner said hunting through a whole reply for it was pointless when the tutor
+  knows exactly where it is (#277). `post` refuses words that are not in the message. A plain
+  link whose own words stand in a long message (`[the goat antibody](msg:…)` over a message that
+  says "goat antibody") shows the passage that holds them too; words that only point ("my last
+  message", "earlier", "12 Dec") show the message from its start.
   **Another topic's message**: `[the carriers lesson](msg:<topic>/2026-11-13.42)` (with `#table`
   too). Its card shows the message with that topic's name; a click opens that topic at it, with a
   "Back to …" button. A bare id is always this topic's: `post` refuses one that only another topic

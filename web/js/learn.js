@@ -817,7 +817,9 @@ export function messageNode(e, opts = {}) {
   if (ctx?.open) art.append(ctx.block());
   if (e.quote && !tutor) {
     const q = app.d.byId.get(e.quote);
-    if (q) art.append(navLink(hrefTo('learn', 'm', q.id), { class: 'quote-ref', onclick: () => openDock('msg', q.id) }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
+    // (in the side panel at the words they quoted, marked: their quote is a passage of it, panels.js findBlock)
+    const said = (String(e.text || '').match(/^\s*>\s?(.+)$/m) || [])[1];
+    if (q) art.append(navLink(hrefTo('learn', 'm', q.id), { class: 'quote-ref', onclick: () => { openDock('msg', q.id); if (said) requestAnimationFrame(() => showBlock(document.querySelector('#dock'), `"${said}"`)); } }, icon('link'), t('About '), h('b', { text: shortId(q.id) })));
   }
   if (corr) {
     const when = ts => `${ts.slice(0, 10) === e.ts.slice(0, 10) ? '' : fmtDate(ts.slice(0, 10)) + ', '}${fmtTime(ts)}`;
