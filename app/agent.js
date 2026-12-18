@@ -148,8 +148,10 @@ function codexEnv(env = {}) {
 // for 20 s, after 14.5), so a long poll costs nothing in speed. Its ceiling is
 // background_terminal_max_timeout (300000 ms by default; a real config key: a string there is
 // refused); an hour here, and the prompt (waitHint, app/launcher.js) asks for polls that long, so
-// an idle hour is a few turns instead of ~120. Not yet seen on a real run: whether the exec cell and
-// its `wait` take an hour too (if they are capped lower, the polls are only less rare).
+// an idle hour is a few turns instead of ~120. Seen on the first real lesson (2026-12-14, codex-cli
+// 0.177, #257): all 15 polls asked for an hour in the cell and in write_stdin and returned only when
+// `wait` ended (a message), after up to 570 s, past the old 300 s ceiling; no poll came back empty,
+// so the idle stretches cost no turns. An hour-long idle stretch hasn't been seen yet.
 const CODEX_POLL_MS = 3600000;
 const codex = {
   name: 'codex',
