@@ -16,6 +16,12 @@ history has the details.
 - **The second thread shouldn't go quiet.** The tutor is told when a thread is left with nothing
   for you to answer.
 - **Codex as the tutor now hands over before its memory fills,** like Claude does.
+- **Pictures with steps point at what changed.** At each step, what changed glows on the drawing
+  and what hasn't changed is greyed (point at the picture to bring it back). The step's title and
+  text sit with the Back/Next buttons, in a panel that stays beside the picture, and numbered
+  buttons let you jump to any step.
+- **Books never disappear.** A book taken off your reading list moves to "Previously
+  recommended", folded under the list in Notebook → Books.
 
 ## 7–13 December 2026
 
