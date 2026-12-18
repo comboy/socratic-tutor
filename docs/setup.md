@@ -47,8 +47,9 @@ CLI, its login and, for Codex, whether its sandbox can start: on Ubuntu 24.04 it
 restricts the user namespaces its bwrap needs), and then `"tutorPermissionMode": { "codex": "full" }`
 runs a Codex tutor without a sandbox (a Claude tutor keeps its own mode), a choice for the person
 whose machine it is. Gemini always runs with
-`--approval-mode yolo`, its only unattended mode. Neither has a context meter here, so the tutor
-is replaced after `"handoffMessages"` (80) messages instead.
+`--approval-mode yolo`, its only unattended mode. Codex reports context through the latest
+turn in the local transcript identified by `CODEX_THREAD_ID`. With Gemini or when no measurement
+is available, the tutor hands off after `"handoffMessages"` (80) messages.
 The listen address and port are `"host"` and `"port"` (below, "Running on a server").
 
 ## Running on a server

@@ -302,7 +302,7 @@ function tutorPanel(d) {
     h('i', { style: { width: Math.min(100, f * 100) + '%' } }), h('span', { class: 'tick', style: { left: lim.warnAt * 100 + '%' } }), h('span', { class: 'tick', style: { left: lim.nowAt * 100 + '%' } })) : null;
   const rows = [];
   if (s) {
-    rows.push(kv(t('Context'), c ? [meterEl, h('span', { id: 'sysContext', text: t('{used} of {limit} ({pct}%)', { used: tok(c.tokens), limit: tok(c.limit), pct: Math.round(f * 100) }) })] : tu.meter ? t('shown after the tutor’s first reply') : [NOT(), t(' (the agent “{agent}” has no context meter; it hands off after {n} messages)', { agent: tu.agent, n: lim.handoffMessages })],
+    rows.push(kv(t('Context'), c ? [meterEl, h('span', { id: 'sysContext', text: t('{used} of {limit} ({pct}%)', { used: tok(c.tokens), limit: tok(c.limit), pct: Math.round(f * 100) }) })] : tu.meter ? t('shown after the tutor’s first reply') : [NOT(), t(' (context size unavailable)')],
       t('How much of its working memory the tutor session has filled. The whole conversation so far is re-read with every reply.')));
     rows.push(kv(t('Session'), t('started {when} ({dur} ago){how}{topic}', { when: when(s.startedAt), dur: dur(s.startedAt), how: s.kind === 'handoff' ? t(', took over from an earlier session') : s.kind === 'resume' ? t(', resumed') : '', topic: s.topic ? t(' · topic {topic}', { topic: s.topic }) : t(' · no topic yet') })));
     rows.push(kv(t('Messages posted'), t('{n} in this session', { n: s.turns })));
@@ -320,7 +320,10 @@ function tutorPanel(d) {
       h('span', { class: 'muted', text: t(' · agent {agent}', { agent: tu.agent }) })]));
     if (s.guideChangedAt) rows.push(kv(t('Teaching guide'), t('changed {when}, after this session started: it still follows the older text. A fresh tutor reads the new one.', { when: when(s.guideChangedAt) })));
   }
-  return panel(t('Tutor'), t('switches by itself at {n} tokens of context', { n: tok(lim.handoffTokens) }), lightBox(), rows.length ? h('div', { class: 'kvs' }, ...rows) : null);
+  const threshold = c || tu.meter
+    ? t('switches by itself at {n} tokens of context', { n: tok(c?.limit ?? lim.handoffTokens) })
+    : t('switches after {n} messages while context size is unavailable', { n: lim.handoffMessages });
+  return panel(t('Tutor'), threshold, lightBox(), rows.length ? h('div', { class: 'kvs' }, ...rows) : null);
 }
 function deliveryPanel(d) {
   const x = d.delivery, td = x.today, w = x.week, now = x.now;

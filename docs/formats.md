@@ -675,7 +675,8 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   can change under you. A fresh tutor (a handoff) reads it again; `bin/learn --model x` (or
   `bin/learn -- --model x`) wins for that run. The System page shows the model each session and
   job actually reported, in red when it isn't the one asked for.
-- `handoffTokens`: context size at which the tutor hands over to a fresh session (Claude only).
+- `handoffTokens`: context size at which the tutor hands over to a fresh session.
+  For Codex this is capped at 80% of the reported context window so the tutor has room to finish the reply and hand over.
   `handoffMessages`: the same, by tutor message count, for agents without a context meter.
 - `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of the one
   maintenance session (`docs/jobs/maintain.md`) that decides. Unset by default.

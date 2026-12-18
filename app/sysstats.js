@@ -122,8 +122,8 @@ function tutorHealth({ context = null, turns = 0, handoffMessages = T.HANDOFF_ME
   } else if (handoffMessages) {
     f = turns / handoffMessages;
     const of = `${turns} of ${handoffMessages} messages in this session`, pct = `${turns}/${handoffMessages} messages`;
-    if (f >= NOW_AT) add('now', pct, `${of} (this agent has no context meter, so messages are counted): the automatic switch to a fresh tutor is close.`);
-    else if (f >= WARN_AT) add('warn', pct, `${of} (this agent has no context meter, so messages are counted): a fresh tutor at your next break would be sensible.`);
+    if (f >= NOW_AT) add('now', pct, `${of} (context size unavailable): the automatic switch to a fresh tutor is close.`);
+    else if (f >= WARN_AT) add('warn', pct, `${of} (context size unavailable): a fresh tutor at your next break would be sensible.`);
   }
   if (waits && waits.recent != null && waits.usual != null && waits.recent >= 120 && waits.recent >= 2 * waits.usual && (f == null || f >= SLOW_CTX))
     add('warn', 'slow replies', `Replies are slower than usual (the last ${waits.n}: about ${Math.round(waits.recent / 10) * 10} s; this week usually ${Math.round(waits.usual / 10) * 10} s) and the context is ${f == null ? 'of unknown size' : Math.round(f * 100) + '% full'}. A fresh tutor may be quicker.`);
@@ -345,7 +345,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null, runs: A.sessions ? null : (() => { try { return A.modelOf?.(sess) || null; } catch { return null; } })(),
         modelDiffers: !!(sess.model && status.context?.model && !require('./agent').modelMatches(sess.model, status.context.model)),
         guideChangedAt: (g => g && g > sess.startedAt ? g : null)(guideChanged()) } : null,
-      limits: { handoffTokens: T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },
+      limits: { handoffTokens: status.context?.limit || T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },
     },
     sessions: { since: recs[0]?.startedAt || null, list: sessions },
     days: dayRows, latency, delivery: deliveryOut, jobs,

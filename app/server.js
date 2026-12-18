@@ -75,8 +75,7 @@ function computeStatus(force) {
   const fresh = Date.now() - ctxAt > 4000 || force || (sess?.id || null) !== ctxFor;
   if (fresh) {
     ctxAt = Date.now(); ctxFor = sess?.id || null;
-    const c = launcher && sess ? T.contextTokens(sess.id) : null;
-    status.context = c ? { tokens: c.tokens, model: c.model, limit: T.HANDOFF_TOKENS } : null;
+    status.context = launcher && sess ? T.contextTokens(sess.id) : null;
   }
   // (a "Fresh tutor" still waiting for the old one to be between replies: "Restart now" can cut it short)
   Object.assign(status, { phase, queued, inbox, launcher, kind: sess?.kind || null, waitingIdle: !!(launcher && hreq?.idle && !hreq.force) });

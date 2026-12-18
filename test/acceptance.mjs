@@ -2559,7 +2559,7 @@ async function main() {
   await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
-    const q = (config, code) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home }, cwd: CODE, encoding: 'utf8' })); };
+    const q = (config, code, env = {}) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home, ...env }, cwd: CODE, encoding: 'utf8' })); };
     try {
       const d = q({ model: 'opus' }, `return [A.agent('tutor').name, A.agent('job').name, A.modelFor('tutor'), A.modelFor('job')]`);
       assert(JSON.stringify(d) === JSON.stringify(['claude', 'claude', 'opus', 'opus']), 'default: ' + JSON.stringify(d));
@@ -2588,6 +2588,36 @@ async function main() {
       assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
       const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);
       assert(x[0] === 'mine' && x[1] === null && x[2] === 'codex' && /^--agent: unknown agent "nope"/.test(x[3]), 'custom agent, --agent: ' + JSON.stringify(x));
+      // Codex assigns its own thread id. Only the matching listener links it to this session.
+      const thread = '01234567-89ab-7abc-8000-0123456789ab', dir = path.join(home, 'sessions/2026/01/02');
+      fs.mkdirSync(dir, { recursive: true });
+      fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ id: 'S1', agent: 'codex', startedAt: '2026-01-01T22:42:00Z' }));
+      const file = path.join(dir, 'rollout-2026-01-02T00-42-02-' + thread + '.jsonl');
+      const count = total_tokens => JSON.stringify({ type: 'event_msg', payload: { type: 'token_count', info: {
+        model_context_window: 100000, total_token_usage: { total_tokens: 500000 }, last_token_usage: { total_tokens, cached_input_tokens: 1234 }
+      } } }) + '\n';
+      fs.writeFileSync(file, count(8000) + count(4312) + '{"type":"event_msg","payload":{"type":"token_count","info":null}}\n{"type":"token_count"');
+      fs.writeFileSync(file.replace(thread, thread.slice(0, -1) + 'c'), count(77777));
+      const meter = (id, cap = 150000) => q({}, `
+        process.env.CODEX_HOME = process.env.LEARN_HOME;
+        process.env.CODEX_THREAD_ID = '${thread}';
+        const T = require('./app/session');
+        T.registerListener('${id}')();
+        delete process.env.CODEX_THREAD_ID;
+        return [T.contextTokens('S1'), A.PRESETS.codex.contextTokens('S2')]`, { LEARN_HANDOFF_TOKENS: String(cap) });
+      assert(!meter('S2')[0], 'another session must not bind a thread');
+      // a subagent of the tutor (same LEARN_SESSION, its own thread) running wait doesn't take the meter
+      const sub = '01234567-89ab-7abc-8000-0123456789ff', subFile = path.join(dir, 'rollout-2026-01-02T00-50-00-' + sub + '.jsonl');
+      fs.writeFileSync(subFile, JSON.stringify({ type: 'session_meta', payload: { id: sub, source: { subagent: { thread_spawn: { parent_thread_id: thread } } } } }) + '\n' + count(99999));
+      const bySub = q({}, `process.env.CODEX_HOME = process.env.LEARN_HOME; process.env.CODEX_THREAD_ID = '${sub}'; const T = require('./app/session'); T.registerListener('S1')(); return T.contextTokens('S1')`);
+      assert(!bySub, 'a subagent does not bind its thread: ' + JSON.stringify(bySub));
+      fs.unlinkSync(subFile);
+      const [ctx, stale] = meter('S1');
+      assert(ctx?.tokens === 4312 && ctx.limit === 80000 && !stale, 'last Codex context, own session, room to hand over: ' + JSON.stringify(ctx));
+      fs.appendFileSync(file, '\n' + count(8012));
+      assert(meter('S1', 50000)[0].limit === 50000 && meter('S1')[0].tokens === 8012, 'smaller configured handoff threshold and fresh counts');
+      fs.unlinkSync(file);
+      assert(!meter('S1')[0], 'missing Codex transcript falls back to counting messages');
       // the author: the session that posts (LEARN_SESSION), with the agent it was started with
       fs.writeFileSync(path.join(home, 'state', 'session.json'), JSON.stringify({ id: 'S1', agent: 'codex', model: 'gpt-z' }));
       const a = q({}, `return [A.author('S1'), A.author('S2'), A.sessionAgent({ agent: 'codex' }).name]`);

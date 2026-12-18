@@ -936,8 +936,8 @@ commands.wait = async () => {
   1. Update "Resume here" in ${mineSess.topic}'s progress.md, and \`bin/learn commit "…"\`.
   2. Run \`bin/learn handoff --topic ${after.topic} --reason "topic switch"\`. A fresh tutor picks up ${after.topic} with those messages queued for it.`);
   else if (handoff) out(HANDOFF_STEPS('The learner asked for a fresh tutor.'));
-  else if (ctx && ctx.tokens >= T.HANDOFF_TOKENS)
-    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(T.HANDOFF_TOKENS / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`));
+  else if (ctx && ctx.tokens >= ctx.limit)
+    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(ctx.limit / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`));
   else if (!ctx && turns >= T.HANDOFF_MESSAGES)
     out(HANDOFF_STEPS(`This session has posted ${turns} messages (handoff after ${T.HANDOFF_MESSAGES} when the context size is unknown).${picked.length ? ' Reply to the message above first.' : ''}`));
   else if (!picked.length) out('(no reply: prepare what helps, if anything; then re-run `bin/learn wait` in the background)');
