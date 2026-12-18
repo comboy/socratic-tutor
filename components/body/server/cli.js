@@ -59,7 +59,8 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
     console.log(`ready-made:\n${C.VIEWS.map(line).join('\n')}\n\none system alone:\n${C.systemViews().map(line).join('\n')}`);
     console.log(`\nIn a lesson, on its own line: ![what to look at](body:heart-inside). An organ's id works too (body:liver: it in colour, its system pale),
 and any view takes changes for once: body:heart-inside?hl=mitral-valve,aortic-valve&from=left · body:?show=kidneys,spine&faint=rib-cage&from=back
-(show, faint, hl, frame, from: ${C.ANGLES.join('|')}|<yaw>,<pitch>, cut: ${C.CUTS.join('|')}). Organ ids: bin/learn anatomy organs.`);
+(show, faint, hl, frame, from: ${C.ANGLES.join('|')}|<yaw>,<pitch>, cut: ${C.CUTS.join('|')}, body: male|female; a view of
+the uterus or the prostate opens on the body that has it). Organ ids: bin/learn anatomy organs.`);
     return;
   }
   if (sub === 'init') {

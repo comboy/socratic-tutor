@@ -9759,6 +9759,13 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female'`, { timeout: 8000 });
       await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 });
+      // a view about her (a lesson's body:uterus) opens on her body, for once; the learner's switch still wins
+      await page.nav(`${B}/#/body/notebook/body/uterus`, 1500);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && /Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 }); await sleep(800);
+      assert(await page.eval(`document.querySelector('.body-which .on')?.dataset.body`) === 'male', 'switched back to her body against the learner\'s choice');
+      assert(/body: "other" is not one of male, female/.test((await import(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'))).resolveView('heart-inside?body=other').problems.map(p => p.why).join()), 'a bad body= in a view');
       assert(page.errors.length === 0, 'no JS errors: ' + page.errors.join('\n'));
     } finally {
       srv?.kill();

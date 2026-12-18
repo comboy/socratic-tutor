@@ -29,6 +29,7 @@ import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView,
 import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
+let chosen = false;   // the learner switched bodies on this visit: a view about the other body does not switch back
 // the bodies, by their files' names in the cache: the male body.json/.bin, the female female.json/.bin
 const FILES = { male: 'body', female: 'female' };
 const bins = {};   // file name -> { at: its build, p: the bytes' promise }
@@ -69,18 +70,20 @@ export function bodyRefresh(part) {
   return true;
 }
 export function bodyTab(el, view = null) {
+  chosen = false;
   const box = h('div', { class: 'body-page' });
   el.append(box);
   open(box, view);
 }
 // (again for the other body: the view on, if any, kept)
-function open(box, view) {
+// which: a body for this once (a view that is about the other one), else the learner's own choice
+function open(box, view, which = null) {
   if (viewer) { viewer.destroy(); viewer = null; }
   live = null;
   clearInterval(watch);
   box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
   // (an error in drawing as well as in loading is said, not left as "Loading" for ever)
-  loadModel(store.get('bodyWhich', 'male')).then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
+  loadModel(which || store.get('bodyWhich', 'male')).then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
 }
 
 function draw(box, model, initialView = null) {
@@ -137,7 +140,7 @@ function draw(box, model, initialView = null) {
   const which = model.have?.male && model.have?.female ? h('div', { class: 'seg seg-small body-which', role: 'group', 'aria-label': t('Which body') },
     ...[['male', t('Male')], ['female', t('Female')]].map(([b, label]) => h('button', { class: model.body === b ? 'on' : '', 'data-body': b, 'aria-pressed': String(model.body === b),
       title: b === 'female' ? t('A woman’s body (HuBMAP); what its source lacks is fitted from the male body and marked ≈') : t('A man’s body (BodyParts3D, with Z-Anatomy’s lymph nodes and nerves)'),
-      onclick: () => { if (model.body === b) return; store.set('bodyWhich', b); open(box, V?.ref || null); } }, label))) : null;
+      onclick: () => { if (model.body === b) return; store.set('bodyWhich', b); chosen = true; open(box, V?.ref || null); } }, label))) : null;
   const viewBar = h('div', { class: 'body-viewbar', hidden: true });
   box.replaceChildren(h('div', { class: 'sheet body-sheet' },
     h('div', { class: 'actions body-bar' }, which, modeSeg, views,
@@ -224,12 +227,16 @@ function draw(box, model, initialView = null) {
   // a view on (its ref: an id, maybe with ?parameters, as a lesson's body: link has it), or off (null)
   function setView(ref, { camera = true } = {}) {
     const r = ref ? resolveView(ref, app.topic.anatomy) : null;
+    // a view about the other body (body=female, or the uterus) opens on it, when it is built
+    const want = r?.view?.body || r?.view?.sex;
+    if (want && want !== model.body && model.have?.[want] && !chosen) { open(box, ref, want); return; }
     V = r?.view ? { ...r.view, ref, show: new Set(r.view.show), faint: new Set(r.view.faint), hl: new Set(r.view.hl) } : null;
     // the address says the view, so a reload, a new tab or a copied link shows it too
     const at = hrefTo('notebook', 'body', ...(V ? [ref] : []));
     if (location.hash !== at && box.isConnected) { history.replaceState(history.state, '', at); if (app.args) app.args = ['body', ...(V ? [ref] : [])]; }
     viewBar.hidden = !ref;
-    const missing = V ? [...V.show, ...V.faint].filter(id => !organs.some(o => o.id === id)) : [];
+    // (the other sex's organs a view shows, the prostate in a female body, are not missing from it)
+    const missing = V ? [...V.show, ...V.faint].filter(id => !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
     viewBar.replaceChildren(...(!ref ? [] : [
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
         icon('eye'), h('b', { class: 'body-viewbar-name', text: V.own || !V.name ? V.name || t('A view from the lesson') : t(V.name) }),

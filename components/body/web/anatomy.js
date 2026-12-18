@@ -239,7 +239,10 @@ export function linkProblems(links, glossary, skillExists) {
 //     from?: 'front' | 'back' | 'left' | 'right' | 'top' | '<yaw>,<pitch>' (degrees; 0,0 the front)
 //     cut?: 'front' | 'back' | 'left' | 'right' | 'top' | 'bottom'   that half cut away, through
 //                                   the middle of cutAt (default: frame), to see inside
-//     cutAt?: [...] }
+//     cutAt?: [...]
+//     body?: 'male' | 'female'      which body it is shown on; without it, the one the learner has
+//                                   on, unless the view names organs of only the other's sex (the
+//                                   uterus: the female body), and that body is built }
 // Organs are named by id (bin/learn anatomy organs), a system by its id meaning all of its organs;
 // a name the model in use lacks is left out, so a new organ or a second body slots in by its id.
 export const ANGLES = ['front', 'back', 'left', 'right', 'top'];
@@ -313,7 +316,8 @@ export function parseRef(ref) {
   for (const kv of (q < 0 ? '' : s.slice(q + 1)).split('&')) { if (!kv) continue; const i = kv.indexOf('='); params[dec(i < 0 ? kv : kv.slice(0, i)).trim()] = i < 0 ? '' : dec(kv.slice(i + 1)).trim(); }
   return { id: dec(q < 0 ? s : s.slice(0, q)).trim(), params };
 }
-const PARAMS = ['show', 'faint', 'hl', 'frame', 'from', 'cut', 'cutAt'];
+const PARAMS = ['show', 'faint', 'hl', 'frame', 'from', 'cut', 'cutAt', 'body'];
+export const BODIES = ['male', 'female'];
 const angleOk = a => a == null || a === '' || ANGLES.includes(a) || /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(a));
 const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);
 // What a ref shows: { view, problems: [{ why, error }] }, view null when the ref names nothing.
@@ -342,8 +346,14 @@ function viewFrom(spec, problems = []) {
   const from = spec.from == null || spec.from === '' ? null : String(spec.from), cut = spec.cut == null || spec.cut === '' || spec.cut === 'none' ? null : String(spec.cut);
   if (!angleOk(from)) problems.push({ why: `from: "${from}" is not one of ${ANGLES.join(', ')} or "<yaw>,<pitch>" in degrees`, error: false });
   if (!cutOk(cut)) problems.push({ why: `cut: "${cut}" is not one of ${CUTS.join(', ')}`, error: false });
+  const body = spec.body == null || spec.body === '' ? null : String(spec.body);
+  if (body && !BODIES.includes(body)) problems.push({ why: `body: "${body}" is not one of ${BODIES.join(', ')}`, error: false });
+  // (no body asked for: the one whose sex the organs it is about have, when they are of one sex only:
+  // what it brings forward, else what it shows; body:uterus shows its system pale, the testes too)
+  const sexes = new Set((hl.length ? hl : show).map(id => organById(id)?.sex).filter(Boolean));
   return { id: spec.id || '', name: spec.name || '', note: spec.note || '', skills: idList(spec.skills), own: !!spec.own, system: !!spec.system, organ: !!spec.organ,
-    show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null };
+    show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null,
+    body: BODIES.includes(body) ? body : null, sex: sexes.size === 1 ? [...sexes][0] : null };
 }
 // a topic's own views (anatomy.json "views"), for linkProblems
 function viewProblems(views, skillExists) {
