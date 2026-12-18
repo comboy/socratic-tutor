@@ -375,6 +375,7 @@ button.badge { cursor: pointer; }
 .re-handle .re-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .re-handle .ico { width: 12px; height: 12px; flex: none; }
 .re-handle:hover, .re-handle.open { color: var(--fg); border-color: var(--accent-line); }
+a.re-handle { text-decoration: none; box-sizing: border-box; }   /* a reply's "re: …" to the message it answers (#273): a link there */
 .grade-ctx { display: grid; gap: 4px; padding: 6px 14px 7px; border-bottom: 1px solid var(--line-soft); background: var(--well); font-size: 12.5px; }
 .gc-row { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .gc-l { flex: none; width: 64px; color: var(--muted); font-weight: 600; font-size: 11.5px; }
@@ -721,6 +722,12 @@ a.term, a.ref { -webkit-user-select: text; user-select: text; }
 /* a msg: link to one table or figure: the card holds the whole block, with the row it names marked */
 .ref-msg.ref-block::before { content: "▦\202F"; }
 .ref-msg.ref-other::before { content: "↗\202F"; }   /* another topic's message: a click leaves this one */
+/* a msg: link to a passage (msg:ID#"words"): its card is that paragraph, the words marked (#277) */
+.ref-msg.ref-passage::before { content: "❝\202F"; }
+mark.passage-mark { background: color-mix(in srgb, var(--accent) 22%, transparent); color: inherit; border-radius: 2px; padding: 0 1px; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* in the conversation or the side panel the words stay marked a while, then the text reads as before */
+mark.passage-mark.passage-fade { animation: passagefade 9s ease-in forwards; }
+@keyframes passagefade { 0%, 60% { background: color-mix(in srgb, var(--accent) 22%, transparent); } 100% { background: transparent; } }
 .hc-topic { font-size: 11.5px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--line); background: var(--well); color: var(--fg); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 220px; }
 .hc-block { max-height: min(70vh, 560px); overflow: auto; }
 .hc-block table { margin: 4px 0; }

@@ -183,6 +183,16 @@ Use it to connect prose ↔ formula ↔ matrix rows ↔ diagram nodes.
   message (or wiki page) the link stands in: use it whenever you say "the table", "the second
   row", "the figure": the learner said such a reference sent them "on a hunt" for which table
   was meant. `post` checks that the message has that many tables.
+  **One passage of it**: `[the goat antibody](msg:2026-11-13.42#"an antibody made against the stem")`:
+  words copied from one paragraph, list item or table cell of the message (case, punctuation and
+  `**marks**` don't count; no parentheses or line breaks). Hovering shows that paragraph (the
+  list item, the table with its row marked) with the words marked; a click opens the message in
+  the side panel at it, marked a while. Use it whenever the link means one fact of a long
+  message: the learner said hunting through a whole reply for it was pointless when the tutor
+  knows exactly where it is (#277). `post` refuses words that are not in the message. A plain
+  link whose own words stand in a long message (`[the goat antibody](msg:…)` over a message that
+  says "goat antibody") shows the passage that holds them too; words that only point ("my last
+  message", "earlier", "12 Dec") show the message from its start.
   **Another topic's message**: `[the carriers lesson](msg:<topic>/2026-11-13.42)` (with `#table`
   too). Its card shows the message with that topic's name; a click opens that topic at it, with a
   "Back to …" button. A bare id is always this topic's: `post` refuses one that only another topic
@@ -928,6 +938,10 @@ An RL algorithm that improves the policy in small, clipped steps.
   the term (it made one question read as another). So no alias that begins with an article
   (`term add` refuses "the chain"), and `post` lists the short forms it linked inside a question
   when the message never gives the term's full name: reword those when another sense is meant.
+  `post` also names a short form linked from a chapter its term isn't in ("type 2", short for a
+  term of another chapter, where this chapter has its own "type 2" thing): the first time from
+  that chapter, and every time when the short form is short for a term of the message's chapter
+  as well; `bin/learn check` warns about an alias that is short for two terms' names (#278).
 - `refs`: message ids where it was explained best (comma separated). The UI also finds
   occurrences automatically, so refs are only for the canonical explanation.
 - `skill` may be a comma list (`4.4, 6.1`). The first one is the primary skill.

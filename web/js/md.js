@@ -13,6 +13,7 @@
 //   [x](tip:a note for this message) per-message hover note (spaces and one level of (…) allowed)
 //   [plain words](more:real name | optional detail) the actual name and more behind a simplified phrase
 //   [x](msg:ID#table2) one block of a message (table, fig; -row3 marks a row); msg:#table is this message's own
+//   [x](msg:ID#"words from it") the paragraph (list item, table row) of the message those words stand in
 //   [x](msg:topic/ID) a message of another topic (its card says which; a click opens that topic at it)
 //   ![caption](media:file.png) a downloaded image from the topic's media/ folder, with its credit;
 //     media:file.png?w=420 draws it at most 420 px wide
@@ -23,6 +24,7 @@ import { commonsName } from './commons.js';
 import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
 import { t as tr } from './i18n.js';   // (tr: `t` is a local name in several functions here)
+import { passageOf } from './markup.js';
 
 const KATEX_OPTS = {
   throwOnError: false,
@@ -245,12 +247,14 @@ function makeRenderer() {
     if (m && m[1] === 'msg') {
       // msg:ID#table2-row3 names one block of the message; msg:#table one of the message it stands in
       // msg:topic/ID: another topic's message (marked: a click leaves this topic)
-      let [id, block = ''] = decodeURIComponentSafe(m[2]).split('#');
-      id = id.trim();
+      // (at the first #: a passage's words, msg:ID#"…", may hold another)
+      const raw = decodeURIComponentSafe(m[2]), at = raw.indexOf('#');
+      let id = (at < 0 ? raw : raw.slice(0, at)).trim(), block = at < 0 ? '' : raw.slice(at + 1);
+      const passage = passageOf(block) != null;
       if (foreign && id && !id.includes('/')) id = foreign.slug + '/' + id;
       const away = (id.match(/^([a-z0-9][a-z0-9-]*)\//) || [])[1], home = foreign ? foreign.home : media.slug;
       const other = away && away !== home;
-      return `<a class="ref ref-msg${block ? ' ref-block' : ''}${other ? ' ref-other' : ''}" ${linkAttrs(refHref('msg', id, block.trim()))} data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</a>`;
+      return `<a class="ref ref-msg${block ? ' ref-block' : ''}${passage ? ' ref-passage' : ''}${other ? ' ref-other' : ''}" ${linkAttrs(refHref('msg', id, block.trim()))} data-ref="msg" data-id="${esc(id)}"${block ? ` data-block="${esc(block.trim())}"` : ''}>${text}</a>`;
     }
     if (m && m[1] === 'tip') return `<span class="tipref" data-tip="${esc(decodeURIComponentSafe(m[2]))}">${text}</span>`;
     // another topic's term/skill/wiki/map ids mean nothing here: its words, without a link to the wrong place

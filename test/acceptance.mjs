@@ -2321,6 +2321,39 @@ async function main() {
     // a reply that grades nothing has no handle
     assert(!(await ctxOf(journal().filter(e => e.role === 'tutor' && e.kind === 'message' && /A remark between/.test(e.text)).pop().id)).handle, 'a remark has no handle');
   });
+  await test('a reply that grades nothing says what it answers when other messages came between (#273): a "re: …" handle with the learner\'s own words, a link that leads to their message; none right under it', async () => {
+    learn('track', 'cells', 'open', 'Main', 'Side');
+    const lastIn = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => e.role === 'tutor').at(-1);
+    const tpost = (track, text) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track, '--now'], { env: ENV, input: text, encoding: 'utf8' }); assert(r.status === 0, r.stderr); return lastIn(); };
+    try {
+      await page.eval(`localStorage.removeItem('learn:threadsView')`);
+      // (the fake tutor answers an ask at once, right under it: its echo is the reply with nothing between)
+      const all = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+      const echo = id => until(() => all().find(e => e.role === 'tutor' && e.kind === 'message' && e.replyTo === id), 'the fake tutor\'s reply to ' + id);
+      const ask = await api('/api/send', { topic: 'cells', kind: 'ask', text: '> a line of the tutor quoted\n\nREPLYCHECK why does the pump need ATP?', track: 'a' });
+      const echo1 = await echo(ask.id);
+      const side = tpost('b', 'Meanwhile, in the side thread, a note.');
+      const reply = tpost('a', 'Because it pushes against the gradient.');
+      const more = tpost('a', 'And a second part of the same reply.');
+      const ask2 = await api('/api/send', { topic: 'cells', kind: 'ask', text: 'REPLYCHECK and right away?', track: 'a' });
+      const reply2 = await echo(ask2.id);
+      await page.nav(`${BASE}/#/cells/learn`, 1200);
+      const handle = id => page.eval(`document.querySelector('[id="m-${id}"] .msg-head .re-reply')?.innerText.trim() || null`);
+      await page.waitFor(`document.querySelector('[id="m-${reply2.id}"]')`, { timeout: 5000 });
+      assert(side.track === 'b' && reply.replyTo === ask.id, 'set up: ' + JSON.stringify([ask, side, reply]));
+      const h1 = await handle(reply.id), h2 = await handle(more.id);
+      assert(h1 === 're: “REPLYCHECK why does the pump need ATP?”' && h2 === h1, 'the other thread came between: the handle, their words without the quoted line: ' + JSON.stringify([h1, h2]));
+      assert(!(await handle(echo1.id)) && !(await handle(reply2.id)) && !(await handle(side.id)), 'right under it, or nothing of theirs in its thread: no handle');
+      assert(await page.eval(`document.querySelector('[id="m-${reply.id}"] .re-reply').getAttribute('href')`) === `#/cells/learn/m/${ask.id}`, 'a real link to their message');
+      await page.eval(`document.querySelector('[id="m-${reply.id}"]').scrollIntoView({ block: 'center' })`); await sleep(300);
+      await page.shot('reply-handle');
+      await page.click(`[id="m-${reply.id}"] .re-reply`);
+      await page.waitFor(`document.querySelector('[id="m-${ask.id}"]').classList.contains('flash')`, { timeout: 3000 });
+    } finally {
+      learn('track', 'cells', 'close');
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
+    }
+  });
   await test('composer resize handle drags and remembers', async () => {
     const g = await page.eval(`(() => { const b = document.querySelector('.composer-grip').getBoundingClientRect(); return [b.left + b.width / 2, b.top + 4, document.querySelector('.composer').offsetHeight]; })()`);
     await page.drag(g[0], g[1], g[0], g[1] - 120);
@@ -4131,6 +4164,48 @@ async function main() {
     await page.click('#zz-own', 500);
     assert(await page.eval(`(() => { const t = document.querySelectorAll('[id="m-${src}"] table')[1]; return t.classList.contains('block-flash') && t.querySelector('tr.block-flash')?.textContent.includes('nitrogen') && !document.querySelector('.hovercard'); })()`), 'own table shown in place');
   });
+  await test('a link to a passage of a message (#277): msg:ID#"words" shows that paragraph (or table row) in its card with the words marked, a click opens the message there, marked; a plain link whose words stand in a long message does the same; post refuses words that are not there', async () => {
+    post('cells', ['A long reply about pumps.', '', 'First, the membrane keeps ions apart.', '', 'The **sodium pump** pushes sodium out of the cell, three at a time, and it spends ATP on every turn.', '',
+      '- one point in a list', '- the gradient is a store of energy', '', '| ion | where |', '|---|---|', '| sodium | out |', '| potassium | in |', '', 'And a last paragraph, so the message is long enough to hunt through.'].join('\n'));
+    const src = lastTutor('cells').id;
+    const bad = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: `As [said](msg:${src}#"pumps potassium out").` });
+    assert(bad.status !== 0 && /the passage "pumps potassium out" is not in/.test(bad.stdout + bad.stderr), 'refused: ' + bad.stdout + bad.stderr);
+    post('cells', `Recall [the pump](msg:${src}#"pushes Sodium out of the cell, three"), [the store](msg:${src}#"a store of energy"), [the potassium row](msg:${src}#"potassium") and [the sodium pump](msg:${src}); [the message](msg:${src}).`);
+    const id = lastTutor('cells').id, sel = `[id="m-${id}"] .msg-body`;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    await page.waitFor(`document.querySelectorAll('${sel} .ref-passage').length === 3`, { timeout: 4000 });
+    await page.eval(`[...document.querySelectorAll('${sel} .ref-msg')].forEach((b, i) => b.id = 'zz-pas' + i)`);
+    const card = () => page.waitFor(`(() => { const c = document.querySelector('.hovercard.on'); return c && { kind: c.querySelector('.hc-kind')?.textContent || '', text: c.querySelector('.hc-body')?.innerText.replace(/\\s+/g, ' ').trim(),
+      marks: [...c.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|'), li: c.querySelectorAll('.hc-body ul > li').length, row: c.querySelector('tr.hc-row')?.innerText.replace(/\\s+/g, ' ').trim(), foot: c.querySelector('.hc-foot')?.textContent }; })()`, { timeout: 2500 });
+    const away = async () => { await page.mouse('mouseMoved', 5, 5); await sleep(500); };
+    await page.hover('#zz-pas0', 700);
+    let c = await card();
+    assert(c.kind === 'passage' && /^The sodium pump pushes sodium out of the cell, three at a time/.test(c.text) && !/membrane|gradient/.test(c.text) && c.marks === 'pushes sodium out of the cell, three', 'the paragraph, its words marked: ' + JSON.stringify(c));
+    await page.shot('passage-card-dark');
+    await page.dark(false); await sleep(250); await page.shot('passage-card-light'); await page.dark(true);
+    await away(); await page.hover('#zz-pas1', 700); c = await card();
+    assert(c.kind === 'passage' && c.li === 1 && c.text === 'the gradient is a store of energy' && c.marks === 'a store of energy', 'a list item, in its list: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas2', 700); c = await card();
+    assert(c.kind === 'passage' && c.row === 'potassium in' && c.marks === 'potassium', 'a table cell: the table, its row marked: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas3', 700); c = await card();
+    assert(c.kind === 'passage' && /^The sodium pump pushes/.test(c.text) && c.marks === 'sodium pump' && /The part about “the sodium pump”/.test(c.foot), 'a plain link whose words stand in the long message: that passage: ' + JSON.stringify(c));
+    await away(); await page.hover('#zz-pas4', 700); c = await card();
+    assert(!c.kind && /^A long reply about pumps/.test(c.text), 'words that only point ("the message"): the message from its start: ' + JSON.stringify(c));
+    await away();
+    await page.click('#zz-pas0', 600);
+    const dock = await page.waitFor(`(() => { const p = document.querySelector('#dock .msg p.block-flash'); return p && { text: p.textContent, marks: [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|') }; })()`, { timeout: 3000 });
+    assert(/^The sodium pump pushes/.test(dock.text) && dock.marks === 'pushes sodium out of the cell, three', 'the side panel, at the passage, marked: ' + JSON.stringify(dock));
+    await page.shot('passage-dock');
+    await page.click('#zz-pas3', 600);
+    const dock2 = await page.waitFor(`(() => { const m = [...document.querySelectorAll('#dock .msg mark.passage-mark')].map(m => m.textContent); return m.includes('sodium pump') && m; })()`, { timeout: 3000 });
+    assert(dock2, 'a plain link: the side panel at the passage its words stand in');
+    // its address (a new tab): the conversation at the message, the passage marked
+    const href = await page.eval(`document.querySelector('#zz-pas0').getAttribute('href')`);
+    assert(href === `#/cells/learn/m/${src}/${encodeURIComponent('"pushes Sodium out of the cell, three"')}`, 'the address: ' + href);
+    await page.nav('about:blank', 150); await page.nav(BASE + '/' + href, 900);
+    const there = await page.waitFor(`(() => { const p = document.querySelector('[id="m-${src}"] p.block-flash'); return p && [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|'); })()`, { timeout: 6000 });
+    assert(there === 'pushes sodium out of the cell, three', 'a fresh page at the address: ' + there);
+  });
   await test('a link to another topic\'s message: msg:<topic>/<id> shows it in a card with its topic\'s name (a block too), a click opens that topic at it with a way back; post refuses an unknown topic, a missing message, and a bare id only another topic has', async () => {
     const refuse = text => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: text }); return r.status !== 0 ? r.stdout + r.stderr : null; };
     let out = refuse('See [this](msg:nosuch/2026-01-05.2).');
@@ -4551,6 +4626,37 @@ async function main() {
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.fast, 'the second call read every lesson again: ' + JSON.stringify(r));
     assert(r.before === 'mentioned' && r.after === 'explained', 'a corrected message is read again: ' + JSON.stringify(r));
+  });
+  await test('a short form linked to a term of another chapter (#278): post says so the first time from a chapter, every time when it is short for a term of that chapter too; check warns about an alias short for two terms', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-chapter-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[346], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    try {
+      const tr = /--track a or --track b/.test(run(['post', '--topic', 'cells'], 'probe').stderr) ? ['--track', 'a'] : [];
+      const post = (text, skill) => { const r = run(['post', '--topic', 'cells', ...tr, '--skill', skill], text); assert(r.status === 0, r.stderr); return r.stdout; };
+      assert(run(['term', 'add', 'cells', 'type 4 pump', '--short', 'A made-up pump of chapter 1.', '--skill', '1.1', '--aliases', 'type 4']).status === 0);
+      // in its own chapter: nothing to say
+      let out = post('The type 4 is busy at rest.', '1.1');
+      assert(!/another chapter/.test(out), 'its own chapter: ' + out);
+      // from another chapter, the first time: said, with what to do
+      out = post('In division the type-4 kind of signal starts it.', '3.1');
+      assert(/auto-links from another chapter: "type-4" → type 4 pump \(1\.1\): .*--skill 3\.1.*first time.*post --corrects \d{4}-\d\d-\d\d\.\d+ .*drop it from the term's aliases/.test(out), out);
+      // kept: not again from that chapter; the full name in the message: not at all
+      out = post('Again the type 4 kind.', '3.2');
+      assert(!/another chapter/.test(out), 'second time from chapter 3: ' + out);
+      out = post('The type 4 pump, the type 4, in energy.', '2.1');
+      assert(!/another chapter/.test(out), 'the full name given: ' + out);
+      // short for a term of the message's chapter too: said every time
+      assert(run(['term', 'add', 'cells', 'type 4 signal', '--short', 'A made-up signal of chapter 3.', '--skill', '3.1']).status === 0);
+      for (let i = 0; i < 2; i++) {
+        out = post('Then the type 4 kind fires.', '3.1');
+        assert(/auto-links from another chapter: "type 4" → type 4 pump \(1\.1\), though it is short for this chapter's "type 4 signal" too/.test(out), 'short for a term of this chapter too, time ' + (i + 1) + ': ' + out);
+      }
+      const ck = run(['check', 'cells']);
+      assert(/glossary "type 4 pump": alias "type 4" is short for "type 4 signal" too/.test(ck.stdout + ck.stderr), 'check: ' + ck.stdout + ck.stderr);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('asked before: post says when a question box is close to one the learner answered (correctly) hours or days ago; not for one they got wrong, nor a new one', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-asked-'));

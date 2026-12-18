@@ -1201,6 +1201,10 @@ commands.post = async () => {
     // what the learner will see underlined as a term in the question, though the message never gives its full name
     const short = require('../app/check').shortFormLinks(topic, text);
     if (short.length) console.log(`auto-links: ${short.map(x => `"${x.text}" → ${x.term}`).join(', ')}: in the question, short for the term's name, which this message never gives in full. Meant in another sense here? The learner will read it as that term: reword it and \`bin/learn post --corrects ${saved.find(e => e.kind === 'message')?.id || '<id>'} --note "…"\`.`);
+    // and in the prose, short forms of a term of another chapter, the first time from this one (#278)
+    const msgId = saved.find(e => e.kind === 'message')?.id;
+    const away = require('../app/check').otherChapterLinks(topic, text, skills, { self: msgId }).filter(x => !short.some(y => y.term === x.term));
+    if (away.length) console.log(`auto-links from another chapter: ${away.map(x => `"${x.text}" → ${x.term} (${x.skill})${x.also ? `, though it is short for this chapter's "${x.also}" too` : ''}`).join(', ')}: short for the name of a term of a chapter this message (--skill ${skills.join(',')}) is not in${away.every(x => x.also) ? '' : ', linked from this chapter for the first time'}; hovering it opens that term's card. Meant in another sense here? Reword it (or write the full name of what you mean) and \`bin/learn post --corrects ${msgId || '<id>'} --note "…"\`; if the short form now names two things in this topic, drop it from the term's aliases in glossary.md. Said once per form and chapter, or every time when it is short for a term of this chapter too.`);
     // the wiki grows during the lesson, not later: each term this message taught gets its page now
     const taught = require('../app/check').taughtTerms(topic, text);
     vizReminder(text, saved.find(e => e.kind === 'message')?.id);

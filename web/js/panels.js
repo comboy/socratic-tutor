@@ -4,7 +4,7 @@ import { h, $, store, phoneLayout, levelOf, skillById, descendants, lvChip, mete
 import { rich, legendEntries } from './rich.js';
 import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus } from './terms.js';
 import { plain, md, previewSource, withMedia, refHref } from './md.js';
-import { splitMore } from './markup.js';
+import { splitMore, passageOf, passageKey } from './markup.js';
 import { icon } from './icons.js';
 import { t as tr, tn, ts, LOCALE } from './i18n.js';   // (tr: `t` is a glossary term all over this file)
 import { app, go, hrefTo, renderLeft, getJSON, postJSON, overlayShown, overlayHidden } from './app.js';
@@ -669,6 +669,8 @@ export function otherMsg(slug, id) {
 // shows that table, and a click leads to it.
 const BLOCK = /^(table|fig)(\d*)(?:-row(\d+))?$/;
 export function findBlock(root, name) {
+  const words = passageOf(name);
+  if (words != null) return findPassage(root, words);
   const m = String(name || '').match(BLOCK);
   if (!m || !root) return null;
   const all = m[1] === 'table' ? [...root.querySelectorAll('table')].filter(x => !x.closest('.viz'))
@@ -678,6 +680,82 @@ export function findBlock(root, name) {
   const row = m[3] && m[1] === 'table' ? el.querySelectorAll('tbody tr')[+m[3] - 1] : null;
   return { el, row, label: `${m[1] === 'table' ? tr('table|block') : tr('figure|block')}${all.length > 1 ? ' ' + (+m[2] || 1) : ''}${row ? tr(', row {n}', { n: +m[3] }) : ''}` };
 }
+// A passage named by words from it (msg:ID#"…", markup.js passageOf): the innermost paragraph,
+// list item, heading or table cell whose text holds them; in a table, the table with that row
+// marked, as #table-row3 shows it. -> { el, row, words, label } or null
+const PASSAGE_IN = 'p, li, h1, h2, h3, h4, h5, h6, td, th, dt, dd, .media-cap-text, .choice-t';
+// the text a reader sees (a formula's text holds its TeX source as well: left out)
+function seenText(el) {
+  let s = '';
+  const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement.closest('.katex, .viz, .callout-label') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  while (w.nextNode()) s += w.currentNode.nodeValue;
+  return s;
+}
+function findPassage(root, words) {
+  const k = passageKey(words);
+  if (!k || !root) return null;
+  const holds = x => !x.closest('.viz') && passageKey(seenText(x)).includes(k);
+  let el = [...root.querySelectorAll(PASSAGE_IN)].find(holds);
+  if (!el) return null;
+  for (let inner; (inner = [...el.querySelectorAll(PASSAGE_IN)].find(holds)); ) el = inner;   // (a list item's own paragraph)
+  const row = el.closest('tr'), table = row && el.closest('table');
+  return { el: table || el, row, words, label: tr('passage|block') };
+}
+// The words of a passage marked where they stand (in a card, the side panel, the conversation).
+// Matched as passageKey matches, so the marks may start and end inside a word's styling.
+export function markPassage(el, words, cls = 'passage-mark') {
+  const k = passageKey(words);
+  if (!k || !el) return null;
+  const nodes = [], w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.parentElement.closest('.katex, .viz, .callout-label') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  while (w.nextNode()) nodes.push(w.currentNode);
+  // the text as passageKey reads it, each of its characters with the node and offset it came from
+  let norm = '', space = true;
+  const at = [];
+  nodes.forEach((n, ni) => {
+    let o = 0;
+    for (const ch of n.nodeValue) {
+      const c = ch.normalize('NFKC').toLowerCase();
+      if (/^[\p{L}\p{N}]+$/u.test(c)) { for (const x of c) { norm += x; at.push([ni, o, ch.length]); } space = false; }
+      else if (!space) { norm += ' '; at.push([ni, o, ch.length]); space = true; }
+      o += ch.length;
+    }
+  });
+  const i = norm.indexOf(k);
+  if (i < 0) return null;
+  const [n0, o0] = at[i], [n1, o1, l1] = at[i + k.length - 1];
+  const marks = [];
+  for (let ni = n1; ni >= n0; ni--) {
+    let n = nodes[ni];
+    const from = ni === n0 ? o0 : 0, to = ni === n1 ? o1 + l1 : n.nodeValue.length;
+    if (to <= from || !n.nodeValue.slice(from, to).trim()) continue;
+    if (to < n.nodeValue.length) n.splitText(to);
+    if (from > 0) n = n.splitText(from);
+    const m = document.createElement('mark');
+    m.className = cls;
+    n.replaceWith(m); m.append(n);
+    marks.unshift(m);
+  }
+  return marks;
+}
+// A plain msg: link whose words stand in the message ([the goat antibody](msg:…)): its card shows
+// the passage that holds them rather than the start of a long message, and a click opens it there.
+// Not for words that only point ("my last message", "earlier", "12 Dec", "what it did"): those are
+// found in any text and would show a wrong paragraph as the one meant.
+const POINTING = new Set(`a an the this that these those it its my your our their his her me you we i here there above below
+  earlier later before after last first second third next previous same back then now today yesterday ago on in at of to from
+  for with as by and or what which when where how why did does do is was were be said wrote told taught explained asked answered
+  see saw shown showed message messages reply replies answer answers question questions recap table tables figure figures
+  drawing drawings picture pictures diagram diagram image lesson lessons part one two given again thread
+  jan feb mar apr may jun jul aug sep oct nov dec january february march april june july august september october november december`.split(/\s+/));
+export function linkWords(text) {
+  const k = passageKey(text);
+  const ws = k.split(' ').filter(Boolean);
+  if (!ws.some(w => !POINTING.has(w) && !/^\d/.test(w) && w.length > 2)) return null;
+  while (ws.length > 1 && LEAD.has(ws[0])) ws.shift();   // "the goat antibody" stands in "a goat antibody made…"
+  return ws.join(' ');
+}
+const LEAD = new Set('a an the this that these those my your our their his her its'.split(' '));
+
 // what msg:#table looks in: the message the link stands in, else the whole text around it (a wiki page)
 export function blockRoot(t) {
   let r = t.closest('.msg');
@@ -688,8 +766,10 @@ export function blockRoot(t) {
 export function showBlock(root, name) {
   const b = findBlock(root, name);
   if (!b) return false;
-  b.el.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  for (const x of [b.el, b.row]) if (x) { x.classList.remove('block-flash'); void x.getBoundingClientRect(); x.classList.add('block-flash'); }
+  (b.row || b.el).scrollIntoView({ block: 'center', behavior: 'smooth' });
+  // a passage: its paragraph (or row) flashes and its words stay marked a while
+  for (const x of b.words != null ? [b.row || b.el] : [b.el, b.row]) if (x) { x.classList.remove('block-flash'); void x.getBoundingClientRect(); x.classList.add('block-flash'); }
+  if (b.words != null && !(b.row || b.el).querySelector('.passage-mark')) markPassage(b.row || b.el, b.words, 'passage-mark passage-fade');
   return true;
 }
 
@@ -747,26 +827,45 @@ export function hoverCard(t) {
 
 // The card of a msg: link. e: the message (null: not found, or msg:#table, a block of the text the
 // link stands in); from: { topic, title } when it is another topic's.
+const who = e => (e.role === 'tutor' ? tr('Tutor') : tr('You'));
+const topicTagOf = from => (from ? h('span', { class: 'hc-topic', title: tr('A message of another topic: {title}', { title: from.title }), text: from.title }) : null);
+// One block of it, whole (a card with half a table sends them hunting again), or a passage, its
+// words marked. Of another message: drawn from its text (drawings as a line: a passage or a table
+// needs none run). Of the text the link stands in (here: msg:#table): a copy of what is on the page.
+// auto: a passage found from the link's own words, only worth a card of its own in a long message.
+function blockCard(t, e0, from, block, here, auto = false) {
+  const plainText = e0 && (/^table/.test(block) || passageOf(block) != null);
+  const full = e0 ? rich(plainText ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
+  if (auto && full.children.length < 4 && full.textContent.length < 900) return null;
+  const b = findBlock(e0 ? full : here, block);
+  if (!b) return null;
+  let el = e0 ? b.el : b.el.cloneNode(true);
+  (e0 ? b.row : b.row && el.querySelectorAll('tr')[[...b.el.querySelectorAll('tr')].indexOf(b.row)])?.classList.add('hc-row');
+  for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
+  for (const m of el.querySelectorAll('.passage-mark')) m.replaceWith(...m.childNodes);   // (a copy of a passage shown on the page)
+  if (b.words != null) markPassage(el.querySelector('.hc-row') || el, b.words);
+  if (el.matches('li')) { const list = document.createElement(el.parentElement?.tagName === 'OL' ? 'ol' : 'ul'); if (list.tagName === 'OL') list.start = [...el.parentElement.children].indexOf(el) + 1; list.append(el); el = list; }
+  full.replaceChildren(el);
+  const foot = !e0 ? tr('Click to go to it') : from ? tr('Click to open {title} at this place', { title: from.title })
+    : auto ? tr('The part about “{words}” · click to open the message there', { words: t.textContent.trim() }) : tr('Click to open the message at this place');
+  return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? who(e0) : tr('Here') }),
+    topicTagOf(from), e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
+    full, h('div', { class: 'hc-foot', text: foot }));
+}
 function msgCard(t, e, from) {
-  const who = e => (e.role === 'tutor' ? tr('Tutor') : tr('You'));
-  const topicTag = from ? h('span', { class: 'hc-topic', title: tr('A message of another topic: {title}', { title: from.title }), text: from.title }) : null;
+  const topicTag = topicTagOf(from);
   if (t.dataset.block) {
     // a link to one table or figure: the card is that block, whole (a card with half a table sends them hunting again).
     // Of another message: drawn from its text. Of the text the link stands in (msg:#table): a copy of what is on the page.
     const e0 = e, here = msgRef(t.dataset.id).id ? null : blockRoot(t);
-    const full = e0 ? rich(/^table/.test(t.dataset.block) ? previewSource(e0.text, Infinity) : e0.text, 'hc-body hc-msg hc-block hl-scope', { terms: false }) : h('div', { class: 'md hc-body hc-msg hc-block hl-scope' });
-    const b = findBlock(e0 ? full : here, t.dataset.block);
-    if (b) {
-      const el = e0 ? b.el : b.el.cloneNode(true);
-      (e0 ? b.row : b.row && el.querySelectorAll('tbody tr')[[...b.el.querySelectorAll('tbody tr')].indexOf(b.row)])?.classList.add('hc-row');
-      for (const x of [el, ...el.querySelectorAll('.block-flash')]) x.classList.remove('block-flash');
-      full.replaceChildren(el);
-      return h('div', { 'data-w': el.matches('table') ? 640 : 520 }, h('div', { class: 'hc-head' }, h('b', { text: e0 ? who(e0) : tr('Here') }),
-        topicTag, e0 ? h('span', { class: 'muted small', text: shortId(e0.id) }) : null, h('span', { class: 'spacer' }), h('span', { class: 'hc-kind', text: b.label })),
-        full, h('div', { class: 'hc-foot', text: !e0 ? tr('Click to go to it') : from ? tr('Click to open {title} at this place', { title: from.title }) : tr('Click to open the message at this place') }));
-    }
+    const card = blockCard(t, e0, from, t.dataset.block, here);
+    if (card) return card;
   }
   if (!e) return h('div', { class: 'hc-body muted', text: t.dataset.block && !msgRef(t.dataset.id).id ? tr('Not found in this message') : tr('Message not found') });
+  // a plain link whose words stand in a long message: the passage that holds them (linkWords).
+  // (Not another topic's: a click opens that topic at the message, so its card shows the message.)
+  const words = !t.dataset.block && !from && linkWords(t.textContent);
+  if (words) { const card = blockCard(t, e, from, `"${words}"`, null, true); if (card) return card; }
   return h('div', {}, h('div', { class: 'hc-head' }, h('b', { text: who(e) }), topicTag, h('span', { class: 'muted small', text: shortId(e.id) })),
     rich(previewSource(e.text), 'hc-body hc-msg hl-scope', { terms: false }),
     h('div', { class: 'hc-foot', text: from ? tr('Click to open {title} at this message', { title: from.title }) : tr('Click to open in the side panel') }));

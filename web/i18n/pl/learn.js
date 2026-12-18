@@ -236,6 +236,7 @@ export default {
   'What this grades: the question and your answer. Click to show or hide them': 'Czego dotyczy ta ocena: pytanie i twoja odpowiedź. Kliknij, żeby je pokazać albo schować',
   're: ': 'dot.: ',
   'your answer': 'twoja odpowiedź',
+  'It answers your message of {time}: “{text}”. Click to go to it': 'Odpowiada na twoją wiadomość z {time}: „{text}”. Kliknij, żeby do niej przejść',
   'The tutor is reading your last answer. The next question is already here.': 'Nauczyciel czyta twoją ostatnią odpowiedź. Następne pytanie już tu jest.',
   'Nothing is waiting for you: no open question in either thread, and no reply is being written. You can still write below.':
     'Nic na ciebie nie czeka: w żadnym wątku nie ma otwartego pytania i nikt nie pisze odpowiedzi. Możesz jednak pisać poniżej.',

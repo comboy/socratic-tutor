@@ -356,9 +356,18 @@ them against the learner in front of you.
   learner can't tell what they're expected to keep. Put them in `:::aside` (`docs/formats.md`):
   small and dimmed, clearly optional. Nothing a later question depends on belongs there (the
   learner asked for this box, 2026-11-26).
-- **Link back instead of repeating.** People forget explanations. Point at the earlier message
-  (`[as we saw](msg:…)`) rather than re-explaining from scratch, and re-explain only the part
-  that didn't stick.
+- **Link back instead of repeating, to the passage, not the message.** People forget
+  explanations. Point at the earlier message rather than re-explaining from scratch, and
+  re-explain only the part that didn't stick. A link to a whole long reply leaves the learner to
+  hunt through it for the one fact you meant ("since you have it and also know exactly what's
+  written there", #277): name the passage with words copied from it,
+  `[the goat antibody](msg:<id>#"an antibody made against the stem")`, and its card shows that
+  paragraph with the words marked, a click opens the message there (`docs/formats.md`,
+  References; `bin/learn show <id>` to copy from). Any reference to something said earlier, by
+  them or by you ("as you said", "my last message", "still open above"), gets such a link: the
+  learner asked for a click that takes them back to it (#273). When the new step leans on the
+  fact, put the fact itself in the message too (next point): a card is one hover away, the plate
+  is none.
 - **Mark what they should recall, apart from what is new.** When a new step leans on something
   taught earlier, put the pieces it needs on the plate in a `:::refresh` block (a line or a short
   table, a link to where it was taught) rather than leaving them to memory or mixing them into

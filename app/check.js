@@ -7,6 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
+const { passageOf, hasPassage } = require('../web/js/markup.js');
 
 const LINK = /\]\((msg|term|skill|map|wiki):([^)\n]+)\)/g;
 const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|questions|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
@@ -51,7 +52,10 @@ function linkChecker(slug) {
       const written = id;
       if (type === 'msg') {
         // msg:ID#table2-row3 names a block of the message; msg:#table one of the text the link stands in
-        let block = null; [id, block] = id.split('#').map(s => s.trim());
+        // (at the first #: a passage's words, msg:ID#"…", may hold another)
+        let block = null;
+        if (id.includes('#')) { block = id.slice(id.indexOf('#') + 1).trim(); id = id.slice(0, id.indexOf('#')).trim(); }
+        const words = passageOf(block);
         // msg:<topic>/<id> is a message of another topic (the UI shows it with its topic's name and
         // opens that topic at it); a bare id is this topic's only: the UI looks for it nowhere else
         const xt = id.match(/^([a-z0-9][a-z0-9-]*)\/(.+)$/), other = xt && xt[1] !== slug ? xt[1] : null;
@@ -59,10 +63,12 @@ function linkChecker(slug) {
         if (other && !S.listTopics().includes(other)) { out.push({ type, id: written, why: `no topic "${other}" (topics: ${S.listTopics().join(', ')})`, error: true }); continue; }
         const e = !id ? null : other ? S.findEntry(`${other}/${id}`) : byId.get(id) || S.findEntry(`${slug}/${id}`), bm = block != null ? block.match(/^(table|fig)(\d*)(?:-row(\d+))?$/) : null;
         const tables = t => (String(t || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~/g, ' ').match(/^[ \t]*\|?[ \t]*:?-{3,}:?[ \t]*(\|[ \t]*:?-{3,}:?[ \t]*)*\|?[ \t]*$/gm) || []).filter(l => l.includes('|')).length;
-        if (block != null && !bm) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2)`;
+        if (block != null && !bm && words == null) why = `"#${block}" names no block (use #table, #table2, #table-row3, #fig, #fig2, or #"words copied from it" for a passage)`;
         else if (!id && block == null) why = 'no such message';
         else if (id && !e && other) why = `no such message in ${other}`;
         else if (id && !e) { const t = S.listTopics().find(t => t !== slug && S.findEntry(`${t}/${id}`)); why = t ? `no such message in this topic; ${t} has one: if that is the one, write msg:${t}/${id}` : 'no such message'; }
+        // a passage: its words must stand in one paragraph, list item or table cell, as the UI looks for them
+        else if (words != null && !hasPassage(id ? e.text : text, words)) why = `the passage "${words}" is not in ${id || 'this text'} as written: copy the words from one paragraph, list item or table cell of it (\`bin/learn show ${id || '<id>'}\`); case, punctuation and **marks** don't count`;
         else if (bm && bm[1] === 'table' && tables(id ? e.text : text) < (+bm[2] || 1)) why = `${id || 'this text'} has ${tables(id ? e.text : text) || 'no'} table${tables(id ? e.text : text) === 1 ? '' : 's'}, the link wants table ${+bm[2] || 1}`;
         else if (!id) why = null;
         else if (!TEXT_KINDS.has(e.kind)) why = `${id} is a ${e.kind} entry, not a message${e.kind === 'grade' ? ` (it grades ${e.target})` : ''}`;
@@ -128,6 +134,8 @@ function checkTopic(slug) {
   const lang = S.nativeLanguage(slug), nativeTail = lang ? new RegExp(`\\b${lang.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}: [^.]+\\.?$`, 'i') : null;
   for (const g of glossary) {
     for (const al of g.aliases) if (articleAlias(al)) warn(`glossary "${g.term}"`, `alias "${al}" begins with an article: it links every "${al}" in any sense (drop it, or give the fuller name)`);
+    // a short form of two terms' names (#278): every mention opens this one's card, whichever is meant
+    for (const al of g.aliases) if (isShortForm(al, g.term)) { const both = shortForBoth(glossary, al, g); if (both.length) warn(`glossary "${g.term}"`, `alias "${al}" is short for ${both.map(o => `"${o.term}"`).join(', ')} too: every "${al}" opens "${g.term}"'s card, whichever is meant (drop it, or keep it if the other sense never comes up alone)`); }
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
     if (nativeTail && !g.native && nativeTail.test(g.short)) warn(`glossary "${g.term}"`, `the definition ends with the name in ${lang}: move it to a "native:" line, so it is shown in its own style and found when typed`);
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
@@ -383,11 +391,11 @@ function isShortForm(form, term) {
   const a = formWords(form), t = new Set(formWords(term));
   return a.length > 0 && a.length < t.size && a.every(w => t.has(w));
 }
+// what the UI doesn't link: code, drawings, maths, link texts (web/js/rich.js SKIP)
+const prose = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
+  .replace(/!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ' ');
 function shortFormLinks(slug, text) {
   const m = termMatcher(S.readGlossary(slug));
-  // what the UI doesn't link: code, drawings, maths, link texts (web/js/rich.js SKIP)
-  const prose = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
-    .replace(/!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ' ');
   // Only inside the question: that is where every word is weighed, and a wrong link there makes
   // the learner answer another question. In running prose short forms are everywhere and the
   // sentence around them carries the sense (measured on 150 real messages: 4 in 10 would be
@@ -402,6 +410,50 @@ function shortFormLinks(slug, text) {
     seen.add(k); out.push({ text: h.text, term: h.entry.term });
   }
   return out;
+}
+// A short form linked, in running prose, to a term of another chapter (#278): "type 2" is short
+// for one term of a chapter on blood sugar, and in a chapter on the immune system it named an
+// immune programme; the learner's card opened the other chapter's term there, twice in a day, and
+// they then mixed the two up. Short forms in prose are everywhere (above), so only the ones that
+// lean on the chapter for their sense: the term belongs to none of the message's chapters (--skill),
+// the message never gives its full name, and this form never linked to that term in a message of
+// this chapter before (once kept, it was seen; reworded, it is said again), or it is short for a
+// term of this chapter as well (shortForBoth: "type 2" for two terms, the other one this chapter's),
+// said every time, since the card is then the wrong one for sure. Measured on four real
+// topics (1155 messages with skills, 2026-12-18): said on 1 message in 13, fewer as a chapter goes
+// on; it caught that "type 2", and the "kick", "barrier", "origin", "fork" that took an everyday
+// word to a term of another chapter. Against every alias linked across chapters: 1 message in 3.
+// -> [{ text, term, skill }]
+const chapterOf = s => String(s ?? '').split('.')[0];
+function otherChapterLinks(slug, text, skills, { self = null } = {}) {
+  const mine = new Set((skills || []).map(chapterOf).filter(Boolean));
+  if (!mine.size || !text) return [];
+  const G = S.readGlossary(slug), m = termMatcher(G), hits = m.find(prose(text));
+  const full = new Set(hits.filter(h => !isShortForm(h.form, h.entry.term)).map(h => h.entry.term));
+  const key = h => h.entry.term + '|' + h.form.toLowerCase();
+  const cand = new Map(), out = [];
+  for (const h of hits) if (isShortForm(h.form, h.entry.term) && !full.has(h.entry.term) && h.entry.skills?.length && !h.entry.skills.some(s => mine.has(chapterOf(s))) && !cand.has(key(h))) cand.set(key(h), h);
+  // short for a term of this chapter too: said whatever came before
+  for (const [k, h] of cand) {
+    const here = shortForBoth(G, h.form, h.entry).find(o => o.skills?.some(s => mine.has(chapterOf(s))));
+    if (here) { out.push({ text: h.text, term: h.entry.term, skill: h.entry.skills[0], also: here.term }); cand.delete(k); }
+  }
+  if (!cand.size) return out;
+  // linked so before from this chapter: a message with one of its skills, the same form to the same term
+  const first = [...new Set([...cand.values()].map(h => h.form.toLowerCase().split(/[\s\u2010\u2011-]+/)[0]))];
+  for (const e of S.readJournal(slug)) {
+    if (e.role !== 'tutor' || e.kind !== 'message' || !e.text || e.id === self || !(e.skills || []).some(s => mine.has(chapterOf(s)))) continue;
+    const low = e.text.toLowerCase();
+    if (!first.some(w => low.includes(w))) continue;
+    for (const h of m.find(prose(e.text))) cand.delete(key(h));
+    if (!cand.size) return out;
+  }
+  return [...out, ...[...cand.values()].map(h => ({ text: h.text, term: h.entry.term, skill: h.entry.skills[0] }))];
+}
+// The other glossary entries a short form is short for as well ("type 2": two terms' names begin
+// with it): linked, it opens one of them whatever is meant. -> [entry]
+function shortForBoth(G, form, entry) {
+  return G.filter(o => o !== entry && o.term !== entry.term && [o.term, ...(o.aliases || [])].some(f => f.toLowerCase() !== String(form).toLowerCase() && isShortForm(form, f)));
 }
 // ---------------------------------------------------------------- words the lessons lean on, unnamed
 // A word the tutor keeps using that is no glossary term: missingTerms only sees bold phrases, and
@@ -941,4 +993,4 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
 }
 const cardWarning = (w, box = `the open question box of ${w.id}`) => `the card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. Word the card without them (its definition line in glossary.md), or unlink it there.`;
 
-module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
