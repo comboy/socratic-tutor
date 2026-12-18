@@ -4199,6 +4199,12 @@ async function main() {
     await page.click('#zz-pas3', 600);
     const dock2 = await page.waitFor(`(() => { const m = [...document.querySelectorAll('#dock .msg mark.passage-mark')].map(m => m.textContent); return m.includes('sodium pump') && m; })()`, { timeout: 3000 });
     assert(dock2, 'a plain link: the side panel at the passage its words stand in');
+    // its address (a new tab): the conversation at the message, the passage marked
+    const href = await page.eval(`document.querySelector('#zz-pas0').getAttribute('href')`);
+    assert(href === `#/cells/learn/m/${src}/${encodeURIComponent('"pushes Sodium out of the cell, three"')}`, 'the address: ' + href);
+    await page.nav('about:blank', 150); await page.nav(BASE + '/' + href, 900);
+    const there = await page.waitFor(`(() => { const p = document.querySelector('[id="m-${src}"] p.block-flash'); return p && [...p.querySelectorAll('mark.passage-mark')].map(m => m.textContent).join('|'); })()`, { timeout: 6000 });
+    assert(there === 'pushes sodium out of the cell, three', 'a fresh page at the address: ' + there);
   });
   await test('a link to another topic\'s message: msg:<topic>/<id> shows it in a card with its topic\'s name (a block too), a click opens that topic at it with a way back; post refuses an unknown topic, a missing message, and a bare id only another topic has', async () => {
     const refuse = text => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells'], { env: ENV, encoding: 'utf8', input: text }); return r.status !== 0 ? r.stdout + r.stderr : null; };
