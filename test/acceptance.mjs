@@ -3145,12 +3145,17 @@ async function main() {
       await s1.up(() => ping(p1), 'server after the restart');
       s1.kill(); await exited(s1);
       assert(!(await ping(p1)), 'stopping the pid it was started as stops the server');
+      // but not in place while it has a child (the away runner it started): the new image would never
+      // reap it, a zombie that looks alive for days. T.childPids tells the server it has one.
+      const kids = JSON.parse(execFileSync(process.execPath, ['-e', `const T = require('./app/session'), c = require('child_process').spawn('sleep', ['5'], { stdio: 'ignore' }); const k = T.childPids(); c.kill(); console.log(JSON.stringify([c.pid, k]))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+      assert(kids[1] && kids[1].includes(kids[0]), 'its child seen: ' + JSON.stringify(kids));
+      assert(JSON.stringify(JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/session').childPids()))`], { cwd: CODE, env: ENV, encoding: 'utf8' }))) === '[]', 'none when it has none');
       // its data home deleted: it stops (checked twice, here every 300 ms)
       const h2 = mk(), p2 = SPARE[351]; homes.push(h2);
       const s2 = serveOwn({ ...ENV, LEARN_HOME: h2, LEARN_PORT: p2, LEARN_GONE_CHECK_MS: '300' }); srvs.push(s2);
       await s2.up(() => ping(p2));
       // the snapshot's list of other copies still running (age 0 here; an hour in the snapshot)
-      const listed = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/jobs').strayServers(0)))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+      const listed = JSON.parse(execFileSync(process.execPath, ['-e', `console.log(JSON.stringify(require('./app/jobs').strayServers(0, 1e6)))`], { cwd: CODE, env: ENV, encoding: 'utf8' }));
       assert(listed.some(l => l.includes(`pid ${s2.pid} (both there`) && l.includes(`port ${p2}`) && l.includes(h2)), 'listed: ' + listed.join('\n'));
       assert(!listed.some(l => l.includes(`data ${HOME}`) && !/stray/.test(l)), 'the server of this data home is not listed: ' + listed.join('\n'));
       // (deleted and at once made again, as the server's own state writes do within a second)

@@ -25,6 +25,23 @@ const HANDOFF_MESSAGES = Number(process.env.LEARN_HANDOFF_MESSAGES || S.config()
 
 const mtime = f => { try { return fs.statSync(f).mtimeMs; } catch { return 0; } };
 const alive = pid => { try { return !!pid && process.kill(pid, 0); } catch (e) { return e.code === 'EPERM'; } };
+// The child processes of this one (pids), or null when that can't be told. The server restarts in
+// place (app/server.js restart, process.execve) only without any: a child outlives the exec as a
+// stranger to the new image, which never reaps it, so once it ends it stays a zombie for as long as
+// the server runs (days), and a zombie answers kill(pid, 0) as alive (the away runner the server
+// starts: "jobs running" on the System page after it had ended; seen in review, 2026-12-18).
+function childPids(pid = process.pid) {
+  if (process.platform === 'linux') {
+    try {
+      return fs.readdirSync('/proc').filter(d => /^\d+$/.test(d)).filter(d => {
+        try { return fs.readFileSync(`/proc/${d}/stat`, 'utf8').split(') ').pop().split(' ')[1] === String(pid); } catch { return false; }
+      }).map(Number);
+    } catch { return null; }
+  }
+  // (pgrep never lists itself; exit 1: none)
+  const r = require('child_process').spawnSync('pgrep', ['-P', String(pid)], { encoding: 'utf8', timeout: 5000 });
+  return r.status === 0 ? r.stdout.split(/\s+/).filter(Boolean).map(Number) : r.status === 1 ? [] : null;
+}
 
 function readSession() { try { return JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8')); } catch { return null; } }
 function writeSession(s) { S.ensureDir(S.STATE); S.writeJSON(SESSION_FILE, s); }
@@ -279,7 +296,7 @@ const phoneOpenEntry = topic => ({
 });
 
 module.exports = {
-  SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive,
+  SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive, childPids,
   readSession, writeSession, launcherAlive, readHandoff, requestHandoff, clearHandoff,
   listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,

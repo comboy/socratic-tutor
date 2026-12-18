@@ -801,9 +801,15 @@ function restart(reason) {
   // stopped the pid it had started missed the live one, which then ran on for days (#269, #267).
   // Same stdout too (server.log, a test's pipe, a terminal). The listening socket closes on exec
   // (libuv opens it close-on-exec); start() retries the port while it is still being let go.
+  // Not while this server has a child process (the away runner it started, a git call): the new
+  // image would never reap it, and it would stay a zombie that looks alive (T.childPids). Then a new
+  // process, as before: the old one's exit hands its children to the system, which reaps them.
   setTimeout(() => {
     const argv = [process.execPath, path.join(S.CODE, 'bin', 'learn'), 'serve'];
-    if (typeof process.execve === 'function') try { process.execve(process.execPath, argv, process.env); } catch (e) { log(`learn: restart in place failed (${e.message}): starting a new process`); }
+    const kids = T.childPids();
+    if (typeof process.execve !== 'function') {}
+    else if (kids?.length !== 0) log(`learn: restarting as a new process (${kids ? `child process${kids.length > 1 ? 'es' : ''} ${kids.join(', ')} running` : 'its child processes unknown'})`);
+    else try { process.execve(process.execPath, argv, process.env); } catch (e) { log(`learn: restart in place failed (${e.message}): starting a new process`); }
     const fd = fs.openSync(path.join(S.STATE, 'server.log'), 'a');
     spawn(process.execPath, argv.slice(1), { detached: true, stdio: ['ignore', fd, fd], env: process.env }).unref();
     setTimeout(() => process.exit(0), 100);
