@@ -178,7 +178,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   const l = P.learner();
   writeJSON(path.join(d, 'api', 'learner.json'), scrub({
     profile: learner ? l.profile : '', instructions: learner ? l.instructions : '', knowledge: learner ? l.knowledge : '', feedback: '',
-    reading: learner ? l.reading : '', readingAt: learner ? l.readingAt : null,
+    reading: learner ? l.reading : '', readingAt: learner ? l.readingAt : null, readingArchive: learner ? l.readingArchive : '',
     topics: l.topics.filter(x => chosen.includes(x.slug)),
   }));
   fs.writeFileSync(path.join(d, 'README.txt'), [

@@ -1422,6 +1422,8 @@ details.rc-item > summary.rc-head:hover { background: var(--hover); }
 /* Notebook → Reading (#209): learner/reading.md as written; an entry added lately says "new" */
 .reading-md li { margin: .45em 0; } .reading-md li > p { margin: .2em 0; } .reading-md li > p:first-child { margin-top: .6em; }
 .reading-md .rd-added { font-size: .85em; color: var(--faint); white-space: nowrap; }
+.reading-old .rd-added { white-space: normal; }   /* (an archived book's dates and section are a long run: wrapped, not pushed to a line of their own) */
+.rd-archive .reading-old { color: var(--muted); } .rd-archive .reading-old strong { color: var(--fg); }
 .rd-new-chip { margin-right: 6px; padding: 0 6px; font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: .05em; color: var(--answer); border-color: var(--accent-line); background: var(--answer-soft); vertical-align: 1px; }
 .mp-lead { padding-top: 6px; padding-bottom: 12px; border-top: 1px solid var(--line-soft); }
 .mp-links { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 12px; border-bottom: 1px solid var(--line); }

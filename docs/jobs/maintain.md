@@ -63,7 +63,11 @@ recipe:
 - The learner's reading list (`learner/reading.md`, the Notebook's Books tab; format in
   `docs/formats.md`) is kept by these runs and nobody else, at their request (#209): when the
   lessons have reached somewhere a book would deepen, or a new interest shows, add one with why it
-  is for them; drop what they read or turned down. A light touch most runs, nothing when nothing moved.
+  is for them; move what they read to its `## Read`. A book taken off the list for any other reason
+  (turned down, replaced by a better one, the lessons moved on) goes to `learner/reading-archive.md`
+  with a line on why, never just deleted: the learner asked not to have to worry about books
+  disappearing before they get to them (#275; the app catches what an edit drops, but only you can
+  say why). A light touch most runs, nothing when nothing moved.
 - The body in 3D (the Notebook's Body tab, `bin/learn anatomy`) is kept by these runs, not the
   tutor, at the learner's request (#248: "let's not bother tutor with updating that, leaving that
   for maintenance"). The model is fetched once (`bin/learn anatomy fetch`, ~150 MB downloaded into

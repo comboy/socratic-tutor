@@ -3617,8 +3617,8 @@ async function main() {
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('books (#209): learner/reading.md is the Notebook\'s Books tab, the open topic\'s section first, an entry added lately marked new; empty, it says who writes it; it follows the file as it changes', async () => {
-    const f = path.join(HOME, 'learner', 'reading.md');
-    fs.rmSync(f, { force: true });
+    const f = path.join(HOME, 'learner', 'reading.md'), arch = path.join(HOME, 'learner', 'reading-archive.md');
+    fs.rmSync(f, { force: true }); fs.rmSync(arch, { force: true }); fs.rmSync(path.join(HOME, 'state', 'reading-last.md'), { force: true });
     try {
       await page.nav(`${BASE}/#/demo/notebook/reading`, 1200);
       assert(await page.waitFor(`/No reading list yet/.test(document.querySelector('.view-body')?.innerText || '')`, { timeout: 4000 }), 'empty state');
@@ -3630,7 +3630,30 @@ async function main() {
           added: [...md.querySelectorAll('.rd-added')].map(x => x.textContent.trim()), why: [...md.querySelectorAll('li > p')].filter(p => /^Why you/.test(p.textContent)).length }; })()`, { timeout: 5000 });
       assert(v.heads.join('|') === 'How LLMs work (demo)|Beyond your topics' && v.lead && v.news.join() === 'Invented Machines' && /updated/.test(v.at || '') && v.added.join('|') === `· added ${today}|· added 2020-01-01` && v.why === 2, JSON.stringify(v));
       await page.shot('notebook-books');
-    } finally { fs.rmSync(f, { force: true }); }
+      // a book taken off the list is not lost (#275): an edit that just deletes it has the app move it to
+      // learner/reading-archive.md (dated, with the section it stood in), shown folded under the list as
+      // "Previously recommended"; one the run archived itself is not doubled; a move to "## Read" is not a removal
+      assert(!fs.existsSync(arch) && !await page.eval(`!!document.querySelector('.rd-archive')`), 'no archive yet');
+      const listed = fs.readFileSync(f, 'utf8');
+      fs.writeFileSync(arch, ['# Previously recommended', '', 'Books that were on your reading list and were taken off it, the latest first.', '',
+        `- **Invented Machines**, B. Author (2019) · added ${today} · removed ${today} (from "How LLMs work (demo)")`, '', '  Why you: it deepens the attention chapter.', '', '  Taken off: replaced by a better one.', ''].join('\n'));
+      fs.writeFileSync(f, ['# Reading', '', 'Picked for a synthetic learner.', '', '## How LLMs work (demo)', `- **A Newer Book**, C. Person (2024) · added ${today}`, '', '  Why you: newer.', '',
+        '## Read', '- **Some Read Book**, D. Reader (2010): liked it', ''].join('\n'));
+      const o = await page.waitFor(`(() => { const d = document.querySelector('.rd-archive details'); if (!d || !/A Made-up Atlas/.test(d.textContent)) return null; d.open = true;
+        return { count: d.querySelector('summary .count')?.textContent, head: d.querySelector('summary')?.textContent, items: [...d.querySelectorAll('.reading-old > ul > li > p > strong, .reading-old > ul > li > strong')].map(x => x.textContent),
+          quiet: [...d.querySelectorAll('.rd-added')].map(x => x.textContent.trim()), list: [...document.querySelectorAll('.reading-md:not(.reading-old) strong')].map(x => x.textContent) }; })()`, { timeout: 6000 });
+      const archived = fs.readFileSync(arch, 'utf8');
+      assert(o && o.count === '2' && /Previously recommended/.test(o.head) && o.items.join('|') === 'A Made-up Atlas|Invented Machines' && o.quiet.includes(`· added 2020-01-01 · removed ${today} (from "Beyond your topics")`)
+        && o.list.join('|') === 'A Newer Book|Some Read Book', 'the archive under the list: ' + JSON.stringify(o));
+      assert(/^- \*\*A Made-up Atlas\*\*, A\. Writer \(2001\) · added 2020-01-01 · removed \d{4}-\d\d-\d\d \(from "Beyond your topics"\)\n\n  Why you: an old entry\.\n\n- \*\*Invented Machines\*\*/m.test(archived)
+        && (archived.match(/Invented Machines/g) || []).length === 1 && /^# Previously recommended\n\nBooks that were/.test(archived), 'the dropped entry is at the top of the archive, whole; the one archived by hand is not doubled: ' + archived);
+      assert(/A Made-up Atlas/.test(listed), 'it was on the list before');
+      // moving one to "## Read" keeps it on the list: nothing more is archived
+      fs.writeFileSync(f, ['# Reading', '', '## Read', '- **A Newer Book**, C. Person (2024): read it', '- **Some Read Book**, D. Reader (2010): liked it', ''].join('\n'));
+      await page.waitFor(`/read it/.test(document.querySelector('.reading-md')?.textContent || '')`, { timeout: 6000 });
+      assert(!/A Newer Book/.test(fs.readFileSync(arch, 'utf8')), 'a move to Read is not a removal');
+      await page.shot('notebook-books-archive');
+    } finally { fs.rmSync(f, { force: true }); fs.rmSync(arch, { force: true }); fs.rmSync(path.join(HOME, 'state', 'reading-last.md'), { force: true }); }
     await page.nav(`${BASE}/#/demo/learn`, 600);
   });
   await test('rounds: a topic in passes (every skill to a level, then deeper): round to/next/off, resume and level and focus say how far, check validates; the sidebar and Progress show it and offer the next round; a topic without one is unchanged', async () => {
