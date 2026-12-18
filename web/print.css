@@ -75,6 +75,8 @@
   .sc-bar .btn, .sc-dots, .sc-controls, .steps-bar .btn, .viz .sliders, .viz button.btn { display: none !important; }
   .sc-cap:not(.on) { display: none; }
   .sc-text { background: none; }
+  .sc-dock { position: static; border-top: 0; }
+  .sc-svg [data-sc] { filter: none !important; animation: none !important; }   /* (a step's marks are for the screen: on paper the picture is whole) */
   .sc-svg, .viz > svg, .viz img, .md img { max-height: 225mm; }
 
   /* ---- a part printed only when asked (the cheat sheet's archive: its own Print, print.js printOnly),

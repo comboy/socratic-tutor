@@ -41,6 +41,7 @@ at, or ask. Parameters go after `?`, joined by `&`:
   when the still alone is enough to predict from.
 - `text=0`: hide the step captions (when your question is what the caption would say).
 - `hl=lumen,cargo`: light up those legend keys in the drawing and your prose.
+- `marks=0`: don't mark on the drawing what each step changed (below, "What a step changed").
 - `play=1`: start moving at once. The default is a still that waits for the learner, because
   motion beside text pulls the eye off the text.
 - anything else is the visual's own (its `params:` line says).
@@ -60,8 +61,12 @@ Wished you had one? One line, then carry on teaching:
 A good request says what it should show and what the learner got wrong without it.
 
 The learner sees the same controls on every scene: Back, Play/Next (one step, then it stops so the
-caption can be read), Play all, a dot per step; ← → and space when it has focus. Under each visual
-is its `simplified:` line, tagged "Schematic": a cartoon says that it is one. A visual that is not
+caption can be read), Play all, the steps as a strip of numbers; ← → and space when it has focus.
+The step's number and title head its caption, and the controls and the caption are one panel that
+stays in view (stuck to the bottom of the screen) while any of a tall picture is. When a step comes
+to rest, what it changed is marked on the drawing: it glows, with one pulse, and what has not
+changed since the scene began is greyed until the pointer is on the picture (below, "What a step
+changed"). Under each visual is its `simplified:` line, tagged "Schematic": a cartoon says that it is one. A visual that is not
 a cartoon says what it is with a `kind:` line in its header (`kind: Recording + model`), which
 replaces the tag: "Schematic" in front of measured data contradicts the picture.
 
@@ -163,6 +168,28 @@ clicked, dragged); a click on a term label opens the term unless it lies on a co
 which the app recognises by d3 listeners (`.on('click', …)`, `d3.drag`) or a `cursor: pointer`
 style. Under the pointer the term labels are underlined, so `visuals check` frames (no pointer)
 show the drawing as it is at rest.
+
+**What a step changed, marked on the drawing** (`web/viz/marks.js`). A stepped visual used to change
+the picture and say so in a caption under it, and the learner played "find the difference between
+pictures" with Next and Back, then forgot what else had changed ("very nicely visualized, the UX
+sucks", #274). So when a step comes to rest the player compares the drawing at the step's start and
+at its end, element by element (attributes and text, with a few units of tolerance for jiggle), and
+marks it: what the step changed glows (a group that fades in glows as one); what has not changed
+since the scene began is greyed; what changed in an earlier step stays as it is; and anything the
+step's caption names (`{{sensor nerves|sensor-nerve}}` in its title or text, its `hl` keys) is never
+greyed, so the caption points into the picture. Nothing is marked while a step plays (the motion is
+what to watch then), after a slider or button of the visual redraws it, or in `visuals check` (its
+frames and counts are the drawing as drawn); `visuals drive` shows the marks and says per press what
+was lit and greyed. What this asks of a visual:
+
+- Change what the step is about, and little else. A step that changes most of the picture (a zoom,
+  everything jiggling on `f.clock` beyond a few units) gets no marks at all, which is right for a
+  zoom and a pity for anything else; keep idle jiggle small.
+- A swarm (six or more of one kind side by side, like signals as dots along a nerve) whose members
+  only moved is left as it is: motion, not news. A member that also changed colour or size is marked.
+- Something that disappears can't glow: if leaving is the point, fade it to a ghost or say it.
+- `marks: false` on a step, or in the scene's options, switches the marks off there (a step whose
+  change is the whole picture on purpose); an embed can pass `?marks=0`.
 
 `kit` is the topic's own: open `_kit.js` and STYLE.md before drawing, and draw recurring things
 with it. If the thing you need will recur, add it to the kit, not to your visual.

@@ -31,6 +31,7 @@ never contains any. Layout:
 | `learner/knowledge.md` | knowledge across topics: islands, shaky foundations, connections, suggested topics | tutors, reviewer job |
 | `learner/pills/<slug>.md` | the knowledge pill: what the learner knows in a topic as one portable file | generated: `bin/learn pill --all` (the reviewer job) |
 | `learner/reading.md` | books recommended to the learner, on their topics and beyond: the Notebook's Books tab (format below) | the maintenance run |
+| `learner/reading-archive.md` | books taken off the reading list, the latest first: "Previously recommended", folded under the Books tab (format below) | the maintenance run; the app moves there what an edit dropped |
 | `feedback.md` | queue of remarks about the app and process, for the builder job | UI "Change the app" page, `bin/learn feedback`, builder |
 | `reports/*.md` | reports from background jobs (`bin/learn away`) | the jobs |
 | `config.json` | optional settings (below) | the learner |
@@ -581,10 +582,37 @@ maintenance run, #209). Plain markdown, so any agent writes it by hand:
   journal, knowledge.md, the profile, and their reading history where there is one, such as a
   `learner/books.md` summarising an export of what they read and how they rated it), never from
   a guess about their taste.
-- What they read is input, not a recommendation: nothing they have read goes in again. An entry they say they read moves to `## Read` (or
-  goes); one they turned down goes, with the reason in the profile if it says something about them.
+- What they read is input, not a recommendation: nothing they have read goes in again. An entry they say they read moves to `## Read`;
+  one they turned down goes to the archive (below), with the reason in the profile if it says something about them.
 - Keep it to what they could start this month: a handful per topic and a handful beyond, the best
-  first. Replace rather than pile up (git keeps the history).
+  first. Replace rather than pile up: what leaves goes to the archive.
+
+### learner/reading-archive.md
+
+Books that were on the reading list and were taken off it, so none disappears: the learner asked
+for it, not to have to copy the list before getting to them (#275). The Books tab shows it folded
+under the list as "Previously recommended", with how many. Nothing is deleted from it.
+
+    # Previously recommended
+
+    Books that were on your reading list and were taken off it, the latest first. Nothing is deleted from here.
+
+    - **<Title>**, <Author> (<year>) · added 2026-12-10 · removed 2026-12-18 (from "Human body")
+
+      Why you: the paragraph as it stood on the list.
+
+      Taken off: one line on why (replaced by a better one on the same thing, the lessons moved on, turned down).
+
+- Taking a book off the list is moving it here: cut the entry, paste it at the top (under the lead),
+  add ` · removed <date> (from "<section>")` to its first line and a `Taken off:` line. Moving one
+  between sections of the list, or to `## Read`, is not taking it off.
+- The app keeps the promise if an edit forgets: whenever the list is read for the learner (the Books
+  tab, the maintenance snapshot) it compares the list with the one it saw last
+  (`state/reading-last.md`) and moves any entry that left without reaching the archive, with the
+  date and section and no `Taken off:` line (`app/readinglist.js`). An entry is a list item that
+  begins with a bold title, matched by the title alone (case and punctuation aside), so a title
+  that is edited reads as one book leaving and another arriving.
+- A book recommended again goes back on the list as a new entry; its archived one can stay.
 
 ### feedback.md
 

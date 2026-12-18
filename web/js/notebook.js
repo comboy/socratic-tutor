@@ -209,23 +209,41 @@ async function reading(el) {
   const at = l.readingAt;
   box.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('Books for you, on your topics and beyond, picked from your lessons and your reading. The maintenance run keeps the list current.') }),
     at ? h('span', { class: 'muted small cs-at', title: new Date(at).toLocaleString(LOCALE), text: t('updated {when}', { when: relDays(at) }) }) : null)));
-  if (!text.trim()) { box.append(sheet(h('div', { class: 'empty-row', text: t('No reading list yet. The next maintenance run writes one (learner/reading.md).') }))); return; }
-  // the sections, the open topic's first (its heading is the topic's title or slug)
-  const parts = text.split(/^(?=## )/m), lead = parts[0].startsWith('## ') ? '' : parts.shift();
-  const mine = x => { const hd = (x.match(/^## +(.*)/) || [])[1]?.trim().toLowerCase() || ''; return hd === String(app.topic.meta.title || '').trim().toLowerCase() || hd === app.topic.slug; };
-  const ordered = [...parts.filter(mine), ...parts.filter(x => !mine(x))];
-  const md = rich([lead.trim(), ...ordered].filter(Boolean).join('\n\n'), 'wiki-md reading-md', { terms: false });
-  const today = Date.now();
-  for (const li of md.querySelectorAll('li')) {
-    const own = [...li.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join(' ');   // (not a nested item's)
-    const d = own.match(/\badded (\d{4}-\d{2}-\d{2})\b/);
-    if (d && today - Date.parse(d[1]) < NEW_DAYS * 86400e3) { li.classList.add('rd-new'); (li.querySelector(':scope > p') || li).prepend(h('span', { class: 'chip rd-new-chip', text: t('new') })); }
+  const old = String(l.readingArchive || '').replace(/^# [^\n]*\n/, '').trim();
+  if (!text.trim()) box.append(sheet(h('div', { class: 'empty-row', text: t('No reading list yet. The next maintenance run writes one (learner/reading.md).') })));
+  else {
+    // the sections, the open topic's first (its heading is the topic's title or slug)
+    const parts = text.split(/^(?=## )/m), lead = parts[0].startsWith('## ') ? '' : parts.shift();
+    const mine = x => { const hd = (x.match(/^## +(.*)/) || [])[1]?.trim().toLowerCase() || ''; return hd === String(app.topic.meta.title || '').trim().toLowerCase() || hd === app.topic.slug; };
+    const ordered = [...parts.filter(mine), ...parts.filter(x => !mine(x))];
+    const md = rich([lead.trim(), ...ordered].filter(Boolean).join('\n\n'), 'wiki-md reading-md', { terms: false });
+    const today = Date.now();
+    for (const li of md.querySelectorAll('li')) {
+      const own = [...li.childNodes].filter(n => !/^(UL|OL)$/.test(n.nodeName)).map(n => n.textContent).join(' ');   // (not a nested item's)
+      const d = own.match(/\badded (\d{4}-\d{2}-\d{2})\b/);
+      if (d && today - Date.parse(d[1]) < NEW_DAYS * 86400e3) { li.classList.add('rd-new'); (li.querySelector(':scope > p') || li).prepend(h('span', { class: 'chip rd-new-chip', text: t('new') })); }
+    }
+    quietDates(md);
+    box.append(sheet(h('div', { class: 'sheet-pad' }, md)));
   }
-  // "· added 2026-12-10" is bookkeeping: said quietly
-  const ADDED = /\s*·?\s*added \d{4}-\d{2}-\d{2}\b/, hits = [], walk = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);
-  for (let n; (n = walk.nextNode());) if (ADDED.test(n.textContent) && n.parentElement.closest('li')) hits.push(n);
-  for (const n of hits) { const m = n.textContent.match(ADDED), mid = n.splitText(m.index); mid.splitText(m[0].length); mid.replaceWith(h('span', { class: 'rd-added', text: m[0] })); }
-  box.append(sheet(h('div', { class: 'sheet-pad' }, md)));
+  // Books taken off the list, kept (#275: "so I don't have to worry about some disappearing"):
+  // learner/reading-archive.md, the latest first (app/readinglist.js moves there whatever an edit
+  // dropped). Folded under the list, with how many, like the cheat sheet's archive.
+  if (old) {
+    const md = rich(old, 'wiki-md reading-md reading-old', { terms: false }), n = md.querySelectorAll('.reading-old > ul > li, .reading-old > ol > li').length;
+    quietDates(md);
+    box.append(sheet({ class: 'rd-archive' }, h('details', { class: 'cs-archive-fold', ...(readingOldOpen ? { open: '' } : {}), ontoggle: ev => { readingOldOpen = ev.target.open; } },
+      h('summary', { class: 'group-h' }, icon('book'), t('Previously recommended'), n ? h('span', { class: 'count', text: String(n) }) : null,
+        h('span', { class: 'group-note one-line', text: t('books once on the list and taken off it, kept here in case you still want them') })),
+      h('div', { class: 'sheet-pad' }, md))));
+  }
+}
+let readingOldOpen = false;   // (stays open across redraws: the file changing redraws the tab)
+// "· added 2026-12-10", "· removed 2026-12-18 (from …)" are bookkeeping: said quietly
+function quietDates(md) {
+  const DATE = /(?:\s*·?\s*(?:added|removed) \d{4}-\d{2}-\d{2}\b(?: \(from "[^"\n]*"\))?)+/, hits = [], walk = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) if (DATE.test(n.textContent) && n.parentElement.closest('li')) hits.push(n);
+  for (const n of hits) { let cur = n; for (let m; cur && (m = cur.textContent.match(DATE));) { const mid = cur.splitText(m.index), after = mid.splitText(m[0].length); mid.replaceWith(h('span', { class: 'rd-added', text: m[0] })); cur = after; } }
 }
 
 // ---------------------------------------------------------------- Progress: where you stand, what's next, the numbers

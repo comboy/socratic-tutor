@@ -5,6 +5,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
+const READING = require('./readinglist');
 
 // Everything the server sends a browser goes through this: a question's rubric (`expect`) and a
 // choice question's key (`answerKey`) never leave for one, and a "rubric: …" span is hidden (store.js hideRubrics: a correction copied from
@@ -70,6 +71,8 @@ const glossaries = (slugs = S.listTopics()) => slugs.map(slug => {
 
 // GET /api/learner
 function learner() {
+  // (a book that left the list without reaching its archive is moved there before the list is shown: app/readinglist.js, #275)
+  READING.sweep();
   return {
     profile: S.readText(path.join(S.LEARNER, 'profile.md'), ''),
     instructions: S.readInstructions(),
@@ -77,6 +80,7 @@ function learner() {
     // books for the learner, kept by the maintenance run (the Notebook's Reading tab; docs/formats.md)
     reading: S.readText(path.join(S.LEARNER, 'reading.md'), ''),
     readingAt: (() => { try { return fs.statSync(path.join(S.LEARNER, 'reading.md')).mtime.toISOString(); } catch { return null; } })(),
+    readingArchive: S.readText(READING.ARCHIVE(), ''),
     feedback: S.readText(S.FEEDBACK, ''),
     topics: S.listTopics().map(slug => { const m = S.loadTopicMeta(slug); return { slug, title: m.title, goal: m.goal || null, foundations: m.foundations || [] }; }),
   };

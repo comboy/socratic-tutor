@@ -204,6 +204,10 @@ html.phone .visual-big-hint { display: none; flex: none; max-width: 40%; font-si
 html.phone .viz-big.viz-wide .visual-big-hint { display: block; }
 html.phone .viz-big > .visual-big-head .icon-btn { width: 44px; height: 40px; font-size: 18px; }
 html.phone .viz-big > .viz-title, html.phone .viz-big .visual-big-btn { display: none; }
+/* a picture in the column is small enough to sit on the screen with its caption: the dock stays under
+   it (stuck to the bottom it would cover half of a short screen); full screen it keeps the caption in view */
+html.phone .viz:not(.viz-big) .sc-dock { position: static; }
+html.phone .sc-dots .steps-dot { width: 32px; height: 32px; font-size: 13px; line-height: 30px; }   /* (a step's number is tapped: a thumb's size) */
 html.phone .viz-big .sc-stage { overflow-x: auto; overscroll-behavior-x: contain; }
 html.phone .viz-big .sc-svg { width: var(--sc-w, 100%); max-width: none !important; }
 /* a `viz js` drawing (#197): its button only when the column shrinks it (big.js shrunk), under it on the right;

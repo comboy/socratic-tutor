@@ -26,6 +26,7 @@ import { h } from './core.js';
 import { plainNames as plain } from '../js/markup.js';
 import { topicSlug } from '../js/md.js';
 import { t } from '../js/i18n.js';
+import { snapshot, markStep, clearMarks } from './marks.js';
 
 const NS = 'http://www.w3.org/2000/svg';
 // Where the learner left a scene survives re-renders of the page (a message drawn again, the side
@@ -195,8 +196,14 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const svgEl = document.createElementNS(NS, 'svg');
   svgEl.setAttribute('viewBox', `0 0 ${W} ${H}`); svgEl.setAttribute('class', 'sc-svg'); svgEl.style.maxWidth = (spec.maxWidth || W) + 'px'; svgEl.style.setProperty('--sc-w', (spec.maxWidth || W) + 'px');   // (its own size: a phone's full screen view, phone.css)
   stage.append(svgEl);
+  // The controls and the step's caption are one panel joined to the picture (the dock), which stays
+  // in view while any of the picture is: under a tall picture the caption used to sit below the
+  // screen's edge, read "as if unrelated" and scrolled away, and Next was out of reach of the part
+  // that changed (#274). On a phone the picture and its caption fit on the screen as they are.
+  const dock = h('div', { class: 'sc-dock' });
   const bar = h('div', { class: 'sc-bar' }), text = h('div', { class: 'sc-text' }), controls = h('div', { class: 'sliders sc-controls', hidden: '' });
-  box.append(stage, bar, text, controls);
+  dock.append(bar, text);
+  box.append(stage, dock, controls);
   box.classList.add('viz-scene'); box.tabIndex = 0;
 
   const place = box.closest('.msg[data-id]')?.dataset.id || location.hash.split('?')[0];
@@ -211,14 +218,20 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const back = B('', t('◀ Back'), t('Back one step (←)'), () => rest(Math.ceil(st.t - 1e-6) - 1));
   const main = B('btn-primary sc-main', '', t('Play the next step (→ or space)'), () => primary());
   const all = B('btn-quiet', t('▶▶ Play all'), t('Play every step in a row, pausing on each'), () => { if (st.t >= limit - 1e-6) st.t = 0; st.auto = true; playTo(Math.floor(st.t + 1e-6) + 1); });
-  // one dot per step, the current one filled (click = play that step)
-  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => h('button', { type: 'button', class: 'steps-dot', title: t('Step {n}: {title}', { n: k + 1, title: plain(s.title) }), onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } })));
-  const where = h('span', { class: 'sc-where' });
-  if (capped) bar.hidden = true;
-  else if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, where].filter(Boolean)); else if (!N) bar.hidden = true; else bar.append(where);
-  // captions: all stacked in one grid cell, one visible, so the box never changes height between steps
+  // the steps as a strip of numbers, the ones seen filled, the current one strong (click = play that
+  // step; its title in the tooltip): how many there are and where this one stands, at a glance
+  const dots = h('div', { class: 'steps-dots sc-dots' }, steps.map((s, k) => { const title = t('Step {n}: {title}', { n: k + 1, title: plain(s.title) }); return h('button', { type: 'button', class: 'steps-dot', title, 'aria-label': title, onclick: e => { e.stopPropagation(); st.auto = false; st.t = k; playTo(k + 1); } }, String(k + 1)); }));
+  const where = h('div', { class: 'sc-where' });
+  // captions: all stacked in one grid cell, one visible, so the box never changes height between
+  // steps; the step's number and title head the caption, so the words under the picture read as
+  // that step's (they sat in the row of buttons, apart from the text they title)
   const caps = steps.map((s, k) => { const c = h('div', { class: 'sc-cap' }); if (s.text && opts.text !== 0 && opts.text !== '0') c.append(ctx.md(s.text)); text.append(c); return c; });
-  if (!caps.some(c => c.firstChild)) text.hidden = true;
+  const captioned = caps.some(c => c.firstChild);
+  if (!captioned) text.hidden = true; else text.prepend(where);
+  if (capped) bar.hidden = true;
+  else if (N && opts.controls !== 0 && opts.controls !== '0') bar.append(...[back, main, N > 2 ? all : null, dots, captioned ? null : where].filter(Boolean)); else if (!N) bar.hidden = true; else if (!captioned) bar.append(where);
+  if (!bar.childNodes.length) bar.hidden = true;
+  if (bar.hidden && text.hidden) dock.hidden = true;
 
   const capIndex = () => (st.t <= 0 ? 0 : Math.min(N - 1, Math.ceil(st.t - 1e-6) - 1));
   // Controls a step switches off: { id: 'bind', off: ['temperature'] } disables the control added as
@@ -242,17 +255,20 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
     for (const s of steps) for (const id of [].concat(s.off || [])) if (!named.has(String(id))) console.error(`scene: step "${s.id}" has off: "${id}", but no control has that id (controls: ${[...named.keys()].join(', ') || 'none have an id'}; sc.control(node, { id: "${id}" }))`);
   }, 0);
   let shownCap = -1;
+  const fOf = now => {
+    const i = N ? Math.min(N - 1, Math.floor(now)) : 0, at = id => clamp(now - idx(id));
+    return { t: now, i, id: steps[i]?.id, p: N ? clamp(now - i) : 0, clock: still ? 1.3 + now * 1.9 : st.clock, at, seg: (id, a, b) => clamp((at(id) - a) / (b - a)), is: id => idx(id) === capIndex(), still };
+  };
   function frame() {
-    const now = st.t, i = N ? Math.min(N - 1, Math.floor(now)) : 0;
-    const at = id => clamp(now - idx(id));
-    const f = { t: now, i, id: steps[i]?.id, p: N ? clamp(now - i) : 0, clock: still ? 1.3 + now * 1.9 : st.clock, at, seg: (id, a, b) => clamp((at(id) - a) / (b - a)), is: id => idx(id) === capIndex(), still };
-    if (drawFn) drawFn(f);
+    const now = st.t;
+    if (drawFn) drawFn(fOf(now));
     const c = capIndex();
     if (c !== shownCap) {
       shownCap = c;
       caps.forEach((el, k) => el.classList.toggle('on', k === c));
       [...dots.querySelectorAll('.steps-dot')].forEach((d, k) => { d.classList.toggle('on', k === c); d.classList.toggle('done', k < c); });
-      if (N) where.replaceChildren(h('span', { class: 'sc-count', text: `${c + 1} / ${N}` }), h('span', { class: 'sc-title', html: ctx.inline(steps[c].title || '') }));
+      // (a capped embed names its step and not how many there are: nothing hints at the steps after it)
+      if (N) where.replaceChildren(capped ? '' : h('span', { class: 'sc-count', text: `${c + 1} / ${N}` }), h('span', { class: 'sc-title', html: ctx.inline(steps[c].title || '') }));
       if (steps[c]?.hl) ctx.highlight(steps[c].hl);
       for (const [id, node] of named) if (stepRules(id)) enable(node, !offNow(id));
     }
@@ -275,6 +291,8 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
           st.t = st.target;
           if (st.auto && st.t < limit - 1e-6) st.hold = readTime(steps[k]);
           else { st.playing = false; st.auto = false; memo.set(key, st.t); }
+          frame(); arrive(); loop();
+          return;
         }
       }
     }
@@ -284,10 +302,36 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   function loop() { if (!st.raf && !still && (st.playing || (spec.ambient && !calm)) && st.visible) st.raf = requestAnimationFrame(tick); }
   function playTo(target) {
     st.target = clamp(target, 0, limit); st.hold = 0;
-    if (calm) { st.t = st.target; st.playing = false; st.auto = false; memo.set(key, st.t); frame(); return; }
-    st.playing = true; st.lastTs = 0; frame(); loop();
+    if (calm) { if (marksOn) { frame(); depart(); } st.t = st.target; st.playing = false; st.auto = false; memo.set(key, st.t); frame(); arrive(); return; }
+    st.playing = true; st.lastTs = 0; frame(); depart(); loop();
   }
-  function rest(t) { st.playing = false; st.auto = false; st.hold = 0; st.t = clamp(t, 0, limit); memo.set(key, st.t); frame(); loop(); }
+  function rest(t) { st.playing = false; st.auto = false; st.hold = 0; st.t = clamp(t, 0, limit); memo.set(key, st.t); frame(); arrive(); loop(); }
+
+  // ---- what a step changed, marked on the drawing (web/viz/marks.js, #274): when a step comes to
+  // rest, the picture of its start and of its end are compared; what changed glows, what never has
+  // is greyed. While a step plays nothing is marked: the motion is what to watch then.
+  // Pictures are only ever taken of frames the scene draws anyway (a step's start as it begins to
+  // play, its end as it stops); one that is missing (a scene opened at step 3) is drawn the way Back
+  // would draw it. Not in the headless check (what it measures stays the drawing as drawn), and not
+  // where the visual, the step or the embed says marks: false / ?marks=0.
+  const marksOn = !still && N > 0 && spec.marks !== false && opts.marks !== 0 && opts.marks !== '0';
+  const snaps = new Map();   // a step boundary (t = 0, 1, …) -> the drawing then (marks.js snapshot)
+  function depart() {
+    if (!marksOn) return;
+    clearMarks(svgEl); box.__marks = null;
+    if (Number.isInteger(st.t)) snaps.set(st.t, snapshot(svgEl));
+  }
+  function arrive() {
+    if (!marksOn || !drawFn) return;
+    const b = st.t;
+    if (!Number.isInteger(b) || b < 1 || steps[b - 1].marks === false) { clearMarks(svgEl); box.__marks = null; return; }
+    let drew = false;
+    for (const k of [0, b - 1]) if (!snaps.has(k)) { drawFn(fOf(k)); snaps.set(k, snapshot(svgEl)); drew = true; }
+    if (drew) drawFn(fOf(b));
+    snaps.set(b, snapshot(svgEl));
+    const s = steps[b - 1], keys = [...[].concat(s.hl || []), ...[...`${s.title || ''} ${s.text || ''}`.matchAll(/\{\{[^{}|]+\|([^{}|]+)\}\}/g)].map(m => m[1].trim())];
+    box.__marks = markStep(svgEl, snaps.get(b - 1), snaps.get(b), snaps.get(0), { w: W, h: H, keys });
+  }
   function primary() {
     if (st.playing) return rest(st.t);
     if (st.t >= limit - 1e-6) { st.t = 0; return playTo(1); }
@@ -307,8 +351,12 @@ export function makeScene(box, ctx, spec = {}, opts = {}) {
   const sc = {
     ...T, svg: d3.select(svgEl), w: W, h: H, steps, el: box,
     layer: name => d3.select(svgEl).append('g').attr('class', name ? 'sc-layer-' + name : null),
-    draw(fn) { drawFn = fn; frame(); loop(); if ((opts.play === 1 || opts.play === '1') && !still && st.t < limit) playTo(Math.floor(st.t) + 1); return sc; },
-    redraw: frame,
+    // (an embed that opens at the end of a step marks it once the visual's own code has run: what it
+    // adds after sc.draw() would otherwise read as appearing in that step)
+    draw(fn) { drawFn = fn; frame(); loop(); if ((opts.play === 1 || opts.play === '1') && !still && st.t < limit) playTo(Math.floor(st.t) + 1); else if (marksOn && st.t >= 1) setTimeout(() => { if (!st.playing) arrive(); }); return sc; },
+    // a redraw from the visual (a slider, a button): the learner is changing the picture, so the
+    // step's marks go, and the pictures taken before are no longer of this drawing
+    redraw: () => { if (marksOn) { snaps.clear(); clearMarks(svgEl); box.__marks = null; } frame(); },
     // a slider or other control under the caption: sc.control(ctx.slider(...)). With { id }, steps can
     // switch it off (step.off: [id]) and sc.enable(id, false) does it from the visual's own code
     control(node, o = {}) {

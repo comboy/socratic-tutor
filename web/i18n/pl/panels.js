@@ -270,6 +270,8 @@ export default {
   'Books': 'Książki',
   'Books for you, on your topics and beyond, picked from your lessons and your reading. The maintenance run keeps the list current.': 'Książki dla ciebie, do twoich tematów i nie tylko, wybrane na podstawie lekcji i twoich lektur. Konserwacja w czasie twojej nieobecności dba o aktualność listy.',
   'No reading list yet. The next maintenance run writes one (learner/reading.md).': 'Nie ma jeszcze listy lektur. Napisze ją najbliższa konserwacja (learner/reading.md).',
+  'Previously recommended': 'Polecane wcześniej',
+  'books once on the list and taken off it, kept here in case you still want them': 'książki, które były na liście i z niej zeszły, zostają tu na wypadek, gdybyś nadal chciał(a) je przeczytać',
   'new': 'nowe',
   '*No cheat sheet yet.*': '*Nie ma jeszcze ściągi.*',
   'Colours in diagrams': 'Kolory na rysunkach',
