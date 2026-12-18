@@ -37,6 +37,7 @@ const FILE = 'Z-Anatomy.zip', ENTRY = /(^|\/)Startup\.blend$/;
 const MAX_ZIP = 200e6, MAX_BLEND = 600e6;   // (the zip is 87 MB, its Startup.blend 307 MB)
 const UA = 'learn-tutor/1.0 (local learning app; anatomy model download)';
 const CREDIT = {
+  id: 'z-anatomy',
   name: 'Z-Anatomy',
   by: 'Gauthier Kervyn and Marcin Zielinski (Z-Anatomy), after BodyParts3D',
   text: 'Z-Anatomy, by Gauthier Kervyn and Marcin Zielinski, licensed under CC Attribution-ShareAlike 4.0 International',

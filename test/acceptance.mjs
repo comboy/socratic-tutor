@@ -9643,6 +9643,8 @@ async function main() {
       assert(!ids.includes('spinal-nerves') && !ids.includes('lymph-nodes-neck'), 'organs nothing in the file makes: ' + ids);
       assert(meta.credits?.some(c => c.name === 'Z-Anatomy' && c.license === 'CC BY-SA 4.0') && meta.credits.some(c => c.license === 'CC BY 4.0') && meta.source.zanatomy === ZA.COMMIT, 'the credits: ' + JSON.stringify(meta.credits));
       assert(meta.organs.find(o => o.id === 'vagus-nerves').approx === 'z-anatomy', 'marked approximate');
+      // each organ says where it comes from, by the id of a credit the model has (its card shows that credit)
+      assert(meta.organs.every(o => o.src?.length && o.src.every(id => meta.credits.some(c => c.id === id))) && meta.organs.find(o => o.id === 'vagus-nerves').src.join() === 'z-anatomy', 'sources without their credit: ' + JSON.stringify(meta.organs.map(o => [o.id, o.src])) + JSON.stringify(meta.credits.map(c => c.id)));
       // the deep brain: the putamen moved by the shift that lays Z-Anatomy's thalamus and hippocampus (their centre) on this body's
       const centre = pts => [0, 1, 2].map(k => pts.reduce((t, p) => t + p[k], 0) / pts.length);
       const placedC = c => centre(ZA.place(ball(c).verts));
@@ -9734,6 +9736,7 @@ async function main() {
       const ub = fm.organs.find(o => o.id === 'uterus').box, sb = fm.organs.find(o => o.id === 'skin').box;
       assert(near(ub, [-35, -60, 915, 15, -20, 985]) && near(sb, [-210, -30, 0, 210, 230, 1700]), 'placed: uterus ' + ub + ', skin ' + sb);
       const male = JSON.parse(fs.readFileSync(path.join(fhome, 'cache', 'anatomy', 'body.json'), 'utf8')), mo = id => male.organs.find(o => o.id === id);
+      assert([fm, male].every(m => m.organs.every(o => o.src.every(id => m.credits.some(c => c.id === id)))), 'a source without its credit');
       assert(mo('stomach').src.join() === 'bodyparts3d' && mo('thyroid').src.join() === 'here' && mo('thyroid').approx === 'thyroid' && male.credits.some(c => c.id === 'here') && male.credits.some(c => c.id === 'bodyparts3d'), 'his sources: ' + JSON.stringify(male.organs.map(o => [o.id, o.src])));
       assert(/uterus\s+Uterus\s+female: hubmap/.test(flearn('anatomy', 'organs')) && /female body: 4 organs/.test(flearn('anatomy', 'status')), 'organs and status say which body has what');
       // served: hers by its own names, nothing else under /anatomy/
