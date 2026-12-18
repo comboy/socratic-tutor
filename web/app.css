@@ -293,7 +293,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 .sysline { display: flex; gap: 8px; align-items: center; margin: 8px auto; width: fit-content; padding: 4px 12px; font-size: 12.5px; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
 .lvchange.up { color: var(--good); } .lvchange.down { color: var(--bad); }
 
-.msg { margin: 12px 0; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: hidden; }
+.msg { margin: 12px 0; border-radius: 8px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); overflow: clip; }   /* (clip, not hidden: hidden makes it a scroll box of its own, and a visual's caption can't stay in view inside one: .sc-dock) */
 .msg-head { display: flex; align-items: center; gap: 7px; height: 32px; padding: 0 8px 0 12px; border-bottom: 1px solid var(--line-soft); background: color-mix(in srgb, var(--band) 60%, var(--card)); font-size: 12px; }
 .who { display: inline-flex; align-items: center; gap: 6px; font-weight: 700; color: var(--fg-strong); }
 .who .ico { width: 15px; height: 15px; }
@@ -1087,7 +1087,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 /* the Notebook's eight tabs: where they would wrap to a second row, words only (the words say more) */
 .notebook > .view-bar.tabbed { container: nbtabs / inline-size; }
 @container nbtabs (max-width: 760px) { .tab .ico { display: none; } .tab { padding: 0 9px; } }
-.sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: hidden; }
+.sheet { max-width: 960px; margin: 18px auto 40px; background: var(--card); border: 1px solid var(--line); border-radius: 9px; box-shadow: var(--shadow); overflow: clip; }
 .sheet-pad { padding: 16px 26px 24px; }
 .sheet > .group:last-child { border-bottom: 0; }
 
@@ -1512,17 +1512,38 @@ button.mp-ch-h, a.mp-ch-h { cursor: pointer; } button.mp-ch-h:hover, a.mp-ch-h:h
 .viz-visual:has(.viz-scene:focus-visible) { box-shadow: 0 0 0 2px var(--accent-line); }
 .sc-stage { line-height: 0; }
 .sc-svg { display: block; width: 100%; height: auto; margin: 0 auto; overflow: hidden; font-family: var(--sans); }
+/* the dock: the step controls and the step's caption, one panel joined to the picture, kept in view
+   (stuck to the bottom of the screen) while any of a tall picture is (#274); the box that holds a
+   message must clip, not hide, for it (.msg) */
+.sc-dock { position: sticky; bottom: 0; z-index: 2; background: var(--well); border-top: 1px solid var(--line-soft); margin-top: 6px; padding-bottom: 2px; }
 .sc-bar { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; margin-top: 8px; }
-.sc-dots { margin-left: 4px; }
-.sc-dots .steps-dot.done { background: var(--accent-line); border-color: var(--accent-line); }
+.sc-dots { margin-left: 4px; gap: 3px; }
+.sc-dots .steps-dot { width: 21px; height: 21px; font: 600 11px/19px var(--sans); color: var(--muted); text-align: center; font-variant-numeric: tabular-nums; }
+.sc-dots .steps-dot:hover { border-color: var(--accent); color: var(--fg-strong); }
+.sc-dots .steps-dot.done { background: var(--accent-soft); border-color: var(--accent-line); color: var(--fg); }
+.sc-dots .steps-dot.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .sc-where { display: inline-flex; align-items: baseline; gap: 8px; font-size: 12.5px; min-width: 0; }
-.sc-count { color: var(--muted); font: 12px var(--mono); }
+.sc-count { color: var(--muted); font: 12px var(--mono); white-space: nowrap; }
 .sc-title { font-weight: 650; color: var(--fg-strong); }
 .sc-text { display: grid; margin-top: 8px; border-left: 3px solid var(--accent); background: var(--card); border-radius: 0 6px 6px 0; padding: 5px 12px; font-size: 13.5px; line-height: 1.5; }
-.sc-cap { grid-area: 1 / 1; visibility: hidden; }
+.sc-text > .sc-where { grid-area: 1 / 1; display: flex; font-size: 13.5px; margin: 3px 0 1px; }
+.sc-cap { grid-area: 2 / 1; visibility: hidden; }
 .sc-cap.on { visibility: visible; }
 .sc-cap p { margin: .25em 0; }
-.sc-controls[hidden], .sc-text[hidden], .sc-bar[hidden] { display: none; }
+.sc-controls[hidden], .sc-text[hidden], .sc-bar[hidden], .sc-dock[hidden] { display: none; }
+/* what the step just changed, marked on the drawing (web/viz/marks.js): it glows, with one pulse as
+   it comes to rest; what never changed is greyed, and comes back while the pointer is on the picture */
+.sc-svg [data-sc] { transition: filter .35s; }
+.sc-svg [data-sc="dim"] { filter: grayscale(.6) opacity(.45); }
+.sc-stage:hover .sc-svg [data-sc="dim"] { filter: none; transition-delay: .12s; }
+.sc-svg [data-sc="now"] { filter: drop-shadow(0 0 1.5px var(--accent)) drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 75%, transparent)); }
+.sc-svg.sc-fresh [data-sc="now"] { animation: sc-now 1.7s ease-out 1; }
+@keyframes sc-now {
+  0% { filter: drop-shadow(0 0 0 transparent); }
+  30% { filter: drop-shadow(0 0 3px var(--accent)) drop-shadow(0 0 10px var(--accent)); }
+  100% { filter: drop-shadow(0 0 1.5px var(--accent)) drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 75%, transparent)); }
+}
+@media (prefers-reduced-motion: reduce) { .sc-svg.sc-fresh [data-sc="now"] { animation: none; } .sc-svg [data-sc] { transition: none; } }
 /* what a visual hands to sc.control is never wider than the visual: a row of buttons (a flex div) wraps
    (one did not, and its visual came out 1039px wide in the message) */
 .sc-controls > * { max-width: 100%; min-width: 0; flex-wrap: wrap; row-gap: 6px; }

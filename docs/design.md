@@ -342,6 +342,14 @@ a minimalist "modern web" page.
   (`body3d.js`), not three.js: a few hundred lines do all it needs, where three.js is 700 KB more
   for a phone to load. The model is detailed (about a million triangles, 7.5 MB sent once and
   cached; the learner asked for more detail, #258), simplified by quadric error so it stays smooth.
+- **A change is shown where it happens.** The learner, of a prepared visual's steps: "a find the
+  difference between pictures game … very nicely visualized, the UX sucks" (#274): they clicked
+  Next and Back to catch what changed, read a caption under the picture "as if unrelated" that had
+  scrolled away, and forgot what else had changed. So a step that comes to rest marks its change on
+  the drawing (a glow; the untouched rest greyed until the pointer is on it), the step's title heads
+  its caption, the caption and the controls stay in view with any part of the picture, and the
+  steps are a strip of numbers (`web/viz/scene.js`, `marks.js`, `docs/visuals.md`). Anything new
+  that shows a before and an after owes the same: point at the difference, next to the words about it.
 - **Experiments say so.** Two threads (`docs/method.md`) is marked "experiment" in the UI: the
   learner should know it may be changed or dropped, and that their impression is the evidence.
 

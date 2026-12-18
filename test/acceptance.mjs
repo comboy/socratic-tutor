@@ -7839,12 +7839,24 @@ async function main() {
     await page.waitFor(`document.querySelector('${sel} .sc-count').textContent === '3 / 3' && /Replay/.test(document.querySelector('${sel} .sc-main').textContent)`);
     st = await state();
     assert(st.cx === 480 && /comes to rest/.test(st.cap), 'Next plays the next step and stops: ' + JSON.stringify(st));
+    // what the step changed is marked on the drawing (#274: "find the difference between pictures"): the ball that moved and the
+    // label that appeared glow, what never changed (the wall, the rooms' names) is greyed; the step's number and title head its
+    // caption, the steps are a strip of numbers, and the controls with the caption stay in view under a tall picture (sticky:
+    // the message clips rather than hides, or it would hold them)
+    const marks = () => page.eval(`(() => { const v = document.querySelector('${sel}'), now = [...v.querySelectorAll('[data-sc="now"]')], dim = [...v.querySelectorAll('[data-sc="dim"]')], name = e => e.localName === 'text' ? e.textContent : e.localName;
+      return { now: now.map(name), dim: dim.map(name), glow: now[0] ? getComputedStyle(now[0]).filter : '', grey: dim[0] ? getComputedStyle(dim[0]).filter : '', head: v.querySelector('.sc-text > .sc-where')?.textContent,
+        chips: [...v.querySelectorAll('.steps-dot')].map(d => d.textContent).join(''), dock: getComputedStyle(v.querySelector('.sc-dock')).position, clip: getComputedStyle(v.closest('.msg')).overflow }; })()`);
+    let mk = await marks();
+    assert(mk.now.includes('circle') && mk.now.includes('arrived') && mk.dim.includes('left room') && mk.dim.includes('rect') && !mk.dim.includes('circle') && !mk.now.includes('left room')
+      && /drop-shadow/.test(mk.glow) && /opacity/.test(mk.grey) && mk.head === '3 / 3It settles' && mk.chips === '123' && mk.dock === 'sticky' && mk.clip === 'clip', 'the step\'s change marked on the drawing: ' + JSON.stringify(mk));
     // the last step switches the slider off (step.off): disabled, not only dimmed; Back brings it back
     const ctl = () => page.eval(`(() => { const s = document.querySelector('${sel} .sc-controls .slider'); return { off: s.classList.contains('sc-off'), disabled: s.querySelector('input').disabled }; })()`);
     assert(JSON.stringify(await ctl()) === '{"off":true,"disabled":true}', 'a step disables a control: ' + JSON.stringify(await ctl()));
     await page.shot('visual');
     await page.eval(`document.querySelector('${sel} .sc-bar .btn').click()`);
     assert((await state()).count === '2 / 3', 'Back');
+    mk = await marks();
+    assert(mk.now.includes('circle') && !mk.now.includes('arrived') && mk.dim.includes('left room'), 'Back marks what step 2 changed: ' + JSON.stringify(mk));
     assert(JSON.stringify(await ctl()) === '{"off":false,"disabled":false}', 'the control is back on step 2: ' + JSON.stringify(await ctl()));
     // ← → on the focused slider are the slider's own (they don't step the scene); on the scene itself they step it
     const arrow = at => page.eval(`(() => { const v = document.querySelector('${sel}'); v.querySelector('${at}').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true, cancelable: true })); return v.querySelector('.sc-count').textContent; })()`);

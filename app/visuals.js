@@ -485,9 +485,11 @@ async function drive(slug, name, { width, q = '', actions = [] } = {}) {
       // a step that the press started plays to its end before the picture
       for (let k = 0; k < 120 && !res.error && await page.eval(`!!document.querySelector('#body .sc-playing')`).catch(() => false); k++) await sleep(150);
       await sleep(400);
-      const at = await page.eval(`document.querySelector('#body .sc-bar:not([hidden]) .sc-count')?.textContent || ''`).catch(() => '');
+      const at = await page.eval(`document.querySelector('#body .viz-scene .sc-count')?.textContent || ''`).catch(() => '');
+      // what the scene marked on the drawing for the step it stopped on (web/viz/marks.js): the author sees whether it points at the step's news
+      const marks = await page.eval(`(() => { const s = document.querySelector('#body .viz-scene'), m = s && !s.classList.contains('sc-playing') && s.__marks; return m ? (m.none ? 'no marks: ' + m.none : m.now + ' lit, ' + m.dim + ' greyed of ' + m.leaves) : ''; })()`).catch(() => '');
       const file = res.error ? null : await shot(page, path.join(outDir, `${i + 1}-${a.kind}-${a.arg.replace(/[^\w.]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'x'}.png`));
-      done.push({ ...a, ...res, at, file, errors: page.errors.slice(before) });
+      done.push({ ...a, ...res, at, marks, file, errors: page.errors.slice(before) });
       if (res.error) break;   // what comes after was meant for the state this one would have made
     }
   } });
@@ -499,7 +501,7 @@ function driveReport({ v, r, qs, done, actions, end, started, problems }) {
   const out = [`visuals drive ${v.name}${qs ? ' ?' + qs : ''}: live, dark, ${r.width}px wide, ${done.length} of ${actions.length} action(s) done: ${problems ? problems + ' problem(s)' : 'no errors, nothing measurable is wrong at the end'}`];
   out.push(started === null ? 'start: nothing was drawn (no picture of it)' : `start: ${S.shown(started ?? path.join(r.dir, '0-start.png'))}`);
   done.forEach((d, i) => {
-    out.push(`#${i + 1} ${d.kind} "${d.arg}": ${d.error ? '✗ ' + d.error : d.what + (d.at ? `; now at ${d.at.replace(/\s+/g, ' ').trim()}` : '')}`);
+    out.push(`#${i + 1} ${d.kind} "${d.arg}": ${d.error ? '✗ ' + d.error : d.what + (d.at ? `; now at ${d.at.replace(/\s+/g, ' ').trim()}` : '') + (d.marks ? ` (marks: ${d.marks})` : '')}`);
     for (const e of d.errors) out.push(`  ✗ JS error after it: ${String(e).split('\n')[0]}`);
     if (d.file) out.push(`  look: ${S.shown(d.file)}`);
   });
