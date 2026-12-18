@@ -1,31 +1,113 @@
 # body: the human body in 3D
 
-The Notebook's Body tab for a topic about the body: real anatomy you can turn and zoom, the organs
+The Notebook's Body tab for a topic about the body: real anatomy you can turn and zoom, a male body
+and a female one, the organs
 the lessons covered in colour, and the rest in grey or hidden. Asked for by the learner (feedback
 #248: "anatomy 3d body model for the browser, ability to show specific systems only, placement for
 specific organs … be able to see only things already covered").
 
-## The model and its licence
+## The bodies, where each part comes from, and their licences
 
-BodyParts3D 4.0 (Database Center for Life Science, Japan), CC BY 4.0: one mesh per anatomical part
-of an adult male, all in one frame (millimetres; +z up, −y the front, +x the body's left).
-`bin/learn anatomy fetch` reads just the parts it needs from the source's zip over HTTP ranges
-(~65 MB), merges them into organs, simplifies them (`server/simplify.js`, about a million
-triangles) and writes our own binary format into the data home's `cache/anatomy/` (~18 MB with its
-gzip; gitignored). Nothing downloaded is run or served as is. What BodyParts3D lacks (the lungs'
-surface, the thyroid, the spinal cord) is drawn from its neighbours and marked approximate on the
-page (`web/anatomy.js` `APPROX` says how).
+Two bodies, one at a time (the switch at the top of the tab): a man and a woman. They are two
+people drawn by different people, so they are not mixed into one; what one source lacks is drawn
+here or carried over from the other, and marked. The learner asked for a female body and for a
+reference per part, "whether it was created by you or is it from some online source" (#268,
+decision 14), so every organ in a built model says where it comes from (`src`: the ids of the
+model's `credits`) and, when it was not taken as it is, how it was made (`approx`, explained by
+`APPROX` in `web/anatomy.js`). The organ's card in the tab shows both ("From: HuBMAP Human
+Reference Atlas (CC BY 4.0)", "Approximate: …" with how); `bin/learn anatomy organs` lists them per
+body; the credit line under the picture names every source.
+
+| Source (`src`) | Licence | What it gives |
+|---|---|---|
+| BodyParts3D 4.0, DBCLS, Japan (`bodyparts3d`) | CC BY 4.0 | the male body: its organs, skeleton, brain, vessels, skin; the lungs from its release 3.0 (moved in, approximate) |
+| Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves (moved in, approximate) |
+| HuBMAP Human Reference Atlas, female v1.8, Browne and Schlehlein (`hubmap`) | CC BY 4.0 | the female body: everything not marked otherwise |
+| drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements (approximate) |
+
+### The male body
+
+BodyParts3D 4.0 (Database Center for Life Science, Japan): one mesh per anatomical part of an
+adult male, all in one frame (millimetres; +z up, −y the front, +x the body's left). `bin/learn
+anatomy fetch` reads just the parts it needs from the source's zip over HTTP ranges (~65 MB),
+merges them into organs, simplifies them (`server/simplify.js`, about a million triangles) and
+writes our own binary format into the data home's `cache/anatomy/` (`body.json`, `body.bin`, ~12 MB
+and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid, the spinal
+cord) is drawn from its neighbours, and the lymph nodes, tonsils and nerves come from Z-Anatomy
+(`server/zanatomy.js`), all marked approximate.
+
+### The female body
+
+HuBMAP's "3D Reference Organ Set for Female, united" v1.8 (Kristen Browne and Heidi Schlehlein,
+HuBMAP, NIH Common Fund; from the Visible Human female of the US National Library of Medicine;
+https://doi.org/10.48539/HBM726.WNMT.265), one binary glTF of the whole woman (`server/glb.js`
+reads it, `server/hubmap.js` picks the organs: each catalogue organ's `hra` selector over the
+file's node names). Pinned to v1.8 by address, size and the SHA-256 of its JSON: v1.9 (published
+2026-12-16) dropped the liver, the pancreas and the intestines. Written as `female.json`/`.bin`
+(~9 MB). It was the only open, curated whole female body found (2026-12-13 and again 12-18).
+
+What is hers: the skin, the breasts and mammary glands, the uterus, ovaries, uterine tubes and
+vagina, the heart with its valves and coronary vessels, the aorta, venae cavae, pulmonary
+vessels, a carotid and the vessels of the liver, spleen, kidneys, gut and uterus, the lungs,
+trachea, bronchi and larynx, the liver, gallbladder, pancreas, small and large intestine, the
+kidneys, ureters and bladder, the spleen, thymus and tonsils, a detailed brain (after the Allen
+Human Brain Atlas: the cortex, the thalamus, the basal ganglia, the hippocampus, the amygdala, the
+corpus callosum, the hypothalamus, the cerebellum, the brainstem), the spinal cord, and of the
+skeleton the spine, the pelvis, the breastbone and the leg bones.
+
+What her source lacks, carried over from the male body and fitted to her (`server/fit.js`;
+`approx` `fitted`, `fitted-ribs`, `fitted-arm`, `fitted-foot`): the stomach, the oesophagus, the
+diaphragm, the adrenal, thyroid and pituitary glands, the skull, the ribs and costal cartilages
+(joined to her own breastbone), the collarbones and shoulder blades, and the bones of the arms,
+hands and feet. The learner was open to generated parts if marked ("based on multiple pictures
+you should be able to generate something decent"); a man's bone fitted to her is closer to the
+truth than one drawn from pictures, and showing nothing there would leave a body without a skull
+or ribs, which teaches worse where the organs sit. How they are fitted, and what was measured on
+the real build (2026-12-18):
+
+- the trunk and head: a thin-plate spline over 52 structures both bodies have (every vertebra
+  from the atlas to the fifth lumbar, the sacrum, the breastbone, the hip and thigh bones, the
+  eyes, the brain's three parts, the heart's chambers, the lungs, the liver, spleen, kidneys,
+  pancreas, gallbladder, bladder, aorta, colon, trachea and larynx: seven points each, the centre
+  and the centres of its halves) and 8 points of the skin (top of the head, nose, chin, back of the
+  head, temples, shoulders): 4.7 mm rms left over, the worst the aorta at 12 mm;
+- soft parts that land inside her organs (her liver is larger and reaches further left) are pushed
+  out to the organ's surface: the stomach from 26% of its points inside her organs to 2%, the
+  diaphragm 33% to 1%, the adrenals 50% to 0, the oesophagus 27% to 6%;
+- each arm: his arm's middle line (from his skin) laid on hers, turned 14–16°, twisted 15° to her
+  palm, scaled ×1.0; each foot laid on her ankle, toe tip and heel to within 10 mm;
+- checked by eye on screenshots: the rib cage around her lungs from her spine to her breastbone,
+  the skull around her brain (99% of her cerebrum inside it), the arm and hand bones along her
+  arm and in her hand (the elbow's knobs at the edge of her skin), the feet in her feet.
+
+What neither has in the female body (the tab lists them under "Not in this body"): the lymph
+nodes, the nerves apart from the spinal cord and the optic nerves, and the urethra. Her systemic arteries and veins are only those of the organs above.
+
+### The brain
+
+The male body's brain is BodyParts3D's: the cerebrum (its gyri and white matter), the cerebellum,
+the brainstem, the hypothalamus, the pituitary and pineal glands, and as their own organs the
+thalamus and the hippocampus (its part files for the caudate, putamen, globus pallidus, amygdala
+and corpus callosum are missing from the archive). The female body's is the Allen atlas's, with
+all of these. It was in the model from the start but pale grey until a lesson covers it, and
+under the skull; the views "The brain, from the left", "The brain cut down the middle" and "The
+deep parts of the brain" show it in one click.
 
 ## Files
 
-- `component.js`: the hooks (components/README.md): `bin/learn anatomy`, the model's route
-  `/anatomy/body.json|bin`, the topic's `anatomy.json` sent with the topic and checked, and
+- `component.js`: the hooks (components/README.md): `bin/learn anatomy`, the models' routes
+  `/anatomy/body.json|bin` (male) and `/anatomy/female.json|bin`, the topic's `anatomy.json` sent with the topic and checked, and
   `body:` in messages checked by `post`.
-- `server/anatomy.js`: the build (reading the zip, the OBJ files, the missing parts, the binary
-  format), a topic's coverage (`topicState`), `init`, `mark`. `server/simplify.js`: quadric
-  edge-collapse simplification. `server/cli.js`: the command.
+- `server/anatomy.js`: the build of both bodies (reading the zip, the OBJ files, the missing parts,
+  the binary format), a topic's coverage (`topicState`), `init`, `mark`. `server/simplify.js`:
+  quadric edge-collapse simplification. `server/cli.js`: the command.
+- `server/zanatomy.js`, `server/blend.js`, `server/zanatomy-warp.js(on)`, `server/settle.js`: Z-Anatomy's
+  Blender file read, its parts placed in the male body and kept under its skin.
+- `server/glb.js`, `server/hubmap.js`: HuBMAP's glTF read, its organs picked. `server/fit.js`: the
+  male parts fitted to the female body.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
-  BodyParts3D parts make each, their names in a glossary, colours), which organs a topic covers,
+  BodyParts3D parts and which HuBMAP nodes make each, their names in a glossary, colours, how the
+  approximate ones were made), which organs a topic covers,
   and views (`VIEWS`, one per system, `resolveView` for a `body:` ref).
 - `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library). `web/index.js`: the
   browser hooks. `web/embed.js`: `![caption](body:<view>)` in a message, a card that opens the tab

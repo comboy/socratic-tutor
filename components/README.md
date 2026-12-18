@@ -76,7 +76,8 @@ what it puts in the app:
 
 ## The components
 
-- `body/`: the human body in 3D, from BodyParts3D (real anatomy, CC BY 4.0). The Notebook's Body
+- `body/`: the human body in 3D, a male body from BodyParts3D (real anatomy, CC BY 4.0) and a female
+  one from HuBMAP (CC BY 4.0), each organ saying its source. The Notebook's Body
   tab, named views of it (by system, and per lesson from the topic's `anatomy.json`), and
   `![…](body:<view>)` for a tutor to put a view in a lesson. `body/README.md`.
 

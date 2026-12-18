@@ -332,7 +332,11 @@ a minimalist "modern web" page.
   list, says its name with the glossary's words and page. An organ picked stays visible through
   what is in front of it (drawn faint through it): where it sits is the point. The model is
   BodyParts3D (real, verified anatomy, CC BY 4.0, credited on the page); what it lacks and was
-  drawn here (thyroid, spinal cord, the lungs' surface) is marked approximate. A message arriving
+  drawn here (thyroid, spinal cord, the lungs' surface) is marked approximate. A second body, a
+  woman's (HuBMAP, #268), is switched to at the top, one at a time (two people drawn by different
+  people don't mix); what her source lacks is the man's, fitted to her and marked approximate, and
+  the list says what neither has. Every organ's card says where it comes from and its licence,
+  and how, when it was drawn or moved in (the learner asked for that reference per part). A message arriving
   never redraws the picture, so a view the learner turned stays turned. Named views (the heart cut
   open, where the organs sit, one system alone, a lesson's own) are one click in the list, and
   a view is a picture, not a filter: while it is on the list is its organs, and leaving it gives

@@ -16,29 +16,44 @@
 // Its address is the tab's with the view (#/<topic>/notebook/body/<view>), which is where a
 // lesson's ![…](body:<view>) leads (embed.js).
 //
-// The model is real anatomy (BodyParts3D, CC BY 4.0, built by `bin/learn anatomy fetch` into the data
-// home's cache: components/body/server/anatomy.js); which organs are covered comes from the glossary and the topic's
+// Two bodies (#268, decision 14: "you can try to build it"): a man (BodyParts3D, CC BY 4.0, with
+// Z-Anatomy's lymph nodes and nerves) and a woman (HuBMAP's reference organs, CC BY 4.0, with what it
+// lacks fitted from the man), one at a time, switched at the top; both built by `bin/learn anatomy
+// fetch` into the data home's cache (components/body/server/anatomy.js). Each organ's card says where
+// it comes from and under what licence, and how, when it was drawn here or moved in from another
+// model (the learner: "keep reference for each model, like whether it was created by you or is it
+// from some online source"). Which organs are covered comes from the glossary and the topic's
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
 import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
-import { SYSTEMS, ORGANS, APPROX, coverage, organById, resolveView, viewsOf, VIEWS } from './anatomy.js';
+import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, VIEWS } from './anatomy.js';
 import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
-let modelP = null, modelAt = null;
-// body.json each time (small, and says when the model was built), body.bin once per build
-async function loadModel() {
-  const r = await fetch('/anatomy/body.json', { cache: 'no-store' });
+// the bodies, by their files' names in the cache: the male body.json/.bin, the female female.json/.bin
+const FILES = { male: 'body', female: 'female' };
+const bins = {};   // file name -> { at: its build, p: the bytes' promise }
+async function meta(name) {
+  const r = await fetch(`/anatomy/${name}.json`, { cache: 'no-store' });
   if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`body.json: HTTP ${r.status}`);
-  const meta = await r.json();
-  if (!modelP || modelAt !== meta.built) {
-    modelAt = meta.built;
-    modelP = fetch('/anatomy/body.bin?v=' + encodeURIComponent(meta.built)).then(b => { if (!b.ok) throw new Error(`body.bin: HTTP ${b.status}`); return b.arrayBuffer(); });
-    modelP.catch(() => { modelP = null; });
+  if (!r.ok) throw new Error(`${name}.json: HTTP ${r.status}`);
+  return r.json();
+}
+// both descriptions each time (small, and they say when each was built), the chosen body's bytes once
+// per build. -> { meta, buf, body: 'male' | 'female', have: { male, female } } or null (none built)
+async function loadModel(which) {
+  const [male, female] = await Promise.all([meta('body'), meta('female').catch(() => null)]);
+  const have = { male: !!male, female: !!female };
+  const body = which === 'female' && female ? 'female' : male ? 'male' : female ? 'female' : null;
+  if (!body) return null;
+  const m = body === 'female' ? female : male, name = FILES[body];
+  if (!bins[name] || bins[name].at !== m.built) {
+    const p = fetch(`/anatomy/${name}.bin?v=` + encodeURIComponent(m.built)).then(b => { if (!b.ok) throw new Error(`${name}.bin: HTTP ${b.status}`); return b.arrayBuffer(); });
+    bins[name] = { at: m.built, p };
+    p.catch(() => { if (bins[name]?.p === p) delete bins[name]; });
   }
-  const buf = await modelP;
-  if (buf.byteLength < meta.bytes) throw new Error('the model file is shorter than its description says: fetch it again (bin/learn anatomy fetch)');
-  return { meta, buf };
+  const buf = await bins[name].p;
+  if (buf.byteLength < m.bytes) throw new Error('the model file is shorter than its description says: fetch it again (bin/learn anatomy fetch)');
+  return { meta: m, buf, body, have };
 }
 
 // an organ's name, in the interface's language (the card under it gives the glossary's words, linked)
@@ -54,14 +69,18 @@ export function bodyRefresh(part) {
   return true;
 }
 export function bodyTab(el, view = null) {
+  const box = h('div', { class: 'body-page' });
+  el.append(box);
+  open(box, view);
+}
+// (again for the other body: the view on, if any, kept)
+function open(box, view) {
   if (viewer) { viewer.destroy(); viewer = null; }
   live = null;
   clearInterval(watch);
-  const box = h('div', { class: 'body-page' });
-  el.append(box);
-  box.append(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
+  box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
   // (an error in drawing as well as in loading is said, not left as "Loading" for ever)
-  loadModel().then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
+  loadModel(store.get('bodyWhich', 'male')).then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
 }
 
 function draw(box, model, initialView = null) {
@@ -70,15 +89,29 @@ function draw(box, model, initialView = null) {
   if (!box.isConnected) return;
   if (!model) {
     box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'sheet-pad' },
-      h('p', { text: t('The 3D body is not on this computer yet. The next maintenance run fetches it, or run this once (about 150 MB is downloaded, 20 MB kept):') }),
+      h('p', { text: t('The 3D bodies are not on this computer yet. The next maintenance run fetches them, or run this once (about 230 MB is downloaded, 40 MB kept):') }),
       h('pre', { class: 'body-cmd', text: 'bin/learn anatomy fetch' }),
-      h('p', { class: 'muted small', text: t('The model is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0; the lymph nodes and nerves are from Z-Anatomy, under CC BY-SA 4.0.') }))));
+      h('p', { class: 'muted small', text: t('The male body is BodyParts3D, made by the Database Center for Life Science (Japan) from real anatomy, under CC BY 4.0, with lymph nodes and nerves from Z-Anatomy, under CC BY-SA 4.0; the female body is HuBMAP’s Human Reference Atlas, from the Visible Human female, under CC BY 4.0.') }))));
     return;
   }
   const { meta } = model;
   let cov = coverage(app.topic.glossary, id => { const s = skillById(app.topic.meta, id); return s ? levelOf(s.node) : null; }, app.topic.anatomy);
-  const inModel = new Set(meta.organs.map(o => o.id));
+  // (an organ as this model has it: where it comes from (src: its sources' ids in credits), and how, when approximate)
+  const inModel = new Map(meta.organs.map(o => [o.id, o]));
   const organs = ORGANS.filter(o => inModel.has(o.id));
+  const approxOf = o => inModel.get(o.id)?.approx || null;
+  const credits = meta.credits || [meta.credit || {}];
+  const kind = a => APPROX_KIND[a] || 'drawn';
+  const approxLabel = a => ({ moved: t('from another model, approximate'), fitted: t('from the male body, fitted to hers, approximate') })[kind(a)] || t('drawn here, approximate');
+  const approxSummary = a => ({ moved: t('Approximate: from another model, moved into this one'), fitted: t('Approximate: the male body’s, fitted to hers') })[kind(a)] || t('Approximate: drawn here, not from the model');
+  // where an organ comes from: its sources with their licences (a model built before #268 does not say)
+  const sourceLine = id => {
+    const src = inModel.get(id)?.src;
+    if (!Array.isArray(src) || !src.length) return null;
+    const cs = src.map(k => credits.find(c => c.id === k)).filter(Boolean);
+    if (!cs.length) return null;
+    return h('div', { class: 'muted small body-source', 'data-src': src.join(' ') }, t('From: '), ...cs.flatMap((c, i) => [i ? ' + ' : '', c.url ? h('a', { href: c.url, target: '_blank', rel: 'noopener', text: t(c.name) }) : h('span', { text: t(c.name) }), ` (${c.license})`]));
+  };
   let mode = store.get('bodyMode', 'covered');
   const off = new Set(store.get('bodyOff', []));
   let selected = null;
@@ -96,15 +129,21 @@ function draw(box, model, initialView = null) {
   const views = h('div', { class: 'body-views' }, ...VIEW_BTNS.map(([id, text, title]) =>
     h('button', { class: 'btn btn-small', 'data-view': id, title, onclick: () => (id === 'whole' ? viewer?.whole() : viewer?.look(id)) }, text)));
   // (every source the model was made from, each with its licence: BodyParts3D, and Z-Anatomy for what it lacks)
-  const credits = h('div', { class: 'body-credit muted small' }, t('Model: '), ...(meta.credits || [meta.credit || {}]).flatMap(credit => [
-    h('a', { href: credit.url, target: '_blank', rel: 'noopener', text: credit.name || 'BodyParts3D' }), ` © ${credit.by || ''}, `,
-    h('a', { href: credit.licenseUrl, target: '_blank', rel: 'noopener', text: credit.license || 'CC BY 4.0' }), '. ', t(credit.changes || ''), ' ']));
+  const link = (url, text) => (url ? h('a', { href: url, target: '_blank', rel: 'noopener', text }) : h('span', { text }));
+  const creditLine = h('div', { class: 'body-credit muted small' }, t('Model: '), ...credits.flatMap(credit => [
+    link(credit.url, t(credit.name || 'BodyParts3D')), ` © ${credit.by || ''}, `,
+    link(credit.licenseUrl, credit.license || 'CC BY 4.0'), '. ', t(credit.changes || ''), ' ']));
+  // which body: the switch shows when both are built
+  const which = model.have?.male && model.have?.female ? h('div', { class: 'seg seg-small body-which', role: 'group', 'aria-label': t('Which body') },
+    ...[['male', t('Male')], ['female', t('Female')]].map(([b, label]) => h('button', { class: model.body === b ? 'on' : '', 'data-body': b, 'aria-pressed': String(model.body === b),
+      title: b === 'female' ? t('A woman’s body (HuBMAP); what its source lacks is fitted from the male body and marked ≈') : t('A man’s body (BodyParts3D, with Z-Anatomy’s lymph nodes and nerves)'),
+      onclick: () => { if (model.body === b) return; store.set('bodyWhich', b); open(box, V?.ref || null); } }, label))) : null;
   const viewBar = h('div', { class: 'body-viewbar', hidden: true });
   box.replaceChildren(h('div', { class: 'sheet body-sheet' },
-    h('div', { class: 'actions body-bar' }, modeSeg, views,
+    h('div', { class: 'actions body-bar' }, which, modeSeg, views,
       h('span', { class: 'chip body-exp', title: t('An experiment (you asked for it, #248): it may change or go. What you think of it is the evidence: System → Change the app.') }, t('experiment')),
       h('span', { class: 'muted small body-hint', text: matchMedia('(pointer: coarse)').matches ? t('drag to turn · pinch to zoom · two fingers to move') : t('drag to turn · scroll to zoom · right-drag to move · click an organ') })),
-    viewBar, h('div', { class: 'body-main' }, stage, card, side), credits));
+    viewBar, h('div', { class: 'body-main' }, stage, card, side), creditLine));
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   let failed = null;
@@ -139,7 +178,11 @@ function draw(box, model, initialView = null) {
     modeSeg.replaceChildren(...[['covered', t('Covered in lessons')], ['all', t('Everything')]].map(([m, label]) =>
       h('button', { class: !V && mode === m ? 'on' : '', 'data-mode': m, 'aria-pressed': String(!V && mode === m), title: m === 'covered' ? t('Only the organs your lessons have covered') : t('Every organ in the model; those not covered yet in pale grey'),
         onclick: () => { mode = m; store.set('bodyMode', m); if (V) setView(null); else { list(); apply(); } } }, label)));
-    side.replaceChildren(viewsBox(), h('div', { class: 'body-sum muted small', text: tn(n, '{n} organ covered in your lessons', '{n} organs covered in your lessons') + ' · ' + t('{n} in the model', { n: organs.filter(o => !o.context).length }) }));
+    // what the other body has and this one lacks (the female's source has no nerves or lymph nodes): said, not hidden
+    const absent = ORGANS.filter(o => !inModel.has(o.id) && !o.context && (!o.sex || o.sex === model.body));
+    side.replaceChildren(viewsBox(), h('div', { class: 'body-sum muted small', text: tn(n, '{n} organ covered in your lessons', '{n} organs covered in your lessons') + ' · ' + t('{n} in the model', { n: organs.filter(o => !o.context).length }) }),
+      absent.length ? h('details', { class: 'body-absent muted small' }, h('summary', { text: t('Not in this body: {n}', { n: absent.length }) }),
+        h('p', { text: absent.map(o => label(o)).join(', ') + '. ' + (model.body === 'female' ? t('Her source has none of these, and they are not fitted from the male body: switch to it to see them.') : t('Its sources have none of these; the other body may.')) })) : null);
     for (const sys of SYSTEMS) {
       const mine = organs.filter(o => o.system === sys.id || (o.systems || []).includes(sys.id));
       if (!mine.length) continue;
@@ -157,7 +200,7 @@ function draw(box, model, initialView = null) {
           const c = cov[o.id], name = label(o);
           return h('button', { class: 'body-organ' + ((V ? look(o) !== 'fog' : c?.covered) || o.context ? '' : ' fog') + (selected === o.id ? ' on' : ''), 'data-organ': o.id, title: c?.covered ? name : t('{name}: not in your lessons yet', { name }),
             onclick: () => select(selected === o.id ? null : o.id, { frame: true }) },
-          h('span', { class: 'body-sw small', style: { background: colorOf(o) } }), h('span', { class: 'body-organ-name', text: name }), o.approx ? h('span', { class: 'body-approx', title: o.approx === 'z-anatomy' ? t('from another model, approximate') : t('drawn here, approximate'), text: '≈' }) : null);
+          h('span', { class: 'body-sw small', style: { background: colorOf(o) } }), h('span', { class: 'body-organ-name', text: name }), approxOf(o) ? h('span', { class: 'body-approx', title: approxLabel(approxOf(o)), text: '≈' }) : null);
         }))));
     }
   }
@@ -234,7 +277,8 @@ function draw(box, model, initialView = null) {
       term ? h('div', { class: 'body-def' }, lk(term, 'chip chip-btn body-term'), rich(term.short, 'hl-scope')) : h('p', { class: 'muted small body-def', text: c?.covered ? t('Covered in your lessons through the terms below.') : t('Not in your lessons yet.') }),
       c?.terms.length > 1 || c?.related.length ? h('div', { class: 'chips body-terms' }, h('span', { class: 'muted small', text: term ? t('Also in your glossary:') : t('In your glossary:') }), ...c.terms.slice(1).concat(c.related).map(e => lk(e))) : null,
       skills.length ? h('div', { class: 'chips body-skills' }, ...skills) : null,
-      o.approx ? h('details', { class: 'muted small body-approx-note' }, h('summary', { text: o.approx === 'z-anatomy' ? t('Approximate: from another model, moved into this one') : t('Approximate: drawn here, not from the model') }), h('p', { text: t(APPROX[o.approx] || '') })) : null,
+      sourceLine(id),
+      approxOf(o) ? h('details', { class: 'muted small body-approx-note' }, h('summary', { text: approxSummary(approxOf(o)) }), h('p', { text: t(APPROX[approxOf(o)] || '') })) : null,
       h('div', { class: 'body-card-acts' }, term ? navLink(hrefTo('wiki', 'term', term.term), { class: 'btn btn-small', 'data-act': 'page', onclick: () => go('wiki', 'term', term.term) }, icon('book'), t('Open its page')) : null,
         soloBtn, h('button', { class: 'btn btn-small', 'data-act': 'frame', title: t('Turn and zoom to it'), onclick: () => v?.look(id) }, icon('search'), t('Zoom to it')))].filter(Boolean));
     card.hidden = false;

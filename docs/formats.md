@@ -893,7 +893,12 @@ cranial nerves and the nerves of the trunk and limbs) from Z-Anatomy (CC BY-SA 4
 Blender file by `components/body/server/blend.js`, placed in BodyParts3D's body by `components/body/server/zanatomy.js`
 (with the landmarks of `zanatomy-warp.json`, which `zanatomy-warp.js` derives) and kept under its skin
 (`settle.js`). Those organs are marked approximate, and `body.json`'s `credits` lists each source with
-its licence and what was changed (the page shows them under the picture).
+its licence and what was changed (the page shows them under the picture). A second body, a woman's,
+is built next to it as `female.json`/`.bin` from HuBMAP's reference organs (CC BY 4.0;
+`components/body/server/hubmap.js`, `glb.js`), with what that source lacks carried over from the male
+body (`fit.js`). In both, each organ's entry has `src` (the ids of the `credits` it comes from:
+`bodyparts3d`, `z-anatomy`, `hubmap`, `here` for drawn by this app) and `approx` (how it was made, when
+not taken as it is: the keys of `APPROX` in `components/body/web/anatomy.js`).
 
 ### tags.json (optional)
 
