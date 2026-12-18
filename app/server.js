@@ -31,7 +31,7 @@ function broadcast(ev) {
 
 // ---------- tutor status ----------
 // phase: listening | thinking | handoff (old tutor wrapping up / new one booting) | starting | offline
-const phoneTold = new Map();   // topic -> when the tutor was last told the app was opened on the phone
+const phoneTold = new Map();   // topic -> { at, session }: when which tutor was last told the app was opened on the phone
 const status = { phase: 'offline', queued: 0, inbox: [], stalled: [], pickedAt: 0, tutorAt: 0, context: null, health: null, launcher: false, kind: null };
 let ctxAt = 0, ctxFor = null, lastSent = '';
 // The status light (app/sysstats.js tutorHealth): whether a fresh tutor would be sensible, and why.
@@ -491,17 +491,18 @@ const routes = {
     if (b.mark) return { told: false, marked, why: 'only the mark' };
     // (retry: nobody heard it, so the app may say it again the next time it comes to the front)
     const now = Date.now(), why = (w, retry = false) => (log(`phone-open ${b.topic}: ${w}`), { told: false, marked, why: w, retry });
-    if (now - (phoneTold.get(b.topic) || 0) < 3600e3) return why('told less than an hour ago');
-    const sess = T.readSession();
+    const sess = T.readSession(), told = phoneTold.get(b.topic);
+    // once an hour to a tutor: a fresh one (a handoff since) hasn't heard it and can still use it
+    if (told && told.session === sess?.id && now - told.at < 3600e3) return why('told less than an hour ago');
     // (another topic's tutor would read a notice of this one as a topic switch)
     if (!sess || sess.topic !== b.topic) return why('the tutor is on another topic, or none', true);
     if (!T.listeners().some(l => !l.session || l.session === sess.id)) return why('no tutor listening', true);
-    phoneTold.set(b.topic, now);
+    phoneTold.set(b.topic, { at: now, session: sess.id });
     const last = S.journalFiles(b.topic).slice(-2).flatMap(f => S.readJournalFile(b.topic, f)).reverse().find(e => e.role === 'user' && !e.meta && !e.imported);
     if (last?.via === 'phone' && now - Date.parse(last.ts) < 3600e3) return why('their last message came from the phone: the tutor knows');
     S.enqueue(T.phoneOpenEntry(b.topic));
     status.noticeAt = now;   // computeStatus: the tutor preparing for it is not "offline"
-    log(`phone-open ${b.topic}: the tutor is told`);
+    log(`phone-open ${b.topic}: the tutor is told (session ${sess.id})`);
     return { told: true, marked };
   },
   // Back at the computer (web/js/app.js backAtDesk: the first key or click there while the

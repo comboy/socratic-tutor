@@ -8565,8 +8565,27 @@ async function main() {
   // (first of the phone tests: the server tells a topic's tutor once an hour)
   await test('phone: opening the app on a phone tells the listening tutor once (not a message, nothing in the conversation, nothing to reply to); not again on a reload; never from a desktop', async () => {
     const opened = () => fakeLog().filter(l => l.event === 'waited' && /OPENED THE APP ON THE PHONE/.test(l.out));
+    // what the server answered each phone-open of demo (its log): told, or why not (server.js /api/phone-open)
+    const phoneSaid = () => fs.readFileSync(path.join(HOME, 'state/server.log'), 'utf8').split('\n').filter(l => /phone-open demo: /.test(l) && !/ on the phone$/.test(l));
+    const sid = () => JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).id;
+    // The server tells a tutor listening on demo, once an hour a session, and not when the learner's
+    // last message came from the phone. Earlier tests in the suite (a phone in the recaps and the
+    // starred terms tests) could leave either, and this test waited out its clock on a notice the
+    // server had decided not to send (#270): so those are met first.
     await tutorOnDemo();
-    const n0 = opened().length, j0 = journal().length;
+    const lastUser = journal().filter(e => e.role === 'user' && !e.meta && !e.imported).at(-1);
+    if (lastUser?.via === 'phone') {
+      const sent = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Back at the desk: anything?' });
+      await until(() => fakeLog().some(l => l.event === 'replied' && l.id === sent.id), 'a reply at the desk', 60000);
+      await tutorOnDemo();
+    }
+    if (phoneSaid().some(l => l.includes(`the tutor is told (session ${sid()})`))) {
+      const was = sid();
+      await api('/api/handoff', { topic: 'demo', force: true });
+      await until(() => sid() !== was, 'a fresh tutor', 60000);
+      await tutorOnDemo();
+    }
+    let n0 = opened().length, j0 = journal().length;
     await page.nav(`${BASE}/#/demo/learn`, 300);
     await page.eval(`localStorage.removeItem('learn:phoneOpenTold:demo')`);
     // the desktop, a narrow window included: nothing
@@ -8575,8 +8594,20 @@ async function main() {
     assert(opened().length === n0 && journal().length === j0 && !fs.readdirSync(path.join(HOME, 'state/inbox')).some(f => /phone-open/.test(f)), 'a desktop window says nothing about a phone');
     try {
       await page.phone(390, 844);
+      const l0 = phoneSaid().length;
       await page.nav(`${BASE}/#/demo/learn`, 300);
-      const out = (await until(() => opened()[n0], 'wait printed the phone notice')).out;
+      // the server's answer, then the notice through `wait`: events, waited for as long as a busy machine needs
+      let said = await until(() => phoneSaid()[l0], 'the server answered the phone', 60000);
+      // (a tutor between two waits is "nobody heard": the app says it again when it next comes to the front)
+      for (let i = 0; i < 3 && /no tutor listening|another topic/.test(said); i++) {
+        await tutorOnDemo();
+        n0 = opened().length; j0 = journal().length;
+        const l1 = phoneSaid().length;
+        await page.eval(`document.dispatchEvent(new Event('visibilitychange'))`);
+        said = await until(() => phoneSaid()[l1], 'the server answered the phone again', 60000);
+      }
+      assert(/the tutor is told/.test(said), 'the server tells the tutor: ' + said);
+      const out = (await until(() => opened()[n0], 'wait printed the phone notice', 60000)).out;
       assert(/── THE LEARNER OPENED THE APP ON THE PHONE ── Not a message/.test(out) && !/── (ANSWER|ASK|ACTION|PHONE-OPEN) /.test(out) && /\(no reply: /.test(out) && !/\(reply: /.test(out), 'wait: a notice, nothing to reply to: ' + out);
       // thread b closed or open, the tutor is told what fits: never to open b on the desk unasked
       assert(/queued in thread b \(|prepared, not posted: thread b isn't open/.test(out) && !/open b first/.test(out), 'wait: reviews ready without opening b unasked: ' + out);
