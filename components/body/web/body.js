@@ -184,8 +184,8 @@ function draw(box, model, initialView = null) {
     // what the other body has and this one lacks (the female's source has no nerves or lymph nodes): said, not hidden
     const absent = ORGANS.filter(o => !inModel.has(o.id) && !o.context && (!o.sex || o.sex === model.body));
     side.replaceChildren(viewsBox(), h('div', { class: 'body-sum muted small', text: tn(n, '{n} organ covered in your lessons', '{n} organs covered in your lessons') + ' · ' + t('{n} in the model', { n: organs.filter(o => !o.context).length }) }),
-      absent.length ? h('details', { class: 'body-absent muted small' }, h('summary', { text: t('Not in this body: {n}', { n: absent.length }) }),
-        h('p', { text: absent.map(o => label(o)).join(', ') + '. ' + (model.body === 'female' ? t('Her source has none of these, and they are not fitted from the male body: switch to it to see them.') : t('Its sources have none of these; the other body may.')) })) : null);
+      ...(absent.length ? [h('details', { class: 'body-absent muted small' }, h('summary', { text: t('Not in this body: {n}', { n: absent.length }) }),
+        h('p', { text: absent.map(o => label(o)).join(', ') + '. ' + (model.body === 'female' ? t('Her source has none of these, and they are not fitted from the male body: switch to it to see them.') : t('Its sources have none of these; the other body may.')) }))] : []));
     for (const sys of SYSTEMS) {
       const mine = organs.filter(o => o.system === sys.id || (o.systems || []).includes(sys.id));
       if (!mine.length) continue;

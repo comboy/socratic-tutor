@@ -286,7 +286,11 @@ function read(zip, want) { return BL.objects(BL.parse(blendOf(zip)), { want }); 
 
 // The organs' meshes from Z-Anatomy: Map(organ id -> mesh), or null when there is no source.
 //   organs: ORGANS entries with `za`; from: SOURCE, a file or a folder; log
-async function build(organs, { from = SOURCE, log = () => {}, skin = null } = {}) {
+// brain: this body's own thalamus and hippocampus (one mesh), which the deep parts of the brain taken
+// from Z-Anatomy (`za.brain`) are laid by: Z-Anatomy's brain is BodyParts3D's own parts, and its
+// thalamus and hippocampus, placed like everything else, land 9 mm from ours; the shift between the
+// two pairs carries the caudate, putamen, pallidum, amygdala and corpus callosum (#268)
+async function build(organs, { from = SOURCE, log = () => {}, skin = null, brain = null } = {}) {
   const want = organs.filter(o => o.za);
   if (!want.length) return new Map();
   let zip = await getZip(from, log);
@@ -294,9 +298,10 @@ async function build(organs, { from = SOURCE, log = () => {}, skin = null } = {}
   const objs = read(zip, r => want.some(o => r.collections.some(c => o.za.in.test(c))));
   zip = null;   // (the 87 MB zip and the 307 MB file are not needed past here: what is placed below is the objects' own copies)
   const pathOf = pathsOf(objs);
-  const out = new Map(), count = new Map(), keep = skin ? { I: S.index(skin), moved: 0 } : null;
+  const out = new Map(), count = new Map(), keep = skin ? { I: S.index(skin), moved: 0 } : null, theirs = [];
   for (const rec of objs) {
     const p = pathOf(rec);
+    if (rec.type === 'mesh' && /^(Thalamus|Hippocampus)\.[lr]$/.test(rec.name)) theirs.push(meshOf(rec));
     const o = want.find(o => rec.collections.some(c => o.za.in.test(c)) && (!o.za.path || o.za.path.test(p)) && !(o.za.not && o.za.not.test(p)) && (!o.za.type || o.za.type === rec.type));
     if (!o) continue;
     let mesh = rec.type === 'mesh' ? meshOf(rec, keep) : tubesOf(rec, { keep });
@@ -304,6 +309,17 @@ async function build(organs, { from = SOURCE, log = () => {}, skin = null } = {}
     if (!mesh || !mesh.tri.length) continue;
     (out.get(o.id) || out.set(o.id, []).get(o.id)).push(mesh);
     count.set(o.id, (count.get(o.id) || 0) + 1);
+  }
+  // the deep parts of the brain: by the shift that lays Z-Anatomy's thalamus and hippocampus on this body's
+  const brainy = organs.filter(o => o.za?.brain && out.has(o.id));
+  if (brainy.length) {
+    if (!brain || theirs.length < 2) { for (const o of brainy) out.delete(o.id); log('  (no thalamus and hippocampus to lay the deep parts of the brain by: left out)'); }
+    else {
+      const centre = m => { const c = [0, 0, 0], P = m.pos; for (let i = 0; i < P.length; i += 3) for (let k = 0; k < 3; k++) c[k] += P[i + k] / (P.length / 3); return c; };
+      const a = centre(merge(theirs)), b = centre(brain), d = b.map((v, k) => v - a[k]);
+      for (const o of brainy) for (const m of out.get(o.id)) for (let i = 0; i < m.pos.length; i++) m.pos[i] += d[i % 3];
+      log(`  (the deep parts of the brain moved ${Math.hypot(...d).toFixed(1)} mm, Z-Anatomy's thalamus and hippocampus onto this body's)`);
+    }
   }
   const res = new Map();
   for (const [id, ms] of out) { res.set(id, merge(ms)); log(`  ${id}: ${count.get(id)} objects from Z-Anatomy`); }

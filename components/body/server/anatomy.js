@@ -448,7 +448,8 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
     // what BodyParts3D lacks (lymph nodes, nerves), from Z-Anatomy, kept inside this body's skin:
     // components/body/server/zanatomy.js. A local source folder holds its zip next to BodyParts3D's, or not
     // (then they are left out).
-    const za = await zanatomy(C.ORGANS, from, log, keep.skin);
+    const brainRef = ['thalamus', 'hippocampus'].map(id => him.organs.get(id)).filter(Boolean);
+    const za = await zanatomy(C.ORGANS, from, log, keep.skin, brainRef.length === 2 ? merge(brainRef) : null);
     for (const o of C.ORGANS.filter(o => o.za && za?.has(o.id))) {
       const mesh = za.get(o.id), before = mesh.tri.length / 3;
       organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: ['z-anatomy'], mesh: simplify(mesh, budgetOf(o)) });
@@ -514,10 +515,10 @@ async function female({ from, log, force, him }) {
   const credits = [HB.CREDIT, ...(organs.some(o => o.src.includes('bodyparts3d')) ? [CREDIT] : []), ...(organs.some(o => o.src.includes('here')) ? [HERE] : [])];
   return save('female', organs, { built: new Date().toISOString(), body: 'female', source: { file: her.file, version: her.version, fitted: 'BodyParts3D 4.0' }, credit: HB.CREDIT, credits }, { force, log });
 }
-async function zanatomy(ORGANS, from, log, skin) {
+async function zanatomy(ORGANS, from, log, skin, brain) {
   if (!ORGANS.some(o => o.za)) return null;
   try {
-    const za = await ZA.build(ORGANS, { from: isLocal(from) ? from : ZA.SOURCE, log, skin });
+    const za = await ZA.build(ORGANS, { from: isLocal(from) ? from : ZA.SOURCE, log, skin, brain });
     if (!za) log('  (no Z-Anatomy in the source folder: the lymph nodes and nerves are left out)');
     return za;
   } catch (e) { log(`  (Z-Anatomy could not be read, the lymph nodes and nerves are left out: ${e.message})`); return null; }

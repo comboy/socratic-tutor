@@ -21,7 +21,7 @@ body; the credit line under the picture names every source.
 | Source (`src`) | Licence | What it gives |
 |---|---|---|
 | BodyParts3D 4.0, DBCLS, Japan (`bodyparts3d`) | CC BY 4.0 | the male body: its organs, skeleton, brain, vessels, skin; the lungs from its release 3.0 (moved in, approximate) |
-| Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves (moved in, approximate) |
+| Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves, and the brain's caudate, putamen, pallidum, amygdala and corpus callosum (moved in, approximate) |
 | HuBMAP Human Reference Atlas, female v1.8, Browne and Schlehlein (`hubmap`) | CC BY 4.0 | the female body: everything not marked otherwise |
 | drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements (approximate) |
 
@@ -33,8 +33,8 @@ anatomy fetch` reads just the parts it needs from the source's zip over HTTP ran
 merges them into organs, simplifies them (`server/simplify.js`, about a million triangles) and
 writes our own binary format into the data home's `cache/anatomy/` (`body.json`, `body.bin`, ~12 MB
 and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid, the spinal
-cord) is drawn from its neighbours, and the lymph nodes, tonsils and nerves come from Z-Anatomy
-(`server/zanatomy.js`), all marked approximate.
+cord) is drawn from its neighbours, and the lymph nodes, tonsils, nerves and deep parts of the
+brain come from Z-Anatomy (`server/zanatomy.js`), all marked approximate.
 
 ### The female body
 
@@ -87,9 +87,11 @@ nodes, the nerves apart from the spinal cord and the optic nerves, and the ureth
 
 The male body's brain is BodyParts3D's: the cerebrum (its gyri and white matter), the cerebellum,
 the brainstem, the hypothalamus, the pituitary and pineal glands, and as their own organs the
-thalamus and the hippocampus (its part files for the caudate, putamen, globus pallidus, amygdala
-and corpus callosum are missing from the archive). The female body's is the Allen atlas's, with
-all of these. It was in the model from the start but pale grey until a lesson covers it, and
+thalamus and the hippocampus. Its archive lacks the part files for the caudate, putamen, globus
+pallidus, amygdala and corpus callosum: those come from Z-Anatomy, whose brain is made of
+BodyParts3D's own parts, moved by the shift that lays Z-Anatomy's thalamus and hippocampus on this
+body's (9 mm; `approx` `z-anatomy-brain`). The female body's brain is the Allen atlas's, with all
+of these. It was in the model from the start but pale grey until a lesson covers it, and
 under the skull; the views "The brain, from the left", "The brain cut down the middle" and "The
 deep parts of the brain" show it in one click.
 

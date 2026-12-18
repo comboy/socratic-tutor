@@ -9568,9 +9568,11 @@ async function main() {
         return Buffer.from(`# English name : ${name}\n${v.join('\n')}\n${f.join('\n')}\n`);
       };
       const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
-      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2']]));
+      fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list([['FMA1', 'skin', 'FJ1'], ['FMA2', 'left kidney', 'FJ2'], ['FMA3', 'thalamus', 'FJ3'], ['FMA4', 'hippocampus', 'FJ4']]));
       fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([]));
-      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', box('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', box('Left kidney', [60, -80, 1030], [50, 40, 110])]]));
+      fs.writeFileSync(path.join(src, 'isa_BP3D_4.0_obj_99.zip'), zipOf([['isa_BP3D_4.0_obj_99/FJ1.obj', box('Skin', [0, -100, 850], [600, 400, 1700])], ['isa_BP3D_4.0_obj_99/FJ2.obj', box('Left kidney', [60, -80, 1030], [50, 40, 110])],
+        // (the brain's thalamus and hippocampus: what Z-Anatomy's deep parts of the brain are laid by)
+        ['isa_BP3D_4.0_obj_99/FJ3.obj', box('Left thalamus', [12, -80, 1555], [20, 30, 25])], ['isa_BP3D_4.0_obj_99/FJ4.obj', box('Left hippocampus', [28, -85, 1540], [15, 35, 20])]]));
       fs.writeFileSync(path.join(src, 'BodyParts3D_3.0_obj_99.zip'), zipOf(['FMA7370', 'FMA7371', 'FMA7333', 'FMA7383', 'FMA7337'].map((id, i) => [`BodyParts3D_3.0_obj_99/${id}.obj`, box('lobe', [i < 2 ? 60 : -60, -110, 1200 + 10 * i], [80, 90, 100])])));
       // Z-Anatomy (metres, its own origin): a cluster of two lymph nodes under their group, an object
       // of a collection no organ takes, the vagus as a Bezier curve, and a sympathetic trunk that runs
@@ -9586,6 +9588,10 @@ async function main() {
         { name: '__proto__', type: 'mesh', parent: 'constructor', collections: ['__proto__', 'hasOwnProperty'], ...ball([0, 0.1, 0.9]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
         { name: 'constructor', type: 'empty', collections: ['__proto__'] },
         { name: 'Vagus nerve (X).l', type: 'curve', collections: ['7: Nervous system & Sense organs', 'Cranial nerves'], splines: [{ points: [[[0.02, 0.06, 1.45], [0.02, 0.06, 1.42], [0.02, 0.06, 1.39]], [[0.02, 0.06, 1.30], [0.02, 0.06, 1.27], [0.02, 0.06, 1.24]]], radius: [4, 2] }] },
+        // the deep brain: Z-Anatomy's thalamus and hippocampus (only measured) and a putamen (taken), 9 and 7 mm off this body's
+        { name: 'Thalamus.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.012, 0.009, 1.630]), verts: ball([0.012, 0.009, 1.630]).verts.map(v => v.map((x, k) => x + (v[k] - [0.012, 0.009, 1.630][k]) * 6)), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'Hippocampus.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.028, 0.004, 1.615]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
+        { name: 'Putamen.l', type: 'mesh', collections: ['7: Nervous system & Sense organs'], ...ball([0.026, 0.004, 1.632]), faces: [[0, 3, 2, 1], [4, 5, 6, 7], [0, 1, 5, 4], [2, 3, 7, 6], [1, 2, 6, 5], [3, 0, 4, 7]] },
         { name: 'Sympathetic trunk.l', type: 'curve', collections: ['7: Nervous system & Sense organs'], splines: [{ points: [[[0.03, 0.1, 1.2], [0.03, 0.1, 1.15], [0.1, 0.1, 1.1]], [[0.3, 0.1, 1.1], [0.33, 0.1, 1.1], [0.36, 0.1, 1.1]]], radius: [1, 1] }] },
       ], { dupAddress: true });
       // the reader itself: objects, parents, collections, the curve evaluated; the vertex arrays written at one address told apart by the mesh they follow
@@ -9619,7 +9625,7 @@ async function main() {
       // the zip's own checks: a Startup.blend whose checksum is not the zip's is damaged
       if (zlib.crc32) {
         const z = zipOf([['Z-Anatomy/Startup.blend', blend]]), cd = z.indexOf(Buffer.from([0x50, 0x4b, 0x01, 0x02]));
-        z.writeUInt32LE(z.readUInt32LE(cd + 16) ^ 1, cd + 16);
+        z.writeUInt32LE((z.readUInt32LE(cd + 16) ^ 1) >>> 0, cd + 16);   // (unsigned: a checksum with its top bit set turns negative under ^)
         bad = ''; try { ZA.blendOf(z); } catch (e) { bad = e.message; }
         assert(/damaged/.test(bad), 'a zip entry with the wrong checksum: ' + bad);
       }
@@ -9637,6 +9643,12 @@ async function main() {
       assert(!ids.includes('spinal-nerves') && !ids.includes('lymph-nodes-neck'), 'organs nothing in the file makes: ' + ids);
       assert(meta.credits?.some(c => c.name === 'Z-Anatomy' && c.license === 'CC BY-SA 4.0') && meta.credits.some(c => c.license === 'CC BY 4.0') && meta.source.zanatomy === ZA.COMMIT, 'the credits: ' + JSON.stringify(meta.credits));
       assert(meta.organs.find(o => o.id === 'vagus-nerves').approx === 'z-anatomy', 'marked approximate');
+      // the deep brain: the putamen moved by the shift that lays Z-Anatomy's thalamus and hippocampus (their centre) on this body's
+      const centre = pts => [0, 1, 2].map(k => pts.reduce((t, p) => t + p[k], 0) / pts.length);
+      const placedC = c => centre(ZA.place(ball(c).verts));
+      const theirs = centre([placedC([0.012, 0.009, 1.630]), placedC([0.028, 0.004, 1.615])]), ours = centre([[12, -80, 1555], [28, -85, 1540]]);
+      const pb = meta.organs.find(o => o.id === 'basal-ganglia'), pc = [0, 1, 2].map(k => (pb.box[k] + pb.box[k + 3]) / 2), want2 = placedC([0.026, 0.004, 1.632]).map((v, k) => v + ours[k] - theirs[k]);
+      assert(pb.approx === 'z-anatomy-brain' && pb.src.join() === 'z-anatomy' && Math.hypot(...pc.map((v, k) => v - want2[k])) < 0.6 && /deep parts of the brain moved/.test(out), 'the putamen laid by the thalamus and hippocampus: ' + pc + ' (expected ' + want2 + ')');
       // placed: the nodes' centres where T0 and the warp put them, each grown to a 6 mm ball
       const nb = meta.organs.find(o => o.id === 'lymph-nodes-axillary').box;
       const want = [[0.14, 0.035, 1.31], [0.15, 0.035, 1.30]].map(p => ZA.place([p])[0]);
@@ -9793,7 +9805,9 @@ async function main() {
     assert(new Set(ids).size === ids.length, 'organ ids repeat');
     const pl = (await import('file://' + path.join(CODE, 'components', 'body', 'web', 'i18n', 'pl.js'))).default;
     const za = C.ORGANS.filter(o => o.za);
-    assert(za.length === 10 && za.every(o => o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !(o.approx === 'z-anatomy' && pl[o.name] && o.pl?.length)).map(o => o.id));
+    // (the lymph nodes and nerves, and since #268 the deep parts of the male brain, placed their own way)
+    const zaOk = o => (o.za.brain ? o.approx === 'z-anatomy-brain' : o.approx === 'z-anatomy') && C.APPROX[o.approx] && pl[o.name] && o.pl?.length;
+    assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
   });
 
   if (opt.real) {
