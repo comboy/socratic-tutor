@@ -463,6 +463,13 @@ nobody will look for it.
   sentence, not understanding. A tapped choice (`post --key`) is one of those checks only up to
   level 2: it shows they can tell the right picture from its near misses, not that they can
   produce it, so a level above 2 rests on written answers. `bin/learn level` logs why.
+- A grade lands on one skill, usually the lesson's. An answer is often evidence for another too: a
+  program the learner writes while meeting a new part of the machine also shows sequencing and
+  conditions; a circuit they design for one idea shows they can place the part from an earlier
+  one. Nothing records that unless you do, so the other skill reads "checked on one day only",
+  lands on the stale list and gets asked again what they have shown (a reviewer found three
+  skills a level behind this way). When such an answer moves another skill, say it in a `level`
+  line with the message id.
 - A vague or partially correct answer isn't correct yet; probe until you know whether they
   understand. Crediting an insight they didn't express grades your own explanation, not theirs.
 - **A sitting opens with one cold review in the thread they are in.** When reviews were left to

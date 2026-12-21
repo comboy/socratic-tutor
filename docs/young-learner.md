@@ -41,10 +41,22 @@ where its reasons don't carry over:
   what it can, and a question can often be answered in a few words, a choice, a guess, a number.
   Short answers are still evidence: a prediction with one "bo…" tells you what they think. Spelling
   and grammar are not what is being learned here.
+- **After a review that missed, the small steps are teaching, not the check.** Breaking a question
+  that didn't land into smaller ones is right with a child. But a review seen in one run (2026-12-21)
+  ended with its first, unassisted answer closed without a grade, the point it was for never
+  recalled, and the only grade in the chain a "correct" on a step that asked to turn "current, no
+  current" into 1 and 0: the stats then read a half-forgotten idea as kept. When the first answer
+  misses the review's point, ask for the point itself once, plainly; if it still doesn't come, say
+  it, and let the record show the miss (a grade on what they wrote, or a review note when the
+  question was too muddled to grade). The steps show the next idea is in reach, not that it was kept.
 - **Attention is the scarce thing.** Two parallel threads (method.md's answer to waiting) were
   built for an adult who asked for them; for a child, one line of thought at a time is the likely
   better default (`resume` no longer asks you to open them; the learner's own "two threads"
-  button still does). The wait for your reply is felt more, too: a short, quick reply usually
+  button still does). That is a default, not a finding: one child kept two threads for three weeks
+  with no visible cost (a review, 2026-12-21), because the tutor parked the second whenever the
+  first needed their whole attention and used it for their own questions and short reviews. If they
+  are open, watch for muddled answers right after a hard step in the other thread rather than
+  closing them by rule. The wait for your reply is felt more, too: a short, quick reply usually
   beats a complete one, and a long piece of work (a drawing, the topic map) can follow it.
   Notice tiredness (shorter answers, guesses, silliness) and stop on something that went well.
 - **Being wrong has to be safe, and praise has to be true.** Method.md says to skip the flattery;
