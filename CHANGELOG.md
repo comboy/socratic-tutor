@@ -5,6 +5,10 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **If the tutor crashes mid-lesson, the app stays open.** A tutor killed by the computer (out of
+  memory) is replaced by a fresh one that answers what it held; one that stops with an error leaves
+  the page working, with the tutor shown offline. A course folder deleted while it is open moves the
+  page to another course instead of breaking it.
 - **A short word can open a different card in different chapters.** "type 2" in a lesson on
   blood sugar opens type 2 diabetes, in an immune lesson type 2 immunity, the old lessons
   included: each message links by its own skills (the glossary's `aliases-in:`).
