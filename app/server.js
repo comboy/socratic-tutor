@@ -732,10 +732,16 @@ function watch() {
   const throttle = (key, fn, ms) => { if (!timers.has(key)) timers.set(key, setTimeout(() => { timers.delete(key); fn(); }, ms)); };
   // topics/<slug>/<file> and one folder level below (journal/, media/, terms/, pages/)
   // (not uploads/: the learner's files change nothing the browsers show, and a folder of photos is a lot to stat every 2 s)
+  // A topic that appears whole (`bin/learn new`, a folder copied or restored) is a topic from its
+  // first event on, so "not a topic" below never fired for it: open pages kept their old topic
+  // list, and a link or address to it led to another topic until a reload. Each slug not listed
+  // before says so once.
+  let listed = new Set(S.listTopics());
   watchTree(S.TOPICS, () => walk(S.TOPICS, 3, r => r.split(path.sep)[1] === 'uploads'), rel => {
     const parts = rel.split(path.sep);
-    const slug = parts[0];
-    if (!slug || !S.listTopics().includes(slug)) { debounce('topics', () => broadcast({ type: 'topics' })); return; }
+    const slug = parts[0], now = S.listTopics();
+    if (!slug || !now.includes(slug) || !listed.has(slug)) { listed = new Set(now); debounce('topics', () => broadcast({ type: 'topics' })); }
+    if (!slug || !now.includes(slug)) return;
     if (parts[1] === 'journal') debounce('j:' + slug, () => rescanJournal(slug));
     else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => broadcast({ type: 'topic', topic: slug, part: parts[1] }));
   });

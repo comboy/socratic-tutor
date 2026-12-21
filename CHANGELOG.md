@@ -8,6 +8,8 @@ history has the details.
 - **A short word can open a different card in different chapters.** "type 2" in a lesson on
   blood sugar opens type 2 diabetes, in an immune lesson type 2 immunity, the old lessons
   included: each message links by its own skills (the glossary's `aliases-in:`).
+- **A course made outside the page shows in the course menu without a reload,** and a link to it
+  opens it (before, the page went to another course until you reloaded it).
 
 ## 14–20 December 2026
 

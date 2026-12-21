@@ -7295,6 +7295,25 @@ async function main() {
     }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('a topic that appears whole (bin/learn new, a folder copied in) is in an open page\'s topic list without a reload, and a change of address alone opens it; gone, it leaves the list', async () => {
+    const slug = 'appears', T = path.join(HOME, 'topics', slug);
+    await page.nav(`${BASE}/?load=${Date.now()}#/demo/learn`, 1200);
+    await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === 'demo')`, { timeout: 30000 });
+    const listed = () => page.eval(`import('/js/app.js').then(m => m.app.topics.some(t => t.slug === '${slug}'))`);
+    assert(!(await listed()), 'not there before');
+    try {
+      fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 }).catch(() => { throw new Error('the open page\'s topic list never got the new topic'); });
+      await page.eval(`location.hash = '#/${slug}/learn'`);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === '${slug}')`, { timeout: 30000 });
+    } finally {
+      // (off the topic first: a page on a topic whose folder goes is another matter)
+      await page.eval(`location.hash = '#/demo/learn'`).catch(() => {});
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === 'demo')`, { timeout: 30000 }).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+    }
+    await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 });
+  });
   await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
     const slug = 'qone', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
