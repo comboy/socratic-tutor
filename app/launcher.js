@@ -9,6 +9,7 @@
 'use strict';
 const fs = require('fs');
 const path = require('path');
+const os = require('os');
 const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const S = require('./store');
@@ -103,6 +104,8 @@ async function stop(child) {
 // 2026-12-21: a crashed fake tutor took the test server down, and a real one would have too).
 const CRASH_SIGNALS = new Set(['SIGKILL', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL', 'SIGFPE', 'SIGTRAP', 'SIGSYS']);
 const QUIT_SIGNALS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'SIGPIPE']);
+// a CLI that catches one of those and exits with the shell's code for it (130 for Ctrl+C) quit too
+const QUIT_CODES = new Set([...QUIT_SIGNALS].map(n => 128 + os.constants.signals[n]));
 const SETTLED_MS = () => Number(process.env.LEARN_AGENT_SETTLED_MS) || 30e3;   // (shorter in tests)
 const CRASH_RESTARTS = 3, CRASH_WINDOW_MS = 10 * 60e3;
 
@@ -183,6 +186,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     // (which agent and model, for the divider's tooltip in the thread: the model asked for, or the agent's own default when it says)
     const runs = model || (A.name === 'claude' ? null : A.modelOf?.({}) || null);
     if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}) }]);
+    if (stopping) return;   // a quit that came while a handoff was under way: no new agent to orphan
     const startedAt = Date.now();
     const run = runOnce(A.cmd(), args, agentEnv(env, A));
     current = run.child;
@@ -200,10 +204,16 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
         crashes.push(Date.now());
         console.error(`\nlearn: the agent (${A.cmd()}) was killed (${r.signal}), not quit: a fresh one takes over.`);
         r.handoff = { reason: `the agent was killed (${r.signal})`, force: true };
-      } else if (r.signal ? !QUIT_SIGNALS.has(r.signal) : r.exit) {
+      } else if (r.signal ? !QUIT_SIGNALS.has(r.signal) : r.exit && !QUIT_CODES.has(r.exit)) {
         console.error(`\nlearn: the agent (${A.cmd()}) stopped (${r.signal || 'exit ' + r.exit}). The app stays open in the browser, without a tutor: run \`${bin}\` again to start one.`);
         return shutdown(r.exit || 1, false, { keepServer: true });
       }
+    }
+    // killed by a crash signal within seconds (a fresh tutor out of memory again): no restart loop,
+    // but the app stays open and says so, as for an error later on
+    if (!r.handoff && !stopping && !settled && CRASH_SIGNALS.has(r.signal)) {
+      console.error(`\nlearn: the agent (${A.cmd()}) was killed (${r.signal}) right after starting. The app stays open in the browser, without a tutor: run \`${bin}\` again to start one.`);
+      return shutdown(1, false, { keepServer: true });
     }
     if (!r.handoff) {
       // gone within seconds with an error: it never got going, so say what usually causes that
@@ -226,7 +236,7 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
     // A "Restart now" meanwhile (the popover, the watchdog, a direct POST: handoff.json rewritten
     // with force) ends the wait: it was ignored until the three minutes were up (review, #241).
-    if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null;) {
+    if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null && run.child.signalCode == null;) {
       const now = T.readHandoff();
       if (now?.force) { h = now; break; }
       const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
