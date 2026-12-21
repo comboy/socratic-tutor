@@ -7011,6 +7011,8 @@ async function main() {
       assert(/no message 2026-01-05\.99/.test(run(['note', 'hole', '--topic', 'demo', '--corrects', '2026-01-05.99', 'x']).stderr), 'unknown message refused');
       assert(/a question is the learner's/.test(run(['note', 'question', '--topic', 'demo', '--corrects', m1, 'x']).stderr), 'a question refused');
       assert(JSON.stringify(notes()) === before, 'a refused note wrote something');
+      // the portable pill doesn't carry the tutor's errors as the learner's misconceptions
+      assert(!/FACTCHECK/.test(run(['pill', 'demo']).stdout), 'pill: ' + run(['pill', 'demo']).stdout);
       // resume: first, before the profile, each with what is left; not among the open misconceptions
       r = run(['resume', 'demo']);
       const out = r.stdout, top = out.indexOf('## Put right: 2 errors of the tutor\'s own');

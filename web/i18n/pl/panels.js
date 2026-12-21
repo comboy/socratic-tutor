@@ -273,6 +273,7 @@ export default {
   'Previously recommended': 'Polecane wcześniej',
   'books once on the list and taken off it, kept here in case you still want them': 'książki, które były na liście i z niej zeszły, zostają tu na wypadek, gdybyś nadal chciał(a) je przeczytać',
   'new': 'nowe',
+  "The tutor's own mistakes, to put right": 'Błędy nauczyciela, do poprawienia',
   'added|book': 'dodano',
   'removed|book': 'zdjęto',
   'from|book': 'z działu',
