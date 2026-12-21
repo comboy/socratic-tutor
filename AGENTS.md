@@ -70,8 +70,8 @@ Code and personal data are kept apart so the code can be shared:
   agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
-  files the learner attaches to a message (`uploads.js`),
-  the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
+  files the learner attaches to a message (`uploads.js`), the reading list's archive, so a book
+  taken off the list isn't lost (`readinglist.js`), the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
   app from its remote (`update.js`), access from other machines (`access.js`), personal traces
   before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a message as the
   tutor reads it, drawings folded to a line (`reading.js`: `show`, `recent`, `resume`), a
