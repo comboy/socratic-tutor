@@ -1,6 +1,6 @@
 // What BodyParts3D lacks, from Z-Anatomy: the lymph nodes, the tonsils and the nerves of the body
 // (the vagus, the sympathetic trunks, the spinal and cranial nerves), placed in BodyParts3D's body.
-// Called by app/anatomy.js's build for the organs in web/js/anatomy.js that have a `za` selector.
+// Called by server/anatomy.js's build for the organs in web/anatomy.js that have a `za` selector.
 //
 // The source: Z-Anatomy (Gauthier Kervyn and Marcin Zielinski, CC BY-SA 4.0), a Blender atlas built
 // on BodyParts3D 4.0 with what BodyParts3D lacks added by hand: its one file (a Blender application
@@ -266,7 +266,7 @@ function rotate(v, k, a) {   // Rodrigues
 }
 
 // ---------------------------------------------------------------- selecting: which objects make an organ
-// An organ's `za` (web/js/anatomy.js): { in: regex over the object's collections (any of them),
+// An organ's `za` (web/anatomy.js): { in: regex over the object's collections (any of them),
 // path: regex over its path (its parents' names and its own, joined by " / "), not: regex over the
 // path that keeps an object out }. An object goes to the first organ that takes it, like a part.
 function pathsOf(objs) {

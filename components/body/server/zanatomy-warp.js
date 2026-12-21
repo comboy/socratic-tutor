@@ -3,7 +3,7 @@
 //
 //   node components/body/server/zanatomy-warp.js <folder of BodyParts3D 4.0 OBJ parts and its two parts lists> <Z-Anatomy.zip>
 //
-// (the parts: every bone, organ and vessel the two models share; app/anatomy.js's opener/zipRead get
+// (the parts: every bone, organ and vessel the two models share; server/anatomy.js's opener/zipRead get
 // them from the archive.) It writes components/body/server/zanatomy-warp.json:
 //   sigma, landmarks: [x, y, z, dx, dy, dz]: in Z-Anatomy's frame after T0 (mm), how far ours lies:
 //     bones and organs both have, by name (area-weighted centres; long ones in three pieces), and
