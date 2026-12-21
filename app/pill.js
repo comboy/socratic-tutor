@@ -76,7 +76,7 @@ function pill(slug) {
 
   // open misconceptions: corrected once, not yet re-checked, so they may still hold (not the tutor's own errors
   // waiting to be put right, #14: those say nothing about the learner across topics)
-  const mis = S.readNotes(slug).items.filter(n => n.status === 'open' && n.kind === 'misconception' && !n.corrects?.length).map(n => gist(n.text)).filter(Boolean).map(m => m[0].toUpperCase() + m.slice(1));
+  const mis = S.readNotes(slug).items.filter(n => n.status === 'open' && n.kind === 'misconception' && !S.isPutRight(n)).map(n => gist(n.text)).filter(Boolean).map(m => m[0].toUpperCase() + m.slice(1));
   if (mis.length) out.push(`**${W ? W.corrected : 'Recently corrected, may not have stuck yet:'}**`, '', ...mis.slice(-MAX_CORRECTED).map(m => `- ${m}`), '');
 
   const prof = S.readText(path.join(S.LEARNER, 'profile.md'), '');

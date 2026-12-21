@@ -7013,6 +7013,15 @@ async function main() {
       assert(JSON.stringify(notes()) === before, 'a refused note wrote something');
       // the portable pill doesn't carry the tutor's errors as the learner's misconceptions
       assert(!/FACTCHECK/.test(run(['pill', 'demo']).stdout), 'pill: ' + run(['pill', 'demo']).stdout);
+      // to be said in a lesson only (no one message holds it): a put-right note too, not in the pill either; a review note can't be one
+      r = run(['note', 'misconception', '--topic', 'demo', '--in-lesson', 'FACTCHECK-C: said wrong across a lesson']);
+      const c = r.stdout.match(/added (n\d+)/)?.[1];
+      assert(c && !/FACTCHECK/.test(run(['pill', 'demo']).stdout), 'in-lesson only, pill: ' + run(['pill', 'demo']).stdout);
+      assert(run(['note', 'done', c, '--topic', 'demo', 'said']).status === 0, 'c closed');
+      const rev = run(['note', 'review', '--topic', 'demo', '--corrects', m1, 'x']);
+      assert(rev.status !== 0 && /not for a review note/.test(rev.stderr), rev.stderr);
+      const oldRev = notes().find(x => x.kind === 'review' && x.status === 'open');
+      if (oldRev) assert(/not for a review note/.test(run(['note', 'update', oldRev.id, '--topic', 'demo', '--corrects', m1]).stderr), 'update of a review refused');
       // resume: first, before the profile, each with what is left; not among the open misconceptions
       r = run(['resume', 'demo']);
       const out = r.stdout, top = out.indexOf('## Put right: 2 errors of the tutor\'s own');
@@ -7026,6 +7035,11 @@ async function main() {
       assert(r.status === 0 && new RegExp(`note ${a}: ${m1.replace('.', '\\.')} is put right; still to put right in place: ${m2.replace('.', '\\.')}\\.`).test(r.stdout), r.stderr + r.stdout);
       assert(note(a).status === 'open' && note(a).corrected.join() === m1, JSON.stringify(note(a)));
       assert(new RegExp(`  ${a} \\[1\\.1\\] in place: msg:${m2.replace('.', '\\.')} · done in place: msg:${m1.replace('.', '\\.')}`).test(run(['resume', 'demo']).stdout), 'resume says what is left');
+      // narrowed by hand to what is put right already: nothing left, so it closes there (post could never close it)
+      const narrow = run(['note', 'misconception', '--topic', 'demo', '--corrects', `${m1},${m2}`, 'FACTCHECK-D: narrowed']).stdout.match(/added (n\d+)/)?.[1];
+      fix(m1);
+      r = run(['note', 'update', narrow, '--topic', 'demo', '--corrects', `=${m1}`]);
+      assert(r.status === 0 && note(narrow).status === 'done', r.stderr + JSON.stringify(note(narrow)));
       // the last: closed, with what put it right
       r = fix(m2);
       assert(r.status === 0 && new RegExp(`note ${a}: .* every message it names: closed it`).test(r.stdout), r.stdout);

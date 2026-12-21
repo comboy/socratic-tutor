@@ -326,10 +326,10 @@ async function you(el) {
     h('span', { class: 'group-note', text: t('kept so nothing gets lost, without derailing the lesson') })]));
   // the tutor's own errors found after the lesson (a note naming the messages to put right, #14): said as the
   // tutor's, not under the learner's misconceptions, which a child reads as theirs
-  const fix = open.filter(n => n.corrects?.length);
+  const putRight = n => !!(n.corrects?.length || n.inLesson), fix = open.filter(putRight);   // (app/store.js isPutRight)
   if (fix.length) s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: t("The tutor's own mistakes, to put right") }), h('div', { class: 'notes-list' }, ...fix.map(noteRow))));
   for (const k of Object.keys(NOTE_KIND)) {
-    const items = open.filter(n => n.kind === k && !n.corrects?.length);
+    const items = open.filter(n => n.kind === k && !putRight(n));
     if (!items.length) continue;
     s0.append(h('div', { class: 'notes-sec' }, h('div', { class: 'gl-letter', text: { review: t('To re-test (spaced review)'), hole: t('Possible gaps (probed when relevant)'), parked: t('Put off for later'), misconception: t('Misconceptions being worked on') }[k] }),
       h('div', { class: 'notes-list' }, ...items.map(noteRow))));

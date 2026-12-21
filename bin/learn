@@ -1553,6 +1553,8 @@ const readyQuestions = topic => S.ASKED.questions(S.loadTopicMeta(topic), S.read
 const readyLine = (meta, q) => `${q.note.id} the learner asked on ${askedOn(q.note)}${q.note.ref ? ` (msg:${q.note.ref})` : ''}: "${quote(q.note.text, 160)}". It needs ${blockList(meta, q)}: ${q.total > 1 ? 'all' : 'that is'} in place now. Answer it properly when it fits, then \`bin/learn note done ${q.note.id} --by <msg id> "…"\`.`;
 
 // what a put-right note asks of the tutor, in a line (note add/update; resume says the same in its section)
+// a review note is a re-test on a date: put right, it would close and the re-test with it (and leave the review list)
+const REVIEW_NOT_PUT_RIGHT = '--corrects and --in-lesson are not for a review note: putting the message right would close it, and its re-test with it. Note the error apart (`note misconception --corrects <msg>`) and keep the review';
 const fixHow = n => `  put right: \`resume\` lists it first, under "Put right".${n.corrects?.length ? ` Each message: \`bin/learn show <id> --raw\`, change what is wrong, \`bin/learn post --corrects <id> --note "…"\`, which records it here${n.inLesson ? '' : ' and closes the note after the last one'}.` : ''}${n.inLesson ? ` Said in a lesson too: close it with \`bin/learn note done ${n.id} --by <msg>\` once said.` : ''}`;
 
 commands.note = () => {
@@ -1625,7 +1627,8 @@ commands.note = () => {
     const kind = f.kind || cur.kind;
     if (!S.NOTE_KINDS.includes(kind)) die(`note kind must be one of ${S.NOTE_KINDS.join('|')}`);
     if (kind !== 'question' && ['needs', 'short', 'answer', 'remark', 'by'].some(k => f[k] != null)) die(`--needs, --short, --answer, --remark and --by are for a question; ${id} is a ${kind} note (--kind question makes it one)`);
-    if (kind === 'question' && (f.corrects || f['in-lesson'] || cur.corrects || cur.inLesson)) die('--corrects and --in-lesson are for an error of the tutor\'s own, to put right; a question is the learner\'s');
+    if (kind === 'question' && (f.corrects || f['in-lesson'] || cur.corrects?.length || cur.inLesson)) die('--corrects and --in-lesson are for an error of the tutor\'s own, to put right; a question is the learner\'s');
+    if (kind === 'review' && (f.corrects || f['in-lesson'] || cur.corrects?.length || cur.inLesson)) die(REVIEW_NOT_PUT_RIGHT);
     const merge = (was, v, what) => { const repl = [].concat(v).some(x => String(x).startsWith('=')); const ids = msgs([].concat(v).map(x => String(x).replace(/^=/, '')), what); return repl ? ids : [...new Set([...was, ...ids])]; };
     const ch = {};
     if (f.needs != null) ch.needs = /^(none|-)?$/.test(f.needs.trim()) ? [] : list(f.needs).map(skillRef);
@@ -1646,12 +1649,18 @@ commands.note = () => {
     const newText = (f.text ?? text.join(' ')).trim();
     if (newText) ch.text = newText;
     if (!Object.keys(ch).length) die('nothing to change (see: bin/learn help)');
-    const it = S.updateNote(topic, id, n => { Object.assign(n, ch); if (ch.refs && !ch.refs.length) n.ref = null; });
+    const it = S.updateNote(topic, id, n => {
+      Object.assign(n, ch); if (ch.refs && !ch.refs.length) n.ref = null;
+      // a list narrowed to messages put right already leaves nothing for post --corrects to close it with
+      if (ch.corrects && n.status === 'open' && !n.inLesson && n.corrects.length && n.corrects.every(x => (n.corrected || []).includes(x)))
+        Object.assign(n, { status: 'done', closed: S.localDate(), outcome: `put right in place: ${n.corrects.join(', ')}` });
+    });
     console.log('updated ' + show(it));
     if ((ch.corrects?.length || ch.inLesson) && S.isPutRight(it)) console.log(fixHow(it));
   } else {
     if (!S.NOTE_KINDS.includes(sub)) die(`note kind must be one of ${S.NOTE_KINDS.join('|')} (or: note done|update|show|list|questions)`);
     if (sub !== 'question' && ['needs', 'short', 'answer', 'remark', 'by'].some(k => f[k] != null)) die('--needs, --short, --answer, --remark and --by are for `note question` (the learner\'s own question, kept until it is answered properly)');
+    if (sub === 'review' && (f.corrects || f['in-lesson'])) die(REVIEW_NOT_PUT_RIGHT);
     if (sub === 'question' && (f.corrects || f['in-lesson'])) die('--corrects and --in-lesson are for an error of the tutor\'s own, to put right (e.g. `note misconception --corrects <msg>`); a question is the learner\'s');
     if (f.skill) f.skill = skillRef(f.skill);
     const refs = msgs(f.ref, 'where it was asked');
