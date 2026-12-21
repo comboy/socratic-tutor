@@ -132,11 +132,14 @@ Still open, most worth doing first:
   run the tutor's commands and the server from the last commit (a `git worktree` of HEAD that the
   launcher updates when a commit passes `node --check`, or when the tests pass), so only finished
   work reaches a lesson. It changes how developers see their change live, so it needs a decision.
-- **An agent that crashes takes everything down.** When the agent process exits, the launcher
-  exits too and stops the server it started: the browser says "No connection". Restarting the
-  agent after a crash (non-zero exit after it ran for a while) would be the same recovery as the
-  watchdog's; not done because an exit the learner asked for (quitting the agent in its
-  terminal) may also be non-zero, and that needs checking per agent.
+- **An agent that exits with an error code is not restarted.** Since 2026-12-21 (feedback #16)
+  the launcher reads how the agent ended (`app/launcher.js`, CRASH_SIGNALS): killed by a signal
+  nobody here sends to end it (the out-of-memory killer's SIGKILL, a segfault) after it ran a
+  while, a fresh tutor takes over, up to three times in ten minutes; an exit with an error code
+  ends `bin/learn` but leaves the server up, so the page says "tutor offline" instead of "No
+  connection". Restarting on an error code too would be the watchdog's recovery; not done because
+  an exit the learner asked for (quitting the agent in its terminal) may also be non-zero, and
+  that needs checking per agent.
 - **The watchdog reads "idle" from the transcript.** A single foreground command that runs for
   more than five minutes with no `wait` armed, while a message waits, looks idle and gets the
   tutor replaced. That is the price of not leaving the learner waiting on a dead session; if it

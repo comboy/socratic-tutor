@@ -605,7 +605,8 @@ async function handle(req, res) {
       return;
     }
     const m = p.match(/^\/api\/topic\/([a-z0-9-]+)$/);
-    if (m && req.method === 'GET') return send(res, 200, topicPayload(m[1]));
+    // (a topic deleted while a page had it open: a plain "no such topic", not a crash on its missing topic.json)
+    if (m && req.method === 'GET') return S.listTopics().includes(m[1]) ? send(res, 200, topicPayload(m[1])) : send(res, 404, { error: 'no such topic' });
     const pm = p.match(/^\/api\/pill\/([a-z0-9-]+)$/);
     if (pm && req.method === 'GET') return S.listTopics().includes(pm[1]) ? send(res, 200, { topic: pm[1], text: require('./pill').pill(pm[1]) }) : send(res, 404, { error: 'no such topic' });
     // one message of a topic, for a msg:<topic>/<id> link in another one (its hover card): the
@@ -735,15 +736,22 @@ function watch() {
   // A topic that appears whole (`bin/learn new`, a folder copied or restored) is a topic from its
   // first event on, so "not a topic" below never fired for it: open pages kept their old topic
   // list, and a link or address to it led to another topic until a reload. Each slug not listed
-  // before says so once.
+  // before says so once. A topic that goes (a folder deleted by hand) is the mirror: the list
+  // changed, said once; a page that had it open moves off it (web/js/app.js, 'topics').
   let listed = new Set(S.listTopics());
+  const isTopic = slug => S.listTopics().includes(slug);
   watchTree(S.TOPICS, () => walk(S.TOPICS, 3, r => r.split(path.sep)[1] === 'uploads'), rel => {
     const parts = rel.split(path.sep);
     const slug = parts[0], now = S.listTopics();
-    if (!slug || !now.includes(slug) || !listed.has(slug)) { listed = new Set(now); debounce('topics', () => broadcast({ type: 'topics' })); }
+    if (!slug || !now.includes(slug) || !listed.has(slug)) {
+      for (const gone of listed) if (!now.includes(gone)) seen.delete(gone);   // (one made again under its name starts from its own journal)
+      listed = new Set(now); debounce('topics', () => broadcast({ type: 'topics' }));
+    }
     if (!slug || !now.includes(slug)) return;
-    if (parts[1] === 'journal') debounce('j:' + slug, () => rescanJournal(slug));
-    else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => broadcast({ type: 'topic', topic: slug, part: parts[1] }));
+    // (checked again when the debounce fires: a folder being deleted sends its files' events
+    // first, and the topic is gone by then; a page asked to reload it found nothing)
+    if (parts[1] === 'journal') debounce('j:' + slug, () => { if (isTopic(slug)) rescanJournal(slug); });
+    else if (/\.(json|md)$/.test(rel) && !rel.endsWith('.tmp')) debounce('t:' + slug + parts[1], () => { if (isTopic(slug)) broadcast({ type: 'topic', topic: slug, part: parts[1] }); });
   });
   // learner files, feedback, reports, job state: tell browsers (the Away popover, the "You" page)
   watchTree(S.ROOT, () => ['feedback.md', 'needs-you.md', 'questions.md', 'state', path.join('state', 'jobs'), path.join('state', 'jobs.json'), path.join('state', 'update.json'), ...walk(S.ROOT, 3, r => !/^(learner|reports)(\/|\\|$)/.test(r))], rel => {

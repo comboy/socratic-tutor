@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, 207, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -7389,6 +7389,29 @@ async function main() {
     }
     await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 });
   });
+  // feedback #15 (2026-12-21): the page threw in onEvent -> loadTopic, the server's topic payload a 500 on the missing topic.json
+  await test('a topic whose folder is deleted while a page has it open: no page error, it leaves the menu, the page goes to another topic; the server says 404 for it', async () => {
+    const slug = 'vanishes', T = path.join(HOME, 'topics', slug);
+    const inApp = expr => page.eval(`import('/js/app.js').then(m => ${expr})`);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      await page.nav(`${BASE}/?load=${Date.now()}#/${slug}/wiki`, 1200);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === '${slug}')`, { timeout: 30000 });
+      await sleep(400);   // (the copy's own file events have come and gone)
+      fs.rmSync(T, { recursive: true, force: true });
+      // and a 'topic' event for one of its files arriving after it went (the race the watcher now
+      // guards against on its side), as the tab holding the event stream relays it to the others
+      await page.eval(`new BroadcastChannel('learn-events').postMessage({ type: 'topic', topic: '${slug}', part: 'glossary.md' })`);
+      await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}') && m.app.topic && m.app.topic.slug !== '${slug}' && !!document.querySelector('#center').firstChild)`, { timeout: 30000 })
+        .catch(async () => { throw new Error('the page stayed on the gone topic: ' + JSON.stringify(await inApp(`[m.app.topic?.slug, m.app.topics.map(t => t.slug), location.hash]`))); });
+      const sel = await page.eval(`[...document.querySelectorAll('#topicSel option')].map(o => o.value)`);
+      assert(!sel.includes(slug) && sel.includes('demo'), 'the menu: ' + JSON.stringify(sel));
+      assert(!(await page.eval('location.hash')).includes(slug), 'the address still names it: ' + await page.eval('location.hash'));
+      const r = await fetch(`${BASE}/api/topic/${slug}`);
+      assert(r.status === 404 && /no such topic/.test((await r.json()).error), 'the topic payload: ' + r.status);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
     const slug = 'qone', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
@@ -8004,6 +8027,79 @@ async function main() {
     } finally {
       fs.rmSync(T, { recursive: true, force: true });
       await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+    }
+  });
+  // feedback #16 (2026-12-21): an answer the fake tutor replied to late, after the latest answer had
+  // become a remark (`question reopen`): its default --grade was refused, the fake tutor crashed, and
+  // the launcher took the test server down with it ("fetch failed" for every test after)
+  await test('the fake tutor replying to an answer after a later one was reopened as a remark grades the one it replies to, by name; nothing goes down', async () => {
+    const slug = 'lateans', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const post = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', slug, '--force', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const J = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      post('Late probe.\n\n:::question\nLATE-ONE: what does a ribosome make?\n:::', '--expect', 'proteins');
+      const q1 = lastTutor(slug).id;
+      // the fake tutor takes this one and sits on it for a while (FAKE-DELAY) before replying
+      // (its log from now on: message ids repeat across topics, an earlier test's may be there)
+      const t0 = new Date().toISOString(), mine = () => fakeLog().filter(l => l.at >= t0);
+      const a1 = await api('/api/send', { topic: slug, kind: 'answer', text: 'Proteins. FAKE-DELAY-8000', replyTo: q1 });
+      await until(async () => sessTopic() === slug && (await api('/api/status')).phase === 'thinking', 'the tutor on the topic, thinking', 60000);
+      // meanwhile: another question, an answer that was only a remark, reopened
+      post(':::question\nLATE-TWO: and where are they made?\n:::', '--expect', 'ribosomes');
+      const q2 = lastTutor(slug).id;
+      const r = await api('/api/send', { topic: slug, kind: 'answer', text: 'I said that already FAKE-NEVER', replyTo: q2 });
+      learn('question', 'reopen', slug, r.id, '--note', 'a remark');
+      const done = await until(() => mine().find(l => l.id === a1.id && ['replied', 'refused'].includes(l.event)), 'the fake tutor done with the late answer', 30000);
+      assert(done.event === 'replied', 'the fake tutor: ' + JSON.stringify(done));
+      const grades = J().filter(e => e.kind === 'grade');
+      assert(grades.some(g => g.target === a1.id) && !grades.some(g => g.target === r.id), 'graded: ' + JSON.stringify(grades.map(g => g.target)));
+      assert(await api('/api/ping') && launcher.exitCode === null, 'the server and the launcher are up');
+      // (the remark is taken too, and left: nothing stays queued for a topic about to go, which would
+      // send a later test's tutor off to it)
+      await until(() => mine().some(l => l.id === r.id && l.event === 'noreply'), 'the fake tutor took the remark', 30000);
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+    }
+  });
+  // the other half of #16: a real tutor's crash would have taken the learner's server down the same way
+  await test('the agent killed by a signal (out of memory) after a while: a fresh tutor takes over and answers what it held; an exit with an error code ends bin/learn but leaves the server up for the open page', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-crash-')), port = SPARE[207], base = `http://localhost:${port}`;
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(home, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(home, 'learner'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(BASE_CONFIG));
+    const env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), LEARN_AGENT_SETTLED_MS: '1500' };
+    const own = async (p, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return r.json(); };
+    const flog = () => { try { return fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+    const L = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', gone = null;
+    L.stdout.on('data', d => out += d); L.stderr.on('data', d => out += d);
+    L.on('exit', code => { gone = { code }; });
+    try {
+      await until(async () => (await own('/api/status').catch(() => null))?.phase === 'listening', 'the own launcher\'s tutor listening', 60000);
+      await sleep(1800);   // (past LEARN_AGENT_SETTLED_MS: a crash, not an agent that never got going)
+      const m = await own('/api/send', { topic: 'demo', kind: 'ask', text: 'CRASH-ONCE: what is softmax?' });
+      await until(() => flog().some(l => l.event === 'replied' && l.id === m.id), 'the fresh tutor answers the message the killed one held: ' + out.slice(-400), 60000);
+      assert(!gone && /was killed \(SIGKILL\), not quit: a fresh one takes over/.test(out), 'the launcher: ' + (gone ? 'exited ' + gone.code + ' ' : '') + out.slice(-400));
+      assert(flog().filter(l => l.args).length === 2 && flog().some(l => l.event === 'crashing' && l.id === m.id), 'two tutors, the first one crashed: ' + JSON.stringify(flog().map(l => l.event || 'start')));
+      // an exit with an error code: the launcher ends, the server stays (the page says the tutor is offline)
+      await until(async () => (await own('/api/status')).phase === 'listening', 'listening again', 60000);
+      await sleep(1800);
+      await own('/api/send', { topic: 'demo', kind: 'ask', text: 'FAKE-EXIT-3 now' });
+      await until(() => gone, 'the launcher ends', 30000);
+      assert(gone.code === 3 && /stopped \(exit 3\)\. The app stays open in the browser/.test(out), 'the launcher: ' + gone.code + ' ' + out.slice(-400));
+      await sleep(500);
+      const st = await own('/api/status').catch(e => ({ error: e.message }));
+      assert(st.phase === 'offline', 'the server is up, the tutor offline: ' + JSON.stringify(st).slice(0, 200));
+    } finally {
+      if (!gone) L.kill('SIGTERM');
+      await fetch(`${base}/api/shutdown`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+      await sleep(300);
+      fs.rmSync(home, { recursive: true, force: true });
     }
   });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
