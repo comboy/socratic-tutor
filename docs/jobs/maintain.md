@@ -55,8 +55,9 @@ recipe:
   (data/reports/2026-12-07-factcheck.md, 85 messages) found three errors that would have misled the
   learner, all in one fast, mechanism-heavy lesson; physics was clean. The learner agreed to it
   "sometimes", not every run (decision 9, feedback #192). It pays most after such lessons:
-  mechanisms, numbers, grades. Errors go to the tutor as notes to correct in the lesson; the
-  reviewer of the same sessions can do it in the same pass.
+  mechanisms, numbers, grades. Errors go to the tutor as put-right notes naming the messages
+  (`note misconception --corrects <msg>`, `docs/jobs/reviewer.md`), which `resume` lists first and
+  `post --corrects` closes; the reviewer of the same sessions can do it in the same pass.
 - The wiki is written by the tutors during the lessons; its editor pays after it has grown or the
   lessons have moved past what pages say (the snapshot's "wiki to review" line).
 - Visuals are made days ahead, for skills the lessons are heading into or that tutors asked for.
