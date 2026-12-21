@@ -4,7 +4,9 @@
 // are exercised end to end. Behaviour:
 //   - starts idle and posts nothing until the learner writes (like the real tutor)
 //   - every learner message gets an "Echo" reply with a new question; answers get graded (not a
-//     pick the app graded already from the question's key);
+//     pick the app graded already from the question's key; the answer replied to, named with
+//     --grade-of when a later one came meanwhile); a command that refuses is logged ("refused"),
+//     never the end of the fake tutor;
 //     a META message (About the app) gets an "Echo (meta)" reply posted with --meta, no question
 //   - a message that was only an instruction to the tutor (`wait` prints it as INSTRUCTION) gets
 //     a "Noted (instruction)" reply without a question
@@ -23,6 +25,7 @@
 //     steps (one in a subagent, one Bash command with a secret in it that must not reach the
 //     progress log), a line of its own (`away log`), and the report as the `result` event
 import { spawn, execFileSync } from 'node:child_process';
+import { createRequire } from 'node:module';
 import fs from 'node:fs';
 import path from 'node:path';
 
@@ -105,6 +108,22 @@ function parse(out) {
 }
 const stalled = () => { try { return new Set(fs.readFileSync(path.join(HOME, 'state', 'fake-stalled'), 'utf8').split('\n')); } catch { return new Set(); } };
 
+// The grade for the answer being replied to. post's default grades the thread's latest answer,
+// which is this one unless the learner wrote another since or `question reopen` made the latest a
+// remark: then post refuses (feedback #16 of 2026-12-21: an answer left from an earlier test,
+// answered after the next test reopened a remark), so this one is named, as a tutor replying to it
+// would. A remark itself is not graded.
+let S = null;
+function gradeArgs(m, tr) {
+  const how = ['--grade', 'correct', '--note', 'fake tutor grades everything correct'];
+  try {
+    S ||= createRequire(import.meta.url)('../app/store.js');
+    if (S.readJournal(m.topic).find(e => e.id === m.id)?.remark) return [];
+    const latest = S.lastEntry(e => e.topic === m.topic && e.role === 'user' && e.kind === 'answer' && (!tr || S.trackOf(e) === tr), [m.topic]);
+    return latest?.id === m.id ? how : [...how, '--grade-of', m.id];
+  } catch { return how; }
+}
+
 async function main() {
   for (;;) {
     const out = await wait();
@@ -114,7 +133,9 @@ async function main() {
     const handoff = /── HANDOFF ──/.test(out);
     const sw = out.match(/── TOPIC SWITCH ──.*?handoff --topic (\S+)/s);
     if (sw) { log({ event: 'topic-switch', to: sw[1] }); run(['handoff', '--topic', sw[1], '--reason', 'topic switch']); await hang(); }
-    for (const m of msgs) {
+    // A command that refuses (post, track) is logged and the next message answered: thrown, it
+    // ended this process, and the launcher took the test server down with it (feedback #16)
+    for (const m of msgs) try {
       if (m.kind === 'action' && m.text.startsWith('fresh tutor')) continue;
       if (/STALL-ONCE/.test(m.text) && !stalled().has(m.id)) {
         fs.appendFileSync(path.join(HOME, 'state', 'fake-stalled'), m.id + '\n');
@@ -127,8 +148,6 @@ async function main() {
       // only an instruction ("> shorter please"): acknowledged, no new question, nothing to grade
       if (m.kind === 'instruction') { post(`Noted (instruction): ${m.text.split('\n')[0].slice(0, 200)}`, ['--topic', m.topic]); log({ event: 'replied', id: m.id, head: m.extra }); continue; }
       if (m.kind === 'meta') { post(`Echo (meta): ${m.text.slice(0, 300)}`, ['--topic', m.topic, '--meta']); log({ event: 'replied', id: m.id, meta: true, head: m.extra }); continue; }
-      // (a pick the app graded from the question's --key: not graded again, as `wait` says)
-      const grade = m.kind === 'answer' && !/graded by the app/.test(m.extra) ? ['--grade', 'correct', '--note', 'fake tutor grades everything correct'] : [];
       // two threads: reply in the message's thread (`wait` prints track=…); FAKE-OPEN-TRACKS opens them
       const tr = (m.extra.match(/track=(a|b)/) || [])[1];
       if (/two threads: on/.test(m.text)) {
@@ -156,8 +175,15 @@ async function main() {
       // FAKE-DELAY-<ms>: wait before replying (a slow tutor, for the two-thread switch)
       const delay = Number((m.text.match(/FAKE-DELAY-(\d+)/) || [])[1] || 0);
       if (delay) await new Promise(r => setTimeout(r, delay));
+      // (a pick the app graded from the question's --key: not graded again, as `wait` says; chosen
+      // now, after any delay: the journal is what post will see)
+      const grade = m.kind === 'answer' && !/graded by the app/.test(m.extra) ? gradeArgs(m, tr) : [];
       post(`Echo (${m.kind}): ${m.text.slice(0, 300)}\n\n:::question\nFake follow-up question after ${m.id}?\n:::`, ['--topic', m.topic, ...grade, ...(tr ? ['--track', tr] : [])]);
       log({ event: 'replied', id: m.id, head: m.extra });
+    } catch (e) {
+      const why = String(e.stderr || e.message).trim().split('\n').slice(-3).join(' ');
+      log({ event: 'refused', id: m.id, error: why });
+      console.error(`fake tutor: replying to ${m.id} failed: ${why}`);
     }
     // messages waited in another topic too: this topic's are answered (above), now switch
     const then = out.match(/── TOPIC SWITCH AFTER REPLY ──.*?handoff --topic (\S+)/s);

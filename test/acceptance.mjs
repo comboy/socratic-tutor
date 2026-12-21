@@ -8029,6 +8029,37 @@ async function main() {
       await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
     }
   });
+  // feedback #16 (2026-12-21): an answer the fake tutor replied to late, after the latest answer had
+  // become a remark (`question reopen`): its default --grade was refused, the fake tutor crashed, and
+  // the launcher took the test server down with it ("fetch failed" for every test after)
+  await test('the fake tutor replying to an answer after a later one was reopened as a remark grades the one it replies to, by name; nothing goes down', async () => {
+    const slug = 'lateans', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const post = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', slug, '--force', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+    const J = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      post('Late probe.\n\n:::question\nLATE-ONE: what does a ribosome make?\n:::', '--expect', 'proteins');
+      const q1 = lastTutor(slug).id;
+      // the fake tutor takes this one and sits on it for a while (FAKE-DELAY) before replying
+      const a1 = await api('/api/send', { topic: slug, kind: 'answer', text: 'Proteins. FAKE-DELAY-8000', replyTo: q1 });
+      await until(async () => sessTopic() === slug && (await api('/api/status')).phase === 'thinking', 'the tutor on the topic, thinking', 60000);
+      // meanwhile: another question, an answer that was only a remark, reopened
+      post(':::question\nLATE-TWO: and where are they made?\n:::', '--expect', 'ribosomes');
+      const q2 = lastTutor(slug).id;
+      const r = await api('/api/send', { topic: slug, kind: 'answer', text: 'I said that already FAKE-NEVER', replyTo: q2 });
+      learn('question', 'reopen', slug, r.id, '--note', 'a remark');
+      const done = await until(() => fakeLog().find(l => l.id === a1.id && ['replied', 'refused'].includes(l.event)), 'the fake tutor done with the late answer', 30000);
+      assert(done.event === 'replied', 'the fake tutor: ' + JSON.stringify(done));
+      const grades = J().filter(e => e.kind === 'grade');
+      assert(grades.some(g => g.target === a1.id) && !grades.some(g => g.target === r.id), 'graded: ' + JSON.stringify(grades.map(g => g.target)));
+      assert(await api('/api/ping') && launcher.exitCode === null, 'the server and the launcher are up');
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+    }
+  });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
     const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
     const J = () => fs.readdirSync(path.join(HOME, 'topics/cells/journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics/cells/journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
