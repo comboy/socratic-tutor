@@ -407,7 +407,7 @@ export function queueState(J, meta = metaIds(J)) {
   const remarked = new Map(), replied = new Set();
   for (const e of J) if (e.role === 'user' && e.remark && e.kind === 'ask') remarked.set(e.id, e);
   const asAnswered = e => ({ ...e, kind: 'answer', ...(e.remarkOn ? { replyTo: e.remarkOn } : {}) });
-  const reopen = a => {
+  const reopen = (a, tag) => {
     const q = (a.remarkOn && qById.get(a.remarkOn)) || closedBy.get(a.id);
     if (q && !gone.has(q.id)) {
       const s = st[trackOf(q)];
@@ -415,10 +415,23 @@ export function queueState(J, meta = metaIds(J)) {
       else if (!s.pending && s.lastQ === q) { s.pending = q; past.set(q.id, 0); }
     }
     if (tracksOpen && !replied.has(a.id)) awaited.set(a.id, trackOf(a));
+    // The reply to it, posted before the tag and held: they wait on it as on any question of theirs
+    // (a child's "so it's just the pump? but you said…", sent from the answer box, waited behind the
+    // other thread's question, 12-20; the tutor saw what it was only after posting). Shown now, at
+    // the tag, with what followed it in its burst.
+    const x = holding.find(h => h.kind === 'message' && h.replyTo === a.id);
+    if (!x) return;
+    const go = [x];
+    for (const h of holding.slice(holding.indexOf(x) + 1)) if (trackOf(h) === trackOf(x) && Date.parse(h.ts) - Date.parse(go.at(-1).ts) <= BURST_MS) go.push(h);
+    holding = holding.filter(h => !go.includes(h));
+    for (const h of go) {
+      show(h, tag);
+      if (h.kind === 'message' && h.question && !gone.has(h.id)) { const s = st[trackOf(h)]; s.pending = s.lastQ = h; past.set(h.id, 0); }
+    }
   };
   for (let i = 0; i < J.length; i++) {
     const e = remarked.has(J[i].id) ? asAnswered(J[i]) : J[i];
-    if (e.kind === 'tag' && e.tag === 'remark') { for (const id of e.ids || []) { const a = remarked.get(id); if (a?.remark === e.id) reopen(a); } continue; }
+    if (e.kind === 'tag' && e.tag === 'remark') { for (const id of e.ids || []) { const a = remarked.get(id); if (a?.remark === e.id) reopen(a, e); } continue; }
     if (e.kind === 'tracks') {
       const was = tracksOpen; tracksOpen = !!e.open;
       if (!was && tracksOpen) before = new Set([st.a.pending, st.b.pending, st.a.shown, st.b.shown].filter(Boolean));

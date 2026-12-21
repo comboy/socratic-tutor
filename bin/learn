@@ -169,8 +169,9 @@ bin/learn private [t] <id>… [--off]      mark learner messages about their own
                                          a shared view would leave them out; nothing changes on screen
 bin/learn question withdraw [t] <id> [--note "why"]   close an open question nobody will answer (passed over, no longer
                                          needed) without asking a new one; review questions held behind it come through
-bin/learn question reopen [t] <id> [--note "why"]     the learner's "answer" was only a remark ("I already answered that"):
-                                         it reads as a message of theirs from then on, and the question it closed is open again
+bin/learn question reopen [t] <id> [--note "why"]     the learner's "answer" was only a remark ("I already answered that") or a
+                                         question back: it reads as a message of theirs from then on, the question it closed is
+                                         open again, and your reply to it, if the app was holding it, is shown now
 bin/learn level [t] <skill> <0-5> "reason"
 bin/learn focus [t] <skill>              set the current focus
 bin/learn round [t] [to <level> | next | off]   rounds: the topic in passes, every skill to a level, then deeper
@@ -1229,7 +1230,10 @@ function heldNote(topic, saved) {
   if (!qs.hidden.has(m.id)) return `shown to the learner now (${qs.after.has(m.id) ? 'nothing was open on their screen any more' : to && ['ask', 'action'].includes(to.kind) ? `it replies to their ${to.kind === 'ask' ? 'question' : 'button'} ${to.id}, which they wait on, or continues your message just before` : 'they had no question open, or it continues your message just before'})`;
   // (on the phone only b's questions are on their screen: journal.js queueState)
   const open = [qs.phone ? null : S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open.filter(q => !qs.phone || S.trackOf(q) === 'b')].filter(Boolean).map(q => `${q.id} (thread ${S.trackOf(q)})`);
-  return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)`;
+  // a reply to an answer of theirs that grades nothing: it may have been a question back, sent from the answer box (12-20)
+  const back = to && to.kind === 'answer' && !saved.some(e => e.kind === 'grade') && !S.finalGrades(J).some(g => g.target === to.id)
+    ? `\nIf ${to.id} was a question of theirs more than an answer (they asked back, and wait for this reply), \`bin/learn question reopen ${to.id}\` shows this reply now and puts the question back in their box.` : '';
+  return `held: the learner sees it right after their next send, in either thread, so it doesn't land while they work on ${open.length ? open.join(' and ') : 'their open question'}. Nothing else to do; a follow-up within 3 minutes in this thread goes with it. Only a correction of what they are working on now needs --now (or post --corrects)` + back;
 }
 
 // What `post` says after the fact about things fast lessons kept missing, though method.md said
@@ -2207,12 +2211,15 @@ async function questionReopen() {
   if (g) die(`${a.id} is graded (${g.verdict}): it was taken as an answer. To change that: bin/learn grade ${a.id} <verdict> --note "why"; or ask the question again as a new one`);
   const later = J.slice(J.indexOf(a) + 1).filter(x => isAns(x) && (!two || S.trackOf(x) === S.trackOf(a)));
   if (later.length) die(`the learner has answered since in ${two ? 'thread ' + S.trackOf(a) : 'the lesson'} (${later.slice(-3).map(x => x.id).join(', ')}): reopened, ${q.id} would stand behind that. Ask it again as a new question where they are`);
+  // your reply to it, posted already and held by the app (journal.js queueState, reopen): shown by the tag
+  const wasHeld = S.queueState(J).hidden, heldReply = J.find(x => x.role === 'tutor' && x.kind === 'message' && x.replyTo === a.id && wasHeld.has(x.id));
   const entries = [{ role: 'tutor', kind: 'tag', tag: 'remark', ids: [a.id], ...(f.note ? { note: f.note } : {}) }];
   const [saved] = await viaServer('POST', '/api/append', { topic, entries }, () => S.appendJournal(topic, entries));
   const J2 = S.readJournal(topic), qs = S.queueState(J2);
   const open = S.pendingQuestion(J2, two ? S.trackOf(q) : null)?.id === q.id || qs.open.some(x => x.id === q.id) || qs.held.some(x => x.id === q.id);
-  console.log(`reopened ${q.id} (${saved.id}): ${firstLine(questionTextOf(q), 80)}\n${a.id} now reads as a remark of theirs, not an answer: "${firstLine(a.text || '', 80)}"`);
-  console.log(open ? 'It is in the learner\'s answer box again. Your reply to the remark comes at once; say there that the question is still open.' : `note: ${q.id} is not open even so (another question of the thread stands after it): ask it again as a new question.`);
+  console.log(`reopened ${q.id} (${saved.id}): ${firstLine(questionTextOf(q), 80)}\n${a.id} now reads as a message of theirs, not an answer: "${firstLine(a.text || '', 80)}"`);
+  const reply = heldReply && !qs.hidden.has(heldReply.id) ? `Your reply ${heldReply.id}, which the app was holding, is on their screen now.` : 'Your reply to it comes at once.';
+  console.log(open ? `It is in the learner's answer box again. ${reply} Say there that the question is still open.` : `${heldReply ? reply + '\n' : ''}note: ${q.id} is not open even so (another question of the thread stands after it): ask it again as a new question.`);
 }
 
 commands.pending = () => {
