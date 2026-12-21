@@ -176,6 +176,8 @@ function checkTopic(slug) {
     if (n.skill && !skills.has(String(n.skill)) && !found.has(String(n.skill))) warn(`note ${n.id}`, `unknown skill or foundation ${n.skill}`);
     // a question's building blocks: one that left the tree counts as missing for ever on the Questions page
     for (const id of n.needs || []) if (!skills.has(String(id)) && !found.has(String(id))) warn(`note ${n.id}`, `needs ${id}, which is not a skill or foundation (bin/learn note update ${n.id} --needs …)`);
+    // a put-right note (store.js isPutRight): a message it names that isn't the tutor's can never be put right, so it would never close
+    if (n.status === 'open') for (const id of n.corrects || []) { const e = S.findEntry(`${slug}/${id}`); if (!e || e.role !== 'tutor' || e.kind !== 'message') warn(`note ${n.id}`, `corrects ${id}, which is no message of the tutor's in this topic, so post --corrects can't close it (bin/learn note update ${n.id} --corrects =<ids>)`); }
   }
 
   try { for (const f of fs.readdirSync(file('pages'))) if (!(f.endsWith('.md') && S.PAGE_NAME.test(f.slice(0, -3)))) warn('pages/', `${f}: not shown (pages are <name>.md, name a-z 0-9 -)`); } catch {}

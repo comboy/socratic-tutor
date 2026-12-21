@@ -25,6 +25,17 @@ model; doesn't teach.
    passed only in the sitting that taught it is unchecked, not known, and a `review` note there is
    worth more than another on a skill already passed on a later day (method.md, "Once shown, it's
    known").
+   An error in the tutor's own messages (a fact-check finds them, `docs/jobs/maintain.md`) is a
+   note that names where it stands: `bin/learn note misconception --skill <id> --corrects
+   <msg>[,<msg>] "what is wrong, what is right, how to say it"`. `resume` then lists it first,
+   under "Put right", and the tutor's `post --corrects <msg>` closes it. Add `--in-lesson` when
+   the right text alone won't reach the learner: they answered on the wrong version or repeated
+   it, or no one message holds it; the note then stays until the tutor said it (`note done`). Why
+   this way: such notes used to be plain misconceptions, listed near the bottom of `resume` among
+   the learner's own, and one asking for a one-line fix in place waited four sessions while the
+   lessons passed the very subject. One note per error (or per errors said together), so each
+   closes when it is done; a heads-up that is no error ("school will say it the other way round")
+   goes in a review or parked note instead.
 2. **Knowledge across topics** (`data/learner/knowledge.md`): update the islands of solid
    knowledge, shaky foundations (e.g. maths the learner keeps needing), connections between
    topics worth making, and suggested topics with the reason. Keep it short, one line per item,

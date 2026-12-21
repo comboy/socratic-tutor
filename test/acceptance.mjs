@@ -6986,6 +6986,65 @@ async function main() {
     assert(!learn('pending', 'cells').includes(m.id), 'a correction that drops the :::question takes it out of the open questions');
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('put right (#14): a note naming the tutor\'s messages that say the wrong thing is listed first in resume, apart from the learner\'s misconceptions; post --corrects records each and closes the note after the last, unless it is to be said in a lesson too', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-putright-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const notes = () => JSON.parse(fs.readFileSync(path.join(copy, 'topics/demo/notes.json'), 'utf8')).items;
+    const note = id => notes().find(x => x.id === id);
+    // the whole message from its source, one sentence changed (what a tutor does: show --raw, edit, post --corrects)
+    const fix = id => { const raw = run(['show', `demo/${id}`, '--raw']).stdout.split('\n').slice(2).join('\n'); return run(['post', '--topic', 'demo', '--corrects', id, '--note', 'one sentence put right'], raw.trimEnd() + '\n\nPUTRIGHT.'); };
+    const [m1, m2, m3, mine] = ['2026-01-05.5', '2026-01-05.7', '2026-01-05.10', '2026-01-05.3'];   // three of the tutor's messages, one of the learner's
+    try {
+      let r = run(['note', 'misconception', '--topic', 'demo', '--skill', '1.1', '--corrects', `${m1},${m2}`, 'FACTCHECK-A: two messages say the wrong thing']);
+      const a = r.stdout.match(/added (n\d+)/)?.[1];
+      assert(r.status === 0 && a && /put right: `resume` lists it first.*closes the note after the last one/.test(r.stdout), r.stderr + r.stdout);
+      assert(note(a).corrects.join() === `${m1},${m2}` && !note(a).corrected && !note(a).inLesson, JSON.stringify(note(a)));
+      r = run(['note', 'misconception', '--topic', 'demo', '--corrects', `msg:${m3}`, '--in-lesson', 'FACTCHECK-B: the learner answered on it']);
+      const b = r.stdout.match(/added (n\d+)/)?.[1];
+      assert(b && note(b).corrects.join() === m3 && note(b).inLesson === true && /once said/.test(r.stdout), r.stderr + r.stdout);
+      // refused: the learner's words, a message that isn't there, a question of theirs; nothing written
+      const before = JSON.stringify(notes());
+      assert(/the learner's message/.test(run(['note', 'misconception', '--topic', 'demo', '--corrects', mine, 'x']).stderr), 'the learner\'s message refused');
+      assert(/no message 2026-01-05\.99/.test(run(['note', 'hole', '--topic', 'demo', '--corrects', '2026-01-05.99', 'x']).stderr), 'unknown message refused');
+      assert(/a question is the learner's/.test(run(['note', 'question', '--topic', 'demo', '--corrects', m1, 'x']).stderr), 'a question refused');
+      assert(JSON.stringify(notes()) === before, 'a refused note wrote something');
+      // resume: first, before the profile, each with what is left; not among the open misconceptions
+      r = run(['resume', 'demo']);
+      const out = r.stdout, top = out.indexOf('## Put right: 2 errors of the tutor\'s own');
+      assert(top > 0 && top < out.indexOf('## Learner profile'), 'listed near the top: ' + out.slice(0, 1500));
+      const sec = out.slice(top, out.indexOf('\n## ', top + 4));
+      assert(new RegExp(`  ${a} \\[1\\.1\\] in place: msg:${m1.replace('.', '\\.')}, msg:${m2.replace('.', '\\.')} \\(noted `).test(sec) && new RegExp(`  ${b} in place: msg:${m3.replace('.', '\\.')} · say it in a lesson`).test(sec) && /FACTCHECK-A/.test(sec) && /post --corrects <id>/.test(sec), sec);
+      const mis = out.indexOf('## Notes: open misconceptions');
+      assert(!/FACTCHECK/.test(mis < 0 ? '' : out.slice(mis, out.indexOf('\n## ', mis + 4))), 'not listed twice');
+      // one message put right: recorded, the note stays for the other
+      r = fix(m1);
+      assert(r.status === 0 && new RegExp(`note ${a}: ${m1.replace('.', '\\.')} is put right; still to put right in place: ${m2.replace('.', '\\.')}\\.`).test(r.stdout), r.stderr + r.stdout);
+      assert(note(a).status === 'open' && note(a).corrected.join() === m1, JSON.stringify(note(a)));
+      assert(new RegExp(`  ${a} \\[1\\.1\\] in place: msg:${m2.replace('.', '\\.')} · done in place: msg:${m1.replace('.', '\\.')}`).test(run(['resume', 'demo']).stdout), 'resume says what is left');
+      // the last: closed, with what put it right
+      r = fix(m2);
+      assert(r.status === 0 && new RegExp(`note ${a}: .* every message it names: closed it`).test(r.stdout), r.stdout);
+      assert(note(a).status === 'done' && new RegExp(`put right in place: ${m1.replace('.', '\\.')}, ${m2.replace('.', '\\.')}`).test(note(a).outcome), JSON.stringify(note(a)));
+      // in a lesson too: recorded, still open, until said
+      r = fix(m3);
+      assert(r.status === 0 && new RegExp(`note ${b}: .*said in a lesson too.*note done ${b} --by`).test(r.stdout) && note(b).status === 'open' && note(b).corrected.join() === m3, r.stdout + JSON.stringify(note(b)));
+      r = run(['resume', 'demo']);
+      assert(/## Put right: 1 error of the tutor's own/.test(r.stdout) && new RegExp(`  ${b} done in place: msg:${m3.replace('.', '\\.')} · say it in a lesson`).test(r.stdout), r.stdout.slice(0, 1500));
+      assert(run(['note', 'done', b, '--topic', 'demo', '--by', '2026-01-08.13', 'said in the lesson']).status === 0 && !/## Put right/.test(run(['resume', 'demo']).stdout), 'none left: no section');
+      // an existing note gets the field later; a message corrected already is said, and counts only from a correction to come
+      const old = notes().find(x => x.kind === 'hole' && x.status === 'open').id;
+      r = run(['note', 'update', old, '--topic', 'demo', '--corrects', m2]);
+      assert(r.status === 0 && new RegExp(`note: ${m2.replace('.', '\\.')} was corrected before`).test(r.stdout) && note(old).corrects.join() === m2 && !note(old).corrected, r.stdout + JSON.stringify(note(old)));
+      assert(run(['note', 'update', old, '--topic', 'demo', '--in-lesson']).status === 0 && note(old).inLesson === true && note(old).corrects.join() === m2, 'in a lesson added, the message kept');
+      assert(run(['note', 'update', old, '--topic', 'demo', '--corrects', 'none']).status === 0 && !note(old).corrects && note(old).inLesson, 'cleared: ' + JSON.stringify(note(old)));
+      // a later correction of a message no open note names touches no note; check knows the fields
+      assert(!/^note n/m.test(fix(m1).stdout), 'no note named it');
+      assert(/^demo: ok/m.test(run(['check', 'demo']).stdout), run(['check', 'demo']).stdout);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('a rubric never reaches the browser: show prints it apart, post refuses a text that carries one, and the server strips it from every entry and hides a "rubric:" line', async () => {
     // (2026-12-04: corrections started from `show --raw`, which printed "(rubric: …)" under the
     // text, put six questions' rubrics on the learner's screen; and every entry went to the

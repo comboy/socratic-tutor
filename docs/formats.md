@@ -469,6 +469,19 @@ tangent, a plan, a preference to come back to), `misconception` (a confusion see
 resolved), `question` (below). The UI shows them on the wiki's "You" page and on skill pages;
 `bin/learn resume` lists the open ones.
 
+Any kind but `question` can be a *put-right* note: an error of the tutor's own, found after the
+lesson (a fact-check's, mostly), which reaches the learner only when the tutor fixes it.
+`resume` lists these first, under "Put right", apart from their kind:
+
+| field | meaning | set with |
+|---|---|---|
+| `corrects` | the tutor's messages that say the wrong thing, each to be put right in place | `--corrects a,b`; `note update --corrects c` adds, `=a,b` replaces, `none` clears |
+| `corrected` | those put right since; when it holds every one of `corrects` (and no `inLesson`), the note closes | set by `post --corrects <id>` |
+| `inLesson` | `true`: to be said in a lesson too (the learner built on it, or no one message holds it), so it stays open until `note done` | `--in-lesson` |
+
+Only a correction posted after a message was named counts (one made earlier the same day may have
+fixed something else); a message already put right is left out of `corrects`.
+
 A `question` is one the learner asked that is bigger than the lesson at hand, kept until it is
 answered properly (the Questions view in the top bar, `#/<topic>/questions`; the link `wiki:questions` from when it was a wiki tab still leads there):
 

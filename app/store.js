@@ -727,8 +727,20 @@ function starTerm(slug, name, on) {
 //                  told    true once a tutor was shown it (`wait`, `resume`), so it is said once
 // "parked" used to hold both; old parked notes stay as they are (`note update <id> --kind question`
 // turns one into a kept question).
+// Any kind but a question can also be a "put right" note: an error of the tutor's own (a
+// fact-check's, mostly), which reaches the learner only when the tutor fixes it. Such notes waited
+// four sessions among the learner's own misconceptions near the bottom of `resume` (#14), so
+// `resume` lists them first, apart from their kind, and `post --corrects` closes them:
+//                  corrects   [msg ids]: the tutor's messages that say the wrong thing, each to be
+//                             put right in place (`post --corrects <id>`)
+//                  corrected  [msg ids]: those put right since (set by `post --corrects`); when it
+//                             holds every one of `corrects`, the note closes
+//                  inLesson   true: to be said in a lesson too (the learner built on it, or no one
+//                             message holds it), so it stays open until `note done`
 const NOTE_KINDS = ['review', 'hole', 'parked', 'misconception', 'question'];
 const QUESTION_FIELDS = ['needs', 'refs', 'short', 'answers', 'remark', 'by', 'own', 'told'];
+const FIX_FIELDS = ['corrects', 'corrected', 'inLesson'];
+const isPutRight = n => n.status === 'open' && n.kind !== 'question' && !!(n.corrects?.length || n.inLesson);
 function notesPath(slug) { return path.join(topicDir(slug), 'notes.json'); }
 function readNotes(slug) {
   const n = readJSON(notesPath(slug), null) || { next: 1, items: [] };
@@ -738,7 +750,7 @@ function readNotes(slug) {
 }
 // empty values are dropped, so a note carries only what was said about it
 function tidyNote(it) {
-  for (const k of QUESTION_FIELDS) { const v = it[k]; if (v == null || v === '' || (Array.isArray(v) && !v.length)) delete it[k]; }
+  for (const k of [...QUESTION_FIELDS, ...FIX_FIELDS]) { const v = it[k]; if (v == null || v === '' || v === false || (Array.isArray(v) && !v.length)) delete it[k]; }
   if (it.refs) { it.ref = it.refs[0]; if (it.refs.length < 2) delete it.refs; }
   return it;
 }
@@ -749,7 +761,7 @@ function addNote(slug, { kind, text, skill = null, ref = null, due = null, ...mo
   const n = readNotes(slug);
   const item = { id: 'n' + n.next++, kind, skill: skill ? String(skill) : null, text: String(text).trim(), ref, created: localDate(), status: 'open' };
   if (due) item.due = due;
-  for (const k of QUESTION_FIELDS) if (more[k] != null) item[k] = more[k];
+  for (const k of [...QUESTION_FIELDS, ...FIX_FIELDS]) if (more[k] != null) item[k] = more[k];
   tidyNote(item);
   if (item.by) Object.assign(item, { status: 'done', closed: localDate() });   // asked and answered at once
   n.items.push(item);
@@ -765,6 +777,24 @@ function closeNote(slug, id, outcome = '', by = null) {
   Object.assign(it, { status: 'done', closed: localDate() }, outcome ? { outcome } : {}, by ? { by } : {});
   writeJSON(notesPath(slug), n);
   return it;
+  });
+}
+// `post --corrects <msgId>` put a message right (the correction entry `by`): every open note that
+// names it in `corrects` records it, and closes when all its messages are put right and nothing is
+// left to say in a lesson. -> [{ note, closed }]
+function notesCorrected(slug, msgId, by = null) {
+  if (!fs.existsSync(notesPath(slug))) return [];
+  return withLock(notesPath(slug), () => {
+  const n = readNotes(slug), out = [];
+  for (const it of n.items) {
+    if (it.status !== 'open' || !it.corrects?.includes(msgId) || it.corrected?.includes(msgId)) continue;
+    it.corrected = [...(it.corrected || []), msgId];
+    const closed = !it.inLesson && it.corrects.every(id => it.corrected.includes(id));
+    if (closed) Object.assign(it, { status: 'done', closed: localDate(), outcome: `put right in place: ${it.corrects.join(', ')}${by ? ` (last: ${by})` : ''}` });
+    out.push({ note: it, closed });
+  }
+  if (out.length) writeJSON(notesPath(slug), n);
+  return out;
   });
 }
 // change a note in place: fn(note) edits it (under the lock, so two agents don't lose each other's change)
@@ -1048,7 +1078,7 @@ module.exports = {
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
   walkSkills, findSkill, focusDrift, focusDriftLine, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
-  NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
+  NOTE_KINDS, readNotes, addNote, closeNote, updateNote, notesCorrected, isPutRight, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath,
 };
