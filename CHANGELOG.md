@@ -12,6 +12,10 @@ history has the details.
   tutor's reply to an answer waits for your next send while the other thread's question is open.
   When your "answer" was really a question back, the tutor now marks it as yours: the reply shows
   at once, even if it was already waiting, and the question you didn't answer is back in the box.
+- **A tutor's mistake found after the lesson is put right in the next one.** A check of the
+  lessons that finds the tutor said something wrong now puts it at the top of what the tutor reads
+  first, and it closes when the message is corrected. In the Notebook these show as the tutor's
+  own mistakes, no longer among yours.
 - **A course made outside the page shows in the course menu without a reload,** and a link to it
   opens it (before, the page went to another course until you reloaded it).
 
