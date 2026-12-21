@@ -210,7 +210,10 @@ browser ◀──SSE── server ◀── data/topics/<slug>/journal/*.jsonl �
 - `bin/learn` (the launcher) starts the server and supervises the agent in your terminal. It
   replaces the session on handoff or topic switch, restarts the server if it dies, and at every
   start puts messages a previous tutor picked up but never answered back in the queue. It opens a
-  browser tab only when none is connected.
+  browser tab only when none is connected. Quitting the agent ends it all; an agent killed by a
+  crash signal (out of memory, a segfault) after it ran a while is replaced by a fresh one; an
+  agent that exits with an error code ends `bin/learn` but leaves the server up, so the page says
+  the tutor is offline rather than losing its connection (`app/launcher.js`).
 
 What keeps a message from getting lost, and where to look when one seems to:
 
