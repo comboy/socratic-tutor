@@ -472,6 +472,33 @@ function findSkill(meta, id) {
   walkSkills(meta.skills, s => { if (s.id === String(id)) found = s; });
   return found;
 }
+// The focus is set by hand (`bin/learn focus`) and nothing moved it when the lessons did: in one
+// topic it stayed on a skill for two weeks of lessons on three others (2026-12-21), while the
+// learner's "welcome back", the tree's "now" tag, the visuals and term pages a job prepares all
+// follow it. -> null, or { focus, posts, top: [[skillId, count], …] } when none of the last
+// `n` lesson posts with skills touched the focus, its parent or its children. Both threads count
+// (b is a second lesson line by default, docs/method.md "Two threads"); prepared reviews
+// (`queue`) and withdrawn questions don't. A review of an old focus can hide a drift for a while:
+// the cheaper mistake than telling a tutor to move the focus off what thread b is teaching.
+function focusDrift(meta, J, n = 10) {
+  if (!meta?.focus) return null;
+  const f = findSkill(meta, meta.focus);
+  if (!f) return null;
+  const family = new Set([String(f.id)]);
+  walkSkills([f], s => family.add(String(s.id)));
+  walkSkills(meta.skills, (s, parent) => { if (parent && String(s.id) === String(f.id)) family.add(String(parent.id)); });
+  const gone = withdrawn(J);
+  const posts = J.filter(e => e.role === 'tutor' && Array.isArray(e.skills) && e.skills.length && !e.queue && !gone.has(e.id)).slice(-n);
+  if (posts.length < n || posts.some(e => e.skills.some(s => family.has(String(s))))) return null;
+  const count = new Map();
+  for (const e of posts) for (const s of new Set(e.skills.map(String))) count.set(s, (count.get(s) || 0) + 1);
+  return { focus: String(f.id), posts: posts.length, top: [...count].sort((a, b) => b[1] - a[1]).slice(0, 3) };
+}
+function focusDriftLine(meta, J) {
+  const d = focusDrift(meta, J);
+  if (!d) return '';
+  return `the focus is ${d.focus}, but none of the last ${d.posts} lesson posts touched it; they were on ${d.top.map(([s, c]) => `${s} (${c})`).join(', ')}. The learner's "welcome back", the tree's "now" tag and what jobs prepare follow the focus: \`bin/learn focus <skill>\` where the lesson is.`;
+}
 
 // ---------- pages/<name>.md: standalone wiki pages ----------
 // Markdown with the usual extensions (viz blocks, links). Title: the first "# " heading, else the name.
@@ -1020,7 +1047,7 @@ module.exports = {
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
-  walkSkills, findSkill, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
+  walkSkills, findSkill, focusDrift, focusDriftLine, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath,

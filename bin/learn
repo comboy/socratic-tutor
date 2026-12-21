@@ -424,8 +424,8 @@ commands.resume = () => {
     tree.push(`${parent ? '    ' : '  '}${s.id}  ${s.name}  ${lv}${s.needs?.length ? `  needs ${s.needs.join(',')}` : ''}${open ? `  (${open} note${open > 1 ? 's' : ''})` : ''}${up ? `  ⇡${up.to}: ${up.right} right on ${up.days} day${up.days > 1 ? 's' : ''}${up.written < up.right ? `, ${up.written} written` : ''}` : ''}${meta.focus === s.id ? '   ◀ FOCUS' : ''}`);
   });
   if (behind.length) tree.push(`  ⇡n: the grades support level n (written answers plus a right one on a later day is a 3; docs/method.md "Once shown, it's known"). A level that lags makes a skill look unchecked, and it gets asked again: raise it (\`bin/learn level ${slug} ${behind[0]} <n> "why"\`), or set the same level with the reason it stays, which quiets this until the next right answer.`);
-  const round = S.roundState(meta);
-  sec(`Skill tree (target ${meta.target}${round ? `; ${S.roundLine(round)}` : ''}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n') + (round ? '\n' + roundSummary(meta) : ''));
+  const round = S.roundState(meta), drift = S.focusDriftLine(meta, J);
+  sec(`Skill tree (target ${meta.target}${round ? `; ${S.roundLine(round)}` : ''}; focus ${meta.focus || '-'}; levels via \`bin/learn level\`)`, tree.join('\n') + (round ? '\n' + roundSummary(meta) : '') + (drift ? '\nnote: ' + drift : ''));
   // Recaps by chapter, from the :::recap blocks in the journal (web/js/recaps.js; the Notebook's
   // Recaps tab lists them): the learner asked for the whole picture of a system each time a piece
   // completes it (#210), and nothing else tells a tutor when the last one was. One line a chapter.
@@ -1443,6 +1443,8 @@ commands.level = async () => {
   const e = await viaServer('POST', '/api/level', { topic, skill, level: Number(lvl), reason: reason.join(' ') }, () => S.setLevel(topic, skill, lvl, reason.join(' ')));
   console.log(`${topic} ${skill}: ${e.from} → ${e.to}`);
   nowReady();
+  // a rise is a natural moment to notice the focus was left behind (app/store.js focusDrift)
+  if (Number(e.to) > Number(e.from)) try { const dl = S.focusDriftLine(S.loadTopicMeta(topic), S.readJournal(topic)); if (dl) console.log('note: ' + dl); } catch {}
   // the level that completes a round is the moment to say so (web/js/rounds.js)
   const r0 = S.roundState(meta);
   if (r0 && !r0.done && S.roundState(S.loadTopicMeta(topic))?.done) console.log(roundSummary(S.loadTopicMeta(topic)));

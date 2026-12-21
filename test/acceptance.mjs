@@ -870,6 +870,29 @@ async function main() {
     } finally { fs.writeFileSync(f, orig); }
     assert(!/Possibly stale/.test(learn('resume', 'demo')), 'clean progress.md: no warning');
   });
+  await test('focus left behind: when none of the last 10 lesson posts touched the focus, its parent or a child, resume and the snapshot say so (and a level rise); both threads count, prepared reviews do not', async () => {
+    const code = "const S = require('./app/store'); const meta = f => ({ focus: f, skills: [{ id: '1', children: [{ id: '1.1' }, { id: '1.2' }] }, { id: '2', children: [{ id: '2.1' }] }] });"
+      + " const p = (skills, more) => ({ id: 'x' + Math.random(), role: 'tutor', kind: 'message', skills, ...more }); const ten = sk => Array.from({ length: 10 }, () => p(sk));"
+      + " const out = { drift: S.focusDrift(meta('1.1'), ten(['2.1'])), few: S.focusDrift(meta('1.1'), ten(['2.1']).slice(1)), parent: S.focusDrift(meta('1.1'), [...ten(['2.1']).slice(1), p(['1'])]),"
+      + " child: S.focusDrift(meta('1'), [...ten(['2.1']).slice(1), p(['1.2'])]), sibling: S.focusDrift(meta('1.1'), ten(['1.2'])),"
+      + " b: S.focusDrift(meta('1.1'), [...ten(['2.1']), p(['1.1'], { track: 'b' })]), queued: S.focusDrift(meta('1.1'), [...ten(['2.1']), p(['1.1'], { track: 'b', queue: true })]),"
+      + " last: S.focusDrift(meta('1.1'), [p(['1.1']), ...ten(['2.1'])]) };"
+      + " console.log(JSON.stringify(out));";
+    const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { cwd: CODE, env: ENV, encoding: 'utf8' }));
+    assert(r.drift?.focus === '1.1' && r.drift.top[0][0] === '2.1' && r.drift.top[0][1] === 10, 'ten posts elsewhere: drift ' + JSON.stringify(r.drift));
+    assert(r.few === null && r.parent === null && r.child === null, 'nine posts, or one on the parent or a child: no drift ' + JSON.stringify(r));
+    assert(r.sibling?.focus === '1.1' && r.last?.focus === '1.1', 'a sibling, or a post before the last ten, is not the focus: ' + JSON.stringify(r));
+    assert(r.b === null, 'thread b is a lesson line too: its post on the focus counts ' + JSON.stringify(r.b));
+    assert(r.queued?.focus === '1.1', 'a prepared review (queue) does not count: ' + JSON.stringify(r.queued));
+    // the wiring: demo's last ten posts are on 4.x and 6.x
+    const f = path.join(HOME, 'topics/demo/topic.json'), orig = fs.readFileSync(f, 'utf8');
+    try {
+      assert(!/none of the last 10 lesson posts/.test(learn('resume', 'demo')), 'the demo topic as it is: no warning');
+      learn('focus', 'demo', '1.2');
+      assert(/\nnote: the focus is 1\.2, but none of the last 10 lesson posts touched it; they were on 4\.\d/.test(learn('resume', 'demo')), 'resume says it');
+      assert(/- the focus is 1\.2, but none of the last 10/.test(learn('away', '--snapshot')), 'the snapshot says it');
+    } finally { fs.writeFileSync(f, orig); }
+  });
   await test('a term page with text after its :::fog block: check says to put it above (the fog closes the page)', async () => {
     const f = path.join(HOME, 'topics/demo/terms/temperature.md'), orig = fs.readFileSync(f, 'utf8');
     try {
