@@ -25,7 +25,7 @@ const { spawn } = require('child_process');
 const S = require('../app/store');
 const T = require('../app/session');
 const R = require('../app/reading');
-const { serverUp, viaServer } = require('../app/client');
+const { viaServer } = require('../app/client');
 
 const argv = process.argv.slice(2);
 let cmd = 'start';   // `bin/learn`, `bin/learn <topic>`, `bin/learn -c` all start
