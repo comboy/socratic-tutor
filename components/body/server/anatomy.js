@@ -23,6 +23,7 @@ const H = require('../../../app/host');   // the app, as a component sees it (co
 const { simplify } = require('./simplify');
 const ZA = require('./zanatomy');
 const HB = require('./hubmap');
+const { merge } = require('./glb');   // one mesh of several (their triangles re-indexed)
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
 const ZIP = 'isa_BP3D_4.0_obj_99.zip';
@@ -173,14 +174,6 @@ function parseObj(text) {
     } else if (!name && l.startsWith('# English name')) name = l.slice(l.indexOf(':') + 1).trim().slice(0, 200);
   }
   return { pos: new Float32Array(pos), tri: new Uint32Array(tri), name };
-}
-function merge(meshes) {
-  let nv = 0, nt = 0;
-  for (const m of meshes) { nv += m.pos.length; nt += m.tri.length; }
-  const pos = new Float32Array(nv), tri = new Uint32Array(nt);
-  let pv = 0, pt = 0;
-  for (const m of meshes) { pos.set(m.pos, pv); for (let i = 0; i < m.tri.length; i++) tri[pt + i] = m.tri[i] + pv / 3; pv += m.pos.length; pt += m.tri.length; }
-  return { pos, tri };
 }
 function bbox(pos) {
   const b = [Infinity, Infinity, Infinity, -Infinity, -Infinity, -Infinity];

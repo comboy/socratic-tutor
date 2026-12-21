@@ -26,6 +26,7 @@ const zlib = require('zlib');
 const crypto = require('crypto');
 const BL = require('./blend');
 const S = require('./settle');
+const { merge } = require('./glb');   // one mesh of several (their triangles re-indexed)
 
 const COMMIT = 'bb293be456f6d2245191f37752d14ec76894740d';   // Z-Anatomy/The-blend, Z-Anatomy.zip of 2024-01-18
 const PINNED = `https://raw.githubusercontent.com/Z-Anatomy/The-blend/${COMMIT}/Z-Anatomy.zip`;
@@ -262,14 +263,6 @@ const norm = a => { const l = Math.hypot(...a) || 1; return a.map(v => v / l); }
 function rotate(v, k, a) {   // Rodrigues
   const c = Math.cos(a), s = Math.sin(a), kv = cross(k, v), kd = dot(k, v);
   return [0, 1, 2].map(i => v[i] * c + kv[i] * s + k[i] * kd * (1 - c));
-}
-function merge(meshes) {
-  let nv = 0, nt = 0;
-  for (const m of meshes) { nv += m.pos.length; nt += m.tri.length; }
-  const pos = new Float32Array(nv), tri = new Uint32Array(nt);
-  let pv = 0, pt = 0;
-  for (const m of meshes) { pos.set(m.pos, pv); for (let i = 0; i < m.tri.length; i++) tri[pt + i] = m.tri[i] + pv / 3; pv += m.pos.length; pt += m.tri.length; }
-  return { pos, tri };
 }
 
 // ---------------------------------------------------------------- selecting: which objects make an organ
