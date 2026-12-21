@@ -270,7 +270,6 @@ function rotate(v, k, a) {   // Rodrigues
 // path: regex over its path (its parents' names and its own, joined by " / "), not: regex over the
 // path that keeps an object out }. An object goes to the first organ that takes it, like a part.
 function pathsOf(objs) {
-  const byName = new Map(objs.map(o => [o.name, o]));
   const all = new Map(objs.map(o => [o.name, o.parent]));
   return o => { const out = [o.name]; for (let p = o.parent, g = 0; p && g < 30; p = all.get(p), g++) out.unshift(p); return out.join(' / '); };
 }

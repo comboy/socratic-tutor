@@ -48,8 +48,6 @@ const ORGANS = ['liver', 'spleen', 'kidney-left', 'kidney-right', 'pancreas', 'g
   'left-atrium', 'right-atrium', 'ventricles', 'aorta', 'large-intestine', 'cerebrum', 'cerebellum', 'brainstem'];
 // BodyParts3D concepts to download only to measure him by (the eyes: the skull's orbits are placed by them)
 const MALE_EXTRA = /^fibrous layer of (left|right) eyeball$/;
-// what the male build keeps of his parts for this: the names above
-const MALE_PARTS = [...BONES, ...LIMBS].map(b => b[1]);
 // what hubmap.js reads of hers for this (besides her organs): name -> node path
 const FEMALE_MARKS = Object.fromEntries([...BONES, ...LIMBS].filter(b => b[2]).map(b => [b[0], b[2]]));
 
@@ -386,4 +384,4 @@ function fit(him, her, make, { log = () => {} } = {}) {
   return { organs: out, pairs: used.length, warp, report };
 }
 
-module.exports = { fit, makeRoom, inside, tps, marks, similarity, turn, skinPoints, BONES, LIMBS, ORGANS, FITTED, MALE_PARTS, MALE_EXTRA, FEMALE_MARKS };
+module.exports = { fit, makeRoom, inside, tps, marks, similarity, turn, skinPoints, BONES, LIMBS, ORGANS, FITTED, MALE_EXTRA, FEMALE_MARKS };
