@@ -8,6 +8,14 @@
 //  - in the plural: -s, -es, and y→ies, us→i, um→a, -rion/-menon→a; a plural form also matches
 //    its singular. A possessive ('s) is left outside the link.
 // Where forms overlap, the longest wins ("DNA polymerase" beats "polymerase").
+//
+// A form may hold only in some chapters (`aliases-in: 5: type 2` in the glossary, entry.scoped):
+// one short form can name a term of one chapter and another term of another ("type 2" for a kind
+// of diabetes in one, an immune programme in the next), and a single owner made every mention open
+// one card, the wrong one in half the lessons (#278, #283). So find(text, { skills }) takes the
+// skills of the text being read (a message's), and a scoped form counts only when one of them is
+// in its scope (the chapter "5" holds 5, 5.2, 5.2.1); there it wins over the same form unscoped.
+// Elsewhere, and where nothing says the skills, the unscoped form (if any) is the one.
 const W = '\\p{L}\\p{N}_';
 const SEP = '[\\s\\u2010\\u2011-]+';
 const reEsc = s => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
@@ -57,6 +65,15 @@ function looseOK(form, plural) {
 export function nativeForms(entry) {
   return String(entry?.native || '').split(/[(),;/]+/).map(s => s.trim()).filter(s => s.length > 1);
 }
+// Does a scope ("5", "5.2") hold any of these skills ("5.2.1")? A chapter holds its sub-skills.
+export function inScope(scope, skills) {
+  return (scope || []).some(c => (skills || []).some(k => { k = String(k); return k === c || k.startsWith(c + '.'); }));
+}
+// The scoped forms of an entry as [{ form, in: [scope] }] (store.js parseGlossary: entry.scoped).
+const scopedOf = entry => (entry?.scoped || []).filter(x => x && x.form && x.in?.length);
+// Every name of an entry: the term, its aliases, its scoped forms (for a lookup by name, a filter).
+export const allForms = entry => [entry.term, ...(entry.aliases || []), ...scopedOf(entry).map(x => x.form)];
+
 // The entry a name means: the term, an alias, or (only when neither has it) a native name. The
 // term spelled exactly so comes first: "Token" and "token" may be two entries, and a lookup by one
 // (a star, a role) must not land on the other.
@@ -74,26 +91,37 @@ export function termMatcher(entries, { loose = false } = {}) {
   const cache_ = loose ? looseCache : cache;
   if (entries && cache_.has(entries)) return cache_.get(entries);
   const byKey = new Map();
-  const add = (form, entry, native = false) => { const k = key(form); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push({ form, entry, native }); };
+  const add = (form, entry, native = false, scope = null) => { const k = key(form); if (!byKey.has(k)) byKey.set(k, []); byKey.get(k).push({ form, entry, native, scope }); };
   const forms = [];
-  for (const entry of entries || []) for (const raw of [entry.term, ...(entry.aliases || [])]) {
-    const form = String(raw || '').trim();
-    if (form.length > 1) { forms.push([form, entry]); add(form, entry); }
+  for (const entry of entries || []) {
+    for (const raw of [entry.term, ...(entry.aliases || [])]) {
+      const form = String(raw || '').trim();
+      if (form.length > 1) { forms.push([form, entry, null]); add(form, entry); }
+    }
+    for (const x of scopedOf(entry)) { const form = String(x.form).trim(); if (form.length > 1) { forms.push([form, entry, x.in]); add(form, entry, false, x.in); } }
   }
   // derived spellings only where no real form already has that spelling
-  for (const [form, entry] of forms) for (const v of variants(form)) if (!byKey.has(key(v))) add(v, entry);
+  const real = new Set(byKey.keys());
+  for (const [form, entry, scope] of forms) for (const v of variants(form)) if (!real.has(key(v))) add(v, entry, false, scope);
   // native names: in the learner's own text only, in any case, and never over a real form
   if (loose) for (const entry of entries || []) for (const form of nativeForms(entry)) if (!byKey.has(key(form))) add(form, entry, true);
   const keys = [...byKey.keys()].sort((a, b) => b.length - a.length);
   const re = keys.length ? new RegExp(`(?<![${W}\\-])(${keys.map(k => k.split(' ').map(reEsc).join(SEP)).join('|')})(?:e?s)?(?![${W}])`, 'giu') : null;
-  const pick = (text, plural) => { const fs = byKey.get(key(text)) || []; return fs.find(f => f.native ? !plural : caseOK(f.form, text)) || (loose && fs.find(f => !f.native && looseOK(f.form, plural))) || null; };
-  function find(text) {
+  // the forms this text could be, in this context: a scoped form only in its scope, and first there
+  const usable = (text, skills) => {
+    const fs = byKey.get(key(text)) || [];
+    if (!fs.some(f => f.scope)) return fs;
+    return [...fs.filter(f => f.scope && inScope(f.scope, skills)), ...fs.filter(f => !f.scope)];
+  };
+  const pick = (text, plural, skills) => { const fs = usable(text, skills); return fs.find(f => f.native ? !plural : caseOK(f.form, text)) || (loose && fs.find(f => !f.native && looseOK(f.form, plural))) || null; };
+  // ctx: { skills } of the text (a message's skill ids), for the forms that hold only in some chapters
+  function find(text, { skills = null } = {}) {
     const out = [];
     if (!re || !text) return out;
     re.lastIndex = 0;
     let m;
     while ((m = re.exec(text))) {
-      const f = pick(m[1], m[0].length > m[1].length);
+      const f = pick(m[1], m[0].length > m[1].length, skills);
       // a form with capitals didn't match this text's case: try shorter forms further on
       if (!f) { re.lastIndex = m.index + 1; continue; }
       out.push({ index: m.index, end: m.index + m[0].length, text: m[0], entry: f.entry, form: f.form });
@@ -101,9 +129,9 @@ export function termMatcher(entries, { loose = false } = {}) {
     return out;
   }
   // the glossary entry a whole phrase names (e.g. a bold phrase), or null
-  function lookup(phrase) {
+  function lookup(phrase, ctx) {
     const t = String(phrase || '').trim();
-    const hits = find(t);
+    const hits = find(t, ctx);
     return hits.length === 1 && hits[0].index === 0 && hits[0].end === t.length ? hits[0].entry : null;
   }
   const api = { find, lookup };
@@ -171,17 +199,18 @@ const boxOf = t => { const m = String(t || '').match(BOX); return m ? m[1] : '';
 // What one message does with the glossary, as sets of entries: used (anywhere in its prose), bold
 // (given in bold: what explains it), box (in its question box), outside (used outside the box).
 // m: termMatcher.
-export function termUse(text, m) {
-  const p = proseOf(text), used = new Set(m.find(p).map(h => h.entry)), bold = new Set();
+// ctx: { skills } of the message (find above).
+export function termUse(text, m, ctx) {
+  const p = proseOf(text), used = new Set(m.find(p, ctx).map(h => h.entry)), bold = new Set();
   for (const b of p.matchAll(/\*\*([^*\n]+?)\*\*|(?<![\w])__([^_\n]+?)__(?![\w])/g)) {
     const s = (b[1] || b[2]).replace(/[[\]{}|]/g, ' ').trim().replace(/^["'“‘(]+|["'”’)]+$/g, '').replace(/[:,;.!?]+$/, '').trim().replace(/^(the|a|an)\s+/i, '');
-    const g = m.lookup(s) || m.lookup(s.replace(/\s*\([^()]*\)$/, ''));
+    const g = m.lookup(s, ctx) || m.lookup(s.replace(/\s*\([^()]*\)$/, ''), ctx);
     if (g) bold.add(g);
   }
   const q = boxOf(text), rest = q ? proseOf(String(text).replace(BOX, ' ')) : p;
-  return { used, bold, box: new Set(q ? m.find(proseOf(q)).map(h => h.entry) : []), outside: new Set(m.find(rest).map(h => h.entry)) };
+  return { used, bold, box: new Set(q ? m.find(proseOf(q), ctx).map(h => h.entry) : []), outside: new Set(m.find(rest, ctx).map(h => h.entry)) };
 }
-// entries: the glossary; lessons: [{ id, text }] the lesson messages, oldest first (no app talk);
+// entries: the glossary; lessons: [{ id, text, skills }] the lesson messages, oldest first (no app talk);
 // pages: the term pages ([{ name }]). -> Map(term -> { status, by, page, n, first, boxes }):
 // by the message that explained it; n the lesson messages that use it; first the first of them;
 // boxes the question boxes it stood in before it was explained.
@@ -191,15 +220,17 @@ export function termUse(text, m) {
 // (each message's use is kept per matcher, by its text: the UI asks again at every new entry, and
 // reading every lesson again took ~0.2 s at 400 lessons, growing with the journal; a corrected
 // message has a new text, so it is read again)
-const usesBy = new WeakMap();   // matcher -> Map(text -> termUse)
+const usesBy = new WeakMap();   // matcher -> Map(text (+ skills, where a form is scoped) -> termUse)
 export function termStatus(entries, lessons, { pages = [], elsewhere = null } = {}) {
   const m = termMatcher(entries), out = new Map();
   let uses = usesBy.get(m);
   if (!uses) usesBy.set(m, uses = new Map());
   for (const g of entries || []) out.set(g.term, { status: 'unused', by: null, page: !!pageForTerm(g, pages), n: 0, first: null, boxes: 0 });
+  const scoped = (entries || []).some(g => scopedOf(g).length);
   for (const e of lessons || []) {
-    let u = uses.get(e.text);
-    if (!u) uses.set(e.text, u = termUse(e.text, m));
+    const skills = scoped ? (e._skills || e.skills || []) : null, k = skills?.length ? skills.join(' ') + '\n' + e.text : e.text;
+    let u = uses.get(k);
+    if (!u) uses.set(k, u = termUse(e.text, m, { skills }));
     for (const g of new Set([...u.used, ...u.bold])) {
       const s = out.get(g.term);
       s.n++; s.first ??= e.id;
@@ -282,7 +313,7 @@ export function rankTerms(entries, query, desc = t => t.short || '') {
   const wordStart = (s, i) => i === 0 || !/[\p{L}\p{N}]/u.test(s[i - 1]);
   const scored = [];
   (entries || []).forEach((t, order) => {
-    const forms = [t.term, ...(t.aliases || []), ...nativeForms(t)].map(fold).filter(Boolean);
+    const forms = [...allForms(t), ...nativeForms(t)].map(fold).filter(Boolean);
     let tier = 9, sub = 9;
     const take = (T, S) => { if (T < tier || (T === tier && S < sub)) { tier = T; sub = S; } };
     forms.forEach((f, i) => {
@@ -302,7 +333,7 @@ export function rankTerms(entries, query, desc = t => t.short || '') {
     const lim = q.length >= 8 ? 2 : 1, have = new Set(scored.map(x => x.t));
     (entries || []).forEach((t, order) => {
       if (have.has(t)) return;
-      const forms = [t.term, ...(t.aliases || []), ...nativeForms(t)].map(fold).filter(Boolean);
+      const forms = [...allForms(t), ...nativeForms(t)].map(fold).filter(Boolean);
       if (forms.some(f => near(q, f, lim) || f.split(/[^\p{L}\p{N}]+/u).some(w => near(q, w, lim)))) scored.push({ t, tier: 3, sub: 0, order });
     });
   }

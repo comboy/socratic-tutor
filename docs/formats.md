@@ -970,7 +970,7 @@ parts: policy, policy gradient, KL penalty
 skill: 7.2
 An RL algorithm that improves the policy in small, clipped steps.
 ```
-- `## term` starts an entry. Metadata lines (`aliases`, `skill`, `size`, `see`, `refs`,
+- `## term` starts an entry. Metadata lines (`aliases`, `aliases-in`, `skill`, `size`, `see`, `refs`,
   `full`, `parts`, `native`, `role`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
   hover tooltip), so keep it to 1–2 sentences. Everything after that is the long body.
 - `aliases`: other names that mean this term in any sentence, because every form is linked
@@ -983,6 +983,17 @@ An RL algorithm that improves the policy in small, clipped steps.
   term of another chapter, where this chapter has its own "type 2" thing): the first time from
   that chapter, and every time when the short form is short for a term of the message's chapter
   as well; `bin/learn check` warns about an alias that is short for two terms' names (#278).
+- `aliases-in: <chapter or skill …>: <form>, <form>`: forms that name the term only in messages
+  of those chapters (`aliases-in: 5: type 2` on "type 2 diabetes"). One short form can mean one
+  term in one chapter and another in the next ("type 2" for a kind of diabetes in a chapter on
+  blood sugar, an immune programme in the immune chapter), and a single owner opened the wrong
+  card in half the lessons, old ones included (#278, #283). A scope is a chapter (`5`, which holds
+  5.2 and 5.2.1) or a skill (`5.5`); several are separated by spaces; one line per scope, as many
+  lines as needed. In a message tagged with a skill in scope the scoped form wins over the same
+  form as a plain alias of another term; elsewhere (other chapters, text with no skills) the
+  plain alias holds, or nothing is linked if there is none. The UI reads the skills of the
+  message (or the skill summary, recap, term page) it renders; `post` and `check` read them too,
+  so `check` stops warning about the alias once the other term scopes that form.
 - `refs`: message ids where it was explained best (comma separated). The UI also finds
   occurrences automatically, so refs are only for the canonical explanation.
 - `skill` may be a comma list (`4.4, 6.1`). The first one is the primary skill.

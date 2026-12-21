@@ -118,7 +118,7 @@ const P = {
         h('div', { class: 'wsk-head' }, lvChip(lv),
           navLink(hrefTo('wiki', 'skill', s.id), { class: 'gl-name', onclick: () => go('wiki', 'skill', s.id) }, h('span', { class: 'sid', text: s.id }), s.name),
           meter(lv)),
-        s.summary && s.depth > 0 ? rich(s.summary, 'wsk-sum hl-scope') : null));
+        s.summary && s.depth > 0 ? rich(s.summary, 'wsk-sum hl-scope', { skills: [s.id] }) : null));
     }
     el.append(s0);
   },
@@ -178,15 +178,15 @@ function recaps(el) {
   // (shown whole, a recap without a title of its own needs none: its first line, the title made for it, is right below)
   const head = (r, open) => [h('b', { class: 'rc-date', text: fmtDate(r.ts.slice(0, 10), { month: 'short', day: 'numeric' }) }), h('span', { class: 'rc-title', text: open && !r.titled ? '' : r.title || t('Recap'), title: r.title || '' }),
     navLink(hrefTo('learn', 'm', r.id), { class: 'linkish small rc-from', title: t('Open the message it was in'), onclick: ev => { ev.preventDefault(); ev.stopPropagation(); openDock('msg', r.id); } }, icon('link'), t('in the lesson'))];
-  const item = (r, open) => open
-    ? h('div', { class: 'rc-item rc-open' }, h('div', { class: 'rc-head' }, ...head(r, true)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')))
-    : h('details', { class: 'rc-item' }, h('summary', { class: 'rc-head' }, ...head(r)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope')));
+  const item = (r, open, c) => open
+    ? h('div', { class: 'rc-item rc-open' }, h('div', { class: 'rc-head' }, ...head(r, true)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope', { skills: [c.id] })))
+    : h('details', { class: 'rc-item' }, h('summary', { class: 'rc-head' }, ...head(r)), h('div', { class: 'rc-body' }, rich(r.body, 'wiki-md hl-scope', { skills: [c.id] })));
   el.append(sheet(h('div', { class: 'actions' }, h('span', { class: 'muted small actions-note', text: t('Every recap the tutor gave, by chapter: the whole picture as it stood, newest first.') }), done.length ? printBtn(t('recaps|print')) : null)));
   for (const c of done) {
     const since = c.since.n ? tn(c.since.n, '{n} lesson since the last recap', '{n} lessons since the last recap') : t('nothing taught since the last recap');
     el.append(sheet({ class: 'rc-chapter' }, group([icon('notes'), h('span', { class: 'sid', text: c.id }), h('span', { class: 'rc-chname', text: c.name, title: c.name }), h('span', { class: 'count', text: String(c.recaps.length) }), h('span', { class: 'spacer' }),
       h('span', { class: 'group-note one-line', text: since, title: since }), c.since.n ? askBtn(c) : null]),
-    ...c.recaps.map((r, i) => item(r, i === 0))));
+    ...c.recaps.map((r, i) => item(r, i === 0, c))));
   }
   if (!chapters.length) el.append(sheet(h('div', { class: 'empty-row', text: t('No lessons yet: recaps appear here as the tutor gives them.') })));
   else if (none.length) el.append(sheet({ class: 'rc-none' }, group([t('Chapters with no recap yet'), h('span', { class: 'count', text: String(none.length) })]),

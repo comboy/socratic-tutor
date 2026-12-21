@@ -400,7 +400,7 @@ export function occurrences(t) {
     for (const e of J) {
       if (e.role !== 'tutor' || e.kind !== 'message' || !e.text || e._meta || e._held) continue;
       const counts = new Map();
-      for (const hit of m.find(e.text.replace(/```[\s\S]*?```|`[^`\n]*`/g, ' '))) counts.set(hit.entry.term, (counts.get(hit.entry.term) || 0) + 1);
+      for (const hit of m.find(e.text.replace(/```[\s\S]*?```|`[^`\n]*`/g, ' '), { skills: e._skills })) counts.set(hit.entry.term, (counts.get(hit.entry.term) || 0) + 1);
       for (const [term, n] of counts) (map.get(term) || map.set(term, []).get(term)).push({ e, n });
     }
     occAll = { journal: J, n: J.length, glossary: G, map };
@@ -485,11 +485,11 @@ export function termPanel(body, name, { full = false } = {}) {
     !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: tr('Open this term’s page in the middle, as the main content'), onclick: () => go('wiki', 'term', t.term) }, icon('page'), tr('Read its page')) : null));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
-  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope')), t.body ? own(rich(t.body, 'hl-scope')) : null)));
+  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope', { skills: t.skills })), t.body ? own(rich(t.body, 'hl-scope', { skills: t.skills })) : null)));
   // the term's own page: what the learner knows about it, written from their lessons
   if (page) body.append(h('div', { class: 'group term-page' }, h('div', { class: 'group-h' }, icon('page'), tr('What you know'), h('span', { class: 'spacer' }),
       h('span', { class: 'group-note', title: `topics/${app.topic.slug}/terms/${page.name}.md`, text: tr('written from your lessons · {date}', { date: fmtDate(page.mtime.slice(0, 10)) }) })),
-    h('div', { class: full ? 'sheet-pad' : 'group-b' }, own(rich(page.text, 'wiki-md term-md hl-scope')))));
+    h('div', { class: full ? 'sheet-pad' : 'group-b' }, own(rich(page.text, 'wiki-md term-md hl-scope', { skills: t.skills })))));
   else if (full) body.append(group([icon('page'), tr('What you know')], h('div', { class: 'empty-row', text: tr('No page for this term yet. The tutor writes it right after the next lesson that teaches this term; the wiki job (I’m away) catches up on the ones taught earlier.') })));
   if (t.parts.length) body.append(group([tr('Built from'), h('span', { class: 'count', text: String(t.parts.length) })], h('div', { class: 'parts' }, ...t.parts.map(p => partRow(p, full)))));
   if (t.see.length) body.append(group(tr('Related terms'), h('div', { class: 'group-b chips' }, ...t.see.map(s => navLink(hrefTo('wiki', 'term', termEntry(s)?.term || s), { class: 'chip chip-btn' + (termEntry(s) ? '' : ' missing'), text: s, onclick: () => see(full, 'term', s) })))));
@@ -561,8 +561,8 @@ export function skillPanel(body, id, { full = false } = {}) {
   const notes = (app.topic.notes?.items || []).filter(n => n.skill && ids0.has(n.skill));
   const openN = notes.filter(n => n.status === 'open');
   if (openN.length) body.append(group([tr('Tutor’s notes'), h('span', { class: 'count', text: String(openN.length) })], h('div', { class: 'notes-list' }, ...openN.map(noteRow))));
-  if (s.summary) body.append(group(tr('What you covered'), h('div', { class: 'group-b' }, rich(s.summary, 'hl-scope'))));
-  if (s.notes) body.append(group(tr('Notes'), h('div', { class: 'group-b' }, rich(s.notes))));
+  if (s.summary) body.append(group(tr('What you covered'), h('div', { class: 'group-b' }, rich(s.summary, 'hl-scope', { skills: [id] }))));
+  if (s.notes) body.append(group(tr('Notes'), h('div', { class: 'group-b' }, rich(s.notes, '', { skills: [id] }))));
   if (s.misconceptions?.length) body.append(group(tr('Misconceptions seen'), h('div', { class: 'group-b' }, h('ul', { class: 'plain-list' }, ...s.misconceptions.map(x => h('li', { html: md(x, { inline: true }) }))))));
   if (s.unknown?.length) body.append(group(tr('Not covered yet'), h('div', { class: 'group-b' }, h('ul', { class: 'plain-list fog-list' }, ...s.unknown.map(x => h('li', { html: md(x, { inline: true }) }))))));
   const ids = descendants(m, id), J = app.topic.journal;

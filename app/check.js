@@ -135,7 +135,13 @@ function checkTopic(slug) {
   for (const g of glossary) {
     for (const al of g.aliases) if (articleAlias(al)) warn(`glossary "${g.term}"`, `alias "${al}" begins with an article: it links every "${al}" in any sense (drop it, or give the fuller name)`);
     // a short form of two terms' names (#278): every mention opens this one's card, whichever is meant
-    for (const al of g.aliases) if (isShortForm(al, g.term)) { const both = shortForBoth(glossary, al, g); if (both.length) warn(`glossary "${g.term}"`, `alias "${al}" is short for ${both.map(o => `"${o.term}"`).join(', ')} too: every "${al}" opens "${g.term}"'s card, whichever is meant (drop it, or keep it if the other sense never comes up alone)`); }
+    // (an entry that has the form for its own chapters (aliases-in) is answered: there it opens that one)
+    for (const al of g.aliases) if (isShortForm(al, g.term)) { const both = shortForBoth(glossary, al, g).filter(o => !scopesForm(o, al)); if (both.length) warn(`glossary "${g.term}"`, `alias "${al}" is short for ${both.map(o => `"${o.term}"`).join(', ')} too: every "${al}" opens "${g.term}"'s card, whichever is meant (drop it, keep it if the other sense never comes up alone, or give the other term the form for its own chapter: "aliases-in: <chapter>: ${al}")`); }
+    for (const v of g.badScoped || []) warn(`glossary "${g.term}"`, `aliases-in: "${v}" is not "<chapter or skill …>: <form>, <form>", so it does nothing`);
+    for (const x of g.scoped || []) {
+      for (const c of x.in) if (!skills.has(c) && ![...skills.keys()].some(k => String(k).startsWith(c + '.'))) warn(`glossary "${g.term}"`, `aliases-in: "${c}" is no chapter or skill of this topic, so "${x.form}" links nowhere`);
+      if ([g.term, ...g.aliases].some(f => f.toLowerCase() === x.form.toLowerCase())) warn(`glossary "${g.term}"`, `aliases-in: "${x.form}" is already a name of this term everywhere (term or aliases)`);
+    }
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
     if (nativeTail && !g.native && nativeTail.test(g.short)) warn(`glossary "${g.term}"`, `the definition ends with the name in ${lang}: move it to a "native:" line, so it is shown in its own style and found when typed`);
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
@@ -394,7 +400,7 @@ function isShortForm(form, term) {
 // what the UI doesn't link: code, drawings, maths, link texts (web/js/rich.js SKIP)
 const prose = t => String(t || '').replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, ' ').replace(/`[^`\n]*`|\$\$[\s\S]*?\$\$|\$[^$\n]*\$/g, ' ')
   .replace(/!?\[[^\]\n]*\]\((?:[^()\n]|\([^()\n]*\))*\)/g, ' ');
-function shortFormLinks(slug, text) {
+function shortFormLinks(slug, text, skills = null) {
   const m = termMatcher(S.readGlossary(slug));
   // Only inside the question: that is where every word is weighed, and a wrong link there makes
   // the learner answer another question. In running prose short forms are everywhere and the
@@ -402,9 +408,9 @@ function shortFormLinks(slug, text) {
   // listed, against 1 in 12 questions).
   const q = S.hasQuestion(text) ? S.questionText(text) : '';
   if (!q) return [];
-  const full = new Set(m.find(prose(text)).filter(h => !isShortForm(h.form, h.entry.term)).map(h => h.entry.term));
+  const ctx = { skills }, full = new Set(m.find(prose(text), ctx).filter(h => !isShortForm(h.form, h.entry.term)).map(h => h.entry.term));
   const out = [], seen = new Set();
-  for (const h of m.find(prose(q))) {
+  for (const h of m.find(prose(q), ctx)) {
     const k = h.entry.term + '|' + h.text.toLowerCase();
     if (full.has(h.entry.term) || seen.has(k)) continue;
     seen.add(k); out.push({ text: h.text, term: h.entry.term });
@@ -428,7 +434,8 @@ const chapterOf = s => String(s ?? '').split('.')[0];
 function otherChapterLinks(slug, text, skills, { self = null } = {}) {
   const mine = new Set((skills || []).map(chapterOf).filter(Boolean));
   if (!mine.size || !text) return [];
-  const G = S.readGlossary(slug), m = termMatcher(G), hits = m.find(prose(text));
+  // (a form scoped to this chapter (aliases-in) already opens this chapter's term: terms.js)
+  const G = S.readGlossary(slug), m = termMatcher(G), hits = m.find(prose(text), { skills });
   const full = new Set(hits.filter(h => !isShortForm(h.form, h.entry.term)).map(h => h.entry.term));
   const key = h => h.entry.term + '|' + h.form.toLowerCase();
   const cand = new Map(), out = [];
@@ -445,7 +452,7 @@ function otherChapterLinks(slug, text, skills, { self = null } = {}) {
     if (e.role !== 'tutor' || e.kind !== 'message' || !e.text || e.id === self || !(e.skills || []).some(s => mine.has(chapterOf(s)))) continue;
     const low = e.text.toLowerCase();
     if (!first.some(w => low.includes(w))) continue;
-    for (const h of m.find(prose(e.text))) cand.delete(key(h));
+    for (const h of m.find(prose(e.text), { skills: e.skills })) cand.delete(key(h));
     if (!cand.size) return out;
   }
   return [...out, ...[...cand.values()].map(h => ({ text: h.text, term: h.entry.term, skill: h.entry.skills[0] }))];
@@ -455,6 +462,8 @@ function otherChapterLinks(slug, text, skills, { self = null } = {}) {
 // (a word inside a hyphenated compound of the other name doesn't count: "head" is not short for
 // "multi-head attention", where it only qualifies; "type 2" is short for "type 2 immunity")
 const wholeWords = f => String(f).trim().toLowerCase().replace(/^(the|an?)\s+/, '').split(/\s+/).filter(Boolean).map(stemWord);
+// does this entry have the form for some chapters of its own (aliases-in)?
+const scopesForm = (entry, form) => (entry.scoped || []).some(x => x.form.toLowerCase() === String(form).toLowerCase());
 function shortForBoth(G, form, entry) {
   const a = wholeWords(form);
   return G.filter(o => o !== entry && o.term !== entry.term && [o.term, ...(o.aliases || [])].some(f => f.toLowerCase() !== String(form).toLowerCase() && isShortForm(form, f)
@@ -576,7 +585,7 @@ function unexplainedUse(slug, msg, { J } = {}) {
   const G = S.readGlossary(slug), lessons = lessonsOf(J), i = lessons.findIndex(e => e.id === msg.id);
   if (i < 0) return [];
   const before = termStatus(G, lessons.slice(0, i), { pages: S.readTermPages(slug), elsewhere: S.explainedElsewhere(slug) });
-  const u = termUse(lessons[i].text, termMatcher(G)), out = [];
+  const u = termUse(lessons[i].text, termMatcher(G), { skills: lessons[i].skills }), out = [];
   for (const g of u.box) {
     const s = before.get(g.term);
     if (s.status === 'explained' || s.boxes || u.bold.has(g) || u.outside.has(g) || everyday(g)) continue;
@@ -617,8 +626,8 @@ function mentionedOnly(slug, msg, { J } = {}) {
     if (folded && /^:::\s*$/.test(ln)) { folded--; continue; }
     (folded ? fold : /^\s*\|/.test(ln) ? table : prose).push(ln);
   }
-  const has = t => new Set(m.find(proseText(t.join('\n'))).map(h => h.entry));
-  const inProse = has(prose), inTable = has(table), inFold = has(fold), bold = termUse(msg.text, m).bold;
+  const ctx = { skills: msg.skills }, has = t => new Set(m.find(proseText(t.join('\n')), ctx).map(h => h.entry));
+  const inProse = has(prose), inTable = has(table), inFold = has(fold), bold = termUse(msg.text, m, ctx).bold;
   // the terms a table cell opens with: what its row is about
   const opens = new Set();
   for (const ln of table) {

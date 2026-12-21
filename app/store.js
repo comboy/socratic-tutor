@@ -541,7 +541,20 @@ function readMedia(slug) { try { return readJSON(path.join(mediaDir(slug), 'inde
 //   passing), not one they are expected to make their own; absent means core, to learn. Set by the
 //   tutor (`term add --context`, `term set --context|--core`); the UI marks it, hides the level it
 //   would inherit from its skill, and filters by it (the learner asked several times, #245).
-const META_KEYS = new Set(['aliases', 'skill', 'size', 'see', 'refs', 'full', 'parts', 'native', 'role']);
+// aliases-in: forms that name this term only in some chapters' messages: "aliases-in: 5: type 2, T2"
+//   (scopes before the colon, a chapter or a skill, several separated by spaces; then the forms).
+//   One line per scope, as many as needed. There a scoped form wins over the same form unscoped on
+//   another entry (web/js/terms.js), so one short form can open each chapter's own term (#283).
+//   -> entry.scoped: [{ form, in: ['5'] }]
+const META_KEYS = new Set(['aliases', 'aliases-in', 'skill', 'size', 'see', 'refs', 'full', 'parts', 'native', 'role']);
+const META_LINE = /^([a-z][a-z-]*):\s*(.*)$/;
+// "5 7.2: type 2, T2" -> [{ form, in }], or null when it has no scope or no form
+function parseScoped(v) {
+  const m = String(v || '').match(/^([^:]+):(.*)$/);
+  if (!m) return null;
+  const scope = m[1].split(/[\s,]+/).filter(Boolean), forms = m[2].split(',').map(x => x.trim()).filter(Boolean);
+  return scope.length && forms.length ? forms.map(form => ({ form, in: scope })) : null;
+}
 const TERM_ROLES = ['core', 'context'];
 const LIST_KEYS = ['aliases', 'see', 'refs', 'parts'];
 function parseGlossary(md) {
@@ -552,13 +565,14 @@ function parseGlossary(md) {
     const nl = part.indexOf('\n');
     const term = (nl < 0 ? part : part.slice(0, nl)).trim();
     let lines = (nl < 0 ? '' : part.slice(nl + 1)).replace(/^\s*\n/, '').split('\n');
-    const entry = { term, aliases: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, native: null, role: null, short: '', body: '' };
+    const entry = { term, aliases: [], scoped: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, native: null, role: null, short: '', body: '' };
     let i = 0;
     for (; i < lines.length; i++) {
-      const m = lines[i].match(/^([a-z]+):\s*(.*)$/);
+      const m = lines[i].match(META_LINE);
       if (!m || !META_KEYS.has(m[1])) break;
       const v = m[2].trim();
-      if (LIST_KEYS.includes(m[1])) entry[m[1]] = v ? v.split(',').map(x => x.trim()).filter(Boolean) : [];
+      if (m[1] === 'aliases-in') { const sc = parseScoped(v); if (sc) entry.scoped.push(...sc); else (entry.badScoped ||= []).push(v); }
+      else if (LIST_KEYS.includes(m[1])) entry[m[1]] = v ? v.split(',').map(x => x.trim()).filter(Boolean) : [];
       else entry[m[1]] = v && v !== '—' ? v : null;
     }
     entry.skills = entry.skill ? entry.skill.split(',').map(x => x.trim()).filter(Boolean) : [];
@@ -622,7 +636,7 @@ function setTermRole(slug, name, role) {
     while (i < lines.length && !lines[i].trim()) i++;   // (the parser skips blank lines before the metadata)
     let found = -1;
     for (; i < lines.length; i++) {
-      const m = lines[i].match(/^([a-z]+):\s*(.*)$/);
+      const m = lines[i].match(META_LINE);
       if (!m || !META_KEYS.has(m[1])) break;
       if (m[1] === 'role') found = i;
     }

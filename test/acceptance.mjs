@@ -4138,6 +4138,22 @@ async function main() {
   // glossary coverage reminder
   const post = (topic, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', topic], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
   const lastTutor = topic => fs.readdirSync(path.join(HOME, 'topics', topic, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(HOME, 'topics', topic, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).filter(e => e.role === 'tutor').at(-1);
+  await test('a form that holds only in some chapters (aliases-in, #283): each message links it by its own skills, the plain alias elsewhere', async () => {
+    // (a topic of its own: messages added to cells would move the window other tests count in)
+    const T = path.join(HOME, 'topics/scoped');
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const gp = path.join(T, 'glossary.md');
+    try {
+      fs.appendFileSync(gp, '\n## kind q pump\naliases: kind q\nskill: 1.1\nA made-up pump.\n\n## kind q signal\naliases-in: 2: kind q\nskill: 2.1\nA made-up signal.\n');
+      const say = (skill, text) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'scoped', '--skill', skill], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });
+      say('1.1', 'The kind q at rest.'); const a = lastTutor('scoped').id;
+      say('2.1', 'The kind q in division.'); const b = lastTutor('scoped').id;
+      await page.nav(`${BASE}/#/scoped/learn`, 1200);
+      const got = await page.waitFor(`(() => { const t = id => document.querySelector('[id="m-' + id + '"] .msg-body .term')?.dataset.term; const r = [t('${a}'), t('${b}')]; return r.every(Boolean) && r.join('|'); })()`, { timeout: 5000 });
+      assert(got === 'kind q pump|kind q signal', 'each message by its skills: ' + got);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   let termsMsg = null, postOut = '';
   await test('glossary links: every occurrence (bold, lists, tables, callouts, headings, a drawing\'s labels), plurals and case; never in code or links', async () => {
     learn('term', 'add', 'cells', 'DNA polymerase', '--short', 'The enzyme that copies DNA.', '--skill', '1.2', '--aliases', 'polymerase');
@@ -4779,7 +4795,7 @@ async function main() {
       assert(!/another chapter/.test(out), 'its own chapter: ' + out);
       // from another chapter, the first time: said, with what to do
       out = post('In division the type-4 kind of signal starts it.', '3.1');
-      assert(/auto-links from another chapter: "type-4" → type 4 pump \(1\.1\): .*--skill 3\.1.*first time.*post --corrects \d{4}-\d\d-\d\d\.\d+ .*drop it from the term's aliases/.test(out), out);
+      assert(/auto-links from another chapter: "type-4" → type 4 pump \(1\.1\): .*--skill 3\.1.*first time.*post --corrects \d{4}-\d\d-\d\d\.\d+ .*aliases-in: <chapter>: <form>/.test(out), out);
       // kept: not again from that chapter; the full name in the message: not at all
       out = post('Again the type 4 kind.', '3.2');
       assert(!/another chapter/.test(out), 'second time from chapter 3: ' + out);
@@ -4793,6 +4809,21 @@ async function main() {
       }
       const ck = run(['check', 'cells']);
       assert(/glossary "type 4 pump": alias "type 4" is short for "type 4 signal" too/.test(ck.stdout + ck.stderr), 'check: ' + ck.stdout + ck.stderr);
+      // resolved by chapter (#283): the chapter-3 term has the form for chapter 3 (aliases-in), the plain alias stays the pump's
+      const gp = path.join(copy, 'topics/cells/glossary.md');
+      fs.writeFileSync(gp, fs.readFileSync(gp, 'utf8').replace(/^## type 4 signal\n/m, '$&aliases-in: 3: type 4\naliases-in: 9 2.1: kind four\naliases-in: nonsense\n'));
+      const ck2 = run(['check', 'cells']), said = ck2.stdout + ck2.stderr;
+      assert(!/alias "type 4" is short for/.test(said), 'resolved: no warning: ' + said);
+      assert(/aliases-in: "9" is no chapter or skill/.test(said) && /aliases-in: "nonsense" is not/.test(said) && !/"2\.1" is no chapter/.test(said), 'bad scopes said: ' + said);
+      out = post('Then the type 4 kind fires.', '3.1');
+      assert(!/another chapter/.test(out), 'a chapter-3 message opens the chapter-3 term: ' + out);
+      // the matcher the UI and the checks share: by the text's skills, a chapter holding its sub-skills; elsewhere the plain alias
+      const { termMatcher } = await import(path.join(CODE, 'web/js/terms.js'));
+      const S = require(path.join(CODE, 'app/store.js')), G = S.parseGlossary(fs.readFileSync(gp, 'utf8')), m = termMatcher(G);
+      const who = (text, skills) => m.find(text, { skills }).map(h => h.entry.term).join();
+      assert(who('the type 4 and type-4s', ['3.1']) === 'type 4 signal,type 4 signal', 'chapter 3: ' + who('the type 4 and type-4s', ['3.1']));
+      assert(who('the type 4', ['1.1']) === 'type 4 pump' && who('the type 4') === 'type 4 pump' && who('the type 4', ['33.1']) === 'type 4 pump', 'elsewhere: the plain alias');
+      assert(who('a kind four', ['2.1']) === 'type 4 signal' && who('a kind four', ['1.1']) === '' && who('the type 4 pump', ['3.1']) === 'type 4 pump', 'a scoped form only in its scope; the full name always');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('asked before: post says when a question box is close to one the learner answered (correctly) hours or days ago; not for one they got wrong, nor a new one', async () => {

@@ -3,6 +3,12 @@
 What changed in the app, a week at a time, newest first. Only what you would notice; the git
 history has the details.
 
+## 21–27 December 2026
+
+- **A short word can open a different card in different chapters.** "type 2" in a lesson on
+  blood sugar opens type 2 diabetes, in an immune lesson type 2 immunity, the old lessons
+  included: each message links by its own skills (the glossary's `aliases-in:`).
+
 ## 14–20 December 2026
 
 - **A link back to an earlier message shows just the part meant.** Hovering it shows the

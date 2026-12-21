@@ -21,7 +21,11 @@ export function configure(o) {
 
 // ---------------------------------------------------------------- render
 // Render markdown into el (replacing contents). Returns el.
-export function renderInto(el, src, { terms = true, scope = true, question = false } = {}) {
+// skills: the skill ids the text belongs to (a message's, a skill's summary): a glossary form that
+// holds only in some chapters (terms.js, `aliases-in:`) links by them. Kept on the element
+// (data-skills), so linking it again later (a new term) reads them too; an ancestor's count as well.
+export function renderInto(el, src, { terms = true, scope = true, question = false, skills = null } = {}) {
+  if (skills?.length) el.dataset.skills = skills.join(' ');
   el.innerHTML = md(src, { question });
   if (scope) el.classList.add('hl-scope');
   finish(el, { terms });
@@ -155,6 +159,7 @@ export function linkTerms(root) {
   // in the learner's own messages capitals don't count (terms.js, "loose")
   const mine = !!root.closest?.('.msg-user');
   const matcher = (mine && cfg.looseMatcher) || cfg.matcher;
+  const ctx = { skills: (root.closest?.('[data-skills]')?.dataset.skills || '').split(' ').filter(Boolean) };
   const seen = new Set();
   const textNodes = () => {
     const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
@@ -166,7 +171,7 @@ export function linkTerms(root) {
   const nodes = textNodes();
   for (const node of nodes) {
     const text = node.nodeValue;
-    const hits = matcher.find(text);
+    const hits = matcher.find(text, ctx);
     if (!hits.length) continue;
     const frag = document.createDocumentFragment();
     let last = 0;
@@ -213,7 +218,7 @@ export function linkTerms(root) {
   for (const el of root.querySelectorAll('.lk[data-k]:not(.term)')) {
     if (el.parentElement.closest(SKIP) || el.querySelector('.katex')) continue;
     const text = el.textContent.trim();
-    const hit = matcher.find(text).find(m => m.index === 0 && m.end === text.length);
+    const hit = matcher.find(text, ctx).find(m => m.index === 0 && m.end === text.length);
     const key = el.getAttribute('data-k').split(/\s+/)[0];
     const viaLegend = (cfg.legend || []).find(x => x?.key === key)?.term;
     const id = hit ? hit.entry.term : (viaLegend && cfg.resolveTerm(viaLegend) ? viaLegend : null);

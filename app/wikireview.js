@@ -182,7 +182,7 @@ function reviewTopic(slug) {
   for (const e of lessons) {
     lessonSkills.set(e.id, sk(e));
     for (const s of lessonSkills.get(e.id)) { if (!bySkill.has(s)) bySkill.set(s, []); bySkill.get(s).push(e); }
-    const named = new Map(); for (const x of m.find(noCode(e.text))) named.set(x.entry.term, (named.get(x.entry.term) || 0) + 1);
+    const named = new Map(); for (const x of m.find(noCode(e.text), { skills: lessonSkills.get(e.id) })) named.set(x.entry.term, (named.get(x.entry.term) || 0) + 1);
     for (const [t, n] of named) { if (!byTerm.has(t)) byTerm.set(t, []); byTerm.get(t).push(e); timesNamed.set(`${e.id}\0${t}`, n); }
   }
   // what a fog line is compared with: the lessons that taught something, and the words that tell one
@@ -426,7 +426,7 @@ function debt(slug, ids, { J = null } = {}) {
     const since = lessons.filter(e => (!newest || e.ts > newest.mtime) && sko(e).some(s => below.has(s)) && teaches(e));
     if (!since.length) { out.push({ id, name: sk.name, n: 0, first: null, newest, terms: [] }); continue; }
     const used = new Map();
-    for (const e of since) for (const h of m.find(noCode(e.text))) if (!S.pageForTerm(h.entry, termPages)) used.set(h.entry.term, (used.get(h.entry.term) || 0) + 1);
+    for (const e of since) for (const h of m.find(noCode(e.text), { skills: e.skills })) if (!S.pageForTerm(h.entry, termPages)) used.set(h.entry.term, (used.get(h.entry.term) || 0) + 1);
     out.push({ id, name: sk.name, n: since.length, first: since[0].id, newest, terms: [...used].sort((a, b) => b[1] - a[1]).map(([t]) => t) });
   }
   return out;
@@ -553,7 +553,7 @@ function cheatsheetState(slug) {
   let terms = [];
   try {
     const G = S.readGlossary(slug), m = termMatcher(G), first = new Map();
-    for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && e.text && !metaIds.has(e.id)) for (const x of m.find(noCode(e.text))) if (!first.has(x.entry.term)) first.set(x.entry.term, e.ts);
+    for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && e.text && !metaIds.has(e.id)) for (const x of m.find(noCode(e.text), { skills: e.skills })) if (!first.has(x.entry.term)) first.set(x.entry.term, e.ts);
     terms = at ? [...first].filter(([, ts]) => ts > at).map(([t]) => t) : [];
   } catch {}
   return { exists: !!body, at, words: words(body), rose, terms, days: at ? Math.floor((Date.now() - Date.parse(at)) / 86400e3) : null };

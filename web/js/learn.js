@@ -841,7 +841,8 @@ export function messageNode(e, opts = {}) {
     // a line the learner began with "?" is a question of theirs: a paragraph of its own, marked
     // violet where it stands in the message (journal.js splitToTutor)
     const own = ownAsks(e, src);
-    renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false });
+    // (its skills, for the glossary words that mean one thing in one chapter and another in the next: terms.js)
+    renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false, skills: e._meta ? null : e._skills });
     if (own) for (const p of body.querySelectorAll(':scope > p')) if (/^\?(?![?!])/.test(p.textContent)) p.classList.add('own-q');
     keepFolds(body, e.id);
   }
@@ -1543,7 +1544,7 @@ function drawComposer(keepFocus) {
   // question in one line (at the desk; the phone's header is enough there), "Go to question" brings
   // the cards into view, and "Your pick" says what Send sends.
   const choiceQ = !!(pend && mode === 'answer' && choiceOf(pend.text));
-  const qBody = pend && mode === 'answer' && !qCollapsed && !choiceQ ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true }) : null;
+  const qBody = pend && mode === 'answer' && !qCollapsed && !choiceQ ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true, skills: pend._skills }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
   if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
   const letters = mode === 'answer' ? partsIn(qBody || qInThread) : [];
