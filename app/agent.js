@@ -101,8 +101,7 @@ const claude = {
 // to tutor: run shell commands without anyone approving them (the terminal is unwatched), reach
 // the local server (bin/learn talks to it over 127.0.0.1) and write the data home, which may lie
 // outside the code checkout they run in.
-const inside = (p, dir) => { const r = path.relative(dir, p); return !r.startsWith('..') && !path.isAbsolute(r); };
-const dataDirs = () => [S.ROOT, ...(S.LEARNER_OUTSIDE ? [S.LEARNER] : [])].map(d => S.realish(d)).filter(d => !inside(d, S.realish(S.CODE)));
+const dataDirs = () => [S.ROOT, ...(S.LEARNER_OUTSIDE ? [S.LEARNER] : [])].map(d => S.realish(d)).filter(d => !S.inside(d, S.realish(S.CODE)));
 // the permission mode a side asks for of an agent (config "tutorPermissionMode" / "jobPermissionMode":
 // one mode for whatever agent runs that side, or { "<agent>": mode } per agent, the rest on "auto")
 const modeOf = (role, name) => {
