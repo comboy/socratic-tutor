@@ -20,7 +20,6 @@
 // launcher in the terminal keeps the code it started with until bin/learn starts again.
 // No remote, no upstream, not a git checkout, a detached HEAD: `available: false` with the reason.
 'use strict';
-const fs = require('fs');
 const path = require('path');
 const { execFile } = require('child_process');
 const S = require('./store');
