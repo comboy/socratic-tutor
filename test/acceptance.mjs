@@ -8043,6 +8043,8 @@ async function main() {
       post('Late probe.\n\n:::question\nLATE-ONE: what does a ribosome make?\n:::', '--expect', 'proteins');
       const q1 = lastTutor(slug).id;
       // the fake tutor takes this one and sits on it for a while (FAKE-DELAY) before replying
+      // (its log from now on: message ids repeat across topics, an earlier test's may be there)
+      const t0 = new Date().toISOString(), mine = () => fakeLog().filter(l => l.at >= t0);
       const a1 = await api('/api/send', { topic: slug, kind: 'answer', text: 'Proteins. FAKE-DELAY-8000', replyTo: q1 });
       await until(async () => sessTopic() === slug && (await api('/api/status')).phase === 'thinking', 'the tutor on the topic, thinking', 60000);
       // meanwhile: another question, an answer that was only a remark, reopened
@@ -8050,11 +8052,14 @@ async function main() {
       const q2 = lastTutor(slug).id;
       const r = await api('/api/send', { topic: slug, kind: 'answer', text: 'I said that already FAKE-NEVER', replyTo: q2 });
       learn('question', 'reopen', slug, r.id, '--note', 'a remark');
-      const done = await until(() => fakeLog().find(l => l.id === a1.id && ['replied', 'refused'].includes(l.event)), 'the fake tutor done with the late answer', 30000);
+      const done = await until(() => mine().find(l => l.id === a1.id && ['replied', 'refused'].includes(l.event)), 'the fake tutor done with the late answer', 30000);
       assert(done.event === 'replied', 'the fake tutor: ' + JSON.stringify(done));
       const grades = J().filter(e => e.kind === 'grade');
       assert(grades.some(g => g.target === a1.id) && !grades.some(g => g.target === r.id), 'graded: ' + JSON.stringify(grades.map(g => g.target)));
       assert(await api('/api/ping') && launcher.exitCode === null, 'the server and the launcher are up');
+      // (the remark is taken too, and left: nothing stays queued for a topic about to go, which would
+      // send a later test's tutor off to it)
+      await until(() => mine().some(l => l.id === r.id && l.event === 'noreply'), 'the fake tutor took the remark', 30000);
     } finally {
       fs.rmSync(T, { recursive: true, force: true });
       await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
