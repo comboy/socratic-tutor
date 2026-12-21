@@ -7331,7 +7331,9 @@ async function main() {
         const b = JSON.parse(o.body); window.__sent.push(b); const { topic, cid, ...e } = b;
         const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
         return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
-      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 30000 });
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 30000 }).catch(async () => {
+        throw new Error('the box does not show the first review question: ' + JSON.stringify(await page.eval(`import('/js/app.js').then(m => ({ href: location.href, topic: m.app.topic?.slug, view: m.app.view, box: document.querySelector('#composer')?.innerText.slice(0, 200), open: [...m.app.d.queue].map(e => e.id) }))`).catch(e => String(e))));
+      });
       const a1 = await answer('answer to held one', qs[1].id);
       // the send revealed the next one: the box answers it (it stood at "a reply in thread B", no question)
       await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-two QUESTION')`, { timeout: 30000 }).catch(async () => { throw new Error('the box does not answer the review question the send revealed: ' + JSON.stringify(await box())); });
