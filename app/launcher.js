@@ -78,20 +78,33 @@ function runOnce(cmd, args, env) {
     try { watcher = fs.watch(S.STATE, (_e, f) => { if (f === 'handoff.json') setTimeout(check, 50); }); } catch {}
     timer = setInterval(check, 1000);
     // a tutor may exit right after asking for a handoff: that's still a handoff
-    child.on('exit', code => { const h = T.readHandoff(); finish(h ? { handoff: h } : { exit: code ?? 0 }); });
+    child.on('exit', (code, signal) => { const h = T.readHandoff(); finish(h ? { handoff: h } : { exit: code ?? 0, signal }); });
     child.on('error', e => finish({ error: e }));
   });
   return { child, done };
 }
 
 async function stop(child) {
-  if (child.exitCode != null) return;
+  if (child.exitCode != null || child.signalCode != null) return;   // (gone already: killed by a signal, exitCode stays null)
   const exited = new Promise(r => child.once('exit', r));
   child.kill('SIGTERM');
   if (await Promise.race([exited.then(() => true), sleep(5000).then(() => false)])) return;
   child.kill('SIGKILL');
   await exited;
 }
+
+// How the agent's end is read. Quitting it in its terminal (its own exit command, Ctrl+C) ends
+// `bin/learn` and the server it started, as always. Killed by a signal nobody here sends to end it
+// (the out-of-memory killer's SIGKILL, a segfault, an abort) after it ran a while, it crashed: a
+// fresh tutor takes over, as after the watchdog's restart, a few times at most. Any other way out
+// after a while (an exit code that isn't 0) may be a crash or the agent's own way of quitting
+// (per agent; docs/roadmap.md): the launcher ends, but the server stays, so the open page keeps
+// working and says the tutor is offline, instead of "No connection" mid-lesson (feedback #16 of
+// 2026-12-21: a crashed fake tutor took the test server down, and a real one would have too).
+const CRASH_SIGNALS = new Set(['SIGKILL', 'SIGSEGV', 'SIGABRT', 'SIGBUS', 'SIGILL', 'SIGFPE', 'SIGTRAP', 'SIGSYS']);
+const QUIT_SIGNALS = new Set(['SIGINT', 'SIGTERM', 'SIGHUP', 'SIGQUIT', 'SIGPIPE']);
+const SETTLED_MS = () => Number(process.env.LEARN_AGENT_SETTLED_MS) || 30e3;   // (shorter in tests)
+const CRASH_RESTARTS = 3, CRASH_WINDOW_MS = 10 * 60e3;
 
 // agentName / modelName: `bin/learn --agent codex --model …`, this run only (config.json "tutorAgent" / "tutorModel" otherwise)
 async function start({ topic: openTopic, resume, open = true, claudeArgs = [], agentName = null, modelName = null }) {
@@ -119,13 +132,15 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     if (lost.length) console.log(`learn: ${lost.length} unanswered message(s) in ${t} queued for the tutor`);
   }
   process.on('SIGINT', () => {});            // Ctrl+C belongs to the agent
-  let current = null;
-  const shutdown = async (code, signal) => {
+  let current = null, stopping = false;
+  // keepServer: the agent ended in a way that may not be the learner's quit (above): the page stays
+  const shutdown = async (code, signal, { keepServer = false } = {}) => {
+    stopping = true;
     T.clearHandoff();
     if (signal && current) await stop(current);        // we were killed: take the tutor down with us
     T.killListeners();
     // the server may have restarted itself (after a code change), so ask it rather than kill a pid
-    if (startedServer) await api('POST', '/api/shutdown').catch(() => {});
+    if (startedServer && !keepServer) await api('POST', '/api/shutdown').catch(() => {});
     process.exit(code);
   };
   process.on('SIGTERM', () => shutdown(143, true));
@@ -150,6 +165,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
   }, 5000).unref();
 
   T.clearHandoff();
+  const crashes = [];
   const prev = T.readSession();
   let kind = resume && agent('tutor', agentName).sessions ? 'resume' : 'fresh', prevTokens = null, quick = false;
   for (;;) {
@@ -177,9 +193,21 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
         ? `\n${A.cmd()} isn't on your PATH. Install it (Claude Code: https://claude.com/claude-code), or set "agent" in ${path.join(S.ROOT, 'config.json')} to another CLI agent (docs/formats.md, "config.json").` : ''));
       return shutdown(1);
     }
+    const settled = Date.now() - startedAt >= SETTLED_MS();
+    if (!r.handoff && !stopping && settled) {
+      const recent = crashes.filter(t => Date.now() - t < CRASH_WINDOW_MS);
+      if (CRASH_SIGNALS.has(r.signal) && recent.length < CRASH_RESTARTS) {
+        crashes.push(Date.now());
+        console.error(`\nlearn: the agent (${A.cmd()}) was killed (${r.signal}), not quit: a fresh one takes over.`);
+        r.handoff = { reason: `the agent was killed (${r.signal})`, force: true };
+      } else if (r.signal ? !QUIT_SIGNALS.has(r.signal) : r.exit) {
+        console.error(`\nlearn: the agent (${A.cmd()}) stopped (${r.signal || 'exit ' + r.exit}). The app stays open in the browser, without a tutor: run \`${bin}\` again to start one.`);
+        return shutdown(r.exit || 1, false, { keepServer: true });
+      }
+    }
     if (!r.handoff) {
       // gone within seconds with an error: it never got going, so say what usually causes that
-      if (r.exit && Date.now() - startedAt < 30000) console.error(`\nlearn: the agent (${A.cmd()}) stopped right after starting (exit ${r.exit}). Its message is above.
+      if (r.exit && !settled) console.error(`\nlearn: the agent (${A.cmd()}) stopped right after starting (exit ${r.exit}). Its message is above.
 Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode isn't available on this account
 (set "tutorPermissionMode": "acceptEdits" in ${path.join(S.ROOT, 'config.json')}; docs/formats.md, "config.json").
 \`bin/learn doctor\` checks the rest, or open a coding agent here and ask it to read docs/setup.md.`);

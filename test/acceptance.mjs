@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, 207, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -8058,6 +8058,43 @@ async function main() {
     } finally {
       fs.rmSync(T, { recursive: true, force: true });
       await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+    }
+  });
+  // the other half of #16: a real tutor's crash would have taken the learner's server down the same way
+  await test('the agent killed by a signal (out of memory) after a while: a fresh tutor takes over and answers what it held; an exit with an error code ends bin/learn but leaves the server up for the open page', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-crash-')), port = SPARE[207], base = `http://localhost:${port}`;
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(home, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(home, 'learner'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(BASE_CONFIG));
+    const env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), LEARN_AGENT_SETTLED_MS: '1500' };
+    const own = async (p, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); return r.json(); };
+    const flog = () => { try { return fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)); } catch { return []; } };
+    const L = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open'], { env, stdio: ['ignore', 'pipe', 'pipe'] });
+    let out = '', gone = null;
+    L.stdout.on('data', d => out += d); L.stderr.on('data', d => out += d);
+    L.on('exit', code => { gone = { code }; });
+    try {
+      await until(async () => (await own('/api/status').catch(() => null))?.phase === 'listening', 'the own launcher\'s tutor listening', 60000);
+      await sleep(1800);   // (past LEARN_AGENT_SETTLED_MS: a crash, not an agent that never got going)
+      const m = await own('/api/send', { topic: 'demo', kind: 'ask', text: 'CRASH-ONCE: what is softmax?' });
+      await until(() => flog().some(l => l.event === 'replied' && l.id === m.id), 'the fresh tutor answers the message the killed one held: ' + out.slice(-400), 60000);
+      assert(!gone && /was killed \(SIGKILL\), not quit: a fresh one takes over/.test(out), 'the launcher: ' + (gone ? 'exited ' + gone.code + ' ' : '') + out.slice(-400));
+      assert(flog().filter(l => l.args).length === 2 && flog().some(l => l.event === 'crashing' && l.id === m.id), 'two tutors, the first one crashed: ' + JSON.stringify(flog().map(l => l.event || 'start')));
+      // an exit with an error code: the launcher ends, the server stays (the page says the tutor is offline)
+      await until(async () => (await own('/api/status')).phase === 'listening', 'listening again', 60000);
+      await sleep(1800);
+      await own('/api/send', { topic: 'demo', kind: 'ask', text: 'FAKE-EXIT-3 now' });
+      await until(() => gone, 'the launcher ends', 30000);
+      assert(gone.code === 3 && /stopped \(exit 3\)\. The app stays open in the browser/.test(out), 'the launcher: ' + gone.code + ' ' + out.slice(-400));
+      await sleep(500);
+      const st = await own('/api/status').catch(e => ({ error: e.message }));
+      assert(st.phase === 'offline', 'the server is up, the tutor offline: ' + JSON.stringify(st).slice(0, 200));
+    } finally {
+      if (!gone) L.kill('SIGTERM');
+      await fetch(`${base}/api/shutdown`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' }).catch(() => {});
+      await sleep(300);
+      fs.rmSync(home, { recursive: true, force: true });
     }
   });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {

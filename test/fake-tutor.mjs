@@ -13,6 +13,8 @@
 //   - the phone's "phone: …" buttons: thread b (opened if need be) gets two queued review
 //     questions, or a short reading
 //   - a message containing STALL-ONCE is left unanswered the first time (simulates a stuck tutor)
+//   - CRASH-ONCE: the first time, the fake tutor kills itself with SIGKILL (as the out-of-memory
+//     killer would); FAKE-EXIT-<n>: it exits with code n (a crash, or an agent's own way out)
 //   - FAKE-NOREPLY: no reply, back to listening (a message handled without a lesson post, or one
 //     whose `wait` output never reached the tutor); answered when `wait` delivers it again.
 //     FAKE-NEVER: never answered, however often it comes
@@ -106,7 +108,7 @@ function parse(out) {
   while ((m = re.exec(out))) msgs.push({ kind: m[1].toLowerCase(), id: m[2], topic: m[3], extra: m[4].trim(), text: m[5].trim() });
   return msgs.filter(x => x.kind !== 'handoff');
 }
-const stalled = () => { try { return new Set(fs.readFileSync(path.join(HOME, 'state', 'fake-stalled'), 'utf8').split('\n')); } catch { return new Set(); } };
+const stalled = (f = 'fake-stalled') => { try { return new Set(fs.readFileSync(path.join(HOME, 'state', f), 'utf8').split('\n')); } catch { return new Set(); } };
 
 // The grade for the answer being replied to. post's default grades the thread's latest answer,
 // which is this one unless the learner wrote another since or `question reopen` made the latest a
@@ -142,6 +144,13 @@ async function main() {
         log({ event: 'stalling', id: m.id });
         await hang();                                   // stuck until killed
       }
+      if (/CRASH-ONCE/.test(m.text) && !stalled('fake-crashed').has(m.id)) {
+        fs.appendFileSync(path.join(HOME, 'state', 'fake-crashed'), m.id + '\n');
+        log({ event: 'crashing', id: m.id });
+        process.kill(process.pid, 'SIGKILL');
+      }
+      const exit = m.text.match(/FAKE-EXIT-(\d+)/);
+      if (exit) { log({ event: 'exiting', id: m.id, code: Number(exit[1]) }); try { waiter?.kill('SIGTERM'); } catch {} process.exit(Number(exit[1])); }
       // FAKE-NOREPLY: handled without a lesson message (like a thread switch): straight back to wait
       // (a message handed over again is answered: the tutor is told to; FAKE-NEVER isn't, even then)
       if (/FAKE-NEVER/.test(m.text) || (/FAKE-NOREPLY/.test(m.text) && !/DELIVERED AGAIN/.test(m.extra))) { log({ event: 'noreply', id: m.id, head: m.extra }); continue; }
