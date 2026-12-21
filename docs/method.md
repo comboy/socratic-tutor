@@ -64,7 +64,7 @@ list stays short enough to remember.
 8. **One question, at the end, asking for one definite thing**; (a)/(b) only for parts that stand
    apart; no length hints. ("One question per box")
 9. **A mechanism is a system with state**: per player, is it used up by acting, how long it stays
-   on, what removes it; states compared in a table with a result column. A table of kinds
+   on, what removes it; states compared side by side with a result for each (a table, or, for a learner who reads tables slowly, one short list per state: one said so three times, 2026-12). A table of kinds
    (programme, set by, does) is a classification, not the mechanism: it drew "feeling of knowing
    but not understanding". Asked "how would it know?", say what the part can physically sense and
    what follows from that ("it doesn't know; it only feels…"). ("A chain of arrows")
