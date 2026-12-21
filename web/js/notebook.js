@@ -240,10 +240,12 @@ async function reading(el) {
 }
 let readingOldOpen = false;   // (stays open across redraws: the file changing redraws the tab)
 // "· added 2026-12-10", "· removed 2026-12-18 (from …)" are bookkeeping: said quietly
+// (and in the learner's language: the file keeps the English words the app matches, the tab shows theirs)
+const says = d => d.replace(/\b(added|removed)\b/g, w => t(`${w}|book`)).replace(/\(from "/g, `(${t('from|book')} "`);
 function quietDates(md) {
   const DATE = /(?:\s*·?\s*(?:added|removed) \d{4}-\d{2}-\d{2}\b(?: \(from "[^"\n]*"\))?)+/, hits = [], walk = document.createTreeWalker(md, NodeFilter.SHOW_TEXT);
   for (let n; (n = walk.nextNode());) if (DATE.test(n.textContent) && n.parentElement.closest('li')) hits.push(n);
-  for (const n of hits) { let cur = n; for (let m; cur && (m = cur.textContent.match(DATE));) { const mid = cur.splitText(m.index), after = mid.splitText(m[0].length); mid.replaceWith(h('span', { class: 'rd-added', text: m[0] })); cur = after; } }
+  for (const n of hits) { let cur = n; for (let m; cur && (m = cur.textContent.match(DATE));) { const mid = cur.splitText(m.index), after = mid.splitText(m[0].length); mid.replaceWith(h('span', { class: 'rd-added', text: says(m[0]) })); cur = after; } }
 }
 
 // ---------------------------------------------------------------- Progress: where you stand, what's next, the numbers
