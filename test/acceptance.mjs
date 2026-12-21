@@ -7389,6 +7389,29 @@ async function main() {
     }
     await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 });
   });
+  // feedback #15 (2026-12-21): the page threw in onEvent -> loadTopic, the server's topic payload a 500 on the missing topic.json
+  await test('a topic whose folder is deleted while a page has it open: no page error, it leaves the menu, the page goes to another topic; the server says 404 for it', async () => {
+    const slug = 'vanishes', T = path.join(HOME, 'topics', slug);
+    const inApp = expr => page.eval(`import('/js/app.js').then(m => ${expr})`);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      await page.nav(`${BASE}/?load=${Date.now()}#/${slug}/wiki`, 1200);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === '${slug}')`, { timeout: 30000 });
+      await sleep(400);   // (the copy's own file events have come and gone)
+      fs.rmSync(T, { recursive: true, force: true });
+      // and a 'topic' event for one of its files arriving after it went (the race the watcher now
+      // guards against on its side), as the tab holding the event stream relays it to the others
+      await page.eval(`new BroadcastChannel('learn-events').postMessage({ type: 'topic', topic: '${slug}', part: 'glossary.md' })`);
+      await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}') && m.app.topic && m.app.topic.slug !== '${slug}' && !!document.querySelector('#center').firstChild)`, { timeout: 30000 })
+        .catch(async () => { throw new Error('the page stayed on the gone topic: ' + JSON.stringify(await inApp(`[m.app.topic?.slug, m.app.topics.map(t => t.slug), location.hash]`))); });
+      const sel = await page.eval(`[...document.querySelectorAll('#topicSel option')].map(o => o.value)`);
+      assert(!sel.includes(slug) && sel.includes('demo'), 'the menu: ' + JSON.stringify(sel));
+      assert(!(await page.eval('location.hash')).includes(slug), 'the address still names it: ' + await page.eval('location.hash'));
+      const r = await fetch(`${BASE}/api/topic/${slug}`);
+      assert(r.status === 404 && /no such topic/.test((await r.json()).error), 'the topic payload: ' + r.status);
+    } finally { fs.rmSync(T, { recursive: true, force: true }); }
+  });
   await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
     const slug = 'qone', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });

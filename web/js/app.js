@@ -56,7 +56,7 @@ export async function fetchT(url, opts = {}, ms = 20e3) {
 export async function getJSON(u, ms) {
   const r = await fetchT(u, {}, ms);
   const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
-  if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+  if (!r.ok) throw Object.assign(new Error(j.error || `HTTP ${r.status}`), { status: r.status });
   return j;
 }
 // A learner's message must never vanish. Each try has a deadline (a request can otherwise wait
@@ -99,7 +99,32 @@ export async function postJSON(url, body, { tries = 5, timeout = 8000, deadline 
   }
   throw new Error(last?.name === 'AbortError' ? NO_ANSWER : t("the learn server didn't answer ({why}). Is bin/learn still running in its terminal?", { why: last?.message || t('unreachable') }));
 }
-async function loadTopic(slug, keepJournal = false) { showTopic(await getJSON('/api/topic/' + slug), keepJournal); }
+// -> false when the topic is gone (its folder deleted while the page had it: the server says 404;
+// a read-only copy, null), for the caller to move off it; anything else is thrown as before
+async function loadTopic(slug, keepJournal = false) {
+  let t;
+  try { t = await getJSON('/api/topic/' + slug); } catch (e) { if (e.status === 404) return false; throw e; }
+  if (!t?.meta) return false;
+  showTopic(t, keepJournal);
+  return true;
+}
+// The open topic is no longer there (deleted by hand, #15 of 2026-12-21): the topic list again,
+// and route() takes the page to the one with the latest activity (or the new-topic page when none
+// is left), as for an address that names no topic. Nothing to say: it went outside the app.
+// (The 'topics' event and a 'topic' one for its files come together: one move, not two.)
+let movingOff = false;
+async function topicGone() {
+  app.topics = await getJSON('/api/topics');
+  renderTopicSel();
+  if (movingOff || !app.topic || app.topics.some(t => t.slug === app.topic.slug) || app.view === 'new') return;
+  movingOff = true;
+  try {
+    if (store.get('topic', null) === app.topic.slug) store.set('topic', null);
+    if (!app.topics.length) app.topic = null;   // (the new-topic page, as on a first start)
+    history.replaceState(null, '', '#/');
+    await route();
+  } finally { movingOff = false; }
+}
 // what the topic's files said when last shown (all but the journal), to tell after a gap in the
 // live updates which of them changed meanwhile: the same 'topic' events, by file, that the gap missed
 let shownSig = {};
@@ -199,14 +224,14 @@ async function onEvent(m) {
   else if (m.type === 'entries' && m.topic === app.topic?.slug) ingest(m.entries);
   else if (m.type === 'topic' && m.topic === app.topic?.slug) {
     const stars = starKeys();
-    await loadTopic(m.topic, true);
+    if (!await loadTopic(m.topic, true)) return topicGone();
     // a star this window put on (panels.js toggleStar) is drawn already: a redraw would only take
     // the page's place and its filter away from under the learner's pointer
     if (m.part === 'starred.json' && starKeys() === stars) return;
     renderLeft(); VIEWS[app.view]?.onTopic?.(m.part); renderDock();
   }
   else if (m.type === 'setup') { if (m.language !== LANG || (m.audience === 'child') !== (AUDIENCE === 'child')) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
-  else if (m.type === 'topics') { app.topics = await getJSON('/api/topics'); renderTopicSel(); }
+  else if (m.type === 'topics') await topicGone();   // (a topic added or gone; the open one gone: off it)
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
   else if (m.type === 'jobs') onJobs();
   else if (m.type === 'joblog') onJobLog(m);
@@ -282,7 +307,9 @@ async function route() {
   if (view === 'wiki' && args[0] === 'questions') { view = 'questions'; args = []; history.replaceState(null, '', `#/${slug}/questions`); }
   const switched = app.topic?.slug !== slug;
   if (switched && app.cameFrom?.to !== slug) app.cameFrom = null;   // (moved on: the way back is no longer theirs to want)
-  if (switched) { await loadTopic(slug); store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
+  // (a topic the menu still lists whose folder has gone: off it, as when the server says so)
+  if (switched && !await loadTopic(slug)) { if (app.topics.some(t => t.slug === slug)) { app.topics = app.topics.filter(t => t.slug !== slug); return route(); } return; }
+  if (switched) { store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
   // the top bar's views are links to this topic's (#212: Ctrl/⌘-click opens one in a new tab)
