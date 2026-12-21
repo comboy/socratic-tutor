@@ -276,6 +276,11 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   and don't use it to continue the lesson: new material is a new message. The note is required
   because it tells the learner whether to re-read ("the arrow pointed the wrong way; nothing
   else changed"). The message keeps its thread, skills and grade; `--expect` replaces the rubric.
+  An error found after the lesson (a review's fact-check, mostly) comes as a note that names the
+  message (`note … --corrects <id>`): `resume` lists such notes first, under "Put right", and
+  `post --corrects` of the message records it on the note and closes it when nothing is left.
+  Do it once your first reply is out: it is seconds, and until then the learner holds the wrong
+  version (one waited four sessions near the bottom of `resume`, 2026-12).
 - `post` refuses broken `msg:` and `skill:` links (a `msg:` must point at a message, not a grade
   entry), and a message that ends with a question outside `:::question` (`--force` if it's
   rhetorical). `bin/learn msgs --skill 6.5` lists the real message ids for a skill. It also lists
@@ -396,7 +401,7 @@ one too). `post` reminds you when a message has a hand-drawn block. For a big or
     bin/learn level [t] <skill> <0-5> "reason"     # levels: earned, see docs/method.md
     bin/learn focus [t] <skill>                    # the current focus (shown in the UI)
     bin/learn round [t] [to <level> | next | off]  # rounds: every skill to a level, then deeper (below)
-    bin/learn note review|hole|parked|misconception [--skill id|@foundation] [--ref msg] [--due 3d] "text"
+    bin/learn note review|hole|parked|misconception [--skill id|@foundation] [--ref msg] [--due 3d] [--corrects msg[,msg]] [--in-lesson] "text"
     bin/learn note done <id> ["outcome"] [--by msg] # close a note (a review passed, a hole fixed, a question answered in full by msg)
     bin/learn note question [--needs 2.1,2.3,@chem] [--ref msg[,msg]] [--short "answer in a line"] [--answer msg] [--remark "…"] "their question"
     bin/learn note update <id> [--needs ids] [--ref msg] [--answer msg] [--short "…"] [--remark "…"] ["new text"]   # change a note in place
@@ -499,7 +504,11 @@ turns a corner; `resume` says whether there is one.
 When you notice a gap that's worth fixing but would derail the current thread, record it as a
 `hole` instead of chasing it; something of your own that you put off, `parked`; a confusion,
 `misconception` (close it when resolved); something to re-test, `review` with a due date. Close
-notes when they're settled. Their own bigger questions are notes too, of kind `question` (next
+notes when they're settled. An error of your own that you can't fix now, or that a review found,
+is a note that names the messages saying it (`--corrects <id>[,<id>]`), with `--in-lesson` when
+fixing the text isn't enough: the learner built on it (answered on it, repeated it), or no one
+message holds it. `resume` lists these first ("Put right"); `post --corrects` closes one that is
+only about the text, `note done --by <msg>` one that was said in a lesson. Their own bigger questions are notes too, of kind `question` (next
 paragraph). Cross-topic observations (shaky maths, a link to another topic) go to
 `data/learner/knowledge.md`; lasting preferences about how they like to be taught go to
 `data/learner/profile.md`.
