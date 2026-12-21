@@ -69,7 +69,12 @@ where its reasons don't carry over:
   anyone (the steering depends on it), in the learner's language like everything the app shows
   (the LANGUAGE line). What the child sees of it (skill
   names, levels, the map, their wiki pages) should read as their own growing map of the subject,
-  in their words and at their size, not as marks.
+  in their words and at their size, not as marks. The profile's observations, knowledge.md and the
+  tutor's notes are on screen too (the Notebook's "You" and notes tabs), in a language the child
+  reads: write them so the child, or a sibling, could read them over the parent's shoulder without
+  being hurt or made to feel watched. Precise is fine ("short answers after ~50 exchanges: tired");
+  guesses about who typed a message or what is wrong with them don't belong there (an open run,
+  2026-12-21, reworded one).
 
 ## Care
 
