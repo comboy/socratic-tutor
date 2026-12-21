@@ -7356,6 +7356,25 @@ async function main() {
     }
     assert(/cells: ok/.test(learn('check', 'cells')), 'check');
   });
+  await test('a topic that appears whole (bin/learn new, a folder copied in) is in an open page\'s topic list without a reload, and a change of address alone opens it; gone, it leaves the list', async () => {
+    const slug = 'appears', T = path.join(HOME, 'topics', slug);
+    await page.nav(`${BASE}/?load=${Date.now()}#/demo/learn`, 1200);
+    await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === 'demo')`, { timeout: 30000 });
+    const listed = () => page.eval(`import('/js/app.js').then(m => m.app.topics.some(t => t.slug === '${slug}'))`);
+    assert(!(await listed()), 'not there before');
+    try {
+      fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 }).catch(() => { throw new Error('the open page\'s topic list never got the new topic'); });
+      await page.eval(`location.hash = '#/${slug}/learn'`);
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === '${slug}')`, { timeout: 30000 });
+    } finally {
+      // (off the topic first: a page on a topic whose folder goes is another matter)
+      await page.eval(`location.hash = '#/demo/learn'`).catch(() => {});
+      await page.waitFor(`import('/js/app.js').then(m => m.app.topic?.slug === 'demo')`, { timeout: 30000 }).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+    }
+    await page.waitFor(`import('/js/app.js').then(m => !m.app.topics.some(t => t.slug === '${slug}'))`, { timeout: 30000 });
+  });
   await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
     const slug = 'qone', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
@@ -7392,7 +7411,9 @@ async function main() {
         const b = JSON.parse(o.body); window.__sent.push(b); const { topic, cid, ...e } = b;
         const saved = await (await of('/api/append', { ...o, body: JSON.stringify({ topic, entries: [{ role: 'user', ...e }] }) })).json();
         return new Response(JSON.stringify(saved[0]), { status: 200, headers: { 'content-type': 'application/json' } }); }; })()`);
-      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 30000 });
+      await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-one QUESTION')`, { timeout: 30000 }).catch(async () => {
+        throw new Error('the box does not show the first review question: ' + JSON.stringify(await page.eval(`import('/js/app.js').then(m => ({ href: location.href, topic: m.app.topic?.slug, view: m.app.view, box: document.querySelector('#composer')?.innerText.slice(0, 200), open: [...m.app.d.queue].map(e => e.id) }))`).catch(e => String(e))));
+      });
       const a1 = await answer('answer to held one', qs[1].id);
       // the send revealed the next one: the box answers it (it stood at "a reply in thread B", no question)
       await page.waitFor(`(document.querySelector('#composer .box-q')?.innerText || '').includes('Held-two QUESTION')`, { timeout: 30000 }).catch(async () => { throw new Error('the box does not answer the review question the send revealed: ' + JSON.stringify(await box())); });
@@ -7687,10 +7708,16 @@ async function main() {
       + "   const tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] }, ra = m('a', { replyTo: an.id }), qb2 = q('b', { hold: undefined }), ab2 = u('b', 'answer', qb2.id), rb2 = m('b', { replyTo: ab2.id });"
       + "   const J = S.applyCorrections([...J0, tg, ra, qb2, ab2, rb2]), qs = S.queueState(J);"
       + "   const moved = x => qs.hidden.has(x.id) || qs.after.has(x.id); out.replay = [seen, moved(rb), moved(ra), qs.hidden.has(rb2.id)]; }"
+      // a question back, sent as an answer: the reply to it was posted and held (b's question on screen); the tag shows it, with its
+      // follow-up in the burst, at the tag; b's reply posted meanwhile stays held
+      + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { text: 'so it is the pump? but you said' }), ra = m('a', { replyTo: an.id }), fa = m('a'), rbx = m('b', { replyTo: 'x' });"
+      + "   const J0 = [T, qa, qb, an, ra, fa, rbx], held = S.queueState(J0).hidden; const tg = { id: id(), ts: ts(), role: 'tutor', kind: 'tag', tag: 'remark', ids: [an.id] };"
+      + "   const qs = S.queueState(S.applyCorrections([...J0, tg])); out.back = [held.has(ra.id), held.has(fa.id), qs.hidden.has(ra.id), qs.after.get(ra.id) === tg.id, qs.after.get(fa.id) === tg.id, qs.hidden.has(rbx.id)]; }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.remark.join() === ',ask,,true,true,true', 'a remark-tagged answer reads as an ask, its question open again: ' + JSON.stringify(r));
     assert(r.replay.join() === 'false,false,false,true', 'the tag changes what comes after it, not what the learner was shown before it: ' + JSON.stringify(r));
+    assert(r.back.join() === 'true,true,false,true,true,true', 'a reply held before the tag is shown at it, with its burst; the other thread\'s held reply stays held: ' + JSON.stringify(r.back));
   });
   // #240: the server read only the last two day files for the phone's state, the browser the whole journal
   await test('the phone\'s state on the server: day files are read back until one decides (#240)', async () => {
@@ -7935,6 +7962,35 @@ async function main() {
       const past = fail('cells', a2.id);
       assert(past.status !== 0 && /answered since/.test(past.stderr), 'answered past: ' + past.stderr);
     } finally { if (reopened) learn('question', 'withdraw', 'cells', q); }
+  });
+  // 12-20 (tutor's feedback): a question back sent from the answer box; the reply to it held behind the other thread's question
+  await test('a question back sent as an answer: post says its held reply can be shown with question reopen, and reopening shows it at once and puts the question back', async () => {
+    const slug = 'askback', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const run = (input, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', slug, ...a], { env: ENV, input, encoding: 'utf8' });
+    const qsNow = () => JSON.parse(execFileSync(process.execPath, ['-e', `const S = require('./app/store'); const qs = S.queueState(S.readJournal(${JSON.stringify(slug)})); process.stdout.write(JSON.stringify([...qs.hidden]))`], { env: ENV, cwd: CODE, encoding: 'utf8' }));
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      learn('track', slug, 'open', 'Lesson', 'Review');
+      assert(run('Pumps.\n\n:::question\nBACK-A: what moves the ions?\n:::', '--track', 'a', '--expect', 'the pump').status === 0, 'qa');
+      const qa = lastTutor(slug);
+      assert(run('Review.\n\n:::question\nBACK-B: name an organelle.\n:::', '--track', 'b', '--expect', 'any').status === 0, 'qb');
+      const qb = lastTutor(slug);
+      // they answer a's question with a question of their own: b's question comes on screen with the send
+      const [an] = await api('/api/append', { topic: slug, entries: [{ role: 'user', kind: 'answer', track: 'a', replyTo: qa.id, text: 'wait, so it is the pump? but you said the gradient' }] });
+      assert(!qsNow().includes(qb.id), 'b\'s question is on screen');
+      const r = run('Yes, the pump: the gradient is what it works against.', '--track', 'a');
+      const ra = lastTutor(slug);
+      assert(r.status === 0 && /^held: /m.test(r.stdout) && r.stdout.includes(`bin/learn question reopen ${an.id}`) && qsNow().includes(ra.id), 'held, and post names the way out: ' + r.stdout + r.stderr);
+      const out = learn('question', 'reopen', slug, an.id, '--note', 'a question back');
+      assert(out.includes(`Your reply ${ra.id}, which the app was holding, is on their screen now`) && /answer box again/.test(out), out);
+      assert(!qsNow().includes(ra.id) && /BACK-A/.test(learn('pending', slug)), 'shown, and a\'s question is open again: ' + learn('pending', slug));
+      assert(/askback: ok/.test(learn('check', slug)), 'check');
+    } finally {
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+    }
   });
   await test('a draft begun for a question the tutor then withdraws stays with it: marked withdrawn, sent with replyTo that question (wait says so), the other open question left open; one click moves it to the open question instead', async () => {
     const postB = (text, ...a) => execFileSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', 'b', ...a], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' });

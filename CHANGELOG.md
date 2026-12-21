@@ -8,6 +8,12 @@ history has the details.
 - **A short word can open a different card in different chapters.** "type 2" in a lesson on
   blood sugar opens type 2 diabetes, in an immune lesson type 2 immunity, the old lessons
   included: each message links by its own skills (the glossary's `aliases-in:`).
+- **A question you ask from the answer box gets its reply right away.** With two threads, the
+  tutor's reply to an answer waits for your next send while the other thread's question is open.
+  When your "answer" was really a question back, the tutor now marks it as yours: the reply shows
+  at once, even if it was already waiting, and the question you didn't answer is back in the box.
+- **A course made outside the page shows in the course menu without a reload,** and a link to it
+  opens it (before, the page went to another course until you reloaded it).
 
 ## 14–20 December 2026
 

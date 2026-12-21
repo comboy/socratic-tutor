@@ -60,10 +60,15 @@ you need when you need it.
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
 - **answer**: answers your pending question. Assess it and grade it (`--grade`). When it is no
-  answer but a remark sent from the answer box ("I already answered that", "see above"), it has
-  closed the question all the same: `bin/learn question reopen <id> --note "why"` (the question's
-  id or the answer's) makes it read as a message of theirs and puts the question back in their
-  box; reply to the remark, and don't grade it. A pick of a choice
+  answer but a remark sent from the answer box ("I already answered that", "see above"), or a
+  question back ("wait, so it's the pump? but you said…"), it has closed the question all the
+  same: `bin/learn question reopen <id> --note "why"` (the question's id or the answer's) makes it
+  read as a message of theirs and puts the question back in their box; reply to it, and don't
+  grade it. With two threads this is also what keeps the reply from being held: a question back
+  is a question they wait on, and the reply to an answer is held while the other thread's
+  question is on their screen (Held replies, below). A child waited behind the other thread's
+  question for the answer to his own (12-20). Reopen before you post; posted already, `post`
+  says `held` and names the command, and reopening then shows the held reply at once. A pick of a choice
   question posted with `--key` comes graded already: its header says `(graded by the app from your
   --key: …)`; reply without `--grade` (`--key`, below), with the lesson's next step as usual.
 - **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
@@ -215,7 +220,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   in, shows at once too, whatever is open in the other thread: they wait on it (#175, #176). Only
   your first message after it (and what follows within 3 minutes); "skip" on a review question
   isn't such a request (the next review question is what it brings), so its reply is held like
-  any other. The app tells it by the reply link `post` sets; you do nothing different.
+  any other. The app tells it by the reply link `post` sets; you do nothing different, except
+  for a question of theirs that came as an ANSWER (sent from the answer box): the app can't tell
+  it from an answer, so `question reopen <id>` it (above), before your reply or after.
   The learner asked for exactly this, more than once (#164, #170): a reply arriving while they
   read or answer the other thread's question is "distracting and confusing"; and the way round it
   tried on 12-04, feedback put on top of the next queued question, made each grade appear one

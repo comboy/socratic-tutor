@@ -139,10 +139,24 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
       const buf = Buffer.from((await send('Page.printToPDF', { printBackground: true, preferCSSPageSize: true })).data, 'base64');
       return { buf, pages: (buf.toString('latin1').match(/\/Type\s*\/Page(?![a-zA-Z])/g) || []).length };
     },
+    // A load of a new document returns before that document is on screen, and the old one goes on
+    // answering meanwhile. So a load waits until the document has changed (performance.timeOrigin
+    // is each document's own), then settles. Without it, nav('about:blank', 100) followed by a nav
+    // to the app could find the old page still there on a busy machine: the second nav was then only
+    // a change of hash in the old page, which kept its old topic list (it stayed on its topic), or
+    // about:blank committed after it and replaced the page the test was waiting on (#166's test,
+    // feedback #10/#12). (A change of hash alone has no loaderId: nothing to wait for.)
     async nav(url, settle = 1200) {
       const cur = await page.eval('location.href').catch(() => '');
-      if (cur === url) await send('Page.reload', { ignoreCache: true });   // same URL + hash would not reload
-      else await send('Page.navigate', { url });
+      const was = await page.eval('performance.timeOrigin').catch(() => null);
+      const r = cur === url ? await send('Page.reload', { ignoreCache: true })   // same URL + hash would not reload
+        : await send('Page.navigate', { url });
+      if (cur === url || r?.loaderId) {
+        for (const t0 = Date.now(); Date.now() - t0 < 30000; await sleep(50)) {
+          const now = await page.eval('performance.timeOrigin').catch(() => was);
+          if (now !== was) break;
+        }
+      }
       await sleep(settle);
     },
     async eval(expr) {
