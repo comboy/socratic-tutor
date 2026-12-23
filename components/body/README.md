@@ -57,7 +57,7 @@ skeleton the spine, the pelvis, the breastbone and the leg bones.
 
 What her source lacks, carried over from the male body and fitted to her (`server/fit.js`;
 `approx` `fitted`, `fitted-ribs`, `fitted-arm`, `fitted-foot`): the stomach, the oesophagus, the
-diaphragm, the adrenal, thyroid and pituitary glands, the skull, the ribs and costal cartilages
+diaphragm, the adrenal, thyroid, parathyroid and pituitary glands, the skull, the ribs and costal cartilages
 (joined to her own breastbone), the collarbones and shoulder blades, and the bones of the arms,
 hands and feet. The learner was open to generated parts if marked ("based on multiple pictures
 you should be able to generate something decent"); a man's bone fitted to her is closer to the
@@ -79,6 +79,21 @@ the real build (2026-12-18):
 - checked by eye on screenshots: the rib cage around her lungs from her spine to her breastbone,
   the skull around her brain (99% of her cerebrum inside it), the arm and hand bones along her
   arm and in her hand (the elbow's knobs at the edge of her skin), the feet in her feet.
+
+### The caecum and the sigmoid colon
+
+Their own organs since #265, so a lesson can light them up. HuBMAP's female body has both as nodes of
+its own (with the ileocaecal valve and the appendix), taken as they are. BodyParts3D has both but not
+as parts: its caecum is the lower end of its ascending colon part, beside its ileocaecal junction and
+appendix parts, and its sigmoid colon the lower end of its descending colon part, which turns in and
+down to the rectum. `server/colon.js` cuts those ends off along a horizontal plane, where the
+textbooks put the boundary: the caecum below the ileocaecal opening (the middle of where the junction
+part meets the colon: z 908 on the real build), the sigmoid colon from where the descending colon
+turns towards the middle at the pelvic brim (its inner edge 20 mm or more nearer the middle than the
+column above: z 876). The surface is BodyParts3D's own, not marked approximate; only the boundary is
+decided here. A term for the large intestine or the colon covers all three, as "heart" covers each
+chamber. The fit of the female body still pairs the three as one large intestine, so the warp is the
+one measured before (checked: the same 4.7 mm rms).
 
 ### The parathyroid glands
 
@@ -136,6 +151,7 @@ deep parts of the brain" show it in one click.
   Blender file read, its parts placed in the male body and kept under its skin.
 - `server/glb.js`, `server/hubmap.js`: HuBMAP's glTF read, its organs picked. `server/fit.js`: the
   male parts fitted to the female body. `server/lymph.js`: the lymphatic ducts, drawn in both bodies.
+  `server/colon.js`: the caecum and the sigmoid colon cut off BodyParts3D's colon.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
   BodyParts3D parts and which HuBMAP nodes make each, their names in a glossary, colours, how the
   approximate ones were made), which organs a topic covers,

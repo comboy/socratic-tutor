@@ -10503,7 +10503,7 @@ async function main() {
       'axillary lymph nodes': 'lymph-nodes-axillary', 'inguinal lymph nodes': 'lymph-nodes-pelvis', 'mediastinal lymph nodes': 'lymph-nodes-chest',
       'vagus nerve': 'vagus-nerves', 'sympathetic nerves': 'sympathetic-trunks', 'sympathetic trunk': 'sympathetic-trunks',
       'facial nerve': 'cranial-nerves', 'optic nerve': 'optic-nerves', 'sciatic nerve': 'spinal-nerves', 'brachial plexus': 'spinal-nerves',
-      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'parathyroid glands': 'parathyroids', 'parathyroid hormone': 'parathyroids', 'przytarczyce': 'parathyroids', 'thyroid gland': 'thyroid', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'caecum': 'caecum', 'appendix': 'caecum', 'sigmoid colon': 'sigmoid-colon', 'colon': 'caecum large-intestine sigmoid-colon', 'rectum': 'large-intestine', 'esica': 'sigmoid-colon', 'parathyroid glands': 'parathyroids', 'parathyroid hormone': 'parathyroids', 'przytarczyce': 'parathyroids', 'thyroid gland': 'thyroid', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
       'synapse': '', 'nerve impulse': '', 'lymphocyte': '', 'cerebellar tonsil': '',
     };
     const wrong = Object.entries(want).filter(([t, ids]) => covers(t) !== ids).map(([t, ids]) => `${t}: ${covers(t) || '(none)'} (expected ${ids || 'none'})`);
@@ -10536,6 +10536,43 @@ async function main() {
         assert(g.c[1] > (Math.min(...ys) + Math.max(...ys)) / 2 && near < 3 && Math.abs(g.c[0]) < (Math.min(...xs) + Math.max(...xs)) / 2 + 1, 'a gland not on the back of its lobe: ' + JSON.stringify({ g, near }));
       }
     }
+  });
+
+  // The caecum and the sigmoid colon (#265): BodyParts3D's are the ends of its ascending and descending
+  // colon parts, cut off where the textbooks put the boundary (components/body/server/colon.js)
+  await test('Body: the caecum is cut below the ileocaecal opening and the sigmoid colon where the descending colon turns in (#265)', async () => {
+    const CO = require(path.join(CODE, 'components', 'body', 'server', 'colon.js'));
+    // a box with its faces in 5 mm squares, named as BodyParts3D names its parts
+    const box = (name, a, b) => {
+      const pos = [], tri = [];
+      for (let ax = 0; ax < 3; ax++) for (const side of [0, 1]) {
+        const u = (ax + 1) % 3, v = (ax + 2) % 3, nu = Math.max(1, Math.round((b[u] - a[u]) / 5)), nv = Math.max(1, Math.round((b[v] - a[v]) / 5)), base = pos.length / 3;
+        for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const p = []; p[ax] = side ? b[ax] : a[ax]; p[u] = a[u] + (b[u] - a[u]) * i / nu; p[v] = a[v] + (b[v] - a[v]) * j / nv; pos.push(...p); }
+        for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const q = base + i * (nv + 1) + j; tri.push(...(side ? [q, q + nv + 1, q + nv + 2, q, q + nv + 2, q + 1] : [q, q + nv + 2, q + nv + 1, q, q + 1, q + nv + 2])); }
+      }
+      return { pos: new Float32Array(pos), tri: new Uint32Array(tri), name };
+    };
+    const join = (name, ms) => { let n = 0; const pos = [], tri = []; for (const m of ms) { pos.push(...m.pos); tri.push(...[...m.tri].map(i => i + n)); n += m.pos.length / 3; } return { pos: new Float32Array(pos), tri: new Uint32Array(tri), name }; };
+    const asc = box('Ascending colon', [-110, -130, 860], [-70, -90, 1050]), icj = box('Ileocecal junction', [-70, -125, 895], [-50, -110, 915]);
+    const app = box('Appendix', [-90, -125, 850], [-75, -115, 858]), rect = box('Rectum', [-15, -60, 760], [15, -30, 840]);
+    const desc = join('Descending colon', [box('', [70, -130, 880], [110, -90, 1050]), box('', [-10, -130, 840], [110, -90, 880])]);
+    const tr = box('Transverse colon', [-110, -130, 1050], [110, -90, 1080]);
+    const r = CO.split([asc, desc, tr, icj, app, rect]);
+    const zs = ms => ms.flatMap(m => [...m.pos].filter((_, i) => i % 3 === 2)), xs = ms => ms.flatMap(m => [...m.pos].filter((_, i) => i % 3 === 0));
+    assert(Math.abs(r.valve - 905) < 1 && Math.abs(r.turn - 880) < 0.5, 'the boundaries: ' + JSON.stringify({ valve: r.valve, turn: r.turn }));
+    // the caecum: the ascending colon below the opening, with the junction and the appendix; cut straight
+    assert(r.caecum?.length === 3 && Math.max(...zs([r.caecum[0]])) <= r.valve + 0.01 && Math.min(...zs(r.caecum)) === 850 && r.caecum.includes(icj) && r.caecum.includes(app), 'the caecum');
+    // the sigmoid colon: the turn to the middle and nothing of the column above it
+    assert(r.sigmoid?.length === 1 && Math.max(...zs(r.sigmoid)) <= 880.01 && Math.min(...xs(r.sigmoid)) === -10, 'the sigmoid colon');
+    // what is left: the rest of the colon, the rectum, and no part twice
+    const rest = r.rest.map(m => m.name).sort();
+    assert(JSON.stringify(rest) === JSON.stringify(['Ascending colon', 'Descending colon', 'Rectum', 'Transverse colon']) && Math.min(...zs(r.rest.filter(m => m.name === 'Ascending colon'))) >= r.valve - 0.01, 'the rest: ' + rest);
+    // no area lost or gained by the cuts
+    const area = ms => ms.reduce((s, m) => { for (let i = 0; i < m.tri.length; i += 3) { const p = [0, 1, 2].map(j => [0, 1, 2].map(k => m.pos[3 * m.tri[i + j] + k])), u = p[1].map((v, k) => v - p[0][k]), w = p[2].map((v, k) => v - p[0][k]); s += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return s; }, 0);
+    assert(Math.abs(area([...r.rest, ...r.caecum, ...r.sigmoid]) - area([asc, desc, tr, icj, app, rect])) < 1, 'area changed by the cuts');
+    // a colon without the junction part keeps its caecum in the ascending colon, and says so
+    const r2 = CO.split([asc, desc, rect]);
+    assert(r2.caecum === null && r2.valve === null && r2.sigmoid, 'without the junction');
   });
 
   // The thoracic duct (#263), which no source has, drawn along its textbook course among the body's own

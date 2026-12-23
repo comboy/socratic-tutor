@@ -24,6 +24,7 @@ const { simplify } = require('./simplify');
 const ZA = require('./zanatomy');
 const HB = require('./hubmap');
 const LY = require('./lymph');
+const COLON = require('./colon');
 const { merge } = require('./glb');   // one mesh of several (their triangles re-indexed)
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
@@ -437,7 +438,7 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
   log(`${entries.size} part files to download (${mb.toFixed(0)} MB of the ${(src.size / 1e6).toFixed(0)} MB archive)`);
   let last = 0;
   const data = await zipRead(src, entries, (d, n) => { if (Date.now() - last > 3000 || d === n) { last = Date.now(); log(`  ${d} of ${n}`); } }).finally(() => src.close());
-  const organs = [], keep = { vertebrae: [], spine: [], medulla: null, skin: null, parts: new Map() };
+  const organs = [], keep = { vertebrae: [], spine: [], medulla: null, skin: null, parts: new Map(), caecum: null, sigmoid: null };
   // what the female body is fitted by and made of (fit.js): his parts by name, his ribs without the breastbone
   const him = { parts: new Map(), organs: new Map(), ribs: [] };
   const KEYS = [...F.BONES, ...F.LIMBS].map(b => [b[0], b[1]]);
@@ -455,7 +456,14 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
       if (o.id === 'brainstem') { const md = ms.filter(m => /^medulla oblongata$/i.test(m.name)); if (md.length) keep.medulla = merge(md); }
       for (const m of ms) measure(m);
       if (o.id === 'rib-cage') him.ribs = ms.filter(m => !/sternum|manubrium|xiphoid/i.test(m.name));
-      mesh = merge(ms);
+      // the caecum and the sigmoid colon cut off the ends of the colon's parts (server/colon.js), drawn as their own organs below
+      let rest = ms;
+      if (o.id === 'large-intestine') {
+        const c = COLON.split(ms);
+        keep.caecum = c.caecum; keep.sigmoid = c.sigmoid; rest = c.rest;
+        log(`  (the caecum cut below ${c.valve === null ? '— (not found)' : `z ${c.valve.toFixed(0)}, the ileocaecal opening`}; the sigmoid colon below ${c.turn === null ? '— (not found)' : `z ${c.turn.toFixed(0)}, where the colon turns in`})`);
+      }
+      mesh = merge(rest);
       if (o.id === 'skin') keep.skin = mesh;   // (what Z-Anatomy's parts are kept inside, below)
     } else if (o.v3) {
       const v = C.LUNG_FROM_V3, base = isLocal(from) ? from : new URL(`../${v.release}/`, from).href;
@@ -469,7 +477,7 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
     } else if (o.za) continue;   // (below)
     else if (o.make === 'thyroid') mesh = makeThyroid();
     else if (o.make === 'parathyroids') mesh = makeParathyroids(makeThyroid());
-    else if (o.make === 'spinal-cord' || o.make === 'lymph-ducts') { o.later = true; continue; }
+    else if (o.make === 'spinal-cord' || o.make === 'lymph-ducts' || o.make === 'colon') { o.later = true; continue; }
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
     mesh = simplify(mesh, budgetOf(o));
@@ -478,16 +486,17 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
   }
   // made from parts of organs that come after it in the list
   for (const o of C.ORGANS.filter(o => o.later)) {
-    let mesh = null;
+    let mesh = null, src = ['here'];
     if (o.make === 'spinal-cord') mesh = makeSpinalCord(keep.vertebrae, keep.medulla);
+    else if (o.make === 'colon') { const ms = keep[o.id === 'caecum' ? 'caecum' : 'sigmoid']; mesh = ms ? merge(ms) : null; src = ['bodyparts3d']; }
     else if (o.make === 'lymph-ducts') {
       him.ducts = ductLandmarks(keep);
       const d = him.ducts && LY.makeLymphDucts(him.ducts);
       if (d) { mesh = d.mesh; log(`  (${d.report})`); }
     }
     if (!mesh) { log(`  (could not draw ${o.id})`); continue; }
-    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: ['here'], mesh: simplify(mesh, budgetOf(o)) });
-    log(`  ${o.id}: ${mesh.tri.length / 3} triangles (drawn here)`);
+    organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src, mesh: simplify(mesh, budgetOf(o)) });
+    log(`  ${o.id}: ${mesh.tri.length / 3} triangles (${src[0] === 'here' ? 'drawn here' : 'cut from BodyParts3D\'s parts'})`);
   }
   for (const o of organs) him.organs.set(o.id, o.mesh);
   const out = {};

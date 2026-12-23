@@ -111,6 +111,8 @@ export default {
   'Oesophagus': 'Przełyk',
   'Stomach': 'Żołądek',
   'Small intestine': 'Jelito cienkie',
+  'Caecum and appendix': 'Jelito ślepe i wyrostek robaczkowy',
+  'Sigmoid colon': 'Esica',
   'Large intestine': 'Jelito grube',
   'Liver': 'Wątroba',
   'Gallbladder and bile ducts': 'Pęcherzyk żółciowy i drogi żółciowe',
