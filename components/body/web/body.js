@@ -416,7 +416,7 @@ function draw(box, model, initialView = null) {
     cov = coverage(app.topic.glossary, id => { const s = skillById(app.topic.meta, id); return s ? levelOf(s.node) : null; }, app.topic.anatomy);
     const keep = selected;
     // (the topic's views may have changed: the view is worked out again, the camera left where the learner put it)
-    if (V) setView(V.ref, { camera: false }); else { list(); apply(); }
+    if (V) setView(V.ref, { camera: false, glide: !!play }); else { list(); apply(); }   // (Play all goes on)
     if (keep && look(organById(keep)) !== 'hidden') select(keep);
   } };
 }

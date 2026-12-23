@@ -10324,6 +10324,8 @@ async function main() {
       await page.eval(`document.querySelector('[data-act="anim-back"]').click()`); await sleep(1100);
       await page.eval(`document.querySelector('[data-act="anim-all"]').click()`); await sleep(200);
       assert(/Pause/.test((await animAt()).next), 'playing: Pause');
+      // the topic's files changing meanwhile (the tutor at work: a term, a level) leave it playing to the end
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...withViews, animations: [beat], note: 'touched while playing' }));
       await page.waitFor(`document.querySelector('.body-anim')?.dataset.step === '3' && /Replay/.test(document.querySelector('[data-act="anim-next"]').textContent)`, { timeout: 9000 });
       // a reload at a step's address opens on it, sized as that step says
       await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('beat?step=2')}`, 1500);
