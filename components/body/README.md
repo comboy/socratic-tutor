@@ -23,7 +23,7 @@ body; the credit line under the picture names every source.
 | BodyParts3D 4.0, DBCLS, Japan (`bodyparts3d`) | CC BY 4.0 | the male body: its organs, skeleton, brain, vessels, skin; the lungs from its release 3.0 (moved in, approximate) |
 | Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves, and the brain's caudate, putamen, pallidum, amygdala and corpus callosum (moved in, approximate) |
 | HuBMAP Human Reference Atlas, female v1.8, Browne and Schlehlein (`hubmap`) | CC BY 4.0 | the female body: everything not marked otherwise |
-| drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements (approximate) |
+| drawn by this app (`here`) | MIT, as the app | the thyroid and parathyroid glands and, in the male body, the spinal cord, from textbook measurements; in both bodies the thoracic duct and the right lymphatic duct, along their textbook course (approximate) |
 
 ### The male body
 
@@ -32,8 +32,8 @@ adult male, all in one frame (millimetres; +z up, −y the front, +x the body's 
 anatomy fetch` reads just the parts it needs from the source's zip over HTTP ranges (~65 MB),
 merges them into organs, simplifies them (`server/simplify.js`, about a million triangles) and
 writes our own binary format into the data home's `cache/anatomy/` (`body.json`, `body.bin`, ~12 MB
-and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid, the spinal
-cord) is drawn from its neighbours, and the lymph nodes, tonsils, nerves and deep parts of the
+and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid and parathyroids, the
+spinal cord, the lymphatic ducts) is drawn from its neighbours, and the lymph nodes, tonsils, nerves and deep parts of the
 brain come from Z-Anatomy (`server/zanatomy.js`), all marked approximate.
 
 ### The female body
@@ -57,7 +57,7 @@ skeleton the spine, the pelvis, the breastbone and the leg bones.
 
 What her source lacks, carried over from the male body and fitted to her (`server/fit.js`;
 `approx` `fitted`, `fitted-ribs`, `fitted-arm`, `fitted-foot`): the stomach, the oesophagus, the
-diaphragm, the adrenal, thyroid and pituitary glands, the skull, the ribs and costal cartilages
+diaphragm, the adrenal, thyroid, parathyroid and pituitary glands, the skull, the ribs and costal cartilages
 (joined to her own breastbone), the collarbones and shoulder blades, and the bones of the arms,
 hands and feet. The learner was open to generated parts if marked ("based on multiple pictures
 you should be able to generate something decent"); a man's bone fitted to her is closer to the
@@ -79,6 +79,50 @@ the real build (2026-12-18):
 - checked by eye on screenshots: the rib cage around her lungs from her spine to her breastbone,
   the skull around her brain (99% of her cerebrum inside it), the arm and hand bones along her
   arm and in her hand (the elbow's knobs at the edge of her skin), the feet in her feet.
+
+### The caecum and the sigmoid colon
+
+Their own organs since #265, so a lesson can light them up. HuBMAP's female body has both as nodes of
+its own (with the ileocaecal valve and the appendix), taken as they are. BodyParts3D has both but not
+as parts: its caecum is the lower end of its ascending colon part, beside its ileocaecal junction and
+appendix parts, and its sigmoid colon the lower end of its descending colon part, which turns in and
+down to the rectum. `server/colon.js` cuts those ends off along a horizontal plane, where the
+textbooks put the boundary: the caecum below the ileocaecal opening (the middle of where the junction
+part meets the colon: z 908 on the real build), the sigmoid colon from where the descending colon
+turns towards the middle at the pelvic brim (its inner edge 20 mm or more nearer the middle than the
+column above: z 876). The surface is BodyParts3D's own, not marked approximate; only the boundary is
+decided here. A term for the large intestine or the colon covers all three, as "heart" covers each
+chamber. The fit of the female body still pairs the three as one large intestine, so the warp is the
+one measured before (checked: the same 4.7 mm rms).
+
+### The parathyroid glands
+
+No source has them either (#264). Z-Anatomy has four markers of 8 triangles on its own thyroid, which
+sits 1–2 cm higher on the airway than the textbook's (its lower poles one ring below the cricoid,
+not at the 5th–6th ring) and is a low-poly half; taking it in place of ours would have moved the
+thyroid to a worse place for the sake of the markers. So the four glands are drawn on the back of
+our thyroid's lobes (`makeParathyroids`): 6 × 4 × 3 mm each, on the inner half of each lobe's back,
+the upper pair at the cricoid's lower border, the lower pair near the lower poles, below where the
+inferior thyroid arteries come in; the heights agree with where Z-Anatomy puts its markers on its
+thyroid, as fractions of its height. The female body's are his, fitted with his thyroid.
+
+### The lymphatic ducts
+
+No source has the thoracic duct or the right lymphatic duct (#263), so `server/lymph.js` draws them
+in each body, the way the spinal cord is drawn: at every 4 mm of height a point by the textbook rules
+(the cisterna chyli on the first and second lumbar vertebrae right of the aorta; up the front of the
+vertebral bodies between the aorta and the azygos vein; across behind the oesophagus at the fifth
+thoracic vertebra; up its left side; an arch at the seventh cervical vertebra out to the left venous
+angle), each point moved to the nearest place clear of the structures around it, the line smoothed.
+In the male body these are BodyParts3D's own parts; in the female one her own spine and aorta, his
+oesophagus and diaphragm as fitted to her, and his veins of the neck carried by the fit's warp (her
+source has none; his azygos vein is left out, since carried it could land across her aorta, so her
+duct keeps just right of the middle of her spine). Measured on the real build (2026-12-23): 43 cm
+long in his body, 40 cm in hers (the textbook 38–45 cm). Where BodyParts3D leaves no room it is
+said, not hidden: its aorta and inferior vena cava lie against the spine at the cisterna's height,
+so the cisterna is only as wide as the gap (5 mm, not the 1–1.5 cm of a real one), and its
+oesophagus lies against the spine at T5–T7, so the duct presses into the oesophagus's back wall
+where it crosses. Checked by eye on screenshots from the front, the back and the left, in both bodies.
 
 What neither has in the female body (the tab lists them under "Not in this body"): the lymph
 nodes, the nerves apart from the spinal cord and the optic nerves, and the urethra. Her systemic arteries and veins are only those of the organs above.
@@ -106,7 +150,8 @@ deep parts of the brain" show it in one click.
 - `server/zanatomy.js`, `server/blend.js`, `server/zanatomy-warp.js(on)`, `server/settle.js`: Z-Anatomy's
   Blender file read, its parts placed in the male body and kept under its skin.
 - `server/glb.js`, `server/hubmap.js`: HuBMAP's glTF read, its organs picked. `server/fit.js`: the
-  male parts fitted to the female body.
+  male parts fitted to the female body. `server/lymph.js`: the lymphatic ducts, drawn in both bodies.
+  `server/colon.js`: the caecum and the sigmoid colon cut off BodyParts3D's colon.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
   BodyParts3D parts and which HuBMAP nodes make each, their names in a glossary, colours, how the
   approximate ones were made), which organs a topic covers,

@@ -10650,7 +10650,7 @@ async function main() {
       'axillary lymph nodes': 'lymph-nodes-axillary', 'inguinal lymph nodes': 'lymph-nodes-pelvis', 'mediastinal lymph nodes': 'lymph-nodes-chest',
       'vagus nerve': 'vagus-nerves', 'sympathetic nerves': 'sympathetic-trunks', 'sympathetic trunk': 'sympathetic-trunks',
       'facial nerve': 'cranial-nerves', 'optic nerve': 'optic-nerves', 'sciatic nerve': 'spinal-nerves', 'brachial plexus': 'spinal-nerves',
-      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'caecum': 'caecum', 'appendix': 'caecum', 'sigmoid colon': 'sigmoid-colon', 'colon': 'caecum large-intestine sigmoid-colon', 'rectum': 'large-intestine', 'esica': 'sigmoid-colon', 'parathyroid glands': 'parathyroids', 'parathyroid hormone': 'parathyroids', 'przytarczyce': 'parathyroids', 'thyroid gland': 'thyroid', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
       'synapse': '', 'nerve impulse': '', 'lymphocyte': '', 'cerebellar tonsil': '',
     };
     const wrong = Object.entries(want).filter(([t, ids]) => covers(t) !== ids).map(([t, ids]) => `${t}: ${covers(t) || '(none)'} (expected ${ids || 'none'})`);
@@ -10663,6 +10663,99 @@ async function main() {
     // (the lymph nodes and nerves, and since #268 the deep parts of the male brain, placed their own way)
     const zaOk = o => (o.za.brain ? o.approx === 'z-anatomy-brain' : o.approx === 'z-anatomy') && C.APPROX[o.approx] && pl[o.name] && o.pl?.length;
     assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
+  });
+
+  // The parathyroid glands (#264), drawn on the back of the drawn thyroid's lobes: four, two a side, the
+  // upper pair at the cricoid's lower border, the lower near the lower poles, each touching its lobe
+  await test('Body: four parathyroid glands sit on the back of the thyroid\'s lobes, at the textbook heights (#264)', async () => {
+    const A = require(path.join(CODE, 'components', 'body', 'server', 'anatomy.js')), ZA = require(path.join(CODE, 'components', 'body', 'server', 'zanatomy.js'));
+    const th = A.makeThyroid(), pa = A.makeParathyroids(th), P = pa.pos;
+    const glands = ZA.pieces(P.length / 3, pa.tri).map(vs => { const c = [0, 1, 2].map(k => vs.reduce((s, v) => s + P[3 * v + k], 0) / vs.length); return { c, h: Math.max(...vs.map(v => P[3 * v + 2])) - Math.min(...vs.map(v => P[3 * v + 2])) }; });
+    assert(glands.length === 4 && glands.every(g => g.h > 5 && g.h < 7), 'four glands about 6 mm long: ' + JSON.stringify(glands));
+    const lobe = s => { const q = []; for (let i = 0; i < th.pos.length; i += 3) if (s * th.pos[i] > 4) q.push([th.pos[i], th.pos[i + 1], th.pos[i + 2]]); return q; };
+    for (const s of [-1, 1]) {
+      const mine = glands.filter(g => s * g.c[0] > 0).sort((a, b) => b.c[2] - a.c[2]), L = lobe(s);
+      assert(mine.length === 2 && Math.abs(mine[0].c[2] - A.PARATHYROID_Z.upper) < 1 && Math.abs(mine[1].c[2] - A.PARATHYROID_Z.lower) < 1, 'heights on side ' + s + ': ' + JSON.stringify(mine));
+      for (const g of mine) {
+        // behind the lobe's middle, within 2 mm of its surface, on its inner half
+        const at = L.filter(p => Math.abs(p[2] - g.c[2]) < 2.5), ys = at.map(p => p[1]), xs = at.map(p => Math.abs(p[0]));
+        const near = Math.min(...L.map(p => Math.hypot(p[0] - g.c[0], p[1] - g.c[1], p[2] - g.c[2])));
+        assert(g.c[1] > (Math.min(...ys) + Math.max(...ys)) / 2 && near < 3 && Math.abs(g.c[0]) < (Math.min(...xs) + Math.max(...xs)) / 2 + 1, 'a gland not on the back of its lobe: ' + JSON.stringify({ g, near }));
+      }
+    }
+  });
+
+  // The caecum and the sigmoid colon (#265): BodyParts3D's are the ends of its ascending and descending
+  // colon parts, cut off where the textbooks put the boundary (components/body/server/colon.js)
+  await test('Body: the caecum is cut below the ileocaecal opening and the sigmoid colon where the descending colon turns in (#265)', async () => {
+    const CO = require(path.join(CODE, 'components', 'body', 'server', 'colon.js'));
+    // a box with its faces in 5 mm squares, named as BodyParts3D names its parts
+    const box = (name, a, b) => {
+      const pos = [], tri = [];
+      for (let ax = 0; ax < 3; ax++) for (const side of [0, 1]) {
+        const u = (ax + 1) % 3, v = (ax + 2) % 3, nu = Math.max(1, Math.round((b[u] - a[u]) / 5)), nv = Math.max(1, Math.round((b[v] - a[v]) / 5)), base = pos.length / 3;
+        for (let i = 0; i <= nu; i++) for (let j = 0; j <= nv; j++) { const p = []; p[ax] = side ? b[ax] : a[ax]; p[u] = a[u] + (b[u] - a[u]) * i / nu; p[v] = a[v] + (b[v] - a[v]) * j / nv; pos.push(...p); }
+        for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) { const q = base + i * (nv + 1) + j; tri.push(...(side ? [q, q + nv + 1, q + nv + 2, q, q + nv + 2, q + 1] : [q, q + nv + 2, q + nv + 1, q, q + 1, q + nv + 2])); }
+      }
+      return { pos: new Float32Array(pos), tri: new Uint32Array(tri), name };
+    };
+    const join = (name, ms) => { let n = 0; const pos = [], tri = []; for (const m of ms) { pos.push(...m.pos); tri.push(...[...m.tri].map(i => i + n)); n += m.pos.length / 3; } return { pos: new Float32Array(pos), tri: new Uint32Array(tri), name }; };
+    const asc = box('Ascending colon', [-110, -130, 860], [-70, -90, 1050]), icj = box('Ileocecal junction', [-70, -125, 895], [-50, -110, 915]);
+    const app = box('Appendix', [-90, -125, 850], [-75, -115, 858]), rect = box('Rectum', [-15, -60, 760], [15, -30, 840]);
+    const desc = join('Descending colon', [box('', [70, -130, 880], [110, -90, 1050]), box('', [-10, -130, 840], [110, -90, 880])]);
+    const tr = box('Transverse colon', [-110, -130, 1050], [110, -90, 1080]);
+    const r = CO.split([asc, desc, tr, icj, app, rect]);
+    const zs = ms => ms.flatMap(m => [...m.pos].filter((_, i) => i % 3 === 2)), xs = ms => ms.flatMap(m => [...m.pos].filter((_, i) => i % 3 === 0));
+    assert(Math.abs(r.valve - 905) < 1 && Math.abs(r.turn - 880) < 0.5, 'the boundaries: ' + JSON.stringify({ valve: r.valve, turn: r.turn }));
+    // the caecum: the ascending colon below the opening, with the junction and the appendix; cut straight
+    assert(r.caecum?.length === 3 && Math.max(...zs([r.caecum[0]])) <= r.valve + 0.01 && Math.min(...zs(r.caecum)) === 850 && r.caecum.includes(icj) && r.caecum.includes(app), 'the caecum');
+    // the sigmoid colon: the turn to the middle and nothing of the column above it
+    assert(r.sigmoid?.length === 1 && Math.max(...zs(r.sigmoid)) <= 880.01 && Math.min(...xs(r.sigmoid)) === -10, 'the sigmoid colon');
+    // what is left: the rest of the colon, the rectum, and no part twice
+    const rest = r.rest.map(m => m.name).sort();
+    assert(JSON.stringify(rest) === JSON.stringify(['Ascending colon', 'Descending colon', 'Rectum', 'Transverse colon']) && Math.min(...zs(r.rest.filter(m => m.name === 'Ascending colon'))) >= r.valve - 0.01, 'the rest: ' + rest);
+    // no area lost or gained by the cuts
+    const area = ms => ms.reduce((s, m) => { for (let i = 0; i < m.tri.length; i += 3) { const p = [0, 1, 2].map(j => [0, 1, 2].map(k => m.pos[3 * m.tri[i + j] + k])), u = p[1].map((v, k) => v - p[0][k]), w = p[2].map((v, k) => v - p[0][k]); s += Math.hypot(u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]) / 2; } return s; }, 0);
+    assert(Math.abs(area([...r.rest, ...r.caecum, ...r.sigmoid]) - area([asc, desc, tr, icj, app, rect])) < 1, 'area changed by the cuts');
+    // a colon without the junction part keeps its caecum in the ascending colon, and says so
+    const r2 = CO.split([asc, desc, rect]);
+    assert(r2.caecum === null && r2.valve === null && r2.sigmoid, 'without the junction');
+  });
+
+  // The thoracic duct (#263), which no source has, drawn along its textbook course among the body's own
+  // structures (components/body/server/lymph.js): here among boxes laid out as a body's are (+z up, -y the
+  // front, +x the body's left), a spine with gaps where the discs would be, as HuBMAP's spine has.
+  await test('Body: the thoracic duct is drawn from the cisterna to the left venous angle, between the aorta and the azygos, then by the oesophagus\'s left side (#263)', async () => {
+    const LY = require(path.join(CODE, 'components', 'body', 'server', 'lymph.js'));
+    const box = ([x0, y0, z0], [x1, y1, z1]) => {
+      const pos = [], tri = [];
+      for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) pos.push(x, y, z);
+      for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) tri.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      return { pos: new Float32Array(pos), tri: new Uint32Array(tri) };
+    };
+    // the vertebral bodies, L2 (its middle at z 0) up to C7 (z 350), 25 mm apart with 5 mm gaps
+    const keys = ['L2', 'L1', ...Array.from({ length: 12 }, (_, i) => 'T' + (12 - i)), 'C7'], z = k => 25 * keys.indexOf(k);
+    const V = new Map(keys.map(k => [k, box([-15, -12, z(k) - 10], [15, 13, z(k) + 10])]));
+    const aorta = box([10, -32, -30], [28, -14, z('T4')]), azygos = box([-17, -18, z('L1') + 5], [-11, -13, z('T4')]);
+    const esophagus = box([-7, -34, z('T8')], [7, -16, 380]);
+    const ijL = box([20, -48, 335], [30, -38, 390]), scL = box([20, -48, 325], [90, -40, 335]), ijR = box([-30, -48, 335], [-20, -38, 390]), scR = box([-90, -48, 325], [-20, -40, 335]);
+    const L = { vertebrae: V, spine: [...V.values()], aorta, azygos, esophagus, others: [], veins: [ijL, scL, ijR, scR], angleL: LY.venousAngle(ijL, scL), angleR: LY.venousAngle(ijR, scR) };
+    const d = LY.makeLymphDucts(L);
+    assert(d && d.mesh.tri.length > 1000, 'no duct: ' + JSON.stringify(d && d.report));
+    const P = d.points, at = zz => P.reduce((a, b) => (Math.abs(b[2] - zz) < Math.abs(a[2] - zz) ? b : a));
+    // from the cisterna on the second lumbar vertebra, all of it in front of the spine
+    assert(Math.abs(P[0][2] - z('L2')) < 3 && P.every(p => p[1] < -12 || p[2] > z('C7') - 2), 'where it starts, or a point inside the spine: ' + JSON.stringify(P[0]));
+    // below the crossing between the aorta (its right side at x 10) and the azygos (its left side at x -11)
+    for (const k of ['L1', 'T12', 'T10', 'T8']) { const p = at(z(k)); assert(p[0] > -11 && p[0] < 10, `at ${k}, not between the aorta and the azygos: ${p.map(v => v.toFixed(1))}`); }
+    // above it, by the oesophagus's left side (x 7), not behind its middle
+    for (const k of ['T3', 'T1']) { const p = at(z(k)); assert(p[0] > 7, `at ${k}, not left of the oesophagus: ${p.map(v => v.toFixed(1))}`); }
+    // and it ends on the left veins where they meet, after arching no higher than 2 cm above the seventh cervical vertebra
+    const end = P[P.length - 1], A = L.angleL;
+    assert(Math.hypot(end[0] - A[0], end[1] - A[1], end[2] - A[2]) < 8 && end[0] > 15, 'its end is not at the left venous angle: ' + end.map(v => v.toFixed(1)) + ' (the angle ' + A.map(v => v.toFixed(1)) + ')');
+    assert(Math.max(...P.map(p => p[2])) < z('C7') + 20, 'the arch rises too high: ' + Math.max(...P.map(p => p[2])).toFixed(0));
+    assert(/thoracic duct \d+ cm/.test(d.report), 'its report: ' + d.report);
+    // a body missing what it is drawn among gets none, not a duct in the wrong place
+    assert(LY.makeLymphDucts({ ...L, aorta: null }) === null && LY.makeLymphDucts({ ...L, vertebrae: new Map([...V].filter(([k]) => k !== 'T4')) }) === null, 'a duct without its landmarks');
   });
 
   if (opt.real) {

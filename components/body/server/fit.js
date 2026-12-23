@@ -1,5 +1,5 @@
 // What HuBMAP's female body lacks, carried over from the male one (BodyParts3D) and fitted to her:
-// the stomach, the oesophagus, the diaphragm, the adrenal, thyroid and pituitary glands, the skull,
+// the stomach, the oesophagus, the diaphragm, the adrenal, thyroid, parathyroid and pituitary glands, the skull,
 // the ribs, the collarbones and shoulder blades, and the bones of the arms, hands and feet. The
 // learner asked for a female skeleton "generated" if no source has one (#268, decision 14); these
 // are a man's parts made to fit her, marked approximate on the page, with how they were placed.
@@ -22,6 +22,7 @@
 // What is checked, and the numbers on the real models: the README (components/body/README.md).
 'use strict';
 const ST = require('./settle');
+const { merge: join } = require('./glb');   // one mesh of several
 
 // ---------------------------------------------------------------- the landmarks
 const ORD = ['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
@@ -53,7 +54,7 @@ const FEMALE_MARKS = Object.fromEntries([...BONES, ...LIMBS].filter(b => b[2]).m
 
 // What is fitted, and how: the catalogue's organ id -> 'warp' | 'arm' | 'foot'. `ribs`: the rib cage
 // is his ribs and costal cartilages joined to her own breastbone.
-const FITTED = { stomach: 'warp', esophagus: 'warp', diaphragm: 'warp', adrenals: 'warp', thyroid: 'warp', pituitary: 'warp',
+const FITTED = { stomach: 'warp', esophagus: 'warp', diaphragm: 'warp', adrenals: 'warp', thyroid: 'warp', parathyroids: 'warp', pituitary: 'warp',
   skull: 'warp', 'rib-cage': 'warp', 'shoulder-girdle': 'warp', 'arm-bones': 'arm', 'hand-bones': 'arm', 'foot-bones': 'foot' };
 
 // ---------------------------------------------------------------- geometry
@@ -308,7 +309,9 @@ function fit(him, her, make, { log = () => {} } = {}) {
   const src = [], dst = [], used = [];
   const pair = (key, a, b) => { const ma = a && marks(a), mb = b && marks(b); if (!ma || !mb) return; src.push(...ma); dst.push(...mb); used.push(key); };
   for (const [k] of BONES) pair(k, him.parts.get(k), her.marks.get(k));
-  for (const id of ORGANS) pair(id, him.organs.get(id), her.organs.get(id));
+  // (the large intestine with its caecum and sigmoid colon, as one: the landmark it always was, #265)
+  const whole = (organs, id) => (id !== 'large-intestine' ? organs.get(id) : (l => (l.length > 1 ? join(l) : l[0]))(['large-intestine', 'caecum', 'sigmoid-colon'].map(k => organs.get(k)).filter(Boolean)));
+  for (const id of ORGANS) pair(id, whole(him.organs, id), whole(her.organs, id));
   // (a source without most of these, as the tests' little ones: nothing is fitted, and that is said)
   const need = ['C1', 'humerus-L', 'humerus-R', 'hip-L', 'hip-R'].filter(k => !him.parts.get(k)).concat(['C1', 'hip-L', 'hip-R'].filter(k => !her.marks.get(k)));
   if (used.length < 20 || need.length || !him.organs.get('skin') || !her.organs.get('skin')) {
@@ -374,8 +377,8 @@ function fit(him, her, make, { log = () => {} } = {}) {
   }
   // the soft parts make room among her organs (the bones are left as the warp puts them)
   const theirs = ['liver', 'spleen', 'pancreas', 'gallbladder', 'kidney-left', 'kidney-right', 'left-atrium', 'right-atrium', 'ventricles', 'aorta',
-    'lung-left', 'lung-right', 'trachea', 'larynx', 'large-intestine', 'small-intestine', 'cerebrum', 'brainstem'].map(id => her.organs.get(id)).filter(Boolean).map(m => ST.index(m));
-  for (const id of ['stomach', 'esophagus', 'diaphragm', 'adrenals', 'thyroid', 'pituitary']) {
+    'lung-left', 'lung-right', 'trachea', 'larynx', 'large-intestine', 'caecum', 'sigmoid-colon', 'small-intestine', 'cerebrum', 'brainstem'].map(id => her.organs.get(id)).filter(Boolean).map(m => ST.index(m));
+  for (const id of ['stomach', 'esophagus', 'diaphragm', 'adrenals', 'thyroid', 'parathyroids', 'pituitary']) {
     if (!out.has(id)) continue;
     const r = makeRoom(out.get(id), theirs);
     report.push(`${id}: ${(100 * r.before / r.of).toFixed(1)}% of its points inside her organs, ${(100 * r.after / r.of).toFixed(1)}% after making room`);
