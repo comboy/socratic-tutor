@@ -56,6 +56,11 @@ async function anatomy(argv, { flags, noStrayFlags, topicOf, die }) {
     };
     const own = all.filter(v => v.own);
     console.log(own.length ? `${topic}'s own (anatomy.json "views", kept by the maintenance run):\n${own.map(line).join('\n')}\n` : `${topic} has no views of its own${links ? '' : ' (and no anatomy.json: no Body tab, so no body: in its lessons; bin/learn anatomy init ' + topic + ')'}\n`);
+    const anims = C.animsOf(links);
+    if (anims.length) console.log(`${topic}'s animations (anatomy.json "animations"; in a lesson: ![…](body:<id>?step=n)):\n${anims.map(a => {
+      const A = C.resolveView(a.id, links).view.anim;
+      return `  ${a.id.padEnd(16)} ${a.name || ''}${a.skills?.length ? `  [skill ${[].concat(a.skills).join(', ')}]` : ''}  (${A.steps.length} steps${A.schematic ? ', schematic' : ''}: ${A.steps.map((s, i) => `${i + 1} ${s.title}`).join(' · ')})`;
+    }).join('\n')}\n`);
     console.log(`ready-made:\n${C.VIEWS.map(line).join('\n')}\n\none system alone:\n${C.systemViews().map(line).join('\n')}`);
     console.log(`\nIn a lesson, on its own line: ![what to look at](body:heart-inside). An organ's id works too (body:liver: it in colour, its system pale),
 and any view takes changes for once: body:heart-inside?hl=mitral-valve,aortic-valve&from=left · body:?show=kidneys,spine&faint=rib-cage&from=back

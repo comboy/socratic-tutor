@@ -213,6 +213,18 @@ export default {
   'Look at it in 3D': 'Zobacz w 3D',
   '(the 3D body is not in this copy)': '(w tej kopii nie ma ciała 3D)',
   '(no 3D body for this topic yet)': '(ten temat nie ma jeszcze ciała 3D)',
+  // ---- animations (#261): a view in steps, in the tab and in a lesson
+  'an animation in {n} steps': { one: 'animacja w jednym kroku', few: 'animacja w {n} krokach', many: 'animacja w {n} krokach', other: 'animacja w {n} kroku' },
+  'schematic': 'schemat',
+  'The organs are real anatomy; their change of size here is a sketch of what happens, not a measurement': 'Narządy to prawdziwa anatomia; zmiana ich wielkości jest tu szkicem tego, co się dzieje, a nie pomiarem',
+  'Back one step': 'Krok wstecz',
+  'Stop at this step': 'Zatrzymaj na tym kroku',
+  'From the first step again': 'Jeszcze raz od pierwszego kroku',
+  'The next step': 'Następny krok',
+  'Every step in a row, pausing on each to read it': 'Wszystkie kroki po kolei, z przerwą na przeczytanie każdego',
+  'Step {n} of {all}: {title}': 'Krok {n} z {all}: {title}',
+  'Opens the Body tab at this step, with the buttons for the others; Back, or the Learn tab, brings you back here': 'Otwiera kartę Ciało na tym kroku, z przyciskami do pozostałych; Wstecz albo karta Nauka wraca tutaj',
+  'Watch it in 3D': 'Obejrzyj w 3D',
   // the ready-made views' names and notes (anatomy.js VIEWS), passed through t()
   'The heart cut open, from the front': 'Serce przecięte, od przodu',
   'The front half cut away: the four chambers, and the four valves between them and the great vessels.': 'Przednia połowa odcięta: cztery jamy serca i cztery zastawki między nimi a dużymi naczyniami.',

@@ -11,16 +11,21 @@
 //   viewer.angle(yaw, pitch) (radians; 0, 0: from the front), viewer.fitTo(ids)
 //   viewer.cut(side | null, ids): the half on that side ('front', 'back', 'left', 'right', 'top',
 //     'bottom') cut away, through the middle of those organs (all of them when none), to see inside
+//   viewer.scale(id, factor, side): the organ drawn that much bigger or smaller about the middle of its
+//     box, or of that side of it ('top', 'bottom', 'front', 'back', 'left', 'right': it stays put there)
+//     (an animation's schematic change of size, a heart filling and squeezing; 1: as it is)
+//   viewer.glow(ids): those organs light up for a moment (what a step of an animation changed)
 //   viewer.onLost(fn, fnRestored): the browser took the GPU back / gave it back (draw anew then)
 //   viewer.render(), viewer.destroy()
 // Coordinates are BodyParts3D's: millimetres, +z up, -y the front of the body, +x the body's left.
 
 const VS = `
 attribute vec3 aPos; attribute vec3 aNor;
-uniform mat4 uMVP; uniform vec3 uMin; uniform vec3 uSpan;
+uniform mat4 uMVP; uniform vec3 uMin; uniform vec3 uSpan; uniform vec4 uScl;
 varying vec3 vNor; varying vec3 vPos;
 void main() {
   vec3 p = uMin + (aPos * 0.5 + 0.5) * uSpan;
+  p = uScl.xyz + (p - uScl.xyz) * uScl.w;
   vPos = p; vNor = aNor;
   gl_Position = uMVP * vec4(p, 1.0);
 }`;
@@ -83,7 +88,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.bindAttribLocation(p, 0, 'aPos'); gl.bindAttribLocation(p, 1, 'aNor');
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
-    const u = {}; for (const n of ['uMVP', 'uMin', 'uSpan', 'uColor', 'uEye', 'uRim', 'uLift', 'uClip']) u[n] = gl.getUniformLocation(p, n);
+    const u = {}; for (const n of ['uMVP', 'uMin', 'uSpan', 'uScl', 'uColor', 'uEye', 'uRim', 'uLift', 'uClip']) u[n] = gl.getUniformLocation(p, n);
     return { p, u };
   };
   const shade = prog(VS, FS), pick = prog(VS, PICK_FS);
@@ -109,7 +114,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     const nb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, nb); gl.bufferData(gl.ARRAY_BUFFER, N, gl.STATIC_DRAW);
     const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, idx, gl.STATIC_DRAW);
     const b = o.box, centre = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
-    organs.push({ i, id: o.id, vb, nb, ib, count: nt, type: bytes === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, box: b, centre, mode: 'full', color: rgb('#999999'), pickId: organs.length + 1 });
+    organs.push({ i, id: o.id, vb, nb, ib, count: nt, type: bytes === 4 ? gl.UNSIGNED_INT : gl.UNSIGNED_SHORT, box: b, centre, mode: 'full', color: rgb('#999999'), pickId: organs.length + 1, scale: 1, pivot: centre, glow: 0 });
   }
   const byId = new Map(organs.map(o => [o.id, o]));
 
@@ -137,7 +142,8 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     const near = Math.max(5, cam.dist / 50), far = cam.dist + 4000;
     return { e, mvp: mul(perspective(cam.fov, w / hgt, near, far), lookAt(e, cam.target, up)), w, hgt };
   }
-  function bind(o, u) {
+  function bind(o, u = shade.u) {
+    gl.uniform4f(u.uScl, o.pivot[0], o.pivot[1], o.pivot[2], o.scale);
     gl.bindBuffer(gl.ARRAY_BUFFER, o.vb); gl.vertexAttribPointer(0, 3, gl.SHORT, true, 6, 0); gl.enableVertexAttribArray(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, o.nb); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, 12, 0); gl.enableVertexAttribArray(1);
     gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, o.ib);
@@ -154,12 +160,16 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.useProgram(shade.p);
     gl.uniformMatrix4fv(shade.u.uMVP, false, mvp); gl.uniform3fv(shade.u.uMin, min); gl.uniform3fv(shade.u.uSpan, span); gl.uniform3fv(shade.u.uEye, e); gl.uniform4fv(shade.u.uClip, clip);
     const solo = selected && byId.get(selected)?.solo;
+    // (an organ glowing: a step of an animation just brought it forward; it fades in GLOW ms)
+    const now = performance.now(), glowOf = o => (o.glow && now - o.glow < GLOW ? 0.22 * (1 - (now - o.glow) / GLOW) : 0);
+    let glowing = false;
     const look = o => {
       if (o.mode === 'hidden' || (solo && o.id !== selected && o.mode !== 'ghost')) return null;
       const sel = o.id === selected, hov = o.id === hovered;
       if (o.mode === 'ghost') return { c: o.color, a: solo ? 0.06 : 0.11, rim: 0.5, lift: 0 };
-      const c = o.mode === 'fog' ? o.color.map(v => v * 0.35 + 0.42) : o.color;
-      return { c, a: 1, rim: sel ? 0.3 : 0, lift: sel ? 0.1 : hov ? 0.07 : 0 };
+      const c = o.mode === 'fog' ? o.color.map(v => v * 0.35 + 0.42) : o.color, g = o.mode === 'full' ? glowOf(o) : 0;
+      if (g) glowing = true;
+      return { c, a: 1, rim: sel ? 0.3 : g, lift: (sel ? 0.1 : hov ? 0.07 : 0) + g };
     };
     const solid = [], glass = [];
     for (const o of organs) { const L = look(o); if (L) (L.a < 1 ? glass : solid).push([o, L]); }
@@ -181,7 +191,9 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     for (const [o, L] of glass) { bind(o); gl.uniform4f(shade.u.uColor, ...L.c, L.a); gl.uniform1f(shade.u.uRim, L.rim); gl.uniform1f(shade.u.uLift, 0); gl.drawElements(gl.TRIANGLES, o.count, o.type, 0); }
     gl.depthMask(true); gl.disable(gl.BLEND);
     after.forEach(f => f());
+    if (glowing) render();
   }
+  const GLOW = 1100;
   const after = [];
   const render = () => { if (!raf && !dead) raf = requestAnimationFrame(draw); };
 
@@ -211,7 +223,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     for (const o of organs) {
       // what is drawn solid can be picked; a ghost (the skin) only where nothing else is
       if (o.mode === 'hidden' || o.mode === 'ghost' || (solo && o.id !== selected)) continue;
-      bind(o); gl.uniform4f(pick.u.uColor, (o.pickId & 255) / 255, (o.pickId >> 8 & 255) / 255, 0, 1);
+      bind(o, pick.u); gl.uniform4f(pick.u.uColor, (o.pickId & 255) / 255, (o.pickId >> 8 & 255) / 255, 0, 1);
       gl.drawElements(gl.TRIANGLES, o.count, o.type, 0);
     }
     const px4 = new Uint8Array(4);
@@ -293,6 +305,15 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   return {
     organs: organs.map(o => o.id),
     set(id, { mode, color, solo } = {}) { const o = byId.get(id); if (!o) return; if (mode) o.mode = mode; if (color) o.color = rgb(color); if (solo !== undefined) o.solo = solo; render(); },
+    scale(id, f, side = null) {
+      const o = byId.get(id); if (!o) return;
+      o.scale = Number.isFinite(f) && f > 0 ? f : 1;
+      // (-y is the front of the body, +x its left, +z up)
+      const face = { front: [1, 1], back: [1, 4], left: [0, 3], right: [0, 0], top: [2, 5], bottom: [2, 2] }[side];
+      o.pivot = face ? o.centre.map((c, k) => (k === face[0] ? o.box[face[1]] : c)) : o.centre;
+      render();
+    },
+    glow(ids) { const now = performance.now(); for (const id of ids || []) { const o = byId.get(id); if (o) o.glow = now; } render(); },
     select(id) { selected = id && byId.has(id) ? id : null; render(); },
     // a named view (VIEWS), 'home' (the whole body from the front), or an organ id (turned to it, framed)
     look(name) {
