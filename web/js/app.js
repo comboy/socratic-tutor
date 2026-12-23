@@ -137,7 +137,8 @@ function showTopic(t, keepJournal = false) {
   if (keepJournal && app.topic?.slug === t.slug) t.journal = app.topic.journal;
   app.topic = t;
   app.d = derive(t);
-  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, foundations: (t.meta.foundations || []).map(f => f.id), legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t) });
+  configure({ terms: t.glossary, media: { slug: t.slug, index: t.media || {} }, foundations: (t.meta.foundations || []).map(f => f.id), legend: Array.isArray(t.meta.legend) ? t.meta.legend : [], tips: tipsOf(t),
+    skills: Array.isArray(t.meta.skills) ? t.meta.skills : [], target: Number(t.meta.target) || null });
   document.title = `${t.meta.title} · learn`;
   renderViewCounts();
 }

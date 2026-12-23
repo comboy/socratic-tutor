@@ -33,7 +33,7 @@ const PAGE = `<!doctype html><html><head><meta charset="utf-8">
   try {
     const { configure, renderInto } = await import('/js/rich.js');
     const d = await (await fetch('/__data')).json();
-    configure({ terms: d.glossary, media: { slug: d.slug || 'x', index: d.media || {} }, legend: d.legend || [] });
+    configure({ terms: d.glossary, media: { slug: d.slug || 'x', index: d.media || {} }, legend: d.legend || [], skills: d.skills || [], target: d.target || null });
     const body = document.getElementById('body');
     // prepared visuals are fetched: wait for them, with no limit of its own (it gave up after 10 s and the
     // check went on with the box still loading: an "empty" drawing blamed on the visual, and no steps
@@ -357,7 +357,8 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
   const meta = topic ? S.loadTopicMeta(topic) : {};
-  const data = { text, parts, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {} };
+  const data = { text, parts, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {},
+    skills: Array.isArray(meta.skills) ? meta.skills : [], target: Number(meta.target) || null };   // (ctx.skills(): a skill map draws the tree as it stands)
   const server = http.createServer((req, res) => {
     const p = decodeURIComponent(new URL(req.url, 'http://x').pathname);
     const send = (code, body, type) => { res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store' }); res.end(body); };
