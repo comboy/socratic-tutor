@@ -9,13 +9,14 @@ import { t } from './i18n.js';
 // a touch screen (a phone, a tablet): glossary words carry no href there (see where they are made)
 const COARSE = typeof matchMedia === 'function' ? matchMedia('(pointer: coarse)') : { matches: false };
 
-const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, blockHref: () => null, legend: [], legendMap: new Map() };
+const cfg = { terms: [], matcher: null, resolveTerm: () => null, resolveMsg: () => null, hoverCard: null, onRef: () => {}, blockHref: () => null, legend: [], legendMap: new Map(), skills: [], target: null };
 export function configure(o) {
   Object.assign(cfg, o);
   if (o.terms) buildTermIndex(o.terms);
   if (o.tips) { cfg.tipMatcher = o.tips.length ? termMatcher(o.tips) : null; cfg.tipLoose = o.tips.length ? termMatcher(o.tips, { loose: true }) : null; }
   if (o.media) setMedia(o.media.slug, o.media.index);
   if (o.foundations) setFoundations(o.foundations);
+  if (o.skills) cfg.skillTree = null;   // (ctx.skills() builds its copy again from the new tree)
   if (o.legend) cfg.legendMap = new Map((o.legend || []).filter(x => x?.key && x.color).map(x => [String(x.key), x.color]));
 }
 
@@ -118,6 +119,11 @@ function makeCtx(box) {
     // An entry may be { key, label }: this drawing's own words for it ("the gate, open")
     legend: keys => { const r = legendRow(keys, scope()); (box.__legends ||= []).push(r); return r; },
     highlight: keys => setPinned(scope(), keys, true),
+    // the topic's skill tree as it stands now, with levels (a chapter's: the average of its skills,
+    // as the Tree shows it), and its target level: so a drawing of what the learner knows never goes
+    // stale (#282). A copy: a drawing may sort or cut it.
+    skills: () => structuredClone(skillTree()),
+    target: () => cfg.target ?? null,
     // fixed colours for keys in this scope ({ q: 'var(--vq)' }), so a key keeps one colour
     // whatever order the keys appear in (e.g. one colour per vector type)
     fixColors: map => { const s = scope(); s.__fixed = { ...(s.__fixed || {}), ...map }; colorKeys(s); },
@@ -131,6 +137,20 @@ function makeCtx(box) {
       return h('label', { class: 'slider' }, h('span', { class: 'slider-label', html: md(String(label), { inline: true }) }), inp, out);
     },
   };
+}
+
+// The skill tree a drawing reads (ctx.skills()): each skill's id, name, short (its name up to the
+// first ": ", the label a crowded drawing has room for), level and needs, with children for a chapter.
+// Built once per tree the app configures (topic.json changes reconfigure it), copied per call.
+function skillTree() {
+  if (cfg.skillTree) return cfg.skillTree;
+  const walk = list => (Array.isArray(list) ? list : []).filter(s => s && s.id != null).map(s => {
+    const name = String(s.name ?? s.id), kids = walk(s.children);
+    const out = { id: String(s.id), name, short: name.split(/:\s/)[0].trim() || name, level: Number(s.level) || 0, needs: (s.needs || []).map(String) };
+    if (kids.length) { out.children = kids; out.level = kids.reduce((a, k) => a + k.level, 0) / kids.length; }
+    return out;
+  });
+  return (cfg.skillTree = walk(cfg.skills));
 }
 
 // ---------------------------------------------------------------- glossary auto-linking

@@ -6,3 +6,4 @@ import './llm.js';
 import './residual.js';
 import './figure.js';
 import './visual.js';
+import './skillmap.js';
