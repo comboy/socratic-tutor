@@ -5803,6 +5803,15 @@ async function main() {
       const m = JSON.parse(orig); m.skills[0].children[2].level = 4; fs.writeFileSync(tj, JSON.stringify(m, null, 2));
       const after = await page.waitFor(`(() => { const r = document.querySelector('.page-md .viz-skillmap .skm-row'); const t = [...r.querySelectorAll('.skm-sq')].map(q => q.className.match(/l\\d/)[0]).join('') + '/' + r.querySelector('.skm-avg').textContent; return t === 'l2l1l4/2.3' ? t : null; })()`, { timeout: 5000 });
       assert(after, 'redrawn with the new level');
+      // in a lesson too: the conversation is not redrawn for a level, the map in it is (refreshSkillmaps)
+      post('demo', 'Where you stand:\n\n```viz skillmap\n{ chapters: ["1"] }\n```\n\nSKMLESSON.');
+      await page.nav(`${BASE}/#/demo/learn`, 1200);
+      const inLesson = `(() => { const r = [...document.querySelectorAll('#thread .viz-skillmap .skm-row')].pop(); return r ? [...r.querySelectorAll('.skm-sq')].map(q => q.className.match(/l\\d/)[0]).join('') : null; })()`;
+      assert(await page.waitFor(`${inLesson} === 'l2l1l4'`, { timeout: 5000 }), 'the lesson map: ' + await page.eval(inLesson));
+      m.skills[0].children[2].level = 5; fs.writeFileSync(tj, JSON.stringify(m, null, 2));
+      assert(await page.waitFor(`${inLesson} === 'l2l1l5'`, { timeout: 5000 }), 'the lesson map follows a level: ' + await page.eval(inLesson));
+      await page.nav(`${BASE}/#/demo/wiki/page/zz-skillmap`, 1200);
+      await page.waitFor(`!!document.querySelector('.page-md .viz-skillmap .skm-sq[data-id="1.2"]')`, { timeout: 5000 });
       // the click opens the skill's page
       await page.eval(`document.querySelector('.page-md .viz-skillmap .skm-sq[data-id="1.2"]').click()`);
       assert(await page.waitFor(`location.hash.endsWith('/wiki/skill/1.2')`, { timeout: 3000 }), 'a click opens the skill');

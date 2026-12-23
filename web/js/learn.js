@@ -16,6 +16,7 @@ import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf, choiceText } from './choice.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
 import { RO } from './readonly.js';
+import { refreshSkillmaps } from '../viz/skillmap.js';
 import { t, tn, ts, SEND_KEY } from './i18n.js';
 
 const PAGE = 60;
@@ -1196,6 +1197,7 @@ function refreshSkills() {
     const s = skillById(app.topic.meta, b.textContent);
     b.className = 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0);
   }
+  refreshSkillmaps(thread);   // (a viz skillmap in a lesson shows the levels as they are now, #282)
 }
 
 // ---------------------------------------------------------------- keeping the reader's place
