@@ -5,6 +5,17 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **The 3D body can play a mechanism in steps.** The first one is a heartbeat: filling, the atria
+  squeeze, the ventricles squeeze, relaxing, with the valves lit and the chambers changing size
+  (marked schematic). Step through it in the Body tab, or open it from a lesson at a given step.
+- **More of the body in 3D:** the thoracic duct (where the gut's fat and the body's lymph return to
+  the blood), the four parathyroid glands behind the thyroid, and the caecum with the appendix and
+  the sigmoid colon as organs of their own, in both bodies.
+- **The map on a course's main page keeps itself up to date.** It colours each skill by your level
+  as it stands now, in the wiki and in a lesson, and a click on a square opens that skill.
+- **The tutor is warned before giving away the other thread's question.** A side answer in one
+  thread that answers the question open in the other is caught when it is posted; and a question
+  left open while you ask your own questions in that thread is noticed sooner.
 - **Fewer review questions you've already answered.** The tutor is now warned when a review
   asks again something you got right before, even when it was filed under a neighbouring part of
   the chapter. Reviews should also vary in kind rather than repeating one shape.
