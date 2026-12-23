@@ -5,6 +5,9 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **Fewer review questions you've already answered.** The tutor is now warned when a review
+  asks again something you got right before, even when it was filed under a neighbouring part of
+  the chapter. Reviews should also vary in kind rather than repeating one shape.
 - **Picking a thread with nothing waiting takes you to it.** With two threads in one conversation,
   the tab changed and the messages on screen stayed the other thread's. Now you are taken to that
   thread's last message, however old, and a line says that nothing is waiting there.
