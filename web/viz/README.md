@@ -33,6 +33,8 @@ To add a reusable component:
      //                   returns the element; if you don't place it, it goes under the drawing;
      //                   hovering an item lights up the parts tagged with that key; an entry may be
      //                   { key, label } to name it in this drawing's own words (same colour and key)
+     // ctx.skills()     the topic's skill tree now ([{ id, name, short, level, needs, children? }], a
+     //                   chapter's level the average of its skills; a copy); ctx.target(): its target level
      // ctx.highlight([k])  pin highlight of keys in this message (used by `steps`)
      // ctx.slider(label, min, max, value, step, onChange, { format }?) -> <label> element;
      //                   format: v => text shown as the value (a unit: v => v + ' °C'; stops: v => ['1', '10', '100'][v] + ' µM')
@@ -127,6 +129,9 @@ the text still shows: a narrower column cuts it; `overflow: visible` on the svg 
   its stage: steps with captions, one draw function of time, the player controls, label and arrow
   helpers; `marks.js` marks on the drawing what a step changed. `docs/visuals.md` has the format,
   the API and how one is checked.
+- `skillmap.js`: `skillmap`, the topic's skill tree with its live levels (a square per skill, a row
+  per chapter), read through `ctx.skills()` / `ctx.target()` (web/js/rich.js), which any component
+  or `viz js` block can use too. Example in `docs/formats.md`.
 - `figure.js`: `figure`, a real image (a `media:` file) with focus regions (the rest dimmed,
   numbered, listed below with linked hover), arrows and blanked-out patches; click for full size.
   Example in `docs/formats.md`.

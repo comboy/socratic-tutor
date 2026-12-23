@@ -333,6 +333,11 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 ```                // x, y, w, h: fractions of the whole image from the top left (or pixels: any value > 1);
                    // look at the downloaded file to place them. Hover a row = its region lights up.
                    // A badge's number is dark on a light key colour and white on a dark one by itself.
+```viz skillmap    // the topic's skill tree as it stands now: a row per chapter, a square per skill in its
+{}                 // level colour (0: dashed), the chapter's average, a key with the target. Read live from
+```                // topic.json, so it never goes stale (#282): use it, not levels typed into a drawing.
+                   // { chapters: ["2", "5"] } draws only those; caption: as elsewhere. Squares and chapter
+                   // names are skill: links (hover card, click opens the skill). Good on pages/index.md.
 ```viz js          // anything else: a function body with el, ctx and d3 already in scope
 // (don't declare them: `const d3 = …` is a SyntaxError). ctx.slider(label,min,max,value,step,onChange)
 // returns an element: append it (a 7th argument { format: v => v + " °C" } says how the value reads). ctx.key(element, key), ctx.md(markdownString) -> HTMLElement, ctx.color(key),
@@ -342,6 +347,10 @@ literal (JSON or relaxed: unquoted keys, trailing commas, comments). Types:
 // ctx.tools.name(svgGroup, x, y, "lactose") draws its name underlined in its colour (SVG);
 // ctx.name("lactose") gives the same as an HTML element (a control's label, a header); slider labels,
 // captions and step text are markdown, so {{lactose|lactose}} works there.
+// ctx.skills(): the topic's skill tree now, as in topic.json: [{ id, name, short, level, needs, children? }],
+// short = the name up to its first ": ", a chapter's level = the average of its skills (as the Tree shows);
+// a copy, yours to sort or cut. ctx.target(): the topic's target level. A drawing of what the learner
+// knows reads these instead of typing levels in, which go stale silently.
 const svg = ctx.d3.select(el).append("svg").attr("width", 300).attr("height", 80);
 ```
 ````
@@ -780,7 +789,9 @@ links point into), each skill the learner reached with its level, and that skill
 shown as fog (dimmer, dashed, still clickable); a page that links no skill and a term without a
 skill land under "Not under a chapter". `pages/index.md`, when it exists, is shown on top as the
 lead: a few sentences of prose on what the topic is and how its chapters hang together, written
-from what the learner has covered, with `:::fog` for what's ahead. Its `# ` title line is
+from what the learner has covered, with `:::fog` for what's ahead. A picture of the whole
+territory there is a ```` ```viz skillmap ```` block (above, Visualizations): it reads the levels
+live, where a drawing with the levels written in goes stale. Its `# ` title line is
 dropped (the topic's title is the title), and it isn't listed among the pages.
 `bin/learn wiki [topic]` lists the pages as an editor needs them (skills and levels, fog that
 may have lifted, likely duplicates, sizes: `docs/jobs/wiki.md`).

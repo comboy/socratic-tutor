@@ -27,6 +27,7 @@ export default {
   'Drag to resize': 'Przeciągnij, żeby zmienić szerokość',
   // ---- levels and dates (util.js)
   'level {l}/5': 'poziom {l}/5',
+  'target {n}': 'cel {n}',   // (viz skillmap's key: the topic's target level)
   'unknown': 'nieznane',
   'heard': 'znam nazwę',
   'follow': 'nadążam',

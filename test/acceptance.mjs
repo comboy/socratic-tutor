@@ -5730,6 +5730,44 @@ async function main() {
       assert(left === 14, `viz-check --out removed ${14 - left} folders next to its own`);
     }
   });
+  // A picture of what the learner knows has to follow the tree: a `viz js` drawing with the levels
+  // typed in went stale silently (#282). viz skillmap and ctx.skills() read topic.json as it stands.
+  await test('viz skillmap: the skill tree with its live levels, a square per skill linking to it; ctx.skills() in viz js; a level change redraws it; viz-check draws it', async () => {
+    const tj = path.join(HOME, 'topics/demo/topic.json'), orig = fs.readFileSync(tj, 'utf8');
+    const pg = path.join(HOME, 'topics/demo/pages/zz-skillmap.md');
+    fs.writeFileSync(pg, ['# ZZ skill map', '', '```viz skillmap', '{ caption: "SKMCAP" }', '```', '', '```viz skillmap', '{ chapters: ["4"] }', '```', '',
+      '```viz js', 'const s = ctx.skills(); s[0].children.length = 0;   // a copy: cutting it changes nothing for the next drawing',
+      'el.append(ctx.h("pre", { id: "zz-skills", text: JSON.stringify({ n: ctx.skills().length, ch: ctx.skills().map(c => c.id + ":" + c.short + ":" + c.level.toFixed(2)), leaf: ctx.skills()[0].children[0], target: ctx.target() }) }));', '```'].join('\n'));
+    try {
+      const chk = spawnSync(process.execPath, [BIN, 'check', 'demo'], { env: ENV, encoding: 'utf8' });
+      assert(!/skillmap/.test(chk.stdout + chk.stderr), 'check knows the block: ' + chk.stdout + chk.stderr);
+      await page.nav(`${BASE}/#/demo/wiki/page/zz-skillmap`, 1200);
+      const M = `document.querySelectorAll('.page-md .viz-skillmap')`;
+      const r = await page.waitFor(`(() => { const [a, b] = ${M}; if (!a?.querySelector('.skm-row') || !document.querySelector('#zz-skills')) return null;
+        const rows = [...a.querySelectorAll('.skm-row')], x = e => Math.round(e.getBoundingClientRect().left);
+        return { err: !!document.querySelector('.page-md .viz-err-msg'), rows: rows.map(r => r.querySelector('.skm-ch').textContent + '=' + [...r.querySelectorAll('.skm-sq')].map(q => q.className.match(/l\\d/)[0]).join('') + '/' + r.querySelector('.skm-avg').textContent),
+          firstX: new Set(rows.map(r => x(r.querySelector('.skm-sq')))).size, sq: (s => ({ href: s.getAttribute('href'), ref: s.dataset.ref, id: s.dataset.id, label: s.getAttribute('aria-label') }))(rows[0].querySelector('.skm-sq')),
+          none: rows.filter(r => r.classList.contains('skm-none')).length, target: a.querySelector('.skm-target')?.textContent, cap: a.querySelector('.viz-caption')?.textContent.trim(),
+          only: [...b.querySelectorAll('.skm-row .skm-id')].map(e => e.textContent).join(), js: JSON.parse(document.querySelector('#zz-skills').textContent) }; })()`, { timeout: 5000 });
+      assert(!r.err, 'no error box');
+      assert(r.rows.join('|') === '1 Tokenization=l2l1l0/1|3 Next-token prediction=l3l4l0/2.3|4 Attention=l2l1l0l0/0.8|6 Pretraining=l3l5l0/2.7', 'rows from the tree: ' + r.rows.join('|'));
+      assert(r.firstX === 1 && r.none === 0, 'every row starts at the same x: ' + JSON.stringify(r));
+      assert(r.sq.href === '#/demo/wiki/skill/1.1' && r.sq.ref === 'skill' && r.sq.id === '1.1' && /^1\.1 Tokens, IDs & vocabulary: level 2/.test(r.sq.label), 'a square is a skill link: ' + JSON.stringify(r.sq));
+      assert(r.target === 'target 4' && r.cap === 'SKMCAP' && r.only === '4', 'key, caption, chapters: ' + JSON.stringify(r));
+      assert(r.js.n === 4 && r.js.ch[0] === '1:Tokenization:1.00' && r.js.leaf.id === '1.1' && r.js.leaf.level === 2 && r.js.target === 4, 'ctx.skills(): ' + JSON.stringify(r.js));
+      await page.shot('viz-skillmap');
+      // a level changes in topic.json: the page draws the new one, nothing typed in to update
+      const m = JSON.parse(orig); m.skills[0].children[2].level = 4; fs.writeFileSync(tj, JSON.stringify(m, null, 2));
+      const after = await page.waitFor(`(() => { const r = document.querySelector('.page-md .viz-skillmap .skm-row'); const t = [...r.querySelectorAll('.skm-sq')].map(q => q.className.match(/l\\d/)[0]).join('') + '/' + r.querySelector('.skm-avg').textContent; return t === 'l2l1l4/2.3' ? t : null; })()`, { timeout: 5000 });
+      assert(after, 'redrawn with the new level');
+      // the click opens the skill's page
+      await page.eval(`document.querySelector('.page-md .viz-skillmap .skm-sq[data-id="1.2"]').click()`);
+      assert(await page.waitFor(`location.hash.endsWith('/wiki/skill/1.2')`, { timeout: 3000 }), 'a click opens the skill');
+      // viz-check draws it from the topic's tree (and a skill map without a topic says so instead of failing)
+      const vc = spawnSync(process.execPath, [BIN, 'viz-check', 'demo', pg], { env: ENV, encoding: 'utf8' });
+      assert(/#1 viz skillmap \(line 3\): ok/.test(vc.stdout) && !/Error/.test(vc.stdout), 'viz-check: ' + vc.stdout + vc.stderr);
+    } finally { fs.writeFileSync(tj, orig); fs.rmSync(pg, { force: true }); }
+  });
   await test('post refuses a message that ends with a question outside :::question (--force for a rhetorical one)', async () => {
     const n = lastTutor('cells').id;
     const err = (() => { try { post('cells', 'Here is the plan.\n\nShall I start with step 1?'); return ''; } catch (e) { return String(e.stderr); } })();
