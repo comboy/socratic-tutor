@@ -743,7 +743,12 @@ the phone"`), answer in b, and leave a's question as it is.
   known"). A batch of three to five, queued in b with
   `post --queue`, so the next is there the moment one is answered; each self-contained, short to
   read and to answer with a thumb (a question with choices to tap, where the app offers one,
-  costs less than typing). Grade in a line or two.
+  costs less than typing). Grade in a line or two. Vary the kind across a batch (a prediction, a
+  number to estimate, a design problem, a picture to read, a case to explain): two "X does
+  nothing, why?" boxes in a row on neighbouring ideas read as the same question in a new coat,
+  and drew "try to be more creative than repeating the same questions" (2026-12-23), an hour
+  after a true repeat. The design problem across chapters that came next was answered with
+  relish.
 - **Reading:** a wiki page they have earned (link it), or a short piece off the main line (where
   it came from, where it is used, a neighbouring fact): something they enjoy and keep, not a step
   later lessons stand on, since half-attention is what it gets. One light question at the end at
