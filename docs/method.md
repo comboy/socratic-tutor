@@ -696,6 +696,14 @@ are a day old or more, slipped in where b's lesson pauses. The candidates, with 
 - **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
   what makes things stick, and interleaving it with new material is a known benefit. It needs a
   delay to be retrieval: same-day material re-asked is a test of the last hour, and reads as one.
+  One case where that delay rule misleads: a rule that has been told again and again but never
+  produced. One learner had a single rule told about seven times over three weeks; every cold
+  miss got a fuller telling, then a cold check days later, which missed again. A same-day box on
+  it was even withdrawn as "not retrieval". What was missing is generation, not retrieval: right
+  after the telling, one box that makes them run the rule on a case the telling didn't cover
+  (the explanation may still be on screen; what counts is that they write the step). That box
+  is not a re-ask of the last hour; it is the first time they produce the rule. Then the cold
+  check another day.
 - **A practice line on the current skill** (problems, predictions, "what happens if…") while a
   carries the explanations: the same caveat, it needs a step not yet taken.
 
