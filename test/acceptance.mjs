@@ -10503,7 +10503,7 @@ async function main() {
       'axillary lymph nodes': 'lymph-nodes-axillary', 'inguinal lymph nodes': 'lymph-nodes-pelvis', 'mediastinal lymph nodes': 'lymph-nodes-chest',
       'vagus nerve': 'vagus-nerves', 'sympathetic nerves': 'sympathetic-trunks', 'sympathetic trunk': 'sympathetic-trunks',
       'facial nerve': 'cranial-nerves', 'optic nerve': 'optic-nerves', 'sciatic nerve': 'spinal-nerves', 'brachial plexus': 'spinal-nerves',
-      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
       'synapse': '', 'nerve impulse': '', 'lymphocyte': '', 'cerebellar tonsil': '',
     };
     const wrong = Object.entries(want).filter(([t, ids]) => covers(t) !== ids).map(([t, ids]) => `${t}: ${covers(t) || '(none)'} (expected ${ids || 'none'})`);
@@ -10516,6 +10516,42 @@ async function main() {
     // (the lymph nodes and nerves, and since #268 the deep parts of the male brain, placed their own way)
     const zaOk = o => (o.za.brain ? o.approx === 'z-anatomy-brain' : o.approx === 'z-anatomy') && C.APPROX[o.approx] && pl[o.name] && o.pl?.length;
     assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
+  });
+
+  // The thoracic duct (#263), which no source has, drawn along its textbook course among the body's own
+  // structures (components/body/server/lymph.js): here among boxes laid out as a body's are (+z up, -y the
+  // front, +x the body's left), a spine with gaps where the discs would be, as HuBMAP's spine has.
+  await test('Body: the thoracic duct is drawn from the cisterna to the left venous angle, between the aorta and the azygos, then by the oesophagus\'s left side (#263)', async () => {
+    const LY = require(path.join(CODE, 'components', 'body', 'server', 'lymph.js'));
+    const box = ([x0, y0, z0], [x1, y1, z1]) => {
+      const pos = [], tri = [];
+      for (const x of [x0, x1]) for (const y of [y0, y1]) for (const z of [z0, z1]) pos.push(x, y, z);
+      for (const q of [[0, 2, 3, 1], [4, 5, 7, 6], [0, 1, 5, 4], [2, 6, 7, 3], [0, 4, 6, 2], [1, 3, 7, 5]]) tri.push(q[0], q[1], q[2], q[0], q[2], q[3]);
+      return { pos: new Float32Array(pos), tri: new Uint32Array(tri) };
+    };
+    // the vertebral bodies, L2 (its middle at z 0) up to C7 (z 350), 25 mm apart with 5 mm gaps
+    const keys = ['L2', 'L1', ...Array.from({ length: 12 }, (_, i) => 'T' + (12 - i)), 'C7'], z = k => 25 * keys.indexOf(k);
+    const V = new Map(keys.map(k => [k, box([-15, -12, z(k) - 10], [15, 13, z(k) + 10])]));
+    const aorta = box([10, -32, -30], [28, -14, z('T4')]), azygos = box([-17, -18, z('L1') + 5], [-11, -13, z('T4')]);
+    const esophagus = box([-7, -34, z('T8')], [7, -16, 380]);
+    const ijL = box([20, -48, 335], [30, -38, 390]), scL = box([20, -48, 325], [90, -40, 335]), ijR = box([-30, -48, 335], [-20, -38, 390]), scR = box([-90, -48, 325], [-20, -40, 335]);
+    const L = { vertebrae: V, spine: [...V.values()], aorta, azygos, esophagus, others: [], veins: [ijL, scL, ijR, scR], angleL: LY.venousAngle(ijL, scL), angleR: LY.venousAngle(ijR, scR) };
+    const d = LY.makeLymphDucts(L);
+    assert(d && d.mesh.tri.length > 1000, 'no duct: ' + JSON.stringify(d && d.report));
+    const P = d.points, at = zz => P.reduce((a, b) => (Math.abs(b[2] - zz) < Math.abs(a[2] - zz) ? b : a));
+    // from the cisterna on the second lumbar vertebra, all of it in front of the spine
+    assert(Math.abs(P[0][2] - z('L2')) < 3 && P.every(p => p[1] < -12 || p[2] > z('C7') - 2), 'where it starts, or a point inside the spine: ' + JSON.stringify(P[0]));
+    // below the crossing between the aorta (its right side at x 10) and the azygos (its left side at x -11)
+    for (const k of ['L1', 'T12', 'T10', 'T8']) { const p = at(z(k)); assert(p[0] > -11 && p[0] < 10, `at ${k}, not between the aorta and the azygos: ${p.map(v => v.toFixed(1))}`); }
+    // above it, by the oesophagus's left side (x 7), not behind its middle
+    for (const k of ['T3', 'T1']) { const p = at(z(k)); assert(p[0] > 7, `at ${k}, not left of the oesophagus: ${p.map(v => v.toFixed(1))}`); }
+    // and it ends on the left veins where they meet, after arching no higher than 2 cm above the seventh cervical vertebra
+    const end = P[P.length - 1], A = L.angleL;
+    assert(Math.hypot(end[0] - A[0], end[1] - A[1], end[2] - A[2]) < 8 && end[0] > 15, 'its end is not at the left venous angle: ' + end.map(v => v.toFixed(1)) + ' (the angle ' + A.map(v => v.toFixed(1)) + ')');
+    assert(Math.max(...P.map(p => p[2])) < z('C7') + 20, 'the arch rises too high: ' + Math.max(...P.map(p => p[2])).toFixed(0));
+    assert(/thoracic duct \d+ cm/.test(d.report), 'its report: ' + d.report);
+    // a body missing what it is drawn among gets none, not a duct in the wrong place
+    assert(LY.makeLymphDucts({ ...L, aorta: null }) === null && LY.makeLymphDucts({ ...L, vertebrae: new Map([...V].filter(([k]) => k !== 'T4')) }) === null, 'a duct without its landmarks');
   });
 
   if (opt.real) {

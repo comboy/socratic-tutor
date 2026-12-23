@@ -23,7 +23,7 @@ body; the credit line under the picture names every source.
 | BodyParts3D 4.0, DBCLS, Japan (`bodyparts3d`) | CC BY 4.0 | the male body: its organs, skeleton, brain, vessels, skin; the lungs from its release 3.0 (moved in, approximate) |
 | Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves, and the brain's caudate, putamen, pallidum, amygdala and corpus callosum (moved in, approximate) |
 | HuBMAP Human Reference Atlas, female v1.8, Browne and Schlehlein (`hubmap`) | CC BY 4.0 | the female body: everything not marked otherwise |
-| drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements (approximate) |
+| drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements; in both bodies the thoracic duct and the right lymphatic duct, along their textbook course (approximate) |
 
 ### The male body
 
@@ -80,6 +80,24 @@ the real build (2026-12-18):
   the skull around her brain (99% of her cerebrum inside it), the arm and hand bones along her
   arm and in her hand (the elbow's knobs at the edge of her skin), the feet in her feet.
 
+### The lymphatic ducts
+
+No source has the thoracic duct or the right lymphatic duct (#263), so `server/lymph.js` draws them
+in each body, the way the spinal cord is drawn: at every 4 mm of height a point by the textbook rules
+(the cisterna chyli on the first and second lumbar vertebrae right of the aorta; up the front of the
+vertebral bodies between the aorta and the azygos vein; across behind the oesophagus at the fifth
+thoracic vertebra; up its left side; an arch at the seventh cervical vertebra out to the left venous
+angle), each point moved to the nearest place clear of the structures around it, the line smoothed.
+In the male body these are BodyParts3D's own parts; in the female one her own spine and aorta, his
+oesophagus and diaphragm as fitted to her, and his veins of the neck carried by the fit's warp (her
+source has none; his azygos vein is left out, since carried it could land across her aorta, so her
+duct keeps just right of the middle of her spine). Measured on the real build (2026-12-23): 43 cm
+long in his body, 40 cm in hers (the textbook 38–45 cm). Where BodyParts3D leaves no room it is
+said, not hidden: its aorta and inferior vena cava lie against the spine at the cisterna's height,
+so the cisterna is only as wide as the gap (5 mm, not the 1–1.5 cm of a real one), and its
+oesophagus lies against the spine at T5–T7, so the duct presses into the oesophagus's back wall
+where it crosses. Checked by eye on screenshots from the front, the back and the left, in both bodies.
+
 What neither has in the female body (the tab lists them under "Not in this body"): the lymph
 nodes, the nerves apart from the spinal cord and the optic nerves, and the urethra. Her systemic arteries and veins are only those of the organs above.
 
@@ -106,7 +124,7 @@ deep parts of the brain" show it in one click.
 - `server/zanatomy.js`, `server/blend.js`, `server/zanatomy-warp.js(on)`, `server/settle.js`: Z-Anatomy's
   Blender file read, its parts placed in the male body and kept under its skin.
 - `server/glb.js`, `server/hubmap.js`: HuBMAP's glTF read, its organs picked. `server/fit.js`: the
-  male parts fitted to the female body.
+  male parts fitted to the female body. `server/lymph.js`: the lymphatic ducts, drawn in both bodies.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
   BodyParts3D parts and which HuBMAP nodes make each, their names in a glossary, colours, how the
   approximate ones were made), which organs a topic covers,

@@ -23,6 +23,7 @@ const H = require('../../../app/host');   // the app, as a component sees it (co
 const { simplify } = require('./simplify');
 const ZA = require('./zanatomy');
 const HB = require('./hubmap');
+const LY = require('./lymph');
 const { merge } = require('./glb');   // one mesh of several (their triangles re-indexed)
 
 const SOURCE = process.env.LEARN_ANATOMY_SOURCE || 'https://dbarchive.biosciencedbc.jp/data/bodyparts3d/LATEST/';
@@ -38,7 +39,7 @@ const CREDIT = {
   url: 'https://dbarchive.biosciencedbc.jp/en/bodyparts3d/',
   changes: 'Parts merged into organs, simplified to fewer triangles and quantised; the thyroid gland, the spinal cord and the outer surface of the lungs, which BodyParts3D lacks, drawn from their neighbours (marked approximate).',
 };
-// what this app drew itself where no source has the part (the thyroid, the spinal cord), from textbook
+// what this app drew itself where no source has the part (the thyroid, the spinal cord, the lymphatic ducts), from textbook
 // measurements around the model's own neighbours: part of the app, under its licence
 const HERE = {
   id: 'here',
@@ -347,6 +348,28 @@ function makeSpinalCord(vertebrae, medulla) {
   P.push(sm[L]); R.push(rad[L]);
   return tube(P, R);
 }
+// The parts the thoracic duct and the right lymphatic duct are drawn among (server/lymph.js), by their
+// English names in BodyParts3D; each kept as its own mesh (overlapping parts, merged, would confuse
+// what is inside them)
+const DUCT_PARTS = /^((ascending|descending|descending thoracic|abdominal) aorta|arch of aorta|azygos vein|(accessory )?hemiazygos vein|esophagus|(inferior|superior) vena cava|trachea|diaphragm|(left|right) (common carotid artery|subclavian artery|internal jugular vein|subclavian vein|brachiocephalic vein)|brachiocephalic artery)$/i;
+const DUCT_LEVELS = { 'seventh cervical': 'C7', 'first lumbar': 'L1', 'second lumbar': 'L2' };
+['first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'].forEach((w, i) => { DUCT_LEVELS[w + ' thoracic'] = 'T' + (i + 1); });
+function ductLandmarks(keep) {
+  const P = keep.parts, get = (...names) => names.flatMap(n => P.get(n) || []);
+  const V = new Map();
+  for (const m of keep.vertebrae) { const k = DUCT_LEVELS[m.name.trim().toLowerCase().replace(/ vertebra$/, '')]; if (k) V.set(k, m); }
+  const one = n => { const l = get(n); return l.length ? merge(l) : null; };
+  return {
+    vertebrae: V, spine: keep.spine,
+    aorta: get('ascending aorta', 'arch of aorta', 'descending aorta', 'descending thoracic aorta', 'abdominal aorta'),
+    azygos: get('azygos vein'), esophagus: get('esophagus'),
+    others: get('hemiazygos vein', 'accessory hemiazygos vein', 'inferior vena cava', 'superior vena cava', 'trachea', 'diaphragm',
+      'left common carotid artery', 'right common carotid artery', 'left subclavian artery', 'right subclavian artery', 'brachiocephalic artery'),
+    veins: get('left internal jugular vein', 'left subclavian vein', 'left brachiocephalic vein', 'right internal jugular vein', 'right subclavian vein', 'right brachiocephalic vein'),
+    angleL: LY.venousAngle(one('left internal jugular vein'), one('left subclavian vein')),
+    angleR: LY.venousAngle(one('right internal jugular vein'), one('right subclavian vein')),
+  };
+}
 function transformed(m, T) {
   const p = m.pos;
   for (let i = 0; i < p.length; i += 3) { const q = [p[i], p[i + 1], p[i + 2]]; for (let k = 0; k < 3; k++) p[i + k] = T[k][0] * q[0] + T[k][1] * q[1] + T[k][2] * q[2] + T[k][3]; }
@@ -392,7 +415,7 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
   log(`${entries.size} part files to download (${mb.toFixed(0)} MB of the ${(src.size / 1e6).toFixed(0)} MB archive)`);
   let last = 0;
   const data = await zipRead(src, entries, (d, n) => { if (Date.now() - last > 3000 || d === n) { last = Date.now(); log(`  ${d} of ${n}`); } }).finally(() => src.close());
-  const organs = [], keep = { vertebrae: [], medulla: null, skin: null };
+  const organs = [], keep = { vertebrae: [], spine: [], medulla: null, skin: null, parts: new Map() };
   // what the female body is fitted by and made of (fit.js): his parts by name, his ribs without the breastbone
   const him = { parts: new Map(), organs: new Map(), ribs: [] };
   const KEYS = [...F.BONES, ...F.LIMBS].map(b => [b[0], b[1]]);
@@ -404,7 +427,9 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
       const ms = by.get(o.id).filter(id => data.has(id)).map(id => { const m = parseObj(data.get(id).toString('utf8')); data.delete(id); return m; });
       if (!ms.length) { if (!o.hra || o.sex === 'male') log(`  (no parts for ${o.id})`); continue; }
       // (what the spinal cord is drawn from, below)
-      if (o.id === 'spine') keep.vertebrae = ms.filter(m => levelOf(m.name) >= 0);
+      if (o.id === 'spine') { keep.vertebrae = ms.filter(m => levelOf(m.name) >= 0); keep.spine = ms.filter(m => /vertebra|disk|disc/i.test(m.name)); }
+      // (and what the lymphatic ducts are drawn among, by name: server/lymph.js)
+      for (const m of ms) if (DUCT_PARTS.test(m.name)) (keep.parts.get(m.name.toLowerCase()) || keep.parts.set(m.name.toLowerCase(), []).get(m.name.toLowerCase())).push(m);
       if (o.id === 'brainstem') { const md = ms.filter(m => /^medulla oblongata$/i.test(m.name)); if (md.length) keep.medulla = merge(md); }
       for (const m of ms) measure(m);
       if (o.id === 'rib-cage') him.ribs = ms.filter(m => !/sternum|manubrium|xiphoid/i.test(m.name));
@@ -421,7 +446,7 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
       } finally { s3.close(); }
     } else if (o.za) continue;   // (below)
     else if (o.make === 'thyroid') mesh = makeThyroid();
-    else if (o.make === 'spinal-cord') { o.later = true; continue; }
+    else if (o.make === 'spinal-cord' || o.make === 'lymph-ducts') { o.later = true; continue; }
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
     mesh = simplify(mesh, budgetOf(o));
@@ -430,7 +455,13 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
   }
   // made from parts of organs that come after it in the list
   for (const o of C.ORGANS.filter(o => o.later)) {
-    const mesh = o.make === 'spinal-cord' ? makeSpinalCord(keep.vertebrae, keep.medulla) : null;
+    let mesh = null;
+    if (o.make === 'spinal-cord') mesh = makeSpinalCord(keep.vertebrae, keep.medulla);
+    else if (o.make === 'lymph-ducts') {
+      him.ducts = ductLandmarks(keep);
+      const d = him.ducts && LY.makeLymphDucts(him.ducts);
+      if (d) { mesh = d.mesh; log(`  (${d.report})`); }
+    }
     if (!mesh) { log(`  (could not draw ${o.id})`); continue; }
     organs.push({ id: o.id, name: o.name, system: o.system, approx: o.approx, src: ['here'], mesh: simplify(mesh, budgetOf(o)) });
     log(`  ${o.id}: ${mesh.tri.length / 3} triangles (drawn here)`);
@@ -485,10 +516,18 @@ async function female({ from, log, force, him }) {
   if (!her) { log('  (no HuBMAP file in the source folder: no female body)'); return null; }
   const make = new Map(Object.keys(F.FITTED).map(id => [id, id === 'rib-cage' ? (him.ribs.length ? merge(him.ribs) : null) : him.organs.get(id)]));
   log('fitting what her body lacks from the male one');
-  let fitted = new Map();
-  try { fitted = F.fit(him, her, make, { log }).organs; } catch (e) { log(`  (the male body's parts could not be fitted to hers, left out: ${e.message})`); }
+  let fitted = new Map(), warp = null;
+  try { ({ organs: fitted, warp } = F.fit(him, her, make, { log })); } catch (e) { log(`  (the male body's parts could not be fitted to hers, left out: ${e.message})`); }
+  // the lymphatic ducts, drawn in her body as in his (server/lymph.js): along her own spine and aorta,
+  // by the oesophagus fitted to her, to the veins of the neck (his, carried by the warp: her source has none)
+  const ducts = warp && him.ducts ? herDucts(her, fitted, him.ducts, warp, log) : null;
+  if (ducts) log(`  (${ducts.report})`);
   const organs = [];
   for (const o of C.ORGANS) {
+    if (o.make === 'lymph-ducts') {
+      if (ducts) organs.push({ id: o.id, name: o.name, system: o.system, approx: 'lymph-ducts-her', src: ['here'], mesh: simplify(ducts.mesh, budgetOf(o)) });
+      continue;
+    }
     const own = her.organs.get(o.id), fit = fitted.get(o.id);
     if (!own && !fit) continue;
     if (o.id === 'rib-cage' && own && fit) {
@@ -508,6 +547,24 @@ async function female({ from, log, force, him }) {
   const credits = [HB.CREDIT, ...(organs.some(o => o.src.includes('bodyparts3d')) ? [CREDIT] : []), ...(organs.some(o => o.src.includes('here')) ? [HERE] : [])];
   return save('female', organs, { built: new Date().toISOString(), body: 'female', source: { file: her.file, version: her.version, fitted: 'BodyParts3D 4.0' }, credit: HB.CREDIT, credits }, { force, log });
 }
+// her landmarks for the ducts (see ductLandmarks): her vertebrae and aorta, his oesophagus and
+// diaphragm as fitted to her, his veins of the neck carried by the warp; no azygos vein (hers is not
+// in her source, and his, carried, could land across her aorta), so the duct keeps to her aorta's right
+function herDucts(her, fitted, his, warp, log) {
+  const carry = m => { const pos = new Float32Array(m.pos.length); for (let i = 0; i < pos.length; i += 3) pos.set(warp([m.pos[i], m.pos[i + 1], m.pos[i + 2]]), i); return { pos, tri: m.tri, name: m.name }; };
+  const V = new Map(['C7', ...Array.from({ length: 12 }, (_, i) => 'T' + (i + 1)), 'L1', 'L2'].filter(k => her.marks.get(k)).map(k => [k, her.marks.get(k)]));
+  const spine = [...her.marks].filter(([k]) => /^[CTL]\d+$/.test(k)).map(([, m]) => m);
+  const veins = his.veins.map(carry), name = re => veins.filter(m => re.test(m.name || ''));
+  const angle = s => LY.venousAngle(merge(name(new RegExp(`^${s} internal jugular vein$`, 'i'))), merge(name(new RegExp(`^${s} subclavian vein$`, 'i'))));
+  try {
+    const L = {
+      vertebrae: V, spine, aorta: her.organs.get('aorta'), azygos: null, esophagus: fitted.get('esophagus'),
+      others: ['vena-cava', 'trachea', 'carotid-arteries'].map(id => her.organs.get(id)).concat([fitted.get('diaphragm')]).filter(Boolean),
+      veins, angleL: angle('left'), angleR: angle('right'),
+    };
+    return LY.makeLymphDucts(L);
+  } catch (e) { log(`  (the lymphatic ducts could not be drawn in her body: ${e.message})`); return null; }
+}
 async function zanatomy(ORGANS, from, log, skin, brain) {
   if (!ORGANS.some(o => o.za)) return null;
   try {
@@ -520,7 +577,7 @@ async function zanatomy(ORGANS, from, log, skin, brain) {
 // (and what is drawn here, and Z-Anatomy), the female from HuBMAP and what is fitted from the male
 function expected(body) {
   const C = require('../web/anatomy.js'), F = require('./fit');
-  return C.ORGANS.filter(o => (!o.sex || o.sex === body) && (body === 'female' ? !!(o.hra || F.FITTED[o.id]) : !!(o.parts || o.v3 || o.za || o.make))).map(o => o.id);
+  return C.ORGANS.filter(o => (!o.sex || o.sex === body) && (body === 'female' ? !!(o.hra || F.FITTED[o.id] || o.make === 'lymph-ducts') : !!(o.parts || o.v3 || o.za || o.make))).map(o => o.id);
 }
 // the built model's description, or null: 'body' the male, 'female' the female
 const BODIES = { male: 'body', female: 'female' };
