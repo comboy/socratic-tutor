@@ -268,6 +268,28 @@ function makeThyroid() {
   parts.push(ellipsoid([0, 0, 1371.5], [17, 3.5, 7.5], { rings: 10, seg: 32, move: ([x, y, z]) => outsideAirway([-0.5 + x, -110.5 + y + (x * x) / 26, z]) }));
   return merge(parts);
 }
+// The parathyroid glands, which no source has either (Z-Anatomy has markers of 8 triangles on its own
+// thyroid, which sits 1-2 cm higher on the airway than the textbook's and ours, #264): four, drawn on
+// the back of this thyroid's lobes from textbook measurements (Gray's; Standring 2008): each about 6 mm
+// long, 3-4 mm wide and 1-2 mm thick (drawn 6 x 4 x 3, to be seen), on the back of the lobe's inner
+// half; the upper pair at the level of the cricoid cartilage's lower border (here z 1387), the lower pair
+// near the lobes' lower poles, below where the inferior thyroid arteries come in (z 1383). Z-Anatomy
+// puts its markers at the same heights on its thyroid, as fractions of it (0.72 and 0.18 of the way up).
+const PARATHYROID_Z = { upper: 1389, lower: 1366 };
+function makeParathyroids(thyroid) {
+  const P = thyroid.pos, parts = [];
+  for (const s of [-1, 1]) for (const zg of [PARATHYROID_Z.upper, PARATHYROID_Z.lower]) {
+    const near = [];
+    for (let i = 0; i < P.length; i += 3) if (s * P[i] > 4 && Math.abs(P[i + 2] - zg) < 2.5) near.push([P[i], P[i + 1], P[i + 2]]);
+    if (near.length < 8) return null;
+    // the back of the lobe's inner half: the rearmost of its points nearer the middle than the lobe's own middle
+    const ax = near.map(p => Math.abs(p[0])), mid = (Math.min(...ax) + Math.max(...ax)) / 2;
+    const inner = near.filter(p => Math.abs(p[0]) <= mid), back = Math.max(...inner.map(p => p[1]));
+    const rear = inner.filter(p => p[1] > back - 1.5), x = rear.reduce((t, p) => t + p[0], 0) / rear.length;
+    parts.push(ellipsoid([x, back + 0.8, zg], [2, 1.5, 3], { rings: 8, seg: 12 }));   // (pressed half into the lobe's back)
+  }
+  return merge(parts);
+}
 // The spinal cord, which BodyParts3D does not have either, as a tube down the middle of its own
 // vertebral canal: from the lower end of its medulla oblongata to the disc between the first and
 // second lumbar vertebrae, where the cord ends in adults (Gray's). Each vertebra's canal is found
@@ -446,6 +468,7 @@ async function build({ from = SOURCE, log = () => {}, force = false, bodies = ['
       } finally { s3.close(); }
     } else if (o.za) continue;   // (below)
     else if (o.make === 'thyroid') mesh = makeThyroid();
+    else if (o.make === 'parathyroids') mesh = makeParathyroids(makeThyroid());
     else if (o.make === 'spinal-cord' || o.make === 'lymph-ducts') { o.later = true; continue; }
     if (!mesh) continue;
     const before = mesh.tri.length / 3;
@@ -629,4 +652,4 @@ function mark(slug) {
   return st.fresh;
 }
 
-module.exports = { build, model, expected, BODIES, HERE, topicState, init, mark, assign, makeThyroid, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, simplify, bbox, writeModel };
+module.exports = { build, model, expected, BODIES, HERE, topicState, init, mark, assign, makeThyroid, makeParathyroids, PARATHYROID_Z, makeSpinalCord, canalCentre, SOURCE, ZIP, LISTS, CREDIT, cacheDir, opener, zipIndex, zipRead, getText, parseObj, merge, simplify, bbox, writeModel };

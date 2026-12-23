@@ -53,7 +53,7 @@ const FEMALE_MARKS = Object.fromEntries([...BONES, ...LIMBS].filter(b => b[2]).m
 
 // What is fitted, and how: the catalogue's organ id -> 'warp' | 'arm' | 'foot'. `ribs`: the rib cage
 // is his ribs and costal cartilages joined to her own breastbone.
-const FITTED = { stomach: 'warp', esophagus: 'warp', diaphragm: 'warp', adrenals: 'warp', thyroid: 'warp', pituitary: 'warp',
+const FITTED = { stomach: 'warp', esophagus: 'warp', diaphragm: 'warp', adrenals: 'warp', thyroid: 'warp', parathyroids: 'warp', pituitary: 'warp',
   skull: 'warp', 'rib-cage': 'warp', 'shoulder-girdle': 'warp', 'arm-bones': 'arm', 'hand-bones': 'arm', 'foot-bones': 'foot' };
 
 // ---------------------------------------------------------------- geometry
@@ -375,7 +375,7 @@ function fit(him, her, make, { log = () => {} } = {}) {
   // the soft parts make room among her organs (the bones are left as the warp puts them)
   const theirs = ['liver', 'spleen', 'pancreas', 'gallbladder', 'kidney-left', 'kidney-right', 'left-atrium', 'right-atrium', 'ventricles', 'aorta',
     'lung-left', 'lung-right', 'trachea', 'larynx', 'large-intestine', 'small-intestine', 'cerebrum', 'brainstem'].map(id => her.organs.get(id)).filter(Boolean).map(m => ST.index(m));
-  for (const id of ['stomach', 'esophagus', 'diaphragm', 'adrenals', 'thyroid', 'pituitary']) {
+  for (const id of ['stomach', 'esophagus', 'diaphragm', 'adrenals', 'thyroid', 'parathyroids', 'pituitary']) {
     if (!out.has(id)) continue;
     const r = makeRoom(out.get(id), theirs);
     report.push(`${id}: ${(100 * r.before / r.of).toFixed(1)}% of its points inside her organs, ${(100 * r.after / r.of).toFixed(1)}% after making room`);

@@ -10503,7 +10503,7 @@ async function main() {
       'axillary lymph nodes': 'lymph-nodes-axillary', 'inguinal lymph nodes': 'lymph-nodes-pelvis', 'mediastinal lymph nodes': 'lymph-nodes-chest',
       'vagus nerve': 'vagus-nerves', 'sympathetic nerves': 'sympathetic-trunks', 'sympathetic trunk': 'sympathetic-trunks',
       'facial nerve': 'cranial-nerves', 'optic nerve': 'optic-nerves', 'sciatic nerve': 'spinal-nerves', 'brachial plexus': 'spinal-nerves',
-      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
+      'tonsils': 'tonsils', "Peyer's patches": 'small-intestine', 'thoracic duct': 'lymph-ducts', 'parathyroid glands': 'parathyroids', 'parathyroid hormone': 'parathyroids', 'przytarczyce': 'parathyroids', 'thyroid gland': 'thyroid', 'cisterna chyli': 'lymph-ducts', 'przewód piersiowy': 'lymph-ducts', 'nerw błędny': 'vagus-nerves', 'węzły chłonne': 'lymph-nodes-abdomen lymph-nodes-axillary lymph-nodes-chest lymph-nodes-neck lymph-nodes-pelvis',
       'synapse': '', 'nerve impulse': '', 'lymphocyte': '', 'cerebellar tonsil': '',
     };
     const wrong = Object.entries(want).filter(([t, ids]) => covers(t) !== ids).map(([t, ids]) => `${t}: ${covers(t) || '(none)'} (expected ${ids || 'none'})`);
@@ -10516,6 +10516,26 @@ async function main() {
     // (the lymph nodes and nerves, and since #268 the deep parts of the male brain, placed their own way)
     const zaOk = o => (o.za.brain ? o.approx === 'z-anatomy-brain' : o.approx === 'z-anatomy') && C.APPROX[o.approx] && pl[o.name] && o.pl?.length;
     assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
+  });
+
+  // The parathyroid glands (#264), drawn on the back of the drawn thyroid's lobes: four, two a side, the
+  // upper pair at the cricoid's lower border, the lower near the lower poles, each touching its lobe
+  await test('Body: four parathyroid glands sit on the back of the thyroid\'s lobes, at the textbook heights (#264)', async () => {
+    const A = require(path.join(CODE, 'components', 'body', 'server', 'anatomy.js')), ZA = require(path.join(CODE, 'components', 'body', 'server', 'zanatomy.js'));
+    const th = A.makeThyroid(), pa = A.makeParathyroids(th), P = pa.pos;
+    const glands = ZA.pieces(P.length / 3, pa.tri).map(vs => { const c = [0, 1, 2].map(k => vs.reduce((s, v) => s + P[3 * v + k], 0) / vs.length); return { c, h: Math.max(...vs.map(v => P[3 * v + 2])) - Math.min(...vs.map(v => P[3 * v + 2])) }; });
+    assert(glands.length === 4 && glands.every(g => g.h > 5 && g.h < 7), 'four glands about 6 mm long: ' + JSON.stringify(glands));
+    const lobe = s => { const q = []; for (let i = 0; i < th.pos.length; i += 3) if (s * th.pos[i] > 4) q.push([th.pos[i], th.pos[i + 1], th.pos[i + 2]]); return q; };
+    for (const s of [-1, 1]) {
+      const mine = glands.filter(g => s * g.c[0] > 0).sort((a, b) => b.c[2] - a.c[2]), L = lobe(s);
+      assert(mine.length === 2 && Math.abs(mine[0].c[2] - A.PARATHYROID_Z.upper) < 1 && Math.abs(mine[1].c[2] - A.PARATHYROID_Z.lower) < 1, 'heights on side ' + s + ': ' + JSON.stringify(mine));
+      for (const g of mine) {
+        // behind the lobe's middle, within 2 mm of its surface, on its inner half
+        const at = L.filter(p => Math.abs(p[2] - g.c[2]) < 2.5), ys = at.map(p => p[1]), xs = at.map(p => Math.abs(p[0]));
+        const near = Math.min(...L.map(p => Math.hypot(p[0] - g.c[0], p[1] - g.c[1], p[2] - g.c[2])));
+        assert(g.c[1] > (Math.min(...ys) + Math.max(...ys)) / 2 && near < 3 && Math.abs(g.c[0]) < (Math.min(...xs) + Math.max(...xs)) / 2 + 1, 'a gland not on the back of its lobe: ' + JSON.stringify({ g, near }));
+      }
+    }
   });
 
   // The thoracic duct (#263), which no source has, drawn along its textbook course among the body's own

@@ -23,7 +23,7 @@ body; the credit line under the picture names every source.
 | BodyParts3D 4.0, DBCLS, Japan (`bodyparts3d`) | CC BY 4.0 | the male body: its organs, skeleton, brain, vessels, skin; the lungs from its release 3.0 (moved in, approximate) |
 | Z-Anatomy, Kervyn and Zielinski (`z-anatomy`) | CC BY-SA 4.0 | in the male body: the lymph nodes, tonsils and nerves, and the brain's caudate, putamen, pallidum, amygdala and corpus callosum (moved in, approximate) |
 | HuBMAP Human Reference Atlas, female v1.8, Browne and Schlehlein (`hubmap`) | CC BY 4.0 | the female body: everything not marked otherwise |
-| drawn by this app (`here`) | MIT, as the app | the thyroid gland and, in the male body, the spinal cord, from textbook measurements; in both bodies the thoracic duct and the right lymphatic duct, along their textbook course (approximate) |
+| drawn by this app (`here`) | MIT, as the app | the thyroid and parathyroid glands and, in the male body, the spinal cord, from textbook measurements; in both bodies the thoracic duct and the right lymphatic duct, along their textbook course (approximate) |
 
 ### The male body
 
@@ -32,8 +32,8 @@ adult male, all in one frame (millimetres; +z up, −y the front, +x the body's 
 anatomy fetch` reads just the parts it needs from the source's zip over HTTP ranges (~65 MB),
 merges them into organs, simplifies them (`server/simplify.js`, about a million triangles) and
 writes our own binary format into the data home's `cache/anatomy/` (`body.json`, `body.bin`, ~12 MB
-and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid, the spinal
-cord) is drawn from its neighbours, and the lymph nodes, tonsils, nerves and deep parts of the
+and its gzip; gitignored). What BodyParts3D lacks (the lungs' surface, the thyroid and parathyroids, the
+spinal cord, the lymphatic ducts) is drawn from its neighbours, and the lymph nodes, tonsils, nerves and deep parts of the
 brain come from Z-Anatomy (`server/zanatomy.js`), all marked approximate.
 
 ### The female body
@@ -79,6 +79,17 @@ the real build (2026-12-18):
 - checked by eye on screenshots: the rib cage around her lungs from her spine to her breastbone,
   the skull around her brain (99% of her cerebrum inside it), the arm and hand bones along her
   arm and in her hand (the elbow's knobs at the edge of her skin), the feet in her feet.
+
+### The parathyroid glands
+
+No source has them either (#264). Z-Anatomy has four markers of 8 triangles on its own thyroid, which
+sits 1–2 cm higher on the airway than the textbook's (its lower poles one ring below the cricoid,
+not at the 5th–6th ring) and is a low-poly half; taking it in place of ours would have moved the
+thyroid to a worse place for the sake of the markers. So the four glands are drawn on the back of
+our thyroid's lobes (`makeParathyroids`): 6 × 4 × 3 mm each, on the inner half of each lobe's back,
+the upper pair at the cricoid's lower border, the lower pair near the lower poles, below where the
+inferior thyroid arteries come in; the heights agree with where Z-Anatomy puts its markers on its
+thyroid, as fractions of its height. The female body's are his, fitted with his thyroid.
 
 ### The lymphatic ducts
 
