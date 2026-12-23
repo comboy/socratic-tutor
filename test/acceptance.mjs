@@ -2223,11 +2223,17 @@ async function main() {
       const eighth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(61) }, { role: 'user', kind: 'answer', track: 'a', text: 'the eighth', ts: at(62) }])[1];
       const out = waitFor(eighth);
       const line = out.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
-      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers went past it \(8 in thread a\), and 1 review question is held behind it/.test(line)
+      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers \(8 in thread a\) went past it, and 1 review question is held behind it/.test(line)
         && line.includes(`bin/learn question withdraw ${qb.id}`) && !line.includes(qa.id), 'the line: ' + out);
       assert(out.indexOf('the eighth') < out.indexOf('NOT BEING ANSWERED'), 'after the message');
       const ninth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(63) }, { role: 'user', kind: 'answer', track: 'a', text: 'the ninth', ts: at(64) }])[1];
       assert(!/NOT BEING ANSWERED/.test(waitFor(ninth)), 'said again at 9: once per step');
+      // their own questions in b, under b's question, go past it too; a question of theirs in a does not (#286)
+      append([{ role: 'user', kind: 'ask', track: 'a', text: 'a question of mine in a', ts: at(65) }]);
+      for (let i = 0; i < 6; i++) append([{ role: 'user', kind: 'ask', track: 'b', text: 'a question of mine in b', ts: at(66 + i) }, { role: 'tutor', kind: 'message', track: 'b', text: 'its reply in b', ts: at(66 + i) }]);
+      const ask = append([{ role: 'user', kind: 'ask', track: 'b', text: 'the seventh question in b', ts: at(75) }])[0];
+      const out2 = waitFor(ask), line2 = out2.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
+      assert(line2.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /9 answers \(9 in thread a\) and 7 questions of theirs in thread b, under it went past it/.test(line2), 'their questions in b count, not the one in a: ' + out2);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('two threads as one conversation (the default): both in one column in time order, each message marked A or B; the box answers one question, keeps it while another arrives, goes to the other thread\'s after a send; the strip, "Answer this", the tabs and t pick', async () => {
