@@ -42,6 +42,9 @@ export default {
   'This sends a message to the tutor; it answers in the conversation.': 'To wysyła wiadomość do nauczyciela; odpowie w rozmowie.',
   'This sends a message to the tutor; it answers in the conversation, which opens.': 'To wysyła wiadomość do nauczyciela; odpowie w rozmowie, która się teraz otworzy.',
   'Sent in {a}: the tutor writes that reply while you read {b}.': 'Wysłano w wątku {a}: nauczyciel pisze tam odpowiedź, a ty czytasz wątek {b}.',
+  'Nothing is waiting in thread {t}. This is its last message ({date}).': 'W wątku {t} nic nie czeka. To jego ostatnia wiadomość ({date}).',
+  'This is the last message in thread {t} ({date}).': 'To ostatnia wiadomość w wątku {t} ({date}).',
+  'There are no messages in thread {t} yet.': 'W wątku {t} nie ma jeszcze żadnych wiadomości.',
   'Thread {t} is ready': 'Wątek {t} jest gotowy',
   'Nothing is waiting for you in thread {t}: no open question here, and no reply is being written. You can still write below.':
     'W wątku {t} nic na ciebie nie czeka: nie ma tu otwartego pytania i nikt nie pisze odpowiedzi. Możesz jednak pisać poniżej.',

@@ -106,7 +106,9 @@ a minimalist "modern web" page.
   a send it goes to the other thread's question, and the view goes to the start of the other
   thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
   not while they were writing). They pick another question with the strip above the box, "Answer
-  this" on the message, a tab or `t`, and the text stays. One draft for both threads. Settings has
+  this" on the message, a tab or `t`, and the text stays. Picking a thread always shows something of
+  it: what waits there, else its last message (however old), marked, with a line saying that nothing
+  is waiting; when only the tab changed, it read as a switch that didn't work (2026-12-23). One draft for both threads. Settings has
   the tabs, for whoever prefers them. A reply that grades an answer carries what it grades (from
   the grade, never typed by the tutor): a "re: …" handle in its header, open as a band with the
   question and the answer when they are not right above it (other messages between, or the

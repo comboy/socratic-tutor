@@ -7503,6 +7503,69 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('one conversation, two threads: picking a thread with nothing waiting takes the learner to its last message (old, not drawn yet), marked, with a line saying so; picking the other goes back to its question; a thread with no messages says that; the tabs show that thread alone', async () => {
+    const slug = 'quiet', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const clear = () => page.eval(`for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick|track|trackStay|seen):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k)`);
+    const load = () => page.nav(`${BASE}/?load=${Date.now()}#/${slug}/learn`, 1200);
+    const onTab = x => page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === '${x}'`, { timeout: 5000 });
+    const other = () => page.click('.track-tab:not(.on)');
+    const note = () => page.eval(`(() => { const n = document.querySelector('.track-note'); return n && !n.hidden ? n.textContent : ''; })()`);
+    // the message's top is on screen, and not under the line that says why
+    const atTop = id => `(() => { const n = document.querySelector('[id="m-${id}"]'), v = document.querySelector('#threadScroll').getBoundingClientRect(), l = document.querySelector('.track-note');
+      if (!n) return false; const r = n.getBoundingClientRect(); return r.top >= v.top && r.top < v.bottom - 60 && (l.hidden || l.getBoundingClientRect().bottom <= r.top); })()`;
+    const where = () => page.eval(`(() => { const v = document.querySelector('#threadScroll').getBoundingClientRect(); return [...document.querySelectorAll('#thread .msg')].filter(m => { const r = m.getBoundingClientRect(); return r.bottom > v.top && r.top < v.bottom; }).map(m => m.innerText.slice(0, 60)); })()`);
+    const shows = async (id, what) => page.waitFor(atTop(id), { timeout: 5000 }).catch(async () => { throw new Error(what + '; on screen: ' + JSON.stringify(await where())); });
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      const t0 = Date.now() - 2 * 86400e3, at = min => new Date(t0 + min * 60e3).toISOString();
+      const es = [{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' }, ts: at(0) },
+        { role: 'tutor', kind: 'message', track: 'a', text: 'Lesson begins', ts: at(1) }];
+      for (let i = 0; i < 90; i++) es.push({ role: i % 2 ? 'tutor' : 'user', kind: i % 2 ? 'message' : 'answer', track: 'a', text: `Lesson line ${i}`, ts: at(100 + i) });
+      es.push({ role: 'tutor', kind: 'message', track: 'a', question: true, text: ':::question\nLesson QUESTION?\n:::', ts: at(2000) });
+      const put = entries => api('/api/append', { topic: slug, entries });
+      await put(es);
+      await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox')`); await clear();
+      await load(); await onTab('A');
+      // ---- thread b has no message at all
+      await other(); await onTab('B');
+      await page.waitFor(`!document.querySelector('.track-note').hidden`, { timeout: 3000 });
+      assert(/no messages in thread B yet/.test(await note()), 'an empty thread says so: ' + await note());
+
+      // ---- its last message is two days old, a page and more above what is drawn
+      fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+      const b = [{ role: 'user', kind: 'answer', track: 'b', text: 'my old review answer', ts: at(3) }, { role: 'tutor', kind: 'message', track: 'b', text: 'Review closing words', ts: at(4) }];
+      const J2 = await put([...es.slice(0, 2), ...b, ...es.slice(2)]), lastB = J2[3].id, qA = J2.at(-1).id;
+      assert(J2[3].text === 'Review closing words', 'fixture');
+      await clear(); await page.eval(`localStorage['learn:seen:${slug}:b'] = ${JSON.stringify(JSON.stringify(lastB))}`);
+      await load(); await onTab('A');
+      assert(/nothing waiting/.test(await page.eval(`document.querySelector('.track-tab:not(.on)').title`)) && !await page.eval(`!!document.querySelector('[id="m-${lastB}"]')`), 'b waits with nothing, its messages not drawn');
+      await other(); await onTab('B');
+      await shows(lastB, 'thread B picked, its last message is not shown');
+      assert(/Nothing is waiting in thread B/.test(await note()) && await page.eval(`document.querySelector('[id="m-${lastB}"]').classList.contains('flash')`), 'said and marked: ' + await note());
+      // back to a: its open question, and the line about b is gone
+      await other(); await onTab('A');
+      await shows(qA, 'thread A picked, its question is not shown');
+      assert(!await note(), 'the line about b stayed: ' + await note());
+      // there and straight back, while the view is still on its way
+      await page.eval(`document.querySelector('.track-tab:not(.on)').click()`); await sleep(120);
+      await page.eval(`document.querySelector('.track-tab:not(.on)').click()`); await onTab('A'); await sleep(1200);
+      await shows(qA, 'there and back quickly: not at A\'s question');
+
+      // ---- the tabs: that thread alone
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); await load(); await onTab('A');
+      await other(); await onTab('B');
+      await shows(lastB, 'tabs: thread B');
+      assert(!await page.eval(`!!document.querySelector('[id="m-${qA}"]')`), 'tabs: thread A is still shown');
+    } finally {
+      await clear().catch(() => {});
+      await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; localStorage.removeItem('learn:topic')`).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, in a burst, or in reply to a question of theirs (#176), it shows at once; a reload shows the same; one thread holds nothing', async () => {
     const slug = 'hold', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });

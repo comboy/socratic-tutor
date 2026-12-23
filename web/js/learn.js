@@ -473,38 +473,58 @@ function fillTracksPop() {
         off ? null : tutorButton({ id: 'keepOneBtn', label: t('Keep one thread'), title: t('Stay with one thread: the tutor does not open a second one on its own'), text: TWO_OFF, confirm: false, before: closeTracksPop })) : null));
 }
 let noteTimer = 0;
+const NOTE_GAP = 44;   // the room the line takes above a message shown under it
+function showBarNote(text) {
+  clearTimeout(noteTimer);
+  barNote = text;
+  if (text) noteTimer = setTimeout(() => { barNote = ''; drawTrackBar(); }, 6000);
+  drawTrackBar();
+}
+const entryNode = id => thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
+function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); } }
 // opts.toReply: show the reply waiting there (the first tutor message after the learner's last
 // message in that thread), otherwise its open question, otherwise the end
-export function switchTrack(t, { toReply = false, note = '' } = {}) {
+export function switchTrack(tk, { toReply = false, note = '' } = {}) {
   if (!app.d.tracks.open || !thread) return;
   expecting = null;   // (the learner is shown what waits there; nothing moves it after)
   // One conversation: the box goes to that thread (its open question, shown last; or a plain
   // reply there), the text in it stays, and the view goes to what waits there only when it isn't
-  // on screen: the reply they haven't seen, else the question.
+  // on screen: the reply they haven't seen, else the question. With neither, it goes to the
+  // thread's last message, marked, and a line says why: with nothing waiting there the pick
+  // changed only the tab, and the other thread's messages on screen read as a switch that didn't
+  // work ("I tried several times and nothing", a learner, 2026-12-23).
   if (merged()) {
-    const qs = openQs(t);
-    store.set(pickKey(), qs.length ? { id: curOpen(qs).id, auto: false } : { id: '', auto: false, track: t });
+    const qs = openQs(tk);
+    store.set(pickKey(), qs.length ? { id: curOpen(qs).id, auto: false } : { id: '', auto: false, track: tk });
     markPending(); drawComposer(true);
-    const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === t);
+    const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === tk);
     let i = J.length; while (i > 0 && J[i - 1].role === 'tutor') i--;
-    const unseen = J[i] && store.get(seenKey(t), '') !== J.at(-1).id ? J[i] : null;
-    const target = unseen || (qs.length ? curOpen(qs) : null);
-    if (target && !inView(target.id)) requestAnimationFrame(() => scrollToStart(target.id, true));
-    markSeen(); drawTrackBar();
+    const unseen = J[i] && store.get(seenKey(tk), '') !== J.at(-1).id ? J[i] : null;
+    const waits = unseen || (qs.length ? curOpen(qs) : null), last = waits ? null : J.at(-1);
+    const target = waits || last, T = tk.toUpperCase();
+    // (a view still on its way somewhere else, from a pick a moment ago, isn't there yet)
+    if (target && (Date.now() < steerUntil || !inView(target.id, last ? NOTE_GAP : 0))) requestAnimationFrame(() => {
+      // (drawn already: scrolled to; in a stretch drawn for it: shown at once)
+      scrollToStart(target.id, !!entryNode(target.id), last ? NOTE_GAP : 12);
+      if (last) flash(entryNode(last.id));
+    });
+    else if (last) flash(entryNode(last.id));
+    markSeen();
+    const date = last && fmtDate(last.ts.slice(0, 10), { month: 'long', day: 'numeric' });
+    showBarNote(waits ? '' : !last ? t('There are no messages in thread {t} yet.', { t: T })
+      : trackState(tk).key === 'idle' ? t('Nothing is waiting in thread {t}. This is its last message ({date}).', { t: T, date })
+        : t('This is the last message in thread {t} ({date}).', { t: T, date }));
     return;
   }
-  setTrack(t);
+  setTrack(tk);
   drawThread();
   drawComposer();
-  clearTimeout(noteTimer);
-  barNote = note;
-  if (note) noteTimer = setTimeout(() => { barNote = ''; drawTrackBar(); }, 6000);
-  const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === t);
+  const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === tk);
   let i = J.length; while (i > 0 && J[i - 1].role === 'tutor') i--;
   const target = (toReply && J[i]) || curPending() || null;
   requestAnimationFrame(() => (target ? scrollToStart(target.id, false) : scrollBottom()));
   markSeen();
-  drawTrackBar();
+  showBarNote(note);
 }
 
 export function render(center) {
@@ -1263,16 +1283,16 @@ function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor
 }
 let seenSoon = 0, handAt = 0;   // when the learner last scrolled the conversation by hand (wheel, touch, keys, scrollbar)
 // the top of a message is on screen
-function inView(id) {
-  const sc = $('#threadScroll'), n = thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
+function inView(id, gap = 0) {   // (gap: below that much at the top, where a line covers it)
+  const sc = $('#threadScroll'), n = entryNode(id);
   if (!sc || !n) return false;
   const r = n.getBoundingClientRect(), v = sc.getBoundingClientRect();
-  return r.top >= v.top - 4 && r.top < v.bottom - 60;
+  return r.top >= v.top + gap - 4 && r.top < v.bottom - 60;
 }
-function scrollToStart(id, smooth) {
+function scrollToStart(id, smooth, gap = 12) {
   const sc = $('#threadScroll'), n = thread && ensureShown(id);
   if (!sc || !n) return scrollBottom(smooth);
-  const top = sc.scrollTop + n.getBoundingClientRect().top - sc.getBoundingClientRect().top - 12;
+  const top = sc.scrollTop + n.getBoundingClientRect().top - sc.getBoundingClientRect().top - gap;
   if (smooth) steer();
   sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' }); hideNewPill();
   if (!smooth) takeAnchor();
@@ -1296,7 +1316,7 @@ export function reveal(id) {
   if (!n) return;
   steer(1200);
   n.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash');
+  flash(n);
 }
 
 // the question itself, inside its message (a long message ends with it; centring the message would show its middle)

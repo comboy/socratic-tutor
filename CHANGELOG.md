@@ -5,6 +5,9 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **Picking a thread with nothing waiting takes you to it.** With two threads in one conversation,
+  the tab changed and the messages on screen stayed the other thread's. Now you are taken to that
+  thread's last message, however old, and a line says that nothing is waiting there.
 - **If the tutor crashes mid-lesson, the app stays open.** A tutor killed by the computer (out of
   memory) is replaced by a fresh one that answers what it held; one that stops with an error leaves
   the page working, with the tutor shown offline. A course folder deleted while it is open moves the
