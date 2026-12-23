@@ -4916,6 +4916,19 @@ async function main() {
       out = lesson('Back to dropout, once more.\n\n:::question\nA network trained with dropout does better on new data than the same network trained without it. Why?\n:::', '--skill', '6.2', '--expect',
         'Dropout switches off random units at every training step, so no unit can count on any particular other unit being there; each learns something useful on its own, and the network memorizes less.');
       assert(!/^asked before:/m.test(out), 'an idea passed, then missed on a later check: ' + out);
+      // the same idea filed under a neighbouring skill of the same chapter (#284: one scene passed
+      // under one skill, asked again under its neighbour two days later): matched on its idea too;
+      // a skill of another chapter sharing a few words is not (a day of its own, before the fixture's)
+      fs.writeFileSync(path.join(copy, 'topics', 'demo', 'journal', '2026-01-04.jsonl'), [
+        { id: '2026-01-04.4', ts: '2026-01-04T12:10:00.000Z', role: 'tutor', kind: 'message', question: true, skills: ['3.1'], topic: 'demo', expect: 'Logits are raw scores, any real number; softmax exponentiates each and divides by the sum, so they become positive and add up to one. A logit of 0 is not probability 0.', text: ':::question\nA model outputs the numbers 2, 0 and -1 for three tokens. Can you read them as probabilities?\n:::' },
+        { id: '2026-01-04.5', ts: '2026-01-04T12:12:00.000Z', role: 'user', kind: 'answer', replyTo: '2026-01-04.4', text: 'no, raw scores, softmax makes them positive and sum to one', topic: 'demo' },
+        { id: '2026-01-04.6', ts: '2026-01-04T12:13:00.000Z', role: 'tutor', kind: 'grade', target: '2026-01-04.5', questionId: '2026-01-04.4', verdict: 'correct', skill: '3.1', topic: 'demo' },
+      ].map(e => JSON.stringify(e) + '\n').join(''));
+      const neighbour = 'Logits are raw scores, any real number; softmax exponentiates each and divides by the sum, so they all become positive and add up to one. A logit of 0 is not probability 0.';
+      out = lesson('On sampling.\n\n:::question\nThe last layer gives the next token a score of 0. Does that mean it will never be picked?\n:::', '--skill', '3.2', '--expect', neighbour);
+      assert(/^asked before: the learner already answered this idea: 2026-01-04\.4 /m.test(out), 'the same idea under a neighbouring skill of the chapter: ' + out);
+      out = lesson('On training.\n\n:::question\nWhy does the loss go down faster at the start of training than near the end?\n:::', '--skill', '6.2', '--expect', 'Big gradients far from the minimum, raw scores and sum to one do not matter here; near the minimum the slope is shallow so each step moves the loss less.');
+      assert(!/^asked before:/m.test(out), 'another chapter sharing a few words: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {

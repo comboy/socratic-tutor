@@ -849,10 +849,16 @@ function repeatedQuestion(slug, msg, { J } = {}) {
     if (!miss && !(at - Date.parse(a.ts) >= 3 * 3600e3)) continue;
     const theirs = new Set([...(e.skills || []), ...(g?.skill ? [g.skill] : [])].map(String));
     const same = !theirs.size || !skills.length || skills.some(s => theirs.has(s));
-    const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same ? [...mine.idea].filter(w => p.full.has(w)) : [];
-    const back = same ? [...p.idea].filter(w => mine.full.has(w)) : [];
+    // a neighbouring skill of the same chapter: one idea is often filed under either (one scene,
+    // passed under one skill, asked again two days later under its neighbour; the learner: "the
+    // repeated question that was 20 times over", feedback #284). Its idea is matched too, with a
+    // higher bar, since a chapter's skills share more words than one skill's questions. On the four
+    // real topics (2026-12-23) this added 3 matches, all true repeats.
+    const near = !same && skills.some(s => [...theirs].some(t => s.split('.')[0] === t.split('.')[0]));
+    const scene = [...mine.stem].filter(w => p.scene.has(w)), idea = same || near ? [...mine.idea].filter(w => p.full.has(w)) : [];
+    const back = same || near ? [...p.idea].filter(w => mine.full.has(w)) : [];
     const sScene = mass(scene) / stemMass, sIdea = mass(idea) / ideaMass, sBack = mass(back) / (mass([...p.idea]) || 1);
-    const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - 0.5 : -1, back.length >= 4 && sScene >= 0.25 ? sBack - 0.6 : -1];
+    const over = [scene.length >= 3 ? sScene - (same ? 0.55 : 0.7) : -1, idea.length >= 3 ? sIdea - (same ? 0.5 : 0.6) : -1, back.length >= 4 && sScene >= 0.25 ? sBack - (same ? 0.6 : 0.7) : -1];
     if (Math.max(...over) < 0) continue;
     const k = over.indexOf(Math.max(...over)), how = ['scene', 'idea', 'idea'][k];
     hits.push({ id: e.id, ts: e.ts || '', answer: a.id, answeredAt: a.ts || '', miss: !!miss, verdict: g?.verdict || null, score: [sScene, sIdea, sBack][k], over: Math.max(...over), by: ['scene', 'idea', 'contain'][k],
