@@ -872,6 +872,66 @@ function repeatedQuestion(slug, msg, { J } = {}) {
   return { ...best, others: hits.filter(h => h !== best).map(h => ({ id: h.id, ts: h.ts, verdict: h.verdict })) };
 }
 
+// ---------------------------------------------------------------- a reply that answers another open box
+// With two threads, a reply in one can answer the question box open in the other: the learner
+// asks in b for stories of each antibody at work, and the stories give away the IgA question
+// waiting in a; asks in b about why self-fitting T cells don't attack, and the answer is a's
+// CTLA-4 question (human-body 2026-12-21.5 and .26; both boxes then withdrawn, the check of what
+// they kept lost for the day; feedback #286). The rubric (--expect) says what the answer turns
+// on: its "Core:" part when it has one, else all of it, less the sentences on what a partial or a
+// wrong answer looks like, and less the words of the box itself (any message on the same subject
+// shares those). Those words found in the reply, each weighted by how few of the topic's lesson
+// messages use it: 0.45 of their weight, 3 words at least. The boxes read: the other thread's open
+// question and its review on screen or held, and a review held in this thread (not on screen yet:
+// nobody sees it as the question this reply answers). The question open in this thread itself
+// is left out: a reply under it, a hint or a follow-up, is the tutor's own call.
+// Replayed on the real journals (2026-12-23; every lesson message posted with two threads open,
+// 1144 in three topics, against the boxes open at that moment; a withdrawal posted in the 5
+// minutes before the reply counted as not yet made): 4 flagged, all in human-body: the two
+// above (0.55, 0.60), 12-21.24 (0.50: the same CTLA-4 box, partly given away one message
+// earlier, which nobody noticed then), and 12-08.26 (0.48: a recap table in a that says a high
+// cord cut leaves only adrenaline lost, the answer of a review held in b). The next below were
+// 0.44 (the same recap's box again, 12-08.50) and 0.40 (no giveaway: four everyday words of
+// another box, "time, through, look, cold"). -> [{ id, track, unseen, score, shared, text }], the strongest first
+function rubricCore(expect) {
+  let r = String(expect || '');
+  const m = r.match(/\bcore:\s*([\s\S]*)/i);
+  if (m) r = m[1];
+  return r.split(/(?<=[.!?])\s+/).filter(x => !/\b(partial|wrong)\b/i.test(x)).join(' ');
+}
+const FENCE = /^ {0,3}(`{3,}|~{3,})[\s\S]*?^ {0,3}\1[ \t]*$/gm;
+function givesAwayOpen(slug, msg, { J } = {}) {
+  if (!msg?.text || msg.meta) return [];
+  J = J || S.readJournal(slug);
+  // the journal as it was before this post (its grade, if any, went in just before it)
+  const at = J.findIndex(e => e.id === msg.id);
+  if (at >= 0) J = J.slice(0, at);
+  if (!S.tracksState(J).open) return [];
+  const qs = S.queueState(J), mine = S.trackOf(msg), seen = new Set(), open = [];
+  for (const q of [S.pendingQuestion(J, 'a'), S.pendingQuestion(J, 'b'), ...qs.open, ...qs.held]) {
+    if (!q?.expect || seen.has(q.id)) continue;
+    seen.add(q.id);
+    const unseen = qs.held.some(h => h.id === q.id);
+    if (S.trackOf(q) !== mine || unseen) open.push({ q, unseen });
+  }
+  if (!open.length) return [];
+  const lessons = J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.text), df = new Map();
+  for (const e of lessons) for (const w of qWordsOf(e.text)) df.set(w, (df.get(w) || 0) + 1);
+  const n = lessons.length + 1, idf = w => Math.log((n + 1) / ((df.get(w) || 0) + 1)), mass = ws => ws.reduce((a, w) => a + idf(w), 0);
+  // what the learner reads as the answer: the prose, not a drawing's code nor this message's own box
+  const body = qWordsOf(String(msg.text).replace(FENCE, ' ').replace(/^:::question\b[\s\S]*?^:::[ \t]*$/gm, ' '));
+  const out = [];
+  for (const { q, unseen } of open) {
+    const stem = qWordsOf(S.questionText(q.text) || '');
+    const idea = [...qWordsOf(rubricCore(q.expect))].filter(w => !stem.has(w));
+    const shared = idea.filter(w => body.has(w));
+    if (idea.length < 3 || shared.length < 3) continue;
+    const score = mass(shared) / (mass(idea) || 1);
+    if (score >= 0.45) out.push({ id: q.id, track: S.trackOf(q), unseen, score, shared, text: S.questionText(q.text) || '' });
+  }
+  return out.sort((x, y) => y.score - x.score);
+}
+
 // ---------------------------------------------------------------- places never shown on a picture
 // A part of the body (or of anything with a layout) explained only in words isn't placed: the
 // brainstem was a bold glossary term with a gloss ("the controller at the base of the brain"),
@@ -1015,4 +1075,4 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
 }
 const cardWarning = (w, box = `the open question box of ${w.id}`) => `the card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. Word the card without them (its definition line in glossary.md), or unlink it there.`;
 
-module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

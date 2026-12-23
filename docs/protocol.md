@@ -311,7 +311,9 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
   since its pages were last written (then every four), with the terms they used that have no
   page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
   by what is written on it (the visual's `parts:` line), its colour or panel; `asked before:` the
-  box is close to one the learner answered hours or days ago; `no grade:` 2 or more of the last 8
+  box is close to one the learner answered hours or days ago; `other box:` this reply, in
+  either thread, gives away much of what the other thread's open question (or a review held, not
+  shown yet) turns on, by its rubric (`docs/method.md`, "Two threads"); `no grade:` 2 or more of the last 8
   questions they answered in 24 h closed without a grade (ahead of the lesson, a named guess, a
   slip asked about), said under the first box after each new one: check that the fact this box's
   answer turns on was given, and if not, give it above the box with `post --corrects`.
