@@ -16,6 +16,13 @@
 // Its address is the tab's with the view (#/<topic>/notebook/body/<view>), which is where a
 // lesson's ![…](body:<view>) leads (embed.js).
 //
+// Animations (#261, decision 13 on #256: "doing some animations showing that mechanics on it
+// should also be pretty doable"): a view in steps (anatomy.js, "animations"), played here with the
+// prepared visuals' controls (Back, Next, Play all, a numbered dot per step, the step's title and
+// caption), so stepping through one works the same in a lesson's drawing and on the body. Between
+// steps the camera glides and the organs scale (a heart filling and squeezing, marked schematic);
+// what a step brings forward glows as it arrives. The step is in the address (<anim>?step=2).
+//
 // Two bodies (#268, decision 14: "you can try to build it"): a man (BodyParts3D, CC BY 4.0, with
 // Z-Anatomy's lymph nodes and nerves) and a woman (HuBMAP's reference organs, CC BY 4.0, with what it
 // lacks fitted from the man), one at a time, switched at the top; both built by `bin/learn anatomy
@@ -25,7 +32,7 @@
 // from some online source"). Which organs are covered comes from the glossary and the topic's
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
 import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
-import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, VIEWS } from './anatomy.js';
+import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, animsOf, parseRef, VIEWS } from './anatomy.js';
 import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
@@ -142,11 +149,12 @@ function draw(box, model, initialView = null) {
       title: b === 'female' ? t('A woman’s body (HuBMAP); what its source lacks is fitted from the male body and marked ≈') : t('A man’s body (BodyParts3D, with Z-Anatomy’s lymph nodes and nerves)'),
       onclick: () => { if (model.body === b) return; store.set('bodyWhich', b); chosen = true; open(box, V?.ref || null); } }, label))) : null;
   const viewBar = h('div', { class: 'body-viewbar', hidden: true });
+  const animBox = h('div', { class: 'body-anim', hidden: true });   // an animation's steps and caption, under the bar
   box.replaceChildren(h('div', { class: 'sheet body-sheet' },
     h('div', { class: 'actions body-bar' }, which, modeSeg, views,
       h('span', { class: 'chip body-exp', title: t('An experiment (you asked for it, #248): it may change or go. What you think of it is the evidence: System → Change the app.') }, t('experiment')),
       h('span', { class: 'muted small body-hint', text: matchMedia('(pointer: coarse)').matches ? t('drag to turn · pinch to zoom · two fingers to move') : t('drag to turn · scroll to zoom · right-drag to move · click an organ') })),
-    viewBar, h('div', { class: 'body-main' }, stage, card, side), creditLine));
+    viewBar, animBox, h('div', { class: 'body-main' }, stage, card, side), creditLine));
 
   const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   let failed = null;
@@ -210,12 +218,14 @@ function draw(box, model, initialView = null) {
 
   // ---- views: the topic's own (for its lessons), then the ready-made ones; "only" on a system is the rest
   function viewsBox() {
-    const links = app.topic.anatomy, own = viewsOf(links).filter(x => x.own);
+    const links = app.topic.anatomy, own = [...animsOf(links).map(a => ({ ...a, own: true, anim: true })), ...viewsOf(links).filter(x => x.own)];
+    const isOn = x => (x.anim ? V?.anim?.id === x.id : V?.ref === x.id);
     const row = x => {
       const sk = (Array.isArray(x.skills) ? x.skills : []).map(id => skillById(app.topic.meta, id)).find(Boolean);
-      return navLink(hrefTo('notebook', 'body', x.id), { class: 'body-view' + (V?.ref === x.id ? ' on' : ''), 'data-view': x.id, title: [t(x.name), x.note ? t(x.note) : ''].filter(Boolean).join(': '),
-        onclick: () => setView(V?.ref === x.id ? null : x.id) },
-      icon('eye'), h('span', { class: 'body-view-name', text: x.own ? x.name : t(x.name) }), sk ? h('span', { class: 'body-view-skill', title: sk.name }, lvChip(levelOf(sk.node)), sk.id) : null);
+      const name = x.own ? String(x.name || x.id) : t(x.name);
+      return navLink(hrefTo('notebook', 'body', x.id), { class: 'body-view' + (x.anim ? ' body-view-anim' : '') + (isOn(x) ? ' on' : ''), 'data-view': x.id, title: [name, x.anim ? tn(x.steps.length, 'an animation in {n} step', 'an animation in {n} steps') : '', x.note ? (x.own ? x.note : t(x.note)) : ''].filter(Boolean).join(': '),
+        onclick: () => setView(isOn(x) ? null : x.id) },
+      icon(x.anim ? 'pulse' : 'eye'), h('span', { class: 'body-view-name', text: name }), sk ? h('span', { class: 'body-view-skill', title: sk.name }, lvChip(levelOf(sk.node)), sk.id) : null);
     };
     return h('div', { class: 'body-views-box' },
       h('div', { class: 'body-sys-h body-views-h' }, h('span', { class: 'body-sys-name', text: t('Views') }), h('span', { class: 'muted small', text: t('one click: just what it shows') })),
@@ -225,11 +235,13 @@ function draw(box, model, initialView = null) {
       ...VIEWS.map(row));
   }
   // a view on (its ref: an id, maybe with ?parameters, as a lesson's body: link has it), or off (null)
-  function setView(ref, { camera = true } = {}) {
+  function setView(ref, { camera = true, glide = false } = {}) {
     const r = ref ? resolveView(ref, app.topic.anatomy) : null;
+    if (!glide) stopPlay();
     // a view about the other body (body=female, or the uterus) opens on it, when it is built
     const want = r?.view?.body || r?.view?.sex;
     if (want && want !== model.body && model.have?.[want] && !chosen) { open(box, ref, want); return; }
+    const was = V;
     V = r?.view ? { ...r.view, ref, show: new Set(r.view.show), faint: new Set(r.view.faint), hl: new Set(r.view.hl) } : null;
     // the address says the view, so a reload, a new tab or a copied link shows it too
     const at = hrefTo('notebook', 'body', ...(V ? [ref] : []));
@@ -239,7 +251,8 @@ function draw(box, model, initialView = null) {
     const missing = V ? [...V.show, ...V.faint].filter(id => !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
     viewBar.replaceChildren(...(!ref ? [] : [
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
-        icon('eye'), h('b', { class: 'body-viewbar-name', text: V.own || !V.name ? V.name || t('A view from the lesson') : t(V.name) }),
+        icon(V.anim ? 'pulse' : 'eye'), h('b', { class: 'body-viewbar-name', text: V.own || !V.name ? V.name || t('A view from the lesson') : t(V.name) }),
+        V.anim?.schematic ? h('span', { class: 'chip body-schematic', title: t('The organs are real anatomy; their change of size here is a sketch of what happens, not a measurement') }, t('schematic')) : null,
         V.note ? h('span', { class: 'muted small body-viewbar-note', text: V.own ? V.note : t(V.note) }) : null,
         missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null,
         // a view about the other body shown on this one (the learner's switch, or the other not built):
@@ -250,16 +263,104 @@ function draw(box, model, initialView = null) {
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: () => setView(null) }, icon('close'), t('Leave this view'))].filter(Boolean)));
     if (selected) select(null);
+    animPanel();
     list(); apply();
     if (!v) return;
-    if (!V) { v.cut(null); return; }
-    if (!camera) { v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V)); return; }
+    const size = V?.anim ? V.anim.steps[V.anim.step].scale : {};
+    if (!V) { v.cut(null); scaleTo({}, 0); return; }
+    if (!camera) { v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V)); scaleTo(size, 0); return; }
+    // (the next step of the same animation glides there; anything else is there at once)
+    const steps = glide && was?.anim && V.anim && was.anim.id === V.anim.id, ms = steps && !REDUCED() ? V.anim.steps[V.anim.step].dur * 1000 : 0;
+    const from = ms ? camOf(v.camera) : null;
     const a = V.from || 'front', deg = /^(-?[\d.]+),(-?[\d.]+)$/.exec(a);
     const [yaw, pitch] = deg ? [deg[1] * Math.PI / 180, deg[2] * Math.PI / 180] : ANGLES[a] || ANGLES.front;
     v.angle(yaw, pitch);
     if (V.organ) v.look(V.id); else v.fitTo(frameOf(V));
     v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V));
     v.home();
+    glideCam(from, ms);
+    scaleTo(size, ms);
+    // what this step brings forward that the one before did not: it glows as it arrives
+    if (steps) v.glow([...V.hl].filter(id => !was.hl.has(id)));
+    return ms;
+  }
+
+  // ---- an animation's motion: the camera from where it was to the step's, the organs to their sizes
+  const REDUCED = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const camOf = c => ({ yaw: c.yaw, pitch: c.pitch, dist: c.dist, target: [...c.target] });
+  const ease = x => (x < 0.5 ? 2 * x * x : 1 - (-2 * x + 2) ** 2 / 2);
+  let camRaf = 0, sizeRaf = 0;
+  const sizes = {};   // organ id -> { f, at }: the size it is drawn at now, and the side it is fixed at (not in here: as it is)
+  function glideCam(from, ms) {
+    cancelAnimationFrame(camRaf);
+    if (!from || !ms) return;
+    const c = v.camera, to = camOf(c), t0 = performance.now();
+    const dYaw = ((to.yaw - from.yaw) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;   // the short way round
+    const at = now => {
+      const k = ease(Math.min(1, (now - t0) / ms)), mix = (a, b) => a + (b - a) * k;
+      c.yaw = from.yaw + dYaw * k; c.pitch = mix(from.pitch, to.pitch); c.dist = mix(from.dist, to.dist);
+      c.target = from.target.map((x, i) => mix(x, to.target[i]));
+      v.render();
+      if (k < 1 && canvas.isConnected) camRaf = requestAnimationFrame(at);
+    };
+    at(t0);
+  }
+  function scaleTo(want, ms) {
+    cancelAnimationFrame(sizeRaf);
+    const ids = [...new Set([...Object.keys(sizes), ...Object.keys(want)])], from = Object.fromEntries(ids.map(id => [id, sizes[id]?.f ?? 1])), t0 = performance.now();
+    // (the side it stays fixed at: the step's, or, going back to its size, the one it had)
+    const side = Object.fromEntries(ids.map(id => [id, want[id] ? want[id].at : sizes[id]?.at ?? null]));
+    const at = now => {
+      const k = ms ? ease(Math.min(1, (now - t0) / ms)) : 1;
+      for (const id of ids) { const f = from[id] + ((want[id]?.f ?? 1) - from[id]) * k; v.scale(id, f, side[id]); if (Math.abs(f - 1) < 1e-6) delete sizes[id]; else sizes[id] = { f, at: side[id] }; }
+      if (k < 1 && canvas.isConnected) sizeRaf = requestAnimationFrame(at);
+    };
+    at(t0);
+  }
+
+  // ---- an animation's steps: the prepared visuals' controls (web/viz/scene.js), for the body
+  let play = null;   // Play all: { timer }
+  function stopPlay() { if (play) { clearTimeout(play.timer); play = null; } }
+  // the address of this animation at step k (0-based), the ref's other parameters kept
+  const stepRef = k => {
+    const { id, params } = parseRef(V.ref), q = Object.entries({ ...params, step: String(k + 1) }).map(([a, b]) => `${encodeURIComponent(a)}=${encodeURIComponent(b)}`).join('&');
+    return `${id}?${q}`;
+  };
+  function toStep(k, { auto = false } = {}) {
+    if (!V?.anim) return;
+    if (!auto) stopPlay();
+    const ms = setView(stepRef(k), { glide: true }) || 0;
+    if (play && V?.anim) {
+      const n = V.anim.steps.length, s = V.anim.steps[k];
+      if (k >= n - 1) { stopPlay(); animPanel(); return; }
+      // (time to read the caption once the glide is over, as Play all does in a prepared visual)
+      const read = Math.max(1600, Math.min(6000, 900 + 260 * `${s.title} ${s.text}`.split(/\s+/).length));
+      play.timer = setTimeout(() => { if (canvas.isConnected && play) toStep(k + 1, { auto: true }); else stopPlay(); }, ms + read);
+    }
+  }
+  function animPanel() {
+    const A = V?.anim;
+    animBox.hidden = !A;
+    if (!A) { animBox.replaceChildren(); return; }
+    const n = A.steps.length, k = A.step, s = A.steps[k], end = k >= n - 1;
+    const B = (cls, label, title, fn, act) => h('button', { type: 'button', class: 'btn btn-small ' + cls, title, 'data-act': act, onclick: e => { e.stopPropagation(); fn(); } }, label);
+    const back = B('', t('◀ Back'), t('Back one step'), () => toStep(k - 1), 'anim-back');
+    back.disabled = k <= 0;
+    const main = B('btn-primary', play ? t('❚❚ Pause') : end ? t('↻ Replay') : t('Next ▶'), play ? t('Stop at this step') : end ? t('From the first step again') : t('The next step'),
+      () => { if (play) { stopPlay(); animPanel(); } else toStep(end ? 0 : k + 1); }, 'anim-next');
+    const all = n > 2 ? B('btn-quiet', t('▶▶ Play all'), t('Every step in a row, pausing on each to read it'), () => { stopPlay(); play = { timer: 0 }; toStep(end ? 0 : k + 1, { auto: true }); }, 'anim-all') : null;
+    const dots = h('div', { class: 'steps-dots sc-dots' }, A.steps.map((x, i) => {
+      const title = t('Step {n}: {title}', { n: i + 1, title: x.title });
+      return h('button', { type: 'button', class: 'steps-dot' + (i === k ? ' on' : i < k ? ' done' : ''), title, 'aria-label': title, 'data-step': i + 1, onclick: e => { e.stopPropagation(); toStep(i); } }, String(i + 1));
+    }));
+    animBox.replaceChildren(
+      h('div', { class: 'sc-bar body-anim-bar' }, back, main, all, dots),
+      // (every step's caption stacked in one cell, the current one shown, as a prepared visual has
+      // them: the box keeps its height from step to step, so the picture under it doesn't jump)
+      h('div', { class: 'sc-text body-anim-text' },
+        h('div', { class: 'sc-where' }, h('span', { class: 'sc-count', text: `${k + 1} / ${n}` }), h('span', { class: 'sc-title', text: s.title })),
+        ...A.steps.map((x, i) => h('div', { class: 'sc-cap' + (i === k ? ' on' : ''), 'aria-hidden': String(i !== k) }, x.text ? rich(x.text, 'body-anim-cap hl-scope') : null))));
+    animBox.dataset.step = String(k + 1);
   }
   // what the camera fits: the view's frame, else what it brings forward, else what it shows, without the vessels and bones that run head to toe
   function frameOf(view) {

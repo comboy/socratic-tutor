@@ -110,3 +110,14 @@ html.phone .body-embed-open { height: 34px; margin-left: 42px; }
 .body-absent { padding: 6px 12px; border-bottom: 1px solid var(--line-soft); }
 .body-absent summary { cursor: pointer; }
 .body-absent p { margin: 4px 0 0; }
+
+/* animations (#261): a view in steps, with the prepared visuals' step controls (.sc-bar, .sc-dots,
+   .sc-text from web/app.css), under the bar that names it, over the picture */
+.body-anim { padding: 0 12px 8px; background: var(--band); border-top: 1px solid var(--line-soft); }
+.body-anim[hidden] { display: none; }
+.body-anim .sc-text { margin-top: 6px; }
+.body-anim-cap p { margin: .25em 0; }
+.body-schematic { flex: none; font-size: 11px; color: var(--muted); border-style: dashed; margin-left: 6px; }
+.body-view-anim .ico { color: var(--accent); }
+.body-embed-name .body-schematic { vertical-align: 1px; }
+html.phone .body-anim .btn { height: 34px; }

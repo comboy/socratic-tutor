@@ -10190,6 +10190,72 @@ async function main() {
       await page.waitFor(`location.hash.startsWith('#/body/notebook/body/') && /Where the kidneys sit/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
       await page.nav(`${B}/#/body/notebook/body`, 1500);
       await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      // ---- animations (#261): a view in steps (anatomy.json "animations"), played with the prepared visuals' step
+      // controls; an organ scaled about a side of its box (schematic, and said so); the step in the address and in a lesson
+      const beat = { id: 'beat', name: 'A beat, in steps', skills: ['1.1'], show: ['heart', 'kidneys'], frame: ['ventricles'], from: 'left',
+        steps: [{ title: 'Filling', text: 'The ventricles fill with blood.', hl: ['ventricles'] },
+          { title: 'Squeezing', text: 'The ventricles squeeze.', scale: { ventricles: [0.7, 'top'] }, dur: 0.2 },
+          { title: 'The kidneys', text: 'Meanwhile the kidneys filter.', hl: ['kidney-left'], scale: {}, dur: 0.2 }] };
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...withViews, animations: [beat] }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      assert(!st.problems.length, 'a good animation reported: ' + st.problems);
+      assert(/beat\s+A beat, in steps\s+\[skill 1\.1\]\s+\(3 steps, schematic: 1 Filling · 2 Squeezing · 3 The kidneys\)/.test(blearn('anatomy', 'views', 'body')), 'anatomy views lists the animation');
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...withViews, animations: [{ id: 'kidneys-back', view: 'nowhere', steps: [{ scale: { ventricles: 3, gizzard: 1 }, wobble: 1 }] }, { id: 'x', name: 'x', steps: [] }] }));
+      st = JSON.parse(blearn('anatomy', 'status', 'body', '--json')).topics[0];
+      for (const w of [/kidneys-back: the id is a view's/, /kidneys-back: no name/, /no view "nowhere"/, /steps\[1\]: no title/, /unknown key "wobble"/, /scale\.ventricles: 3 is not a number from 0\.5 to 1\.5/, /scale: no organ or system "gizzard"/, /animations\.x: steps should be a non-empty list/])
+        assert(st.problems.some(p => w.test(p)), `bad animation: ${w} not in ${st.problems}`);
+      fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify({ ...withViews, animations: [beat] }));
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`!!document.querySelector('.body-view[data-view="beat"]')`, { timeout: 8000 });
+      assert((await page.eval(`[...document.querySelectorAll('.body-view')].map(b => b.dataset.view)`))[0] === 'beat', 'the animation offered first');
+      await page.eval(`document.querySelector('.body-view[data-view="beat"]').click()`); await sleep(500);
+      const animAt = () => page.eval(`(() => { const a = document.querySelector('.body-anim:not([hidden])'); return a && { hash: location.hash, step: a.dataset.step, dots: a.querySelectorAll('.steps-dot').length, on: a.querySelector('.steps-dot.on')?.dataset.step,
+        title: a.querySelector('.sc-title')?.textContent, cap: a.querySelector('.sc-cap.on')?.innerText.trim(), caps: a.querySelectorAll('.sc-cap').length, next: a.querySelector('[data-act="anim-next"]')?.textContent, back: a.querySelector('[data-act="anim-back"]')?.disabled,
+        schematic: !!document.querySelector('.body-viewbar .body-schematic'), row: document.querySelector('.body-view.on')?.dataset.view }; })()`);
+      let an = await animAt();
+      assert(an && an.hash === '#/body/notebook/body/beat' && an.dots === 3 && an.on === '1' && an.title === 'Filling' && /fill with blood/.test(an.cap) && an.caps === 3 && an.back && /Next/.test(an.next) && an.schematic && an.row === 'beat', 'the animation at step 1: ' + JSON.stringify(an));
+      // (the ventricles' red, counted over the whole picture: scaled to 0.7 about their top, about half of it is left)
+      const redAll = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), w = c.width, hh = c.height, px = new Uint8Array(4 * w * hh); g.readPixels(0, 0, w, hh, g.RGBA, g.UNSIGNED_BYTE, px);
+        let n = 0; for (let i = 0; i < w * hh; i++) if (px[4 * i] - px[4 * i + 1] > 40 && px[4 * i] > 120) n++; return n; })()`);
+      const full = await redAll();
+      await page.eval(`document.querySelector('[data-act="anim-next"]').click()`); await sleep(700);
+      an = await animAt();
+      assert(an.hash === '#/body/notebook/body/' + encodeURIComponent('beat?step=2') && an.on === '2' && an.title === 'Squeezing' && !an.back && an.row === 'beat', 'Next: step 2: ' + JSON.stringify(an));
+      const squeezed = await redAll();
+      assert(full > 400 && squeezed < full * 0.75 && squeezed > full * 0.25, `scaled: ${full} red pixels, ${squeezed} squeezed to 0.7`);
+      await page.shot('body-anim');
+      // a dot goes to its step; the last one offers Replay; Back goes back; the size comes back with "scale": {}
+      await page.eval(`document.querySelector('.body-anim .steps-dot[data-step="3"]').click()`); await sleep(600);
+      an = await animAt();
+      assert(an.on === '3' && an.title === 'The kidneys' && /Replay/.test(an.next), 'the last step: ' + JSON.stringify(an));
+      await page.eval(`document.querySelector('[data-act="anim-back"]').click()`); await sleep(600);
+      assert((await animAt()).on === '2', 'Back');
+      // Play all: every step in turn, ending on the last with Replay
+      await page.eval(`document.querySelector('[data-act="anim-back"]').click()`); await sleep(1100);
+      await page.eval(`document.querySelector('[data-act="anim-all"]').click()`); await sleep(200);
+      assert(/Pause/.test((await animAt()).next), 'playing: Pause');
+      await page.waitFor(`document.querySelector('.body-anim')?.dataset.step === '3' && /Replay/.test(document.querySelector('[data-act="anim-next"]').textContent)`, { timeout: 9000 });
+      // a reload at a step's address opens on it, sized as that step says
+      await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('beat?step=2')}`, 1500);
+      await page.waitFor(`document.querySelector('.body-anim:not([hidden])')?.dataset.step === '2' && document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 }); await sleep(400);
+      const again = await redAll();
+      assert(Math.abs(again - squeezed) < full * 0.1, `step 2 from its address: ${again} red pixels (${squeezed} stepped to)`);
+      // leaving it: the sizes as they are
+      await page.eval(`document.querySelector('[data-act="leave-view"]').click()`); await sleep(400);
+      assert(await page.eval(`document.querySelector('.body-anim').hidden && location.hash === '#/body/notebook/body'`), 'left the animation');
+      // in a lesson: a card with the step it opens on, schematic, leading to the tab at that step; a step it lacks is a warning
+      pr = post('One beat:\n\n![](body:beat?step=2)\n');
+      assert(pr.status === 0 && !pr.stderr.trim(), 'an animation posted: ' + pr.stderr);
+      pr = post('One beat:\n\n![](body:beat?step=9)\n');
+      assert(pr.status === 0 && /step: "9" is not a step of beat \(1 to 3\)/.test(pr.stderr), 'a step it lacks: ' + pr.stderr);
+      await page.nav(`${B}/#/body/learn`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-embed[data-anim="beat"]').length === 2`, { timeout: 6000 });
+      const ac = await page.eval(`(() => { const e = document.querySelector('.body-embed[data-anim="beat"]'); return { name: e.querySelector('.body-embed-name').innerText, note: e.querySelector('.body-embed-note')?.textContent, href: e.querySelector('[data-act="open-view"]')?.getAttribute('href'), btn: e.querySelector('[data-act="open-view"]')?.innerText }; })()`);
+      assert(/A beat, in steps/.test(ac.name) && /schematic/.test(ac.name) && ac.note === 'Step 2 of 3: Squeezing' && ac.href === '#/body/notebook/body/' + encodeURIComponent('beat?step=2') && /Watch it in 3D/.test(ac.btn), 'the animation\'s card: ' + JSON.stringify(ac));
+      await page.eval(`document.querySelector('.body-embed[data-anim="beat"] [data-act="open-view"]').click()`);
+      await page.waitFor(`document.querySelector('.body-anim:not([hidden])')?.dataset.step === '2'`, { timeout: 8000 });
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
       // the browser takes the GPU back (a phone short of memory): the picture says so, and comes back drawn when it is given back
       await page.eval(`(() => { const c = document.querySelector('.body-canvas'); window.__lostCanvas = c; window.__lose = c.getContext('webgl').getExtension('WEBGL_lose_context'); window.__lose.loseContext(); })()`);
       await page.waitFor(`!!document.querySelector('.body-stage .body-lost')`, { timeout: 4000 });
