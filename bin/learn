@@ -963,7 +963,7 @@ commands.wait = async () => {
 // the review questions held behind it (and the due reviews) never reached the learner (#107).
 // `resume` says PASSED OVER (from 3 answers past it, in either thread), but a tutor mid-session
 // lives in `wait`. So `wait` says it, once per UNVISITED.answers answers that went past
-// the question (in either thread) and only when it has stood an hour: on the journals of
+// the question (in either thread; and the learner's own questions in its thread) and only when it has stood an hour: on the journals of
 // 2026-11-26 to 12-04 that is about two lines a day, each about a question that was in fact left.
 // -> lines to print
 const UNVISITED = { answers: 8, minutes: 60 };
@@ -979,11 +979,21 @@ function unvisited(J, fresh) {
       // (a review question held by the app counts from the entry that released it)
       const from = J.findIndex(e => e.id === (qs.after.get(q.id) || q.id));
       if (from < 0) continue;
-      const past = J.slice(from + 1).filter(e => e.role === 'user' && e.kind === 'answer' && !e.imported && e.replyTo !== q.id);
+      // their own questions in its thread go past it too: they are in that thread, under it, and ask
+      // about something else (human-body 12-20.14: a review in b open 20 h while 11 questions of
+      // theirs in b and 3 answers in a went past it, never said, since only answers counted; #286).
+      // Replayed on the real journals (2026-12-23): 5 more lines in human-body and 13 in
+      // cell-biology (most of them one question passed over for two days, said every 8 more), each
+      // about a question that had stood 2 to 37 hours with their messages going past it; three of
+      // those were answered within a few messages of the line, which is the line working or a
+      // question they were coming back to anyway.
+      const past = J.slice(from + 1).filter(e => e.role === 'user' && (e.kind === 'answer' || (e.kind === 'ask' && S.trackOf(e) === t)) && !e.imported && e.replyTo !== q.id);
       const n = past.length, before = n - past.filter(e => fresh.has(e.id)).length, mins = (Date.now() - Date.parse(J[from].ts)) / 60e3;
       if (n < UNVISITED.answers || mins < UNVISITED.minutes || Math.floor(n / UNVISITED.answers) === Math.floor(before / UNVISITED.answers)) continue;
-      const own = past.filter(e => S.trackOf(e) === t).length, held = qs.held.filter(x => S.trackOf(x) === t).length;
-      out.push(`── THREAD ${t.toUpperCase()}: ITS QUESTION IS NOT BEING ANSWERED ── ${q.id}${q.queue ? ' (a review question)' : ''} "${firstLine(S.questionText(q.text) || q.text, 90)}" has been open ${ago(Date.now() - Date.parse(J[from].ts)).replace(/ ago$/, '')}; ${n} answers went past it (${n - own} in thread ${t === 'a' ? 'b' : 'a'}${own ? `, ${own} in its own` : ''})${held ? `, and ${held} review question${held > 1 ? 's are' : ' is'} held behind it` : ''}. Reply to the above first. Then settle it: ask it again where the learner is, as a new question (smaller, if its size put them off), or withdraw it (\`bin/learn question withdraw ${q.id} --note "why"\`${held ? ', which lets the held ones through' : ''}), and say so in your next message (docs/method.md, "The review queue").\n`);
+      const asks = past.filter(e => e.kind === 'ask').length, answers = n - asks;
+      const own = past.filter(e => e.kind === 'answer' && S.trackOf(e) === t).length, held = qs.held.filter(x => S.trackOf(x) === t).length;
+      const went = [answers ? `${answers} answer${answers > 1 ? 's' : ''} (${answers - own} in thread ${t === 'a' ? 'b' : 'a'}${own ? `, ${own} in its own` : ''})` : '', asks ? `${asks} question${asks > 1 ? 's' : ''} of theirs in thread ${t}, under it` : ''].filter(Boolean).join(' and ');
+      out.push(`── THREAD ${t.toUpperCase()}: ITS QUESTION IS NOT BEING ANSWERED ── ${q.id}${q.queue ? ' (a review question)' : ''} "${firstLine(S.questionText(q.text) || q.text, 90)}" has been open ${ago(Date.now() - Date.parse(J[from].ts)).replace(/ ago$/, '')}; ${went} went past it${held ? `, and ${held} review question${held > 1 ? 's are' : ' is'} held behind it` : ''}. Reply to the above first. Then settle it: ask it again where the learner is, as a new question (smaller, if its size put them off), or withdraw it (\`bin/learn question withdraw ${q.id} --note "why"\`${held ? ', which lets the held ones through' : ''}), and say so in your next message (docs/method.md, "The review queue").\n`);
     }
   }
   return out;
@@ -1275,6 +1285,11 @@ function postNudges(topic, text, msg, question) {
     const box = rep.text.replace(/\s+/g, ' ').trim(), said = v => (v === 'correct' ? 'right' : 'answered, no grade');
     const also = rep.others.length ? `; also in ${rep.others.slice(-4).map(o => `${o.id} (${said(o.verdict)})`).join(', ')}${rep.others.length > 4 ? ` and ${rep.others.length - 4} more` : ''}` : '';
     out.push(`asked before: the learner already answered this ${rep.how === 'idea' ? 'idea' : 'question'}: ${rep.id} (${rep.ts.slice(0, 10)}, ${said(rep.verdict)} in ${rep.answer}): "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (shared: ${rep.shared.slice(0, 8).join(', ')})${also}. Once shown, it's known (docs/method.md): asked again, even as a review, it tests what they showed and teaches nothing. Ask what they haven't shown yet (another idea of the skill, or this one as a step inside something new): \`bin/learn post --corrects ${id} --note "…"\`${msg.queue ? `, or \`bin/learn question withdraw ${id} --note "…"\`` : ''}.`);
+  }
+  // a reply that answers the question box open in the other thread, or a review not shown yet (app/check.js givesAwayOpen, #286)
+  if (!msg.meta) for (const g of C.givesAwayOpen(topic, msg, { J }).slice(0, 2)) {
+    const box = g.text.replace(/\s+/g, ' ').trim();
+    out.push(`other box: this reply gives away much of what ${g.unseen ? `review ${g.id} (thread ${g.track}, not shown yet)` : `the open question ${g.id} in thread ${g.track}`} turns on: "${box.length > 160 ? box.slice(0, 159) + '…' : box}" (its rubric's words here: ${g.shared.slice(0, 8).join(', ')}). Read here first, that box then tests what they just read, not what they kept. If this reply does give its answer, take that part out (\`bin/learn post --corrects ${id} --note "…"\`) or withdraw the box and ask it another day from a new angle (\`bin/learn question withdraw ${g.id} --note "…"\`); next time, look at the other thread's box before answering a side question that heads its way.`);
   }
   // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
   const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });

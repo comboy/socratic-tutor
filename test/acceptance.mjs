@@ -59,7 +59,7 @@ async function freePort() {
 const PORT = await freePort();
 // a test's own server (or a port where none listens, for a command that must find no server): SPARE[n]
 const SPARE = {};
-for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, 207, ...Array.from({ length: 19 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
+for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, 207, ...Array.from({ length: 20 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
 // (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
 // running the tests included; the tests' own server is on loopback)
@@ -2223,11 +2223,17 @@ async function main() {
       const eighth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(61) }, { role: 'user', kind: 'answer', track: 'a', text: 'the eighth', ts: at(62) }])[1];
       const out = waitFor(eighth);
       const line = out.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
-      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers went past it \(8 in thread a\), and 1 review question is held behind it/.test(line)
+      assert(line.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /The question of thread b nobody gets to/.test(line) && /8 answers \(8 in thread a\) went past it, and 1 review question is held behind it/.test(line)
         && line.includes(`bin/learn question withdraw ${qb.id}`) && !line.includes(qa.id), 'the line: ' + out);
       assert(out.indexOf('the eighth') < out.indexOf('NOT BEING ANSWERED'), 'after the message');
       const ninth = append([{ role: 'tutor', kind: 'message', track: 'a', question: true, text: 'next in a', ts: at(63) }, { role: 'user', kind: 'answer', track: 'a', text: 'the ninth', ts: at(64) }])[1];
       assert(!/NOT BEING ANSWERED/.test(waitFor(ninth)), 'said again at 9: once per step');
+      // their own questions in b, under b's question, go past it too; a question of theirs in a does not (#286)
+      append([{ role: 'user', kind: 'ask', track: 'a', text: 'a question of mine in a', ts: at(65) }]);
+      for (let i = 0; i < 6; i++) append([{ role: 'user', kind: 'ask', track: 'b', text: 'a question of mine in b', ts: at(66 + i) }, { role: 'tutor', kind: 'message', track: 'b', text: 'its reply in b', ts: at(66 + i) }]);
+      const ask = append([{ role: 'user', kind: 'ask', track: 'b', text: 'the seventh question in b', ts: at(75) }])[0];
+      const out2 = waitFor(ask), line2 = out2.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
+      assert(line2.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /9 answers \(9 in thread a\) and 7 questions of theirs in thread b, under it went past it/.test(line2), 'their questions in b count, not the one in a: ' + out2);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('two threads as one conversation (the default): both in one column in time order, each message marked A or B; the box answers one question, keeps it while another arrives, goes to the other thread\'s after a send; the strip, "Answer this", the tabs and t pick', async () => {
@@ -4930,6 +4936,43 @@ async function main() {
       out = lesson('On training.\n\n:::question\nWhy does the loss go down faster at the start of training than near the end?\n:::', '--skill', '6.2', '--expect', 'Big gradients far from the minimum, raw scores and sum to one do not matter here; near the minimum the slope is shallow so each step moves the loss less.');
       assert(!/^asked before:/m.test(out), 'another chapter sharing a few words: ' + out);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+  await test('other box: post says when a reply gives away the question open in the other thread, or a review not shown yet; not for its own thread, not for an unrelated reply (#286)', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-otherbox-'));
+    fs.cpSync(path.join(HOME, 'topics', 'cells'), path.join(home, 'topics', 'cells'), { recursive: true });
+    fs.rmSync(path.join(home, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[352], LEARN_SESSION: '' };
+    const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
+    const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
+    const post = (track, text, ...a) => { const r = spawnSync(process.execPath, [BIN, 'post', '--topic', 'cells', '--track', track, ...a], { env: cenv, input: text, encoding: 'utf8', timeout: 30000 }); assert(r.status === 0, r.stderr); return r.stdout; };
+    const t0 = Date.now() - 3600e3, at = min => new Date(t0 + min * 60e3).toISOString();
+    try {
+      const [, , qa] = append([
+        { role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Questions' }, ts: at(0) },
+        { role: 'tutor', kind: 'message', track: 'a', text: 'Water molecules are bent, with a slightly negative oxygen end and two slightly positive hydrogen ends. Membranes are made of lipids with a head and a tail.', ts: at(1) },
+        { role: 'tutor', kind: 'message', track: 'a', question: true, text: ':::question\nWhy does ice float on a pond instead of sinking to the bottom?\n:::', expect: 'Freezing locks the molecules into an open hexagonal lattice held by hydrogen bonds, with more room between them than in the liquid, so solid water is less dense. Core: hydrogen bonds fix an open lattice, so the solid is lighter per litre. "Ice is lighter" with no lattice = partial.', ts: at(2) },
+        { role: 'user', kind: 'ask', track: 'b', text: 'why do lakes not freeze solid in winter?', ts: at(3) },
+      ]);
+      // a side answer in b that gives a's answer away
+      let out = post('b', 'Because of a strange habit of water: as it freezes, its hydrogen bonds fix the molecules into an open hexagonal lattice, with more room between them, so the solid is lighter per litre and stays on top as a lid.');
+      const lines = out.split('\n').filter(l => /^other box:/.test(l));
+      assert(lines.length === 1 && lines[0].includes(`the open question ${qa.id} in thread a`) && /Why does ice float on a pond/.test(lines[0]) && /\(its rubric's words here: [^)]*lattice/.test(lines[0]) && lines[0].includes(`bin/learn question withdraw ${qa.id}`), 'flagged: ' + out);
+      // an unrelated reply in b: nothing
+      append([{ role: 'user', kind: 'ask', track: 'b', text: 'and what is a membrane made of?', ts: at(5) }]);
+      out = post('b', 'Of lipids: each has a water-loving head and two oily tails, and they line up tail to tail in two sheets.');
+      assert(!/^other box:/m.test(out), 'an unrelated reply: ' + out);
+      // in a itself, under its own question (a hint, a follow-up): the tutor's call, not said
+      out = post('a', 'A hint: think about the hydrogen bonds and the open lattice they fix when it freezes, and how much room that leaves.');
+      assert(!/^other box:/m.test(out), 'its own thread: ' + out);
+      // a review held in b (b's own question is open): a reply in b that gives it away is said, as not shown yet
+      const [, rv] = append([
+        { role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nWhat is a membrane made of?\n:::', ts: at(8) },
+        { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, text: ':::question\nWhy does salt melt ice on a road?\n:::', expect: 'Dissolved salt particles get in the way of the molecules joining the crystal, so the freezing point drops below zero: brine stays liquid at minus five. Core: dissolved particles lower the freezing point.', ts: at(9) },
+        { role: 'user', kind: 'ask', track: 'b', text: 'why is the sea not frozen at minus two?', ts: at(10) },
+      ]);
+      out = post('b', 'The salt in it: dissolved particles crowd the water, which then needs more cold to lock into a crystal. Its freezing point drops, and brine stays liquid well under zero.');
+      assert(new RegExp(`^other box: .*review ${rv.id.replace('.', '\\.')} \\(thread b, not shown yet\\)`, 'm').test(out), 'a held review: ' + out);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('no grade: questions closed without a grade are counted (not a skip, not one unanswered or not replied to yet); post says so under the first box after the second, once; signals and the snapshot count them', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-nograde-'));

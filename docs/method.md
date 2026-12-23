@@ -714,6 +714,16 @@ noticed (2026-11-25). When a review thread moves to a new subject, post the new 
 short message. Avoid making b depend on the latest step of a: they will read b while you write a,
 so b shouldn't need a's next message. Answers can cross threads (an answer for b sent in a), so
 grade with `post --grade-of <id>` (`docs/protocol.md`).
+Two threads on related subjects leak into each other: a side question in one often heads straight
+for the box open in the other. Twice on one day (human-body 12-21) a reply in b gave away a's open
+question (stories of each antibody at work, with the gut's IgA in them, under a's IgA question;
+why self-fitting T cells don't attack, under a's CTLA-4 question), and each box was withdrawn,
+its check lost for the day. So before answering a side question, look at the other thread's
+open box (`pending`): answer the rest and say that one part is the question waiting in the other
+thread ("that's your question in A: try it there first"), or answer it all and withdraw that box
+to ask it another day from a new angle. Which is your call (a learner who asked for the whole
+picture should get it); a box quietly answered elsewhere is the thing to avoid. `post` says
+`other box:` when a reply gives away much of what that box turns on.
 The learner can switch on "Stay here" (behind the info button next to the thread tabs, in the
 input's header): both threads stay open, but sending no longer takes them to the other one (they
 asked for it, 2026-11-27). You can't see it from your side; an open question in the other thread
