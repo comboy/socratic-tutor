@@ -865,23 +865,24 @@ svg text { -webkit-user-select: none; user-select: none; }
 .bar-val { font: 12px var(--mono); min-width: 34px; text-align: right; color: var(--fg); font-variant-numeric: tabular-nums; }
 .bar-axis { padding-block: 0; }
 .bar-scale { grid-column: 2; display: flex; justify-content: space-between; font: 11px var(--mono); color: var(--muted); border-top: 1px solid var(--line); padding-top: 2px; }
-/* viz skillmap (web/viz/skillmap.js): a row per chapter, a square per skill in the level colours; one
-   grid so every row's squares start at the same x. Squares and names are skill links, drawn as neither chips nor underlines. */
-.skm { display: grid; grid-template-columns: minmax(0, max-content) minmax(0, max-content) max-content; gap: 6px 10px; align-items: center; max-width: 640px; }
-.skm-row { display: grid; grid-template-columns: subgrid; grid-column: 1 / -1; align-items: center; }
+/* viz skillmap (web/viz/skillmap.js): a row per chapter, a square per skill in the level colours. The
+   names share one fixed-width column (ellipsis), so every row's squares start at the same x; a long
+   chapter wraps its squares under its own. Squares and names are skill links, drawn as neither chips nor underlines. */
+.skm { display: flex; flex-direction: column; gap: 6px; max-width: 640px; container-type: inline-size; }
+.skm-row { display: flex; align-items: center; gap: 10px; }
 .skm a.ref { background: none; padding: 0; font-size: inherit; }
-.skm .skm-ch { color: var(--fg); font-size: 13px; max-width: 15em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
+.skm .skm-ch { flex: none; width: min(15em, 38cqw); color: var(--fg); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .skm-none .skm-ch { color: var(--muted); }
 .skm-id { font: 12px var(--mono); color: var(--muted); }
-.skm-cells { display: flex; flex-wrap: wrap; gap: 4px; }
-.skm .skm-sq, .skm a.ref.skm-sq { display: block; width: 20px; height: 20px; border-radius: 4px; background: var(--lvc); flex: none; }
+.skm-cells { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
+.skm .skm-sq, .skm a.ref.skm-sq { display: block; box-sizing: border-box; width: 20px; height: 20px; border-radius: 4px; background: var(--lvc); flex: none; }
 .skm .skm-sq.l0, .skm a.ref.skm-sq.l0 { background: none; border: 1.5px dashed var(--lv0); }
 .skm a.skm-sq:hover { outline: 2px solid var(--fg); outline-offset: 1px; text-decoration: none; }
-.skm-avg { font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
-.skm-key { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 12px var(--mono); color: var(--muted); padding-top: 4px; }
+.skm-avg { flex: none; font: 12px var(--mono); color: var(--muted); font-variant-numeric: tabular-nums; }
+.skm-key { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font: 12px var(--mono); color: var(--muted); padding-top: 4px; }
 .skm-k { display: inline-flex; align-items: center; gap: 4px; }
 .skm-key .skm-sq { width: 13px; height: 13px; border-radius: 3px; }
-.skm-empty { grid-column: 1 / -1; color: var(--muted); font-size: 13px; }
+.skm-empty { color: var(--muted); font-size: 13px; }
 .sliders { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .slider { display: flex; align-items: center; gap: 8px; font-size: 12.5px; }
 .slider input { width: 140px; accent-color: var(--accent); }
