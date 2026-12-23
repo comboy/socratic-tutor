@@ -282,7 +282,9 @@ not see-through and an organ drawn faint in front of the subject hides it), `fra
 that half cut away to see inside), `body=` (`male|female`: which of the two bodies; without it the
 learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
 body); with no id, `show=` says it all
-(`body:?show=kidneys,spine&faint=rib-cage&from=back`). Organ and system ids:
+(`body:?show=kidneys,spine&faint=rib-cage&from=back`). An animation of the topic's (`anatomy.json`
+`animations`, below) is named the same way, with the step it opens on: `![One heartbeat](body:heart-beat?step=3)`;
+the card says the step, and "Watch it in 3D" opens the tab there with the step buttons. Organ and system ids:
 `bin/learn anatomy organs`; the views: `bin/learn anatomy views`. `post` refuses a view that
 doesn't exist or a topic without a Body tab, and warns about an organ it doesn't know (left out
 of the picture: a model without it draws the rest).
@@ -945,7 +947,44 @@ the Body tab ("Made for your lessons", with the skill's level) and named in a le
 `![…](body:<id>)` (above, "The body in 3D", for what each key does; organs and systems by id, so
 an organ a newer model adds slots in). A view needs an `id` (lowercase, digits, dashes), a `name`
 the learner reads and something to `show`; `skills` links it to the lesson it is for.
-`anatomy status` and `check` report a view that names an unknown organ, system or skill. The model itself is not in the topic: it is built into the data
+`anatomy status` and `check` report a view that names an unknown organ, system or skill.
+
+`animations`: a view in steps, for a mechanism (#261): played in the Body tab with the prepared
+visuals' controls (Back, Next, Play all, a numbered dot per step, the step's title and caption),
+offered with the topic's views, and named in a lesson as `![…](body:<id>?step=n)`. Between steps
+the camera glides and what the step brings forward (`hl`) glows; `scale` makes an organ bigger or
+smaller about the middle of its box (0.5 to 1.5), which is how a heart beat is shown. The meshes
+stay the real anatomy, so a scaled organ is a sketch of the motion, not a model of the wall: an
+animation that scales anything is marked "schematic" wherever it shows. An animation has an `id`
+(not a view's or an organ's), a `name`, `steps`, and optionally `skills`, `note`, `view` (the
+view step 1 starts from) and any view key (the start for every step). Each step has a `title`,
+optionally `text` (the caption, markdown with the glossary's words linked), any view key, `scale`
+(`{ "<organ id>": factor }`, or `[factor, side]` with a side as `cut=` has them: the organ stays
+fixed at the middle of that face of its box, so the ventricles scaled about their `top` stay on
+the valves, where about their centre they part from them) and `dur` (seconds the glide into it takes; default 0.9). A step says
+only what changes: what it doesn't name is as in the step before (`scale` as a whole: `{}` puts
+every organ back to its size). Keep each step's picture checkable against the model: what it
+highlights is really there, and a size change is no bigger than the mechanism needs. A heart beat
+(the ventricles' size from their volumes, the cube root of 96, 120 and 50 mL over 120: 1.0, 1.08, 0.81):
+
+```json
+"animations": [
+  { "id": "heart-beat", "name": "One heartbeat, in four steps", "skills": ["2.1"], "view": "heart-inside",
+    "note": "The heart cut open from the front; the chambers' change of size is schematic.",
+    "steps": [
+      { "title": "Filling", "hl": ["left-atrium", "right-atrium", "ventricles", "mitral-valve", "tricuspid-valve"], "scale": {},
+        "text": "The heart relaxes. Blood from the body runs into the right atrium, from the lungs into the left, and on through the open tricuspid and mitral valves into the ventricles: most of their filling happens now, without any squeeze." },
+      { "title": "The atria squeeze", "hl": ["left-atrium", "right-atrium"], "scale": { "left-atrium": [0.9, "bottom"], "right-atrium": [0.9, "bottom"], "ventricles": [1.08, "top"] }, "dur": 0.6,
+        "text": "The atria contract and top the ventricles up, to about 120 mL each: at rest only the last fifth or so of their filling." },
+      { "title": "The ventricles squeeze", "hl": ["ventricles", "aortic-valve", "pulmonary-valve"], "scale": { "left-atrium": [1.05, "bottom"], "right-atrium": [1.05, "bottom"], "ventricles": [0.81, "top"] }, "dur": 0.6,
+        "text": "The ventricles contract. The tricuspid and mitral valves shut (the first heart sound), the aortic and pulmonary valves open, and about 70 mL leaves each side: the right into the lungs, the left into the body. About 50 mL stays. Meanwhile the atria fill again." },
+      { "title": "Relaxing", "hl": ["ventricles", "mitral-valve", "tricuspid-valve"], "scale": {},
+        "text": "The ventricles relax, the aortic and pulmonary valves close (the second heart sound), the mitral and tricuspid open, and filling starts again. At rest the whole beat takes under a second." }
+    ] }
+]
+```
+
+The model itself is not in the topic: it is built into the data
 home's `cache/anatomy/` (gitignored) by `bin/learn anatomy fetch`, from BodyParts3D (CC BY 4.0), with
 what it lacks (the lymph nodes by region, the tonsils, the vagus nerves, the sympathetic trunks, the
 cranial nerves and the nerves of the trunk and limbs) from Z-Anatomy (CC BY-SA 4.0): read from its

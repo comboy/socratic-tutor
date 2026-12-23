@@ -110,15 +110,16 @@ deep parts of the brain" show it in one click.
 - `web/anatomy.js`: the catalogue, shared by server and page (no DOM): systems, organs (which
   BodyParts3D parts and which HuBMAP nodes make each, their names in a glossary, colours, how the
   approximate ones were made), which organs a topic covers,
-  and views (`VIEWS`, one per system, `resolveView` for a `body:` ref).
-- `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library). `web/index.js`: the
+  and views (`VIEWS`, one per system, `resolveView` for a `body:` ref), and a topic's animations
+  (views in steps, with a schematic change of an organ's size: `resolveAnim`, #261).
+- `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library; an organ scaled about its centre and a short glow, for animations). `web/index.js`: the
   browser hooks. `web/embed.js`: `![caption](body:<view>)` in a message, a card that opens the tab
   at the view (why not the 3D picture itself: its first comment). `web/i18n/pl.js`: its Polish words.
 
 ## Course data (in the topic's folder, not here)
 
 `topics/<slug>/anatomy.json`: links from organs to glossary terms and skills, the organs a
-maintenance run has reported, and the topic's lesson views. Kept by the maintenance run, never the
+maintenance run has reported, the topic's lesson views and its animations. Kept by the maintenance run, never the
 tutor (#248). Format: docs/formats.md, "anatomy.json".
 
 ## What it needs from the app

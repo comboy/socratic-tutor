@@ -15,7 +15,8 @@
 // by the maintenance run, never the tutor: docs/formats.md) adds links the names can't find:
 //   { "terms": { "<organ id>": ["term", …] }, "skills": { "<organ id>": ["2.5", …] },
 //     "seen": ["<organ id>", …],   (seen: the organs a run has already reported, `anatomy status --mark`)
-//     "views": [ … ] }             (the topic's own views, for its lessons: VIEWS below says what one is)
+//     "views": [ … ],              (the topic's own views, for its lessons: VIEWS below says what one is)
+//     "animations": [ … ] }        (views in steps, for a mechanism: ANIMATIONS below)
 
 export const SYSTEMS = [
   { id: 'heart', name: 'Heart and vessels', color: '#c0443a' },
@@ -206,7 +207,7 @@ export function linkProblems(links, glossary, skillExists) {
   const out = [];
   if (!links) return out;
   if (typeof links !== 'object' || Array.isArray(links)) return ['anatomy.json is not an object'];
-  for (const k of Object.keys(links)) if (!['terms', 'skills', 'seen', 'note', 'views'].includes(k)) out.push(`unknown key "${k}" (terms, skills, seen, views, note)`);
+  for (const k of Object.keys(links)) if (!['terms', 'skills', 'seen', 'note', 'views', 'animations'].includes(k)) out.push(`unknown key "${k}" (terms, skills, seen, views, animations, note)`);
   for (const [key, label] of [['terms', 'term'], ['skills', 'skill']]) {
     const m = links[key];
     if (m == null) continue;
@@ -221,7 +222,7 @@ export function linkProblems(links, glossary, skillExists) {
     }
   }
   if (links.seen != null && !Array.isArray(links.seen)) out.push('seen should be a list of organ ids');
-  return out.concat(viewProblems(links.views, skillExists));
+  return out.concat(viewProblems(links.views, skillExists), animProblems(links, skillExists));
 }
 
 // ---------------------------------------------------------------- views
@@ -327,6 +328,8 @@ const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);
 // with any of PARAMS after ? changing the view for this once.
 export function resolveView(ref, links) {
   const { id, params } = parseRef(ref), problems = [];
+  const anim = id ? animsOf(links).find(a => a.id === id) : null;
+  if (anim) return resolveAnim(anim, params, links);
   let base = id ? viewsOf(links).find(v => v.id === id) : null;
   if (!base && id && organById(id)) {
     const o = organById(id);
@@ -356,6 +359,104 @@ function viewFrom(spec, problems = []) {
     show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null,
     body: BODIES.includes(body) ? body : null, sex: sexes.size === 1 ? [...sexes][0] : null };
 }
+// ---------------------------------------------------------------- animations
+// An animation: a view in steps, for a mechanism (the learner, decision 13 on #256: "doing some
+// animations showing that mechanics on it should also be pretty doable"; feedback #261). Played
+// in the Body tab with numbered steps like a prepared visual's (Back, Next, Play all, the step's
+// caption under its title), and named by a lesson as ![…](body:<id>?step=n). The meshes are real
+// anatomy and stay still; between steps the camera glides, the organs a step brings forward
+// light up, and an organ can be scaled about its own centre (`scale`), which is how a heart beat
+// is shown: a pump filling and squeezing, not a model of how the wall moves. An animation that
+// scales anything is marked schematic wherever it is shown, so no one takes it for measurements.
+//   { id, name, note?, skills?, view?: '<a view's id>' (what step 1 starts from),
+//     any of PARAMS (the start for every step, over `view`),
+//     steps: [ { title, text?, any of PARAMS, scale?: { '<organ id>': 0.5…1.5 | [0.5…1.5, side] }, dur?: seconds } ] }
+// A side (one of CUTS: 'top', 'bottom', 'front', …) scales the organ about the middle of that face of
+// its box instead of its centre, so it stays joined there: the ventricles about their top stay on
+// the valves and the atria, as the real ones do, where about their centre they part from them.
+// A step says only what changes: a key it doesn't name is as in the step before (`scale` too, as a
+// whole: `"scale": {}` puts every organ back to its size). `dur`: how long the glide into it takes
+// (default 0.9 s). Kept in a topic's anatomy.json "animations", by the maintenance run.
+const STEP_KEYS = ['title', 'text', 'scale', 'dur', ...PARAMS];
+const ANIM_KEYS = ['id', 'name', 'note', 'skills', 'view', 'steps', ...PARAMS];
+export const SCALE_MIN = 0.5, SCALE_MAX = 1.5;
+export const animsOf = links => (Array.isArray(links?.animations) ? links.animations.filter(a => a && typeof a === 'object' && a.id && Array.isArray(a.steps) && a.steps.length) : []);
+const pick = (o, keys) => Object.fromEntries(keys.filter(k => o && o[k] != null).map(k => [k, o[k]]));
+// an animation, at the step params.step (1-based; default 1) -> { view, problems }: the step's view,
+// with view.anim: { id, name, step (0-based), steps: [{ title, text, view, scale, dur }], schematic }
+function resolveAnim(a, params, links) {
+  const problems = [], seen = new Set(), note = p => { if (!seen.has(p.why)) { seen.add(p.why); problems.push(p); } };
+  for (const k of Object.keys(params)) if (k !== 'step' && !PARAMS.includes(k)) note({ why: `unknown parameter "${k}" (step, ${PARAMS.join(', ')})`, error: false });
+  const base = a.view ? viewsOf(links).find(v => v.id === a.view) : null;
+  if (a.view && !base) note({ why: `animation ${a.id}: no view "${a.view}" to start from`, error: false });
+  let acc = { ...pick(base, PARAMS), ...pick(a, PARAMS) }, scale = {};
+  const once = pick(params, PARAMS);
+  const steps = a.steps.map(s => {
+    s = s && typeof s === 'object' ? s : {};
+    acc = { ...acc, ...pick(s, PARAMS) };
+    if (s.scale !== undefined) scale = s.scale && typeof s.scale === 'object' ? s.scale : {};
+    const probs = [];
+    const view = viewFrom({ ...acc, ...once, id: a.id, name: a.name, note: a.note, skills: a.skills, own: true }, probs);
+    probs.forEach(note);
+    const sc = {};
+    for (const [id, x] of Object.entries(scale)) {
+      const [f, at] = Array.isArray(x) ? x : [x, null], n = Number(f);
+      if (Number.isFinite(n)) for (const o of expand([id]).ids) sc[o] = { f: Math.min(SCALE_MAX, Math.max(SCALE_MIN, n)), at: CUTS.includes(at) ? at : null };
+    }
+    const dur = Number(s.dur);
+    return { title: String(s.title || ''), text: String(s.text || ''), view, scale: sc, dur: Number.isFinite(dur) && dur >= 0 ? Math.min(dur, 10) : 0.9 };
+  });
+  let step = 0;
+  if (params.step != null && params.step !== '') {
+    const n = Math.round(Number(params.step));
+    if (!Number.isFinite(n) || n < 1 || n > steps.length) note({ why: `step: "${params.step}" is not a step of ${a.id} (1 to ${steps.length})`, error: false });
+    else step = n - 1;
+  }
+  const schematic = steps.some(s => Object.keys(s.scale).length);
+  const view = { ...steps[step].view, anim: { id: a.id, name: String(a.name || ''), note: String(a.note || ''), step, steps, schematic } };
+  return { view, problems };
+}
+// a topic's own animations (anatomy.json "animations"), for linkProblems
+function animProblems(links, skillExists) {
+  const anims = links.animations, out = [];
+  if (anims == null) return out;
+  if (!Array.isArray(anims)) return ['animations should be a list of { "id", "name", "steps": [ … ] }'];
+  const ids = new Set(), viewIds = new Set(viewsOf(links).map(v => v.id));
+  for (const [i, a] of anims.entries()) {
+    if (!a || typeof a !== 'object' || Array.isArray(a)) { out.push(`animations[${i}] is not an object`); continue; }
+    const at = `animations.${a.id || '[' + i + ']'}`;
+    if (!a.id || !/^[a-z0-9][a-z0-9-]*$/.test(String(a.id))) out.push(`${at}: an id of lowercase letters, digits and dashes is needed (it is how a lesson names it: body:<id>?step=1)`);
+    else if (ids.has(a.id)) out.push(`${at}: the id is used twice`);
+    else if (viewIds.has(a.id) || organById(a.id)) out.push(`${at}: the id is a view's or an organ's too (body:${a.id} would mean two things)`);
+    ids.add(a.id);
+    if (!a.name) out.push(`${at}: no name (what the learner reads on its button)`);
+    for (const k of Object.keys(a)) if (!ANIM_KEYS.includes(k)) out.push(`${at}: unknown key "${k}" (${ANIM_KEYS.join(', ')})`);
+    if (a.view != null && !viewIds.has(a.view)) out.push(`${at}: no view "${a.view}" to start from (bin/learn anatomy views)`);
+    if (!Array.isArray(a.steps) || !a.steps.length) { out.push(`${at}: steps should be a non-empty list of { "title", … }`); continue; }
+    for (const [k, s] of a.steps.entries()) {
+      const sat = `${at}.steps[${k + 1}]`;
+      if (!s || typeof s !== 'object' || Array.isArray(s)) { out.push(`${sat} is not an object`); continue; }
+      if (!s.title) out.push(`${sat}: no title (the step's name over its caption)`);
+      for (const key of Object.keys(s)) if (!STEP_KEYS.includes(key)) out.push(`${sat}: unknown key "${key}" (${STEP_KEYS.join(', ')})`);
+      if (s.scale != null) {
+        if (typeof s.scale !== 'object' || Array.isArray(s.scale)) out.push(`${sat}: scale should be { "<organ id>": factor }`);
+        else for (const [id, f] of Object.entries(s.scale)) {
+          if (!expand([id]).ids.length) out.push(`${sat}: scale: no organ or system "${id}"`);
+          const [n, side] = Array.isArray(f) && f.length === 2 ? f : [f, null];
+          if (typeof n !== 'number' || n < SCALE_MIN || n > SCALE_MAX) out.push(`${sat}: scale.${id}: ${JSON.stringify(f)} is not a number from ${SCALE_MIN} to ${SCALE_MAX}, or [number, side] (a schematic change of size, kept small enough to read against the real shape)`);
+          else if (side != null && !CUTS.includes(side)) out.push(`${sat}: scale.${id}: "${side}" is not one of ${CUTS.join(', ')} (the side it stays fixed at)`);
+        }
+      }
+      if (s.dur != null && !(typeof s.dur === 'number' && s.dur >= 0 && s.dur <= 10)) out.push(`${sat}: dur should be seconds, 0 to 10`);
+    }
+    const r = resolveAnim(a, {}, links);
+    for (const p of r.problems) if (!/^animation [^:]+: no view/.test(p.why)) out.push(`${at}: ${p.why}`);   // (a missing view is said above)
+    r.view.anim.steps.forEach((s, k) => { if (!s.view.show.length) out.push(`${at}.steps[${k + 1}]: shows no organ`); });
+    if (skillExists) for (const sk of idList(a.skills)) if (!skillExists(sk)) out.push(`${at}: no skill ${sk} in the tree`);
+  }
+  return out;
+}
+
 // a topic's own views (anatomy.json "views"), for linkProblems
 function viewProblems(views, skillExists) {
   const out = [];
