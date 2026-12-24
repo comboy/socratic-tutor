@@ -5021,6 +5021,19 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('signals: a learner line reads like a miss when something did not land, not when they think aloud before a right answer, wonder, speak of others, or quote the tutor', async () => {
+    const { missLine } = (await import(path.join(CODE, 'app/signals.js'))).default;
+    const m = (text, o = {}, e = {}) => missLine({ text, ...e }, o);
+    for (const x of ["I don't understand the second step", 'that is not clear to me', '"the left lever" - which one?', 'which drawing do you mean?', 'the gearbox was never explained', 'no clue what a flywheel is', 'I have zero understanding of this'])
+      assert(m(x), 'a miss: ' + x);
+    for (const x of ['how does a sorter know which one to drop?', 'the edges are not clearly drawn, is that on purpose?', 'the first builders did fine though they did not understand steel'])
+      assert(!m(x), 'not a miss: ' + x);
+    const open = 'no idea what alloys exist, but I would make the beam thicker';
+    assert(m(open) && !m(open, { right: true }), 'not knowing counts unless the answer was right');
+    assert(m('no idea what lever you mean', { right: true }) && m("I don't get it", { right: true }), "about the tutor's words, or said outright: always");
+    const quoted = "> I don't understand it: the beam carries the load";
+    assert(!m(quoted + '\n\nso is it the beam?', {}, { quote: 'x' }) && m(quoted + "\n\nstill unclear", {}, { quote: 'x' }), 'the passage they ask about is not their line');
+  });
   await test('two threads: post says when a thread is left with nothing for the learner to answer and nothing queued (#279), not while a question or a reply is due there', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-idle-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });

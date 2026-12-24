@@ -15,14 +15,30 @@ const S = require('./store');
 const { readingView, foldedSplit } = require('./reading');
 
 // A learner line that says something didn't land, or asks what a question pointed at.
+// (tightened 2026-12-24 by reading every hit in four topics' journals: "they did not understand" is
+// about others; "not clearly" is another word; "which one" is about the tutor's words where it opens a
+// clause ("which one?", '"the left lever" - which one?'), not inside a sentence, where it is
+// curiosity ("how does a sorter know which one to drop?"))
 const MISS = new RegExp([
-  String.raw`\b(?:don['’]?t|do not|didn['’]?t|did not|can['’]?t|cannot) (?:understand|get it|follow|see what)`,
-  String.raw`\bnot (?:clear|sure what you mean)`, String.raw`\bunclear\b`, String.raw`\bzero understanding\b`,
-  String.raw`\b(?:no|not a) (?:clue|idea what)\b`, String.raw`\b(?:you )?(?:did not|didn['’]?t|never) (?:tell|explain|mention|say)\b`,
+  String.raw`(?<!\b(?:they|he|she) )\b(?:don['’]?t|do not|didn['’]?t|did not|can['’]?t|cannot) (?:understand|get it|follow|see what)`,
+  String.raw`\bnot (?:clear\b|sure what you mean)`, String.raw`\bunclear\b`,
+  String.raw`\b(?:you )?(?:did not|didn['’]?t|never) (?:tell|explain|mention|say)\b`, String.raw`\b(?:never|not|wasn['’]?t) explained\b`,
   String.raw`\bi['’]?m (?:lost|confused)\b`, String.raw`\bconfus(?:ed|ing)\b`, String.raw`\bwhat do you mean\b`,
-  String.raw`\bwhich (?:one|ones|table|rule|two|of (?:the|them)|question|picture|drawing)\b[^?\n]{0,40}\?`,
+  String.raw`(?:^|[.,;:!?()"'“”–—-]\s*|\b(?:but|so|and|sorry|ok) )which (?:one|ones|table|rule|two|of (?:the|them)|question|picture|drawing)\b[^?\n]{0,40}\?`,
   String.raw`\brepeat the question\b`, String.raw`\bfull context\b`, String.raw`\blost me\b`,
 ].join('|'), 'i');
+// Not knowing, said in passing. Before a right answer it is thinking aloud on an open problem ("no idea
+// what alloys exist, but …"), not a lesson that didn't land, so it counts only when the answer
+// wasn't graded right; about the tutor's own words it always counts.
+const NOT_KNOWING = /\b(?:no|not a) (?:clue|idea what)\b|\bzero understanding\b/i;
+const TUTORS_WORDS = /\b(?:no|not a) (?:clue|idea) what (?:\S+ ){0,4}(?:you|we)(?: are|['’]re)? (?:mean|meant|talking|asking|saying)\b/i;
+// The line of a learner's message that reads like a miss, or null. right: its answer was graded right
+function missLine(e, { right = false } = {}) {
+  let lines = String(e.text || '').split('\n');
+  // (a question about a passage begins with the passage: the tutor's words, or a quote of theirs already counted)
+  if (e.quote) { const i = lines.findIndex(l => !/^\s*>/.test(l)); lines = i < 0 ? [] : lines.slice(i); }
+  return lines.find(l => MISS.test(l) || TUTORS_WORDS.test(l) || (!right && NOT_KNOWING.test(l))) ?? null;
+}
 
 const count = text => (readingView(text, { fold: true }).replace(/^\s*\[(?:drawing|picture|viz|visual)[^\n]*$/gim, '').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
 // the words a reply shows unfolded; foldedWords: the words in its folded parts
@@ -106,9 +122,9 @@ function topicSignals(slug, since = 0) {
   const after = lesson.filter(e => Date.parse(e.ts) >= since);
   const learner = after.filter(e => e.role === 'user' && ['answer', 'ask'].includes(e.kind));
   const tutor = after.filter(e => e.role === 'tutor' && e.kind === 'message');
-  const misses = [];
+  const misses = [], right = new Set(J.filter(e => e.kind === 'grade' && e.verdict === 'correct').map(e => e.target));
   for (const u of learner) {
-    const line = String(u.text || '').split('\n').find(l => MISS.test(l));
+    const line = missLine(u, { right: right.has(u.id) });
     if (!line) continue;
     const i = lesson.indexOf(u);
     const to = (u.replyTo && byId.get(u.replyTo)) || lesson.slice(0, i).reverse().find(e => e.role === 'tutor' && e.kind === 'message' && S.trackOf(e) === S.trackOf(u));
@@ -170,4 +186,4 @@ function cli(argv, { flags, topicOf }) {
   }
 }
 
-module.exports = { topicSignals, snapshotLines, cli, MISS, words, foldedWords, closedQuestions, ungradedNudge };
+module.exports = { topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge };
