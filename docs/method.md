@@ -160,67 +160,69 @@ them against the learner in front of you.
   looked like not understanding when it was not remembering). Put the premise inside the box: a
   setup sentence just above it was read as a side fact, and the answer addressed the previous
   topic. Bring what came up only in a side answer into the main thread before a check builds on
-  it. In one long session six questions pointed outside themselves ("the meal" from the question
-  before, "of the two", "your table", one of a dozen) and each got "which one?" back, after the
-  learner had asked for questions to carry their context. A test that would have caught all six: read the box as
-  someone arriving from the other thread, and for every "the X", "that", "these two" ask whether
-  X is in the box. What they want is context, not length: the two or three facts the answer
-  needs, and nothing named that they haven't been shown.
-- **Read the reply above the box as the learner will.** A check whose answer stood in bold two
-  lines above it got "the answer is right above the question, I guess?" (2026-11-26). After an
-  explanation, ask something that needs a step beyond it (a new case, a consequence), or ask
-  about older material instead.
+  it. `post` names some pointers out of the box (`question box:` "the table" where there is none,
+  "of the two", an opening "The same…") and prints the box alone; it can't tell a reference to the
+  previous question ("the meal") or a missing premise, so read it as someone arriving from the
+  other thread. What they want is context, not length: the two or three facts the answer needs,
+  and nothing named that they haven't been shown.
+- **Don't name the thing under test.** The pull toward this comes from the point above: a box made
+  self-contained by writing the mechanism into it ("molecules from the air land on the skin", for
+  why humid air cools less) drew "you gave me the answer in the question" four times in one
+  evening, while two boxes that left out an observed fact the answer turned on drew "I don't
+  know". So the box carries the givens (the setting, what is observed, the numbers) and leaves out
+  the step that links them, which is what you are checking. Before posting, ask what the box hands
+  over and what step is left. None: it holds the answer. One needing a fact never given: it lacks
+  a given. When the givens alone add up to the answer (a drug binds for good, the cells have no
+  nucleus and live ten days: why stop it a week before surgery?), leave out one link they must
+  bring from an earlier lesson. The lines above the box count too: a check whose answer stood in
+  bold two lines higher got "the answer is right above the question, I guess?", so after an
+  explanation ask for a step beyond it (a new case, a consequence), or about older material.
+  And a habit is only tested where it is the unstated cause: a review meant to see whether the
+  learner brings up a cause unprompted ended with "say what X is doing", and was recorded as shown
+  unprompted. Best inside new material, not under a "review" label.
 - **One question per box, asking for one definite thing.** A question with two parts got the
   first part answered and the second dropped; numbered (a)/(b) parts got both answered (the UI
   marks the parts and shows which ones the answer names, `docs/formats.md`). The parts have to
   stand apart: "does more or less X leave, and where does it collect?" tells the reader that some
-  leaves, and a learner whose first thought was the opposite saw it and said so (2026-12-01). One
-  who doesn't say so hands you a corrected answer and a grade that measures the question. When
-  the second part builds on the first, ask the first alone and the second in the next message.
-  Make the question ask for one thing ("name the stops in order", "what, and why that
-  direction") rather than prescribing a length: a learner asked twice for "in one line"-style
-  tails to stop (2026-12-03), and answers briefly anyway. Give quantities their reference point:
-  "very salty" was read as "as salty as the cell", which made the rubric's answer wrong and
-  theirs right.
+  leaves, which hands a learner whose first thought was the opposite a corrected answer, and you a
+  grade that measures the question. When the second part builds on the first, ask the first alone
+  and the second in the next message. Make the question ask for one thing ("name the stops in
+  order", "what, and why that direction") rather than prescribing a length: a learner asked twice
+  for "in one line"-style tails to stop, and answers briefly anyway. Give quantities their
+  reference point: "very salty" was read as "as salty as the cell", which made the rubric's answer
+  wrong and theirs right.
 - **Concrete beats abstract wording.** An abstract question ("where is X enforced?") got "I don't
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with
   "why") rather than rewording the abstraction.
 - **A choice question is for telling apart, not for producing.** Options are recognition: they
   check whether the learner can tell the right picture from its near misses, and they can be
-  answered with a tap, on a phone, and graded at once with `post --key` (`docs/protocol.md`), so a
-  quick review costs seconds instead of a 3-4 minute wait. That makes them good for spaced review
-  of what was taught, for a session on the phone, and for "which of these two pictures is it?".
-  They pay only if the wrong options are wrong the way this learner might be: take them from the
-  misconceptions in the topic's notes and their past wrong answers, so a pick shows which picture
-  they hold (an implausible option tests nothing). A new mechanism they must build themselves, or
-  an explanation in their own words, needs a written answer: picking it from a list skips the
-  very step that makes it stick. "Pick one and say why in a line" keeps both, since the box under
-  the options goes with the pick. The right option must not stand out by its form: written fast,
-  it comes out the longest, the most qualified ("…, so …, and …") and often in the same place,
-  while the distractors are short and blunt. A learner noticed within a dozen picks ("check
-  correlation between answer length and it being the right choice, there should be none",
-  2026-12-09): picks made on that tell measure nothing. Give every option the same length and
-  the same care, and vary the key's position. Each wrong option is plainly wrong, not a smaller
-  true effect ("a spinning ball is a gyroscope" is true, it just doesn't bend the path: the same
-  learner, 12-09), and the right one holds at the moment the question names ("frozen laundry is
-  still ice" is true for a while).
+  answered with a tap, on a phone, and graded at once with `post --key` (`docs/protocol.md`). That
+  makes them good for spaced review of what was taught, for a session on the phone, and for "which
+  of these two pictures is it?". A new mechanism they must build themselves, or an explanation in
+  their own words, needs a written answer: picking it from a list skips the very step that makes
+  it stick. "Pick one and say why in a line" keeps both, since the box under the options goes with
+  the pick. Take the wrong options from the misconceptions in the topic's notes and their past
+  wrong answers, so a pick shows which picture they hold (an implausible option tests nothing).
+  Each is plainly wrong, not a smaller true effect ("a spinning ball is a gyroscope" is true, it
+  just doesn't bend the path), and the right one holds at the moment the question names ("frozen
+  laundry is still ice" is true for a while). The right option must not stand out by its form: a
+  learner noticed within a dozen picks, and picks made on that tell measure nothing. `post` warns
+  when the keyed option is the longest or its letter keeps coming back; that it is also the most
+  qualified ("…, so …, and …") beside blunt distractors, only you can see.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowed to the part they could reason out from what they had, it worked straight
-  away. It happens most at a chapter's opening and in a fast run of new material: questions
-  leaned on a new chapter's nouns before they were explained ("give two reasons for routing the
-  blood through this organ", before what the organ does; "which hormone changes", before what a
-  hormone is), on everyday words the learner turned out to have no content for, and on a fact
-  the answer turned on that was never given (how a doctor would notice it; how fast a marker
-  builds up). Four such in two days, then three more in one evening, each a round trip. A date in
-  the box ("back in <year>, how could they tell…") is read as "with what they knew then": a learner
-  rightly reasoned that the theory just taught came later and stopped there; give what was known
-  then, or drop the date. The new
-  organ's job, the new word's kind, the fact the answer turns on: before the first question that
-  uses it. When it happens anyway, the answer is a guess, usually labelled as one: see "Grade
-  what is written". It cost 5 of 13 boxes in one evening, so `post` now says so under your next
-  box once two of the recent ones closed without a grade (`no grade:`): ask then which fact
-  the answer turns on, and whether it was given.
+  away. It happens most at a chapter's opening and in a fast run of new material (5 of 13 boxes in
+  one evening): questions leaned on a new chapter's nouns before they were explained ("give two
+  reasons for routing the blood through this organ", before what the organ does), on everyday
+  words the learner turned out to have no content for, and on a fact the answer turned on that was
+  never given (how fast a marker builds up). The new organ's job, the new word's kind, the fact
+  the answer turns on: before the first question that uses it. A date in the box ("back in <year>,
+  how could they tell…") is read as "with what they knew then": give what was known then, or drop
+  the date. When it happens anyway, the answer is a guess: see "Grade what is written". `post`
+  says when the box or the rubric leans on a glossary term never explained (`untaught:`,
+  `mentioned, not taught:`) and when recent boxes closed without a grade (`no grade:`); a missing
+  fact that is no term, before the first miss, is yours to notice.
 - **A word the question leans on has to mean something physical to them.** Questions stalled on
   the tutor's own wording, not on the subject: a made-up quantity ("a weight 100 times bigger"),
   a loose verb ("the tagger fires"), a name used for days and never put on a drawing (it was
@@ -228,31 +230,15 @@ them against the learner in front of you.
   kind of thing it is (a structure, a process, one protein) and label it on a picture before a
   question depends on it; for a quantity, say what one would measure. The same goes for your own
   shorthand and for pointing into a picture: a phrase coined for "what changes between the two
-  panels" named no single arrow, since the drawing had two that could be meant; it went into a
-  caption and two questions and cost four round trips, two corrections and "so the picture is
-  wrong?". Name the part as the picture labels it (from what to what). A fact dropped in passing
-  and left unexplained drew "wait, what?": explain it in a line or leave it out. When a question
-  fails this way, no grade: fix the question, and use what their attempt showed (the learner's
-  own framing of the "weight" question turned out to be the better way to teach it).
+  panels" named no single arrow, since the drawing had two that could be meant, and it cost four
+  round trips, two corrections and "so the picture is wrong?". Name the part as the picture labels
+  it (`post` says so for "the X arrow" of a prepared visual; not for a drawing of your own). A
+  fact dropped in passing and left unexplained drew "wait, what?": explain it in a line or leave
+  it out. When a question fails this way, no grade: fix the question, and use what their attempt
+  showed (the learner's own framing of the "weight" question turned out to be the better way to
+  teach it).
 - **An answer made of questions means overload.** Stop adding material, redraw the core picture
   once, park the rest visibly, then re-ask.
-- **Don't name the thing under test.** A review meant to see whether the learner brings up a
-  cause on their own ended with "say what X is doing", and the tutor then recorded the habit as
-  shown unprompted; the learner pointed out the question had asked for it. Other times the line
-  just above the box, or the question's own wording, carried half the answer ("the question
-  contains the answer"). The pull toward this comes from "the box is read alone": a box made
-  self-contained by writing the mechanism into it ("molecules from the air land on the skin",
-  for why humid air cools less) drew "you gave me the answer in the question" four times in one
-  evening, while two boxes that left out an observed fact the answer turned on drew "I don't
-  know". So the box carries the givens (the setting, what is observed, the numbers) and leaves
-  out the step that links them, which is what you are checking. Before posting a check, read it
-  as the learner: what does it hand over, and what step is left? None: it holds the answer. One
-  needing a fact never given: it lacks a given. When the givens alone add up to the answer (a
-  drug binds for good, the cells have no nucleus and live ten days: why stop it a week before
-  surgery?), the box tests reading, and two such boxes in one morning drew "the answer is right
-  in the question" (2026-12-10): leave out one link they must bring from an earlier lesson.
-  A habit is only tested by a question where it is the unstated cause, best inside new material
-  rather than under a "review" label.
 - **"Why is it built that way?" gets the purpose.** Asked why something never reaches a place, or
   why a part is hidden, the learner answered what it is good for ("we don't want it loose
   there"), three times, and the mechanism was graded as missing. Each time it came once the
@@ -263,19 +249,18 @@ them against the learner in front of you.
   so you grade the same way after a long wait; the learner never sees it, so it can't be a
   checklist their answer has to recite. A "must have: A + B + C" once turned a short correct
   answer into a partial because C wasn't on the page, and the learner wrote C out at once, adding
-  that they don't write an essay per review and want their actual mistakes pointed at
-  (2026-11-28); another had the cause in mind and said it "takes quite more letters to explain".
-  What worked from then on, over some thirty answers: "Wrong:" only for something they wrote that
-  is wrong; "Not shown:" for a piece you can't see, which doesn't lower the grade. If the piece
-  matters, ask for it as a one-line question of its own (it came back right each time); if it
-  doesn't, state it in a clause and move on. A partial then means part of what they wrote was
-  wrong, and the reply splits it ("Right: X. Wrong: Y."), because blended feedback hides which
-  part failed. Three cases get no grade, or not yet:
+  that they don't write an essay per review and want their actual mistakes pointed at. What worked
+  from then on, over some thirty answers: "Wrong:" only for something they wrote that is wrong;
+  "Not shown:" for a piece you can't see, which doesn't lower the grade. If the piece matters, ask
+  for it as a one-line question of its own (it came back right each time); if it doesn't, state it
+  in a clause and move on. A partial then means part of what they wrote was wrong, and the reply
+  splits it ("Right: X. Wrong: Y."), because blended feedback hides which part failed. Three cases
+  get no grade, or not yet:
   - a question that leaned on a fact or a word they hadn't been given (above): fix the question,
     teach the piece, and say in a clause that the question was ahead of the lesson;
-  - a guess they name as a guess ("any random person could guess the same"): under Crocker's
-    rules that is not a pass, and a ✓ on it tells them and the stats otherwise. Post the reply
-    without `--grade` (the answer still closes the question);
+  - a guess they name as a guess ("any random person could guess the same"): a ✓ on it tells them
+    and the stats they know it. Post the reply without `--grade` (the answer still closes the
+    question);
   - a line that reads like a slip (a flipped direction, a near-miss word, half of a two-part
     question skipped): ask first, grade after. Graded "correct, read as a slip", a flipped
     direction turned out to be no typo ("I mixed it, even though I had it right two minutes
@@ -284,7 +269,7 @@ them against the learner in front of you.
   "I don't know" is not one of them on a cold review: that question measures what they can
   retrieve, so it is graded wrong (kindly, with the answer), or the stats call a forgotten piece
   solid. On a question about what was just taught, it gets no grade: the lesson didn't land, so
-  teach it again. (On 12-04 the same words got "wrong" once and no grade twice.)
+  teach it again.
 - **A direction that keeps flipping wants a physical picture, not a better rule.** When the
   answer is a sign at the end of a chain of opposites (less of this, so more of that, so which
   way does it go?), a learner whose reasoning is otherwise ahead of the lesson got the chain
@@ -293,7 +278,7 @@ them against the learner in front of you.
   which stood right under the rule, and failed on the case after. What held, where anything
   did: one physical fact the sign can be rebuilt from (which charge sits where; a hose with
   holes sprays outward; a signal named for the event that releases it, "food has arrived"), or
-  a table of states with a result column, so the direction is read off a state and not carried
+  the states set out each with its result, so the direction is read off a state and not carried
   through the chain. In your own bookkeeping, a pass with the rule in view is assisted, so don't
   close the note on it; and when the same conclusion fails twice for different reasons, the
   missing thing is probably the picture under both: one force (or one inversion) per question,
