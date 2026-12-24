@@ -104,7 +104,7 @@ function describe(v, { full = false } = {}) {
     out.push(`      check: ${!v.check ? 'never rendered (bin/learn visuals check ' + v.name + ')' : `${v.check.at.slice(0, 16).replace('T', ' ')}, ${v.check.problems} problem(s)${v.fresh ? '' : '; the file or the kit changed since: check again'}`}`);
     out.push(`      file: ${S.shown(v.file)}`);
   }
-  out.push(`      ${embed(v)}${v.steps.length ? `   (a still: ?step=N · stop early and ask what comes next: ?upto=N)` : ''}`);
+  out.push(`      ${embed(v)}${v.steps.length ? `   (opens on one moment: ?step=N)` : ''}`);
   return out.join('\n');
 }
 
