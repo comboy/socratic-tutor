@@ -130,8 +130,9 @@ substitute: silence means only that no phrase matched.
   contested finding), list the few claims the next questions will lean on and verify them first: a
   subagent with sources, while the learner is reading or in the other thread, or a chapter's set
   prepared ahead. When you carry a simplification into a new case, ask whether that case is where
-  it stops. Give a number that varies as a range with what sets it, one you computed with its sum
-  from known values, and say "contested" in a clause where it is. A wrong mechanism costs more
+  it stops. Numbers in side answers drifted too (a share flipped, a threshold a step high): give one
+  that varies as a range with what sets it, one you computed with its sum from known values, and
+  say "contested" in a clause where it is. A wrong mechanism costs more
   than a wrong digit, and one that reaches a rubric or a grade costs most.
 - **About something they might take, the effect is half the answer.** A learner who asked, while
   ill, what supplements and remedies do got a reading whose every trial figure matched its source;
@@ -200,9 +201,10 @@ them against the learner in front of you.
   Each is plainly wrong, not a smaller true effect ("a spinning ball is a gyroscope" is true, it
   just doesn't bend the path), and the right one holds at the moment the question names ("frozen
   laundry is still ice" is true for a while). The right option must not stand out by its form: a
-  learner noticed within a dozen picks, and picks made on that tell measure nothing. `post` warns
-  when the keyed option is the longest or its letter keeps coming back; that it is also the most
-  qualified ("…, so …, and …") beside blunt distractors, only you can see.
+  learner noticed within a dozen picks, and picks made on that tell measure nothing. Give every
+  option the same length and care, and vary the key's place. `post` warns when the keyed option is
+  the longest or its letter keeps coming back; that it is also the most qualified ("…, so …, and
+  …") beside blunt distractors, only you can see.
 - **Ask only for what can be deduced.** A question that needed a mechanism not yet taught got
   "no idea"; narrowed to the part they could reason out from what they had, it worked straight
   away. It happens most at a chapter's opening and in a fast run of new material (5 of 13 boxes in
