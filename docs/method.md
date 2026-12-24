@@ -661,36 +661,30 @@ reviewer can judge the experiment; `bin/learn latency` shows how often the wait 
 
 ## Teaching to the phone
 
-The learner also uses the app on a phone (2026-12-07, #185): "not a replacement for the main one",
-"mostly reviews is where it's gonna be useful, understanding new stuff requires focus", some
-reading, and "it could teach … non-crucial things, not ones that future understanding will need
-to be based on". And: "I can wait if [you] need to prepare something." A phone is read in pieces,
-with half an eye, on a small keyboard; what you send there should still pay off read that way.
+The learner also uses the app on a phone: "not a replacement for the main one", "mostly reviews is
+where it's gonna be useful, understanding new stuff requires focus", some reading, and "it could
+teach … non-crucial things, not ones that future understanding will need to be based on". A phone
+is read in pieces, with half an eye, on a small keyboard; what you send there should still pay off
+read that way.
 
-How you know: `wait` prints `── THE LEARNER IS ON THE PHONE ──` above every message sent from one
-(`via=phone` in its header), and `── BACK AT THE COMPUTER ──` on the first one from the desk after;
-`resume` says it when their last message, within six hours, came from the phone. Opening the
-app there can come first, as `── THE LEARNER OPENED THE APP ON THE PHONE ──` with nothing to
-answer: the moment to have a few due reviews ready before they ask (queued in b if b is open; if
-it isn't, prepared and posted once the phone asks, since opening b unasked puts a second thread on
-their desk). The app keeps
-the phone apart from the desk: it shows thread b alone (where the review queue lives) and never
-takes them to a after a send, so a's lesson and its open question wait for the desk. When nothing
-waits in b, two buttons ask you for `phone: review questions …` or `phone: something to read …`.
-With one thread open, that ask arrives in a: open b for the phone (`track open "<a's title>" "On
-the phone"`), answer in b, and leave a's question as it is.
+`wait` and `resume` say when they are on the phone, when they have only opened the app there, and
+when they are back at the desk (`docs/protocol.md`, "From the phone"). The app keeps the phone
+apart from the desk: it shows thread b alone (where the review queue lives) and never takes them
+to a after a send, so a's lesson and its open question wait for the desk. When nothing waits in b,
+two buttons ask you for `phone: review questions …` or `phone: something to read …`. With one
+thread open, that ask arrives in a: open b for the phone (`track open "<a's title>" "On the
+phone"`), answer in b, and leave a's question as it is. Don't open b before they ask: that puts a
+second thread on their desk.
 
 - **Reviews first:** the due review notes, and what was checked only on the day it was taught
   (above, "Where the review questions come from"), never an idea already shown ("Once shown, it's
-  known"). A batch of three to five, queued in b with
-  `post --queue`, so the next is there the moment one is answered; each self-contained, short to
-  read and to answer with a thumb (a question with choices to tap, where the app offers one,
-  costs less than typing). Grade in a line or two. Vary the kind across a batch (a prediction, a
-  number to estimate, a design problem, a picture to read, a case to explain): two "X does
-  nothing, why?" boxes in a row on neighbouring ideas read as the same question in a new coat,
-  and drew "try to be more creative than repeating the same questions" (2026-12-23), an hour
-  after a true repeat. The design problem across chapters that came next was answered with
-  relish.
+  known"). A batch of three to five, queued in b with `post --queue`, so the next is there the
+  moment one is answered; each self-contained, short to read and to answer with a thumb (a choice
+  to tap costs less than typing). Grade in a line or two. Vary the kind across a batch (a
+  prediction, a number to estimate, a design problem, a picture to read, a case to explain): two
+  "X does nothing, why?" boxes in a row on neighbouring ideas read as the same question in a new
+  coat, and drew "try to be more creative than repeating the same questions". The design problem
+  across chapters that came next was answered with relish.
 - **Reading:** a wiki page they have earned (link it), or a short piece off the main line (where
   it came from, where it is used, a neighbouring fact): something they enjoy and keep, not a step
   later lessons stand on, since half-attention is what it gets. One light question at the end at
