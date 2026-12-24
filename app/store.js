@@ -983,6 +983,19 @@ function setLevelUnlocked(slug, skillId, level, reason) {
   saveTopicMeta(slug, meta);
   return appendJournal(slug, [{ role: 'tutor', kind: 'level', skill: String(skillId), from, to: s.level, reason: reason || '' }])[0];
 }
+// Lines of a skill's `unknown` list (what it hasn't covered yet) that the lessons have taught since,
+// by their numbers as printed (from 1): taken off. All or nothing: a wrong number changes nothing.
+function coverUnknown(slug, skillId, nums) {
+  return withLock(path.join(topicDir(slug), 'topic.json'), () => {
+    const meta = loadTopicMeta(slug), s = findSkill(meta, skillId), u = s?.unknown || [];
+    const idx = new Set(nums.map(n => Number(n) - 1));
+    for (const i of idx) if (!Number.isInteger(i) || !u[i]) throw new Error(`skill ${skillId} has ${u.length} uncovered line(s): give their numbers, 1 to ${u.length}`);
+    const gone = u.filter((_, i) => idx.has(i)), left = u.filter((_, i) => !idx.has(i));
+    s.unknown = left;
+    saveTopicMeta(slug, meta);
+    return { gone, left };
+  });
+}
 
 // ---------- choice questions (web/js/choice.js) ----------
 const CHOICE = require('../web/js/choice.js');
@@ -1077,7 +1090,7 @@ module.exports = {
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
-  walkSkills, findSkill, focusDrift, focusDriftLine, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
+  walkSkills, findSkill, focusDrift, focusDriftLine, coverUnknown, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, notesCorrected, isPutRight, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath,

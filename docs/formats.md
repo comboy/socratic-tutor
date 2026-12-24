@@ -395,7 +395,8 @@ Optional per-skill fields (all rendered as markdown, so `msg:` links work everyw
   the skill's wiki page. Update it when you teach something new in that skill.
 - `misconceptions`: list of short strings, i.e. confusions seen and whether they were resolved.
 - `unknown`: list of short strings, i.e. what's in this skill that hasn't been covered yet
-  (shown as fog on the skill page).
+  (shown as fog on the skill page). `bin/learn covered <skill>` lists them numbered, and with
+  numbers takes off what a lesson has taught since; `level` shows them when a level rises.
 
 ### Skill dependencies: `needs` and `foundations` (topic.json)
 

@@ -174,6 +174,7 @@ bin/learn question reopen [t] <id> [--note "why"]     the learner's "answer" was
                                          question back: it reads as a message of theirs from then on, the question it closed is
                                          open again, and your reply to it, if the app was holding it, is shown now
 bin/learn level [t] <skill> <0-5> "reason"
+bin/learn covered [t] <skill> [n,n…]     what the skill's page still calls uncovered (its "unknown" list); with numbers, those were taught: off the list
 bin/learn focus [t] <skill>              set the current focus
 bin/learn round [t] [to <level> | next | off]   rounds: the topic in passes, every skill to a level, then deeper
                                          (docs/protocol.md "Rounds"); no argument: how far the current one is
@@ -1460,6 +1461,18 @@ commands.grade = async () => {
 };
 
 // ---------------------------------------------------------------- state commands
+const uncoveredLines = (topic, skill, u) => `${topic} ${skill}: listed as not covered yet. If a lesson has taught one since: \`bin/learn covered ${topic} ${skill} <numbers>\`\n` + u.map((x, i) => `  ${i + 1}. ${x}`).join('\n');
+commands.covered = async () => {
+  const f = flags(argv, {});
+  const topic = topicOf(f, true);
+  const [skill, ...ns] = f._;
+  const s = skill && S.findSkill(S.loadTopicMeta(topic), skill);
+  if (!s) die(skill ? `no skill ${skill} in ${topic}` : 'usage: covered [topic] <skill> [numbers of the lines that were taught]');
+  const nums = ns.flatMap(x => x.split(',')).filter(Boolean);
+  if (!nums.length) return console.log((s.unknown || []).length ? uncoveredLines(topic, skill, s.unknown) : `${topic} ${skill}: nothing listed as uncovered`);
+  const { gone, left } = S.coverUnknown(topic, skill, nums);
+  console.log(`${topic} ${skill}: covered, off the list: ${gone.join(' · ')}` + (left.length ? '\n' + uncoveredLines(topic, skill, left) : ''));
+};
 commands.level = async () => {
   const f = flags(argv, {});
   const topic = topicOf(f, true);
@@ -1475,6 +1488,9 @@ commands.level = async () => {
   const e = await viaServer('POST', '/api/level', { topic, skill, level: Number(lvl), reason: reason.join(' ') }, () => S.setLevel(topic, skill, lvl, reason.join(' ')));
   console.log(`${topic} ${skill}: ${e.from} → ${e.to}`);
   nowReady();
+  // and to notice what the lessons have covered since: nothing else takes a line off `unknown`, and
+  // half of them were stale after a month, so fresh tutors were told taught things were new (2026-12-24)
+  if (Number(e.to) > Number(e.from)) { const u = S.findSkill(S.loadTopicMeta(topic), skill)?.unknown || []; if (u.length) console.log(uncoveredLines(topic, skill, u)); }
   // a rise is a natural moment to notice the focus was left behind (app/store.js focusDrift)
   if (Number(e.to) > Number(e.from)) try { const dl = S.focusDriftLine(S.loadTopicMeta(topic), S.readJournal(topic)); if (dl) console.log('note: ' + dl); } catch {}
   // the level that completes a round is the moment to say so (web/js/rounds.js)

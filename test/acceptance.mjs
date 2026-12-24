@@ -4053,6 +4053,20 @@ async function main() {
       assert(!/fog, line 9/.test(out), 'one word in common ("casing") is not enough:\n' + out);
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
+  await test('a level that rises shows what the skill still lists as uncovered; covered takes taught lines off by number, all or nothing', async () => {
+    const file = path.join(HOME, 'topics/cells/topic.json'), was = fs.readFileSync(file, 'utf8');
+    const T = JSON.parse(was), find = ss => { for (const s of ss || []) { if (String(s.id) === '3.2') return s; const x = find(s.children); if (x) return x; } };
+    const sk = find(T.skills); sk.level = 0; sk.unknown = ['first thing', 'second thing', 'third thing'];
+    fs.writeFileSync(file, JSON.stringify(T, null, 2));
+    try {
+      assert(/3\.2: listed as not covered yet[^\n]*covered cells 3\.2[^\n]*\n  1\. first thing\n  2\. second thing/.test(learn('level', 'cells', '3.2', '1', 'covered test')), 'a rise lists them');
+      let refused = false; try { learn('covered', 'cells', '3.2', '1,9'); } catch { refused = true; }
+      const now = () => find(JSON.parse(fs.readFileSync(file, 'utf8')).skills).unknown.join();
+      assert(refused && now() === 'first thing,second thing,third thing', 'a wrong number changed the list: ' + now());
+      assert(/covered, off the list: first thing · third thing\n[^\n]*\n  1\. second thing/.test(learn('covered', 'cells', '3.2', '1,3')) && now() === 'second thing', now());
+      assert(!/not covered yet/.test(learn('level', 'cells', '3.2', '0', 'covered test done')), 'a level going down lists nothing');
+    } finally { fs.writeFileSync(file, was); }
+  });
   await test('the cheat sheet\'s state: resume and bin/learn wiki say when it last changed; a skill that rises after that makes it BEHIND, said by level too', async () => {
     const file = path.join(HOME, 'topics/cells/cheatsheet.md'), was = fs.readFileSync(file, 'utf8'), old = new Date('2020-01-02T00:00:00Z');
     assert(/^Cheat sheet: empty/m.test(learn('wiki', 'cells')), 'an empty sheet (a title only) is said to be empty');
@@ -5606,6 +5620,7 @@ async function main() {
         assert(lum(pr.body) > 250 && lum(pr.sheetBg) > 250 && lum(pr.fg) < 80 && lum(pr.vizFg) < 80 && lum(pr.label) < 110, `${theme} theme does not print dark on white: ` + JSON.stringify(pr));
         assert(pr.sheetW > pr.winW - 4 && pr.bodyOverflow === 'visible' && pr.docH > pr.winH * 1.5, 'the page is not laid out as a document at full width: ' + JSON.stringify(pr));
         assert(pr.unfolded, 'folded text is not printed');
+        assert(await page.eval(`(() => { const n = document.querySelector('.sheet .visual-note'); const d = document.createElement('details'); d.innerHTML = '<summary>What else</summary><p>small print</p>'; n.append(d); window.dispatchEvent(new Event('beforeprint')); const open = d.open; d.remove(); return !open; })()`), 'the rest of a drawing\'s note stays folded on paper');
         assert(pr.step === '2 / 3' && pr.title && pr.legend && pr.note && /gate lets it pass/.test(pr.cap) && pr.caps === 1, 'the visual prints at its step, with title, legend, caption and note: ' + JSON.stringify(pr));
         assert(lum(pr.refBg) > 250 && pr.refPad === '0px', 'a link still prints as a button: ' + JSON.stringify(pr));
         assert(pr.table === 'avoid' && pr.vizBreak === 'avoid' && pr.callout === 'avoid' && pr.h2 === 'avoid' && pr.key === 'exact', 'page breaks and colours: ' + JSON.stringify(pr));
