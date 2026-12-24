@@ -6827,7 +6827,7 @@ async function main() {
       learn('term', 'set', 'demo', 'softmax', '--hook', '');
       assert(fs.readFileSync(gp, 'utf8') === was, 'an empty value takes the line out');
       learn('term', 'set', 'demo', 'softmax', '--hook', 'the biggest, softly');
-      assert(/^hook: the biggest, softly$/m.test(learn('term', 'show', 'demo', 'softmax')) && /^demo: ok$/m.test(learn('check', 'demo')), 'term show, check');
+      assert(/^hook: the biggest, softly$/m.test(learn('term', 'show', 'demo', 'softmax')) && /^demo: ok\b/m.test(learn('check', 'demo')) && !/"softmax"/.test(learn('check', 'demo')), 'term show, check');
       const G = (await api('/api/topic/demo')).glossary;
       const groups = byRoots(G).map(x => `${x.kind}:${x.part || ''}:${x.meaning || ''}:${x.terms.map(t => t.term)}`);
       assert(groups.length === 2 && /^root:-?meter:measure:/.test(groups[0]) && groups[1] === 'hook:::softmax', JSON.stringify(groups));
