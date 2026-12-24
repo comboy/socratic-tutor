@@ -68,7 +68,7 @@ function registerListener(sessionId) {
   // Metering is optional. A missing transcript must never stop the listener.
   try {
     const session = readSession();
-    if (sessionId && session?.id === sessionId && session.agent === 'codex') require('./agent').sessionAgent(session).bindThread?.(session);
+    if (sessionId && session?.id === sessionId && session.agent) require('./agent').sessionAgent(session).bindThread?.(session);
   } catch {}
   const me = path.join(LISTENERS, String(process.pid));
   fs.writeFileSync(me, sessionId || '');

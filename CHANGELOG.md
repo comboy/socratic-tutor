@@ -13,6 +13,8 @@ history has the details.
 - **More of the body in 3D:** the thoracic duct (where the gut's fat and the body's lymph return to
   the blood), the four parathyroid glands behind the thyroid, and the caecum with the appendix and
   the sigmoid colon as organs of their own, in both bodies.
+- **Gemini through Google's Antigravity as tutor.** `bin/learn --agent agy --model gemini-4-neon-high`
+  runs the lessons on it; `bin/learn doctor` says what it still needs on your machine.
 - **The map on a course's main page keeps itself up to date.** It colours each skill by your level
   as it stands now, in the wiki and in a lesson, and a click on a square opens that skill.
 - **The tutor is warned before giving away the other thread's question.** A side answer in one

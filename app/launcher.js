@@ -69,6 +69,17 @@ async function browserConnected(waitMs) {
   }
 }
 
+// The agent's arguments with the ones typed after `bin/learn --` put before the prompt, and before
+// the flag that introduces it: `-i <prompt>` (gemini, agy) must stay together, and what follows
+// Claude's `--` is no longer read as an option.
+function withExtra(args, extra, prompt) {
+  if (!extra.length) return args;
+  let at = args.findLastIndex(a => a.includes(prompt));
+  if (at < 0) at = args.length;
+  if (at && args[at - 1].startsWith('-')) at--;
+  return [...args.slice(0, at), ...extra, ...args.slice(at)];
+}
+
 // Resolves with { exit: code } when the agent exits on its own, or { handoff } when one is requested.
 function runOnce(cmd, args, env) {
   const child = spawn(cmd, args, { stdio: 'inherit', cwd: S.CODE, env });
@@ -180,9 +191,8 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     const model = claudeArgs.includes('--model') || claudeArgs.includes('-m') ? null : modelName || modelFor('tutor', A);
     // env: what the agent's environment adds (a CLI whose commands may not inherit it sets it its own way: app/agent.js, codexEnv)
     const env = { LEARN_SESSION: id };
-    const args = [...A.interactive({ kind, id, resumeId: prev?.id, model, env, prompt: prompts(kind, topic, url, prevTokens, { quick, A }) }), ...claudeArgs];
-    // move the prompt (last arg of interactive()) after any extra args
-    if (claudeArgs.length) args.push(args.splice(args.length - claudeArgs.length - 1, 1)[0]);
+    const prompt = prompts(kind, topic, url, prevTokens, { quick, A });
+    const args = withExtra(A.interactive({ kind, id, resumeId: prev?.id, model, env, prompt }), claudeArgs, prompt);
     // (which agent and model, for the divider's tooltip in the thread: the model asked for, or the agent's own default when it says)
     const runs = model || (A.name === 'claude' ? null : A.modelOf?.({}) || null);
     if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}) }]);
@@ -258,4 +268,4 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
   }
 }
 
-module.exports = { start, prompts };
+module.exports = { start, prompts, withExtra };

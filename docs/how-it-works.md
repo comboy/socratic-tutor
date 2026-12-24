@@ -192,8 +192,8 @@ agent follows to get a machine ready.
 
 ## Agents
 
-The tutor and the background jobs are CLI agents. Claude Code is the default; Codex and Gemini
-CLI are built in, and any other agent that can run shell commands works through its command line
+The tutor and the background jobs are CLI agents. Claude Code is the default; Codex, Gemini
+CLI and Antigravity (`agy`) are built in, and any other agent that can run shell commands works through its command line
 in `data/config.json` (see `docs/formats.md`, "config.json", and `app/agent.js`). The tutor can
 run on one while the jobs stay on another (`"tutorAgent"`, or `bin/learn --agent codex` for one
 run; `docs/setup.md`, "Another model as tutor"), and each tutor message records which agent and

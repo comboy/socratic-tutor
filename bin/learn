@@ -113,7 +113,7 @@ commands.help = () => {
   console.log(`bin/learn [topic] [-c] [--no-open] [--host ip] [-- agent args]   web UI + idle tutor + browser; the only
                                          command the learner needs (already running? it just opens the browser).
                                          -c continues the last agent session instead of a fresh one
-                                         --agent claude|codex|gemini [--model m]: the tutor's agent and model for this run
+                                         --agent claude|codex|gemini|agy [--model m]: the tutor's agent and model for this run
                                          (config.json "tutorAgent" / "tutorModel" keep it; the background jobs keep theirs)
                                          --host 0.0.0.0 (all addresses) or one IP: reachable from other machines, with an
                                          access token (bin/learn status prints the link; docs/setup.md, "Running on a server")

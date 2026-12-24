@@ -32,23 +32,29 @@ only they lack is a `!` line: the tutor still starts, the jobs wait for the fix.
   mode (auto mode may not exist on every plan or provider), set `"tutorPermissionMode"` and
   `"jobPermissionMode"` in `data/config.json` to a mode that's available (e.g. `"acceptEdits"`), and
   tell the user the tutor may then stop for permission prompts in the terminal.
-- A different agent (Codex, Gemini CLI, …): see "Another model as tutor" below. Check that it can
+- A different agent (Codex, Gemini CLI, Antigravity, …): see "Another model as tutor" below. Check that it can
   run shell commands non-interactively; the tutor's whole loop is shell commands (`docs/protocol.md`).
 
 ## Another model as tutor
 
-Codex and Gemini CLI are built in. `bin/learn --agent codex` (optionally `--model <id>`) runs the
+Codex, Gemini CLI and Google's Antigravity CLI (`agy`) are built in. `bin/learn --agent codex` (optionally `--model <id>`) runs the
 tutor on it for this run; `"tutorAgent": "codex"` (and `"tutorModel"`) in `data/config.json`
 keeps it, and takes effect at the next "Fresh tutor". The background jobs ("I'm going away")
 stay on `"agent"` (Claude by default) unless `"jobAgent"` says otherwise, and `"model"` applies
 only to the agent named by `"agent"`. Each tutor message records the agent and model that wrote
 it (the tooltip on its time; the System page shows the session's). `bin/learn doctor` checks the
-CLI, its login and, for Codex, whether its sandbox can start: on Ubuntu 24.04 it can't (AppArmor
+CLI, its login and, for Codex and Antigravity, whether its sandbox can start: on Ubuntu 24.04 it can't (AppArmor
 restricts the user namespaces its bwrap needs), and then `"tutorPermissionMode": { "codex": "full" }`
 runs a Codex tutor without a sandbox (a Claude tutor keeps its own mode), a choice for the person
 whose machine it is. Gemini always runs with
 `--approval-mode yolo`, its only unattended mode. Codex reports context through the latest
-turn in the local transcript identified by `CODEX_THREAD_ID`. With Gemini or when no measurement
+turn in the local transcript identified by `CODEX_THREAD_ID`. Antigravity
+(`bin/learn --agent agy --model gemini-4-neon-high`; `agy models` lists them) has an auto mode that
+needs the same user namespaces: without them it asks about every command, starting with the tutor's
+first `bin/learn wait`, in a terminal nobody watches, so `bin/learn` says so and doesn't start.
+`"tutorPermissionMode": { "agy": "full" }` lifts its sandbox and questions, for the person to decide
+as above. Run `agy` once in this folder first and accept its question about trusting it. Its context
+is read from its transcript too. With Gemini CLI or when no measurement
 is available, the tutor hands off after `"handoffMessages"` (80) messages.
 The listen address and port are `"host"` and `"port"` (below, "Running on a server").
 

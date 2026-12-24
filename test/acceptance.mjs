@@ -2618,7 +2618,7 @@ async function main() {
       await page.click('#status', 200);
     } finally { clearInterval(tick); fs.rmSync(sub, { recursive: true, force: true }); }
   });
-  await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex and gemini built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
+  await test('agents: the tutor on another CLI (tutorAgent, --agent) while the jobs stay on "agent"; codex, gemini and agy built in, with flags that run unattended; "model" only for the main agent; the author of a post', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-agents-'));
     fs.mkdirSync(path.join(home, 'state'), { recursive: true });
     const q = (config, code, env = {}) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/agent'), L = require('./app/launcher'); console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home, ...env }, cwd: CODE, encoding: 'utf8' })); };
@@ -2648,6 +2648,22 @@ async function main() {
       assert(ce.includes('shell_environment_policy.set.LEARN_SESSION="S9"') && ce.includes(`shell_environment_policy.set.LEARN_HOME=${JSON.stringify(home)}`) && ce.some(a => /^shell_environment_policy\.set\.LEARN_PORT="\d+"$/.test(a)) && ce.at(-1) === 'P', 'codex env: ' + JSON.stringify(ce));
       const g = q({ jobAgent: 'gemini' }, `return [A.agent('tutor').name, A.agent('job').interactive({ prompt: 'P' }), A.agent('job').headless({ prompt: 'P' })]`);
       assert(g[0] === 'claude' && g[1].join(' ').includes('--approval-mode yolo --skip-trust') && g[1].at(-2) === '-i' && g[2].at(-2) === '-p', 'gemini: ' + JSON.stringify(g));
+      // Antigravity CLI (#289): its own process rather than a shared server; "full" only when asked for
+      const y = q({ model: 'opus', tutorAgent: 'agy' }, `process.env.ANTIGRAVITY_CONVERSATION_ID = 'outer'; const T = A.agent('tutor'), D = A.agent('tutor', { cmd: 'agy' });
+        return { n: T.name + D.name, tm: A.modelFor('tutor'), i: T.interactive({ prompt: 'P', model: 'gem-x' }), h: T.headless({ prompt: 'P' }), nested: A.agentEnv({}, T).ANTIGRAVITY_CONVERSATION_ID || null, p: L.prompts('handoff', 'demo', 'u', 0, { A: T }) }`);
+      assert(y.n === 'agyagy' && y.tm === null && y.nested === null && y.i[0] === '--no-server' && y.i[y.i.indexOf('--model') + 1] === 'gem-x' && y.i.join(' ').includes('--mode auto') && y.i.slice(-2).join(' ') === '-i P' && y.h.slice(-2).join(' ') === '-p P', 'agy: ' + JSON.stringify(y));
+      assert(!y.i.join(' ').includes('--dangerously') && /WaitMsBeforeAsync 500/.test(y.p) && /read that file to its end/.test(y.p), 'agy prompt: ' + y.p);
+      const yf = q({ tutorPermissionMode: { agy: 'full' } }, `return [A.agent('tutor', 'agy').interactive({ prompt: 'P' }), A.agent('job', 'agy').headless({ prompt: 'P' }), A.agent('tutor', 'agy').sandboxProblem()]`);
+      assert(yf[0].includes('--dangerously-skip-permissions') && !yf[0].includes('--mode') && yf[1].join(' ').includes('--mode auto') && yf[2] === null, 'agy full, for the tutor only: ' + JSON.stringify(yf));
+      // auto mode needs user namespaces: the kernel's rule, unless a profile lets agy through
+      const etc = path.join(home, 'apparmor.d'), rule = path.join(home, 'userns'); fs.mkdirSync(etc);
+      const userns = v => { fs.writeFileSync(rule, v + '\n'); return q({}, `return A.usernsProblem(${JSON.stringify(rule)}, ${JSON.stringify(etc)})`); };
+      assert(userns(0) === null && /user namespaces/.test(userns(1)), 'agy sandbox check');
+      fs.writeFileSync(path.join(etc, 'agy'), ''); assert(userns(1) === null, 'an AppArmor profile for agy');
+      // what follows `bin/learn --` goes before the prompt and the flag that introduces it
+      const ex = q({}, `const X = ['--model', 'm'], f = (n, o = {}) => L.withExtra(A.agent('tutor', n).interactive({ kind: 'fresh', id: 'x', prompt: 'P', ...o }), X, 'P').slice(-4).join(' ');
+        return [f('claude'), f('codex'), f('gemini'), f('agy'), f({ cmd: 'mine', interactive: ['go', '{prompt}'] }), f({ cmd: 'mine', interactive: ['--ask={prompt}'] }), L.withExtra(['-i', 'P'], [], 'P').join(' ')]`);
+      assert(ex[0] === '--model m -- P' && ex[1].endsWith('--model m P') && ex[2] === '--model m -i P' && ex[3] === '--model m -i P' && ex[4] === 'go --model m P' && ex[5] === '--model m --ask=P' && ex[6] === '-i P', 'extra args: ' + JSON.stringify(ex));
       const x = q({ model: 'opus', agent: { cmd: 'mine', interactive: ['go', '{prompt}'] } }, `let bad = null; try { A.agent('tutor', 'nope'); } catch (e) { bad = e.message; } return [A.agent('tutor').name, A.modelFor('tutor'), A.agent('tutor', 'codex').name, bad]`);
       assert(x[0] === 'mine' && x[1] === null && x[2] === 'codex' && /^--agent: unknown agent "nope"/.test(x[3]), 'custom agent, --agent: ' + JSON.stringify(x));
       // Codex assigns its own thread id. Only the matching listener links it to this session.
@@ -2680,6 +2696,21 @@ async function main() {
       assert(meter('S1', 50000)[0].limit === 50000 && meter('S1')[0].tokens === 8012, 'smaller configured handoff threshold and fresh counts');
       fs.unlinkSync(file);
       assert(!meter('S1')[0], 'missing Codex transcript falls back to counting messages');
+      // agy: the conversation is in its commands' environment, a subagent's names the tutor's as its root
+      const conv = '11234567-89ab-4abc-8000-0123456789ab', kid = conv.replace(/b$/, 'c'), logs = path.join(home, 'brain', conv, '.system_generated/logs');
+      fs.mkdirSync(logs, { recursive: true });
+      fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ id: 'S1', agent: 'agy', model: 'gem-asked', startedAt: '2026-01-01T22:42:00Z' }));
+      const turn = (input_tokens, cache_read_tokens, o = {}) => JSON.stringify({ type: 'PLANNER_RESPONSE', status: 'DONE', model: 'gem-ran', input_tokens, cache_read_tokens, output_tokens: 10, ...o }) + '\n', result = '{"type":"GENERIC","status":"DONE","content":"x"}\n';
+      const agy = (id, own, root, lines) => { fs.writeFileSync(path.join(logs, 'transcript.jsonl'), lines); return q({}, `
+        Object.assign(process.env, { ANTIGRAVITY_APP_DATA_DIR: process.env.LEARN_HOME, ANTIGRAVITY_CONVERSATION_ID: '${own}', ANTIGRAVITY_ROOT_CONVERSATION_ID: '${root}' });
+        const T = require('./app/session'); T.registerListener('${id}')();
+        return [T.contextTokens('S1'), T.lastActivity('S1'), T.answering('S1'), A.author('S1')?.model]`); };
+      assert(agy('S2', conv, conv, turn(500, 0))[0] === null && agy('S1', kid, conv, turn(500, 0))[0] === null, 'agy: another session or a subagent does not bind');
+      const y1 = agy('S1', conv, conv, turn(39000, 0) + turn(8000, 39000) + result);
+      // (its input_tokens leave out the cached ones)
+      assert(y1[0]?.tokens === 47010 && y1[0].model === 'gem-ran' && y1[1] > 0 && y1[2] === true && y1[3] === 'gem-ran', 'agy context, at work on a result: ' + JSON.stringify(y1));
+      const still = agy('S1', kid, conv, turn(8000, 39000));
+      assert(still[0]?.tokens === 47010 && still[2] === false && agy('S1', conv, conv, turn(1, 0, { tool_calls: [{ name: 'run_command' }] }))[2] === true, 'agy: a subagent does not take the meter; answered; a tool call under way: ' + JSON.stringify(still));
       // the author: the session that posts (LEARN_SESSION), with the agent it was started with
       fs.writeFileSync(path.join(home, 'state', 'session.json'), JSON.stringify({ id: 'S1', agent: 'codex', model: 'gpt-z' }));
       const a = q({}, `return [A.author('S1'), A.author('S2'), A.sessionAgent({ agent: 'codex' }).name]`);
@@ -2696,14 +2727,17 @@ async function main() {
     const fake = (name, body) => { fs.writeFileSync(path.join(bin, name), `#!/bin/sh\n${body}\n`); fs.chmodSync(path.join(bin, name), 0o755); };
     fake('claude', 'case "$1" in --version) echo "9.9 (Claude Code)";; auth) echo \'{"loggedIn": false}\';; esac');
     fake('codex', 'case "$1" in --version) echo "codex-cli 9.9";; login) echo "Logged in using ChatGPT";; esac; exit 0');
+    fake('agy', 'case "$1" in --version) echo "8.8";; login) echo "Not signed in as someone@example.com"; exit 1;; esac');
     const env = { ...ENV, LEARN_HOME: home, PATH: `${bin}:${process.env.PATH}` };
-    delete env.LEARN_CLAUDE; delete env.ANTHROPIC_API_KEY; delete env.LEARN_CODEX;
+    delete env.LEARN_CLAUDE; delete env.ANTHROPIC_API_KEY; delete env.LEARN_CODEX; delete env.LEARN_AGY;
     const ready = config => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return spawnSync(process.execPath, ['-e', `require('./app/doctor').ready().then(ok => console.log('READY ' + ok))`], { env, cwd: CODE, encoding: 'utf8', timeout: 60000 }); };
     try {
       const r = ready({ tutorAgent: 'codex' });
       assert(/READY true/.test(r.stdout) && /the background jobs' agent isn't ready/.test(r.stderr) && /! Claude Code login: not logged in/.test(r.stderr) && !/✓ Codex/.test(r.stderr), 'codex tutor, claude logged out: ' + r.stdout + r.stderr);
       const doc = spawnSync(process.execPath, [BIN, 'doctor'], { env, encoding: 'utf8', timeout: 60000 });
       assert(doc.status === 1 && /✓ Codex \(tutor\)/.test(doc.stdout) && /! Claude Code login: not logged in/.test(doc.stdout) && /The tutor runs; the background jobs/.test(doc.stdout), 'doctor: ' + doc.stdout + doc.stderr);
+      const ra = ready({ tutorAgent: 'agy', tutorPermissionMode: { agy: 'full' } });
+      assert(/READY false/.test(ra.stdout) && /✗ Antigravity login: not signed in/.test(ra.stderr) && !/example\.com|auto mode/.test(ra.stderr), 'agy signed out: ' + ra.stdout + ra.stderr);
       const r2 = ready({});   // the tutor on Claude itself: still stops
       assert(/READY false/.test(r2.stdout) && /not ready to start yet/.test(r2.stderr) && /✗ Claude Code login: not logged in/.test(r2.stderr), 'claude tutor logged out: ' + r2.stdout + r2.stderr);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
