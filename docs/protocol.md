@@ -168,161 +168,119 @@ as soon as a reply is ready, in its thread; it never lands while they work on so
 
 - `--skill`: the subskill(s) this message teaches or asks about. It feeds the wiki and the stats,
   so set it whenever it applies. A foundation works too (`--skill @energy`), as in `note`.
-- `--grade` grades the learner's latest answer, strictly (partial is not correct). `--grade-skill`:
-  which skill the check counted for. `--note`: a short reason, shown in the stats.
-- `--grade-of <id>`: the message this grade is for, when it isn't the latest answer in the thread.
-  The learner sometimes answers from the Ask box (the message arrives as an ASK and the question
-  stays open), or answers thread b's question while in thread a. Name that message (`wait` prints
-  its `id=`), with `--track` of the question it really answered: the grade lands on it and closes
-  that question; a question the stray answer closed by mistake is open again. Without it, such a
-  grade used to land silently on an older answer (2026-11-25), so `post --grade` now refuses when
-  the latest answer is already graded and the learner has written since, and lists those messages.
+- `--grade` grades the learner's latest answer, strictly: an answer with a wrong part is partial,
+  not correct (a `correct` whose note says a part was wrong is refused; `--force` if the note
+  means something else). `--grade-skill`: which skill the check counted for. `--note`: a short
+  reason, shown in the stats.
+- `--grade-of <id>`: the message this grade is for, when it isn't the latest answer in the thread:
+  one sent from the Ask box, or for thread b's question while in thread a. Name that message
+  (`wait` prints its `id=`), with `--track` of the question it really answered: the grade lands on
+  it and closes that question; a question the stray answer closed by mistake is open again. `post
+  --grade` refuses when the latest answer is already graded and the learner has written since, and
+  lists those messages.
 - A grade you gave turns out wrong (the learner says the phrase you took for a slip was what they
   meant): `bin/learn grade <answer id> partial --note "why it changed"`. The journal keeps both; the
-  badge on their answer, the stats and `resume` show the new verdict, counted once. A grade of
-  `correct` whose note says part of the answer was wrong ("Wrong detail: …") is refused by `post`
-  and `grade` (`--force` if the note means something else): that answer is partial.
+  badge on their answer, the stats and `resume` show the new verdict, counted once.
 - A message with a `:::question` block becomes the pending question, shown above the answer box.
-  **One question per message, always inside `:::question`**: a question written as plain prose
-  isn't tracked. Add `--expect` with the rubric, so any later session can grade the answer.
+  **One question per message, always inside `:::question`**: one written as plain prose isn't
+  tracked (`post` refuses a message that ends with one; `--force` if it's rhetorical). Add
+  `--expect` with the rubric, so any later session can grade the answer.
 - `--key b` (or `--key a,c`): a choice question, its options a `- [ ] …` list in the
   `:::question` block (syntax in `docs/formats.md`; when one serves, `docs/method.md`). The key is
-  the right option(s), lettered a, b, c in order, kept with the message for you and the server
-  only, like the rubric. The learner taps an option; the app sends it as their answer
-  (`b) <the option's words>`, and any why they wrote under it) and grades it from the key on the
-  spot, so they see right or wrong without the 3-4 minutes a reply takes: what makes a quick
-  review on a phone worth doing. `wait` then says `(graded by the app from your --key: wrong;
-  picked b, key a)`: don't grade it again. A pick of the lesson's own question still waits for
-  your next step, right or wrong, as any answer does (it counts as unanswered until you post, and
-  is sent again after a handoff): start from why the option they picked is tempting and where it
-  goes wrong, or for a right pick, a line on their why if it shows a gap, then on. A pick of a
-  queued review question (`--queue`) needs nothing when right (the app shows the next one held),
-  a short why when wrong. Their
-  why can change the verdict (right pick, wrong reason): `bin/learn grade <id> partial --note …`.
-  Without `--key` a pick is an answer like any, graded by you. The app offers "I don't know" and
-  "Not sure" under every choice question, so don't write an "I don't know" option: "I don't know"
-  comes graded `skipped` (`wait` prints `"I DON'T KNOW"`; on a cold review of something taught,
-  `grade <id> wrong` keeps the forgetting in the stats), and "not sure" comes marked on the pick
-  (`MARKED "NOT SURE"`: a right pick may be a guess). Words the learner types on an open choice
-  question reach you as an `ask` when they said it was a remark, or a question about it before
-  picking: answer it, the question stays open. `post` refuses a choice it can't
-  use (one option, an `[x]` in the text, a key naming no option or the "I don't know" one, two
-  keys for a pick-one question) and warns when the keyed option is the longest or its letter keeps
-  coming back; `--queue` takes `--key` in place of `--expect`; `post --corrects … --key` changes it
-  with the options (silently, while the question is still held in the queue). `resume`, `pending`
-  and `show` (stderr) print it.
-- `--track a|b`: with two threads open, the thread this message belongs to (required then). The
-  reply link, the grade and the pending question are that thread's (a grade for a message from
-  the other thread: `--grade-of`, above).
-  **Held replies.** With two threads, the app holds a lesson message (and its grade, the mark
-  too) posted while the learner has an open question on screen to work on, in either thread, and
-  shows it right after their next send, in its thread, the question and answer it grades shown
-  above it when they aren't right there. Posted while they have nothing open, it shows at once.
-  The reply to an ASK or an ACTION of theirs (a question, a button), in the thread they sent it
-  in, shows at once too, whatever is open in the other thread: they wait on it (#175, #176). Only
-  your first message after it (and what follows within 3 minutes); "skip" on a review question
-  isn't such a request (the next review question is what it brings), so its reply is held like
-  any other. The app tells it by the reply link `post` sets; you do nothing different, except
-  for a question of theirs that came as an ANSWER (sent from the answer box): the app can't tell
-  it from an answer, so `question reopen <id>` it (above), before your reply or after.
-  The learner asked for exactly this, more than once (#164, #170): a reply arriving while they
-  read or answer the other thread's question is "distracting and confusing"; and the way round it
-  tried on 12-04, feedback put on top of the next queued question, made each grade appear one
-  question late under an unrelated one ("some answers appear from many questions ago", #171): don't.
-  `post` says `held: …` or `shown to the learner now`. Details, so nothing surprises you: a
-  question that stood in the thread they last sent in, when they sent, doesn't hold anything
-  (they wrote there without answering it and wait for the reply); one passed over by two answers
-  doesn't either; a follow-up you post in the same thread within 3 minutes goes the way the
-  message before it went; the learner can press "Show it now"; folding the threads shows what is
-  held. `resume` and `pending` list held replies, and a held question isn't the pending one until
-  it is shown. `--now`: not held, for the rare message that must reach them while they work (a
-  correction of the question they are answering; `post --corrects` is better when it fits).
-  One thread: nothing is held. On the phone (from the app's note that it opened, or a message
-  sent from it, until a key, click or message at the computer) only thread b's questions count,
-  since the phone shows b alone: a's desk question holds nothing back in b, and the reply to
-  their answer in b comes at once (#220). A correction (`--corrects`) of a message still held is silent: the
-  learner never sees the first wording.
+  the right option(s), lettered a, b, c in order, kept for you and the server only, like the
+  rubric. The learner taps an option and the app grades it on the spot, so they see right or wrong
+  without the minutes a reply takes: what makes a quick review on a phone worth doing. `wait` then
+  says how it was graded and what is owed: a pick of the lesson's own question waits for your next
+  step like any answer (start from why the option they picked is tempting and where it goes wrong);
+  a queued review question picked right needs nothing, picked wrong a short why. Don't grade it
+  again, but their why can change the verdict (right pick, wrong reason): `bin/learn grade <id>
+  partial --note …`. Without `--key` a pick is an answer like any, graded by you.
+  The app offers "I don't know" and "Not sure" under every choice question, so don't write such an
+  option. "I don't know" comes graded `skipped` (on a cold review of something taught, `grade <id>
+  wrong` keeps the forgetting in the stats); "not sure" comes marked on the pick (a right one may be
+  a guess). Words typed on an open choice question reach you as an `ask`: answer it, the question
+  stays open. `post` refuses a choice it can't use; `--queue` takes `--key` in place of `--expect`;
+  `post --corrects … --key` changes it with the options.
+- `--track a|b`: with two threads open, the thread this message belongs to (required then).
+  **Held replies.** With two threads, the app holds a lesson message, and its grade, posted while
+  the learner has an open question on screen, in either thread, and shows it right after their next
+  send, in its thread. They asked for exactly this, more than once: a reply arriving while they read
+  or answer the other thread's question is "distracting and confusing". `post` says `held: …` or
+  `shown to the learner now`; there is nothing to time. So nothing surprises you:
+  - Shown at once: anything posted while nothing is open; the reply to an ASK or an ACTION of
+    theirs, in the thread they sent it in, since they wait on it (your first message after it, and
+    what follows within 3 minutes; a "skip" on a review question isn't such a request); a reply in
+    the thread they last wrote in without answering its question. A question passed over by two
+    answers holds nothing.
+  - A question of theirs that came as an ANSWER looks like an answer to the app:
+    `question reopen <id>` it (above).
+  - A held question isn't the pending one until it is shown; `resume` and `pending` list what is
+    held. The learner can press "Show it now". A correction of a held message is silent: they never
+    see the first wording.
+  - `--now`: not held, for the rare message that must reach them while they work (`post
+    --corrects` of the question they are answering is better when it fits).
+  - On the phone only thread b's questions count, since the phone shows b alone. With one thread,
+    nothing is held.
 - `--queue --expect "…"`: a review question prepared ahead, for the second thread (`--track b`
-  is implied; two threads must be open). The app holds it: the learner sees one queued question
-  at a time, in the order posted, only when the thread has no other open question, and (like a
-  held reply) at a send of theirs or when nothing else is open; the next appears right after
-  their answer, as they send it, so there is always something to answer while you write.
-  `--queue` takes no `--grade`: the feedback on a review answer is its own message
-  (`--grade … --grade-of`), which the app holds and shows right after their next send. Posting one never disturbs them: it is not on their screen until its turn,
-  and nothing that arrives changes the text or the target of an answer being written
-  (`docs/method.md`, "The review queue", has the history). One question per message,
-  self-contained (it will be read out of context), with its rubric. `post` says whether it is
-  held or shown at once. The answer arrives as `ANSWER … replying-to=<the question>`, and `wait`
-  prints the question, its rubric, the grade command and whether the learner already has the
-  next one: grade each on its own with `--grade … --grade-of <answer id> --track b` and a line
-  or two of feedback, then top the queue up. An answer that comes with no `replying-to` while a
-  review question was the one on their screen (#166: the one box once sent them so) is marked
-  so by `wait`, and `--grade-of` it closes that question: no `question withdraw` for an
-  answered one, which would show it "withdrawn" to them. `resume` and `pending` say which one is on the
-  learner's screen and which are held. "skip" on one closes it; `post --corrects` fixes one in
-  place; `track close` drops what is still held (it prints their ids).
+  is implied; two threads must be open). The app shows queued questions one at a time, in the order
+  posted, only when the thread has no other open question, the next right after their answer, so
+  there is always something to answer while you write (`docs/method.md`, "The review queue": what to
+  put in it). One question per message, self-contained, with its rubric. The answer arrives as
+  `ANSWER … replying-to=<the question>`, and `wait` prints the question, its rubric, the grade
+  command and how many are left: grade each on its own, as its own message (`--grade … --grade-of
+  <answer id> --track b`, a line or two of feedback; put on top of the next queued question, each
+  grade once showed under an unrelated one, and `post` refuses it), then top the queue up. An
+  answer `wait` marks as sent with no question linked is closed by `--grade-of` too: no `question
+  withdraw` for an answered one, which would show it "withdrawn" to them. "skip" on one closes it;
+  `post --corrects` fixes one in place; `track close` drops what is still held (it prints their
+  ids).
 - `--meta`: a reply about the app (to a META message), not the lesson: shown dimmed and foldable,
   kept out of the wiki, session pages, stats, `msgs` and `resume`. No `--grade`/`--skill`/`--expect`
   and no `:::question` (it would become the pending question); ask in prose instead.
 - `--corrects <id> --note "what changed"`: put right a message you already posted, in place (the
-  whole corrected message on stdin; it replaces the old text). Start from `bin/learn show <id>
-  --raw`: plain `show` prints the reading view (below), where a drawing is one line, and a
-  correction built from that would lose the drawing, the hover notes and the colour marks (`post`
-  refuses a text with a folded line, or with a line as the reading view prints it). `show` prints
-  a rubric apart, on stderr, and `post` refuses any text with a "rubric:" line or a run of an open
-  question's rubric: copied from `show`'s old output, six corrections in one day put their
-  question's rubric on the learner's screen (2026-12-04). `show`'s own header line (`<id> tutor
-  message <time>`, and the "(corrected …)" line) is taken off the top of a text you post, with a
-  note, and refused anywhere else in it: one correction put it on screen (the same day). The journal stays append-only: a
-  `correction` entry is added, and the UI, `resume`, `show`, `grep`, the wiki and the stats read
-  the corrected text from then on. The learner sees the message change where it stands, marked
-  "corrected" with your note, and the earlier version is one click away (`show <id> --previous`
-  for you). Use it for a wrong drawing, a wrong fact, a broken formula: anything where the old
-  text should no longer be read. When wiki pages, glossary cards or the cheat sheet still hold the words the
-  correction took out, `post` lists them (`wiki: … may still say what <id> said before`): mend
-  those too, after re-arming wait, since the learner reads the wiki long after the lesson. Don't repost as a new message (four reposted drawings in one
-  evening read as eight drawings; the learner asked for in-place, clearly marked, 2026-11-25),
-  and don't use it to continue the lesson: new material is a new message. The note is required
-  because it tells the learner whether to re-read ("the arrow pointed the wrong way; nothing
-  else changed"). The message keeps its thread, skills and grade; `--expect` replaces the rubric.
-  An error found after the lesson (a review's fact-check, mostly) comes as a note that names the
-  message (`note … --corrects <id>`): `resume` lists such notes first, under "Put right", and
-  `post --corrects` of the message records it on the note and closes it when nothing is left.
-  Do it once your first reply is out: it is seconds, and until then the learner holds the wrong
-  version (one waited four sessions near the bottom of `resume`, 2026-12).
-- `post` refuses broken `msg:` and `skill:` links (a `msg:` must point at a message, not a grade
-  entry), and a message that ends with a question outside `:::question` (`--force` if it's
-  rhetorical). `bin/learn msgs --skill 6.5` lists the real message ids for a skill. It also lists
-  bold phrases that aren't in the glossary yet, and names new to the topic used in passing that
-  look technical ("thymus", "morphine": about one post in ten): add the real terms during the
-  bookkeeping, a name given only for orientation too, so the learner can look it up.
-  And the words in your question it linked through a short form of a term's name ("chain",
-  "tail") when the message never gives the full name: if you meant another sense, the learner
-  will read the term, so reword and `post --corrects`.
-  A few more lines, each rare by design (a few posts in a hundred on the real lessons), about what
-  fast lessons kept missing: `question box:` the box points at something outside it ("the table"
-  in a message without one, "the rule", "of the two,") and is printed alone, as the learner reads
-  it above the answer box; `words:` a word new to the topic is now in three of your last 30
-  messages and is no term (a card, if the learner needs it); `untaught:` the question box leans
-  on a glossary term no lesson has explained (never in bold, no page): explain it above the box,
-  the term in bold (`resume` lists the most-used such terms; `term show` gives a term's status,
-  and the learner's card says "mentioned, not explained yet"); `mentioned, not taught:` your
-  `--expect` leans on a term no lesson explained and this message has only in a table cell about
-  something else (a clause in another row, not a row of its own) or in a fold: bold there reads
-  as taught to you and as a mention to them; `wiki:` eight lessons on this skill
-  since its pages were last written (then every four), with the terms they used that have no
-  page; `visual …: … names "the X arrow"`, a shorthand for a part of an embedded visual: name it
-  by what is written on it (the visual's `parts:` line), its colour or panel; `asked before:` the
-  box is close to one the learner answered hours or days ago; `other box:` this reply, in
-  either thread, gives away much of what the other thread's open question (or a review held, not
-  shown yet) turns on, by its rubric (`docs/method.md`, "Two threads"); `no grade:` 2 or more of the last 8
-  questions they answered in 24 h closed without a grade (ahead of the lesson, a named guess, a
-  slip asked about), said under the first box after each new one: check that the fact this box's
-  answer turns on was given, and if not, give it above the box with `post --corrects`.
+  whole corrected message on stdin; it replaces the old text). Use it for a wrong drawing, a wrong
+  fact, a broken formula: anything where the old text should no longer be read. The learner sees
+  the message change where it stands, marked "corrected" with your note, and the earlier version is
+  one click away; everything else reads the corrected text from then on. Reposting instead made
+  four drawings read as eight. New material is a new message.
+  - Start from `bin/learn show <id> --raw`: plain `show` prints the reading view (below), which
+    lacks the drawings, hover notes and colour marks. `post` refuses a text copied from it, and any
+    text with a rubric in it.
+  - The note is required because it tells the learner whether to re-read ("the arrow pointed the
+    wrong way; nothing else changed"). The message keeps its thread, skills and grade; `--expect`
+    replaces the rubric.
+  - When wiki pages, glossary cards or the cheat sheet still hold the words the correction took
+    out, `post` lists them (`wiki: … may still say what <id> said before`): mend those too, after
+    re-arming wait, since the learner reads the wiki long after the lesson.
+  - An error found after the lesson (a review's fact-check, mostly) comes as a note that names the
+    message (`note … --corrects <id>`): `resume` lists such notes first, under "Put right", and
+    `post --corrects` of the message closes it when nothing is left. Do it once your first reply is
+    out: it is seconds, and until then the learner holds the wrong version.
 - A refused post says `not posted: …` and exits 1. When you send several posts in one command,
   join them with `&&`, not `;` or new lines: after a refusal the later ones would still go out,
   and the refusal is easy to miss above their output (a review question went under the wrong
   skill that way).
+
+**What `post` checks.** It refuses what would reach the learner broken: a `msg:` or `skill:` link to
+nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a rubric in the
+text. After the message is out it prints what looks wrong in it, each line rare by design, so read
+them: `post --corrects` puts it right before they answer. They were written because reading the
+advice once at the start didn't bind while writing. Each says what to do; what it can't see is
+yours:
+
+| `post` says | it saw | it can't see |
+|---|---|---|
+| `question box:` | a phrase in the box that points outside it ("the table" where there is none, "of the two", an opening "The same…") | a reference to the previous question, a missing premise |
+| `untaught:` · `mentioned, not taught:` | the box, or your `--expect`, leans on a glossary term no lesson explained, or one this message gives only in a passing table cell or a fold | a fact or a mechanism step that is no term; whether the box hands over the answer |
+| `asked before:` | the box shares its words with one they answered hours or days ago, and did not miss | the same idea in a new dress |
+| `other box:` | this reply gives away much of the rubric of the other thread's open question or a held review | a box posted without `--expect`; an answer in other words |
+| `no grade:` | 2 or more of the last 8 answered questions closed without a grade | which fact was missing: that is the question to ask |
+| `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
+| `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
+| `visual …:` | a prepared visual shown for the first time under a question, busy as embedded, or a part of it named by a shorthand | the same in a drawing of your own (`drawing:` reminds you to look at it) |
+| `term pages:` · `wiki:` | terms this message taught, to write up now; a skill whose pages are 8 lessons behind | |
+| `thread b: nothing …` | a thread with nothing for the learner to answer | |
+| `warning:` on a choice | the keyed option is the longest, or its letter keeps coming back | an option that stands out by being the most careful |
 
 Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`):
 `:::question` / `:::recap` / `:::note` / `:::warn` / `:::insight` / `:::aside` / `:::fog` / `:::details Title` / `:::nitty Title` / `:::refresh Title` / `:::private` callouts ·
