@@ -17,6 +17,9 @@ history has the details.
   selected passage went to whichever thread the box was on, often the other one. Now it follows the
   passage, and the box says where it goes ("goes to thread A"); click that to ask it in the other
   thread instead.
+- **A fresh tutor no longer leaves you with nothing to do.** When a tutor was replaced just after a
+  reply that asked nothing, the new one waited for you while you waited for it. Now it posts the
+  next step, unless you had said you were stopping.
 - **The tutor is warned before giving away the other thread's question.** A side answer in one
   thread that answers the question open in the other is caught when it is posted; and a question
   left open while you ask your own questions in that thread is noticed sooner.

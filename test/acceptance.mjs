@@ -3073,6 +3073,10 @@ async function main() {
     assert(!awaitingReply([u('1', '01', 'b'), t('2', '02', { track: 'b' })], 'b'), 'reply in B answers B');
     assert(awaitingReply([u('1', '01'), t('2', '02', { meta: true, replyTo: '0' })])?.id === '1', 'unrelated app talk is no reply');
     assert(!awaitingReply([u('1', '01'), t('2', '02', {})]), 'one thread: any later message answers');
+    // an answer to a's question typed in b: graded and replied to in a, in one post
+    const g = (ts, target) => ({ id: 'g', ts, role: 'tutor', kind: 'grade', target, track: 'a' });
+    assert(!awaitingReply([u('1', '01', 'b'), g('02', '1'), t('2', '02', { track: 'a', replyTo: '0' })], 'b'), 'graded and answered in A answers B');
+    assert(awaitingReply([u('1', '01', 'b'), g('01', '1'), t('2', '02', { track: 'a' })], 'b')?.id === '1', 'graded by the app from the key: a later message in A is no reply');
   });
   await test('many tabs open (each bin/learn start used to open one): one event stream for all of them, sends go through, live updates reach every tab', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
@@ -5043,6 +5047,29 @@ async function main() {
       p = post('Review.\n\n:::question\nWhat does a ribosome read?\n:::', '--track', 'b', '--queue', '--expect', 'mRNA');
       p = post('More of the main line.', '--track', 'a');
       assert(!idle('b').test(p.out) && !idle('a').test(p.out), 'a still has its question, b a queued one: ' + p.out);
+      // `resume` says it when NO thread has anything: a fresh tutor, told to post nothing, and the
+      // learner would each wait for the other
+      const J = path.join(copy, 'topics', 'cells', 'journal');
+      const nothing = (entries, ago) => {
+        fs.rmSync(J, { recursive: true, force: true }); fs.mkdirSync(J);
+        const ts = i => new Date(Date.now() - ago - (entries.length - i) * 1000).toISOString();
+        fs.writeFileSync(path.join(J, '2026-01-02.jsonl'), entries.map((e, i) => JSON.stringify({ id: `2026-01-02.${i + 1}`, ts: ts(i), ...e })).join('\n') + '\n');
+        const o = run(['resume', 'cells']); assert(o.status === 0, o.stderr);
+        return (o.stdout.match(/^→ NOTHING IS WAITING FOR THE LEARNER.*$/m) || [''])[0];
+      };
+      const two = { role: 'tutor', kind: 'tracks', open: true, titles: { a: 'main', b: 'second' } };
+      const q = (track, extra = {}) => ({ role: 'tutor', kind: 'message', track, question: true, text: ':::question\nWhich one?\n:::', ...extra });
+      const says = (track, extra = {}) => ({ role: 'tutor', kind: 'message', track, text: 'Right.', ...extra });
+      const u = (track, extra = {}) => ({ role: 'user', kind: 'answer', track, text: 'the nucleus', ...extra });
+      const done = [two, q('a'), u('a'), says('a')];
+      let l = nothing(done, 2 * 60e3);
+      assert(/Post the next step now/.test(l) && /good night/.test(l), 'they are here, nothing is open: ' + l);
+      l = nothing(done, 5 * 3600e3);
+      assert(/the topic is resting: post nothing/.test(l), 'they left hours ago: ' + l);
+      assert(/Post the next step now/.test(nothing([q(), u(), says()].map(({ track, ...e }) => e), 60e3)), 'one thread');
+      assert(nothing([...done, says('a', { hold: true })], 60e3), 'a held reply that asks nothing is nothing to do');
+      for (const [what, more] of [['an open question in b', [q('b')]], ['a queued one', [q('b', { queue: true })]], ['a held one', [q('b', { hold: true })]], ['a message of theirs to answer', [u('b')]]])
+        assert(!nothing([...done, ...more], 60e3), what + ': something is waiting');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('wiki: a page citing a lesson corrected after the page was written is flagged; a correction of the question box alone is not; what the lesson said before, copied onto a page or a card, is named by post --corrects and the review (#253)', async () => {
