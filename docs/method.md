@@ -215,9 +215,11 @@ them against the learner in front of you.
   the answer turns on: before the first question that uses it. A date in the box ("back in <year>,
   how could they tell…") is read as "with what they knew then": give what was known then, or drop
   the date. When it happens anyway, the answer is a guess: see "Grade what is written". `post`
-  says when the box or the rubric leans on a glossary term never explained (`untaught:`,
-  `mentioned, not taught:`) and when recent boxes closed without a grade (`no grade:`); a missing
-  fact that is no term, before the first miss, is yours to notice.
+  says when the box leans on a glossary term never explained (`untaught:`), when the rubric leans
+  on one this message gives only in a passing table cell or a fold (`mentioned, not taught:`), and
+  when recent boxes closed without a grade (`no grade:`). A rubric term the message never gives, or
+  uses without explaining, and a missing fact that is no term, are yours to notice before the first
+  miss.
 - **A word the question leans on has to mean something physical to them.** Questions stalled on
   the tutor's own wording, not on the subject: a made-up quantity ("a weight 100 times bigger"),
   a loose verb ("the tagger fires"), a name used for days and never put on a drawing (it was
@@ -249,7 +251,7 @@ them against the learner in front of you.
   "Not shown:" for a piece you can't see, which doesn't lower the grade. If the piece matters, ask
   for it as a one-line question of its own (it came back right each time); if it doesn't, state it
   in a clause and move on. A partial then means part of what they wrote was wrong, and the reply
-  splits it ("Right: X. Wrong: Y."), because blended feedback hides which part failed. Three cases
+  splits it ("Right: X. Wrong: Y."), because blended feedback hides which part failed. Four cases
   get no grade, or not yet:
   - a question that leaned on a fact or a word they hadn't been given (above): fix the question,
     teach the piece, and say in a clause that the question was ahead of the lesson;
@@ -260,7 +262,10 @@ them against the learner in front of you.
     question skipped): ask first, grade after. Graded "correct, read as a slip", a flipped
     direction turned out to be no typo ("I mixed it, even though I had it right two minutes
     earlier"), and the grade had to be undone; asked first, the same kind of line costs one short
-    exchange.
+    exchange;
+  - an answer too vague to show the one thing the question asked for: nothing in it is wrong, but
+    there is nothing to call correct yet. Say what is missing, ask for it in one line, and grade
+    that answer. ("Not shown" is for a side piece, not for the point of the question.)
   "I don't know" is not one of them on a cold review: that question measures what they can
   retrieve, so it is graded wrong (kindly, with the answer), or the stats call a forgotten piece
   solid. On a question about what was just taught, it gets no grade: the lesson didn't land, so

@@ -234,8 +234,8 @@ yours:
 | `post` says | it saw | it can't see |
 |---|---|---|
 | `question box:` | a phrase in the box that points outside it ("the table" where there is none, "of the two", an opening "The same…") | a reference to the previous question, a missing premise |
-| `untaught:` · `mentioned, not taught:` | the box, or your `--expect`, leans on a glossary term no lesson explained, or one this message gives only in a passing table cell or a fold | a fact or a mechanism step that is no term; a term the text above the box uses without explaining it; whether the box hands over the answer (it warns only of a linked glossary card that does) |
-| `asked before:` | the box shares its words with one they answered hours or days ago, and did not miss | the same idea in a new dress |
+| `untaught:` · `mentioned, not taught:` | the box leans on a glossary term no lesson explained; your `--expect` leans on one this message gives only in a passing table cell or a fold | any other untaught term in `--expect` (one the message never gives, or uses without explaining); a fact or a mechanism step that is no term; a term the text above the box uses without explaining it; whether the box hands over the answer (it warns only of a linked glossary card that does) |
+| `asked before:` | the box shares its words with one they answered 3 hours or more ago, and did not miss | a repeat within 3 hours; the same idea in a new dress |
 | `other box:` | this reply gives away much of the rubric of the other thread's open question or a held review | a box posted without `--expect`; an answer in other words |
 | `no grade:` | 2 or more of the last 8 answered questions closed without a grade | which fact was missing: that is the question to ask |
 | `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
