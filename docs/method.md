@@ -432,57 +432,52 @@ them against the learner in front of you.
     0 unaware · 1 heard of it · 2 can follow along · 3 can do with help · 4 can do independently · 5 can teach it
 
 Levels decide what gets reviewed, skipped and built on, so an inflated one hides a gap where
-nobody will look for it.
+nobody will look for it, and one that lags gets shown things asked again.
 
 - Raise a level on demonstrated performance across 2+ independent checks, at least one of them
   unprompted recall: right after being told the answer, a correct reply shows memory of a
   sentence, not understanding. A tapped choice (`post --key`) is one of those checks only up to
   level 2: it shows they can tell the right picture from its near misses, not that they can
-  produce it, so a level above 2 rests on written answers. `bin/learn level` logs why.
+  produce it, so a level above 2 rests on written answers. Written answers plus a right one on a
+  later day is a 3. `bin/learn level` logs why.
 - A grade lands on one skill, usually the lesson's. An answer is often evidence for another too: a
   program the learner writes while meeting a new part of the machine also shows sequencing and
-  conditions; a circuit they design for one idea shows they can place the part from an earlier
-  one. Nothing records that unless you do, so the other skill reads "checked on one day only",
-  lands on the stale list and gets asked again what they have shown (a reviewer found three
+  conditions. Nothing records that unless you do, so the other skill reads "checked on one day
+  only", lands on the stale list and gets asked again what they have shown (a reviewer found three
   skills a level behind this way). When such an answer moves another skill, say it in a `level`
   line with the message id.
-- A vague or partially correct answer isn't correct yet; probe until you know whether they
-  understand. Crediting an insight they didn't express grades your own explanation, not theirs.
+- A vague answer is no evidence for a level yet; probe until you know whether they understand.
+  The grade is about what they wrote, so a piece "not shown" doesn't lower it ("Grade what is
+  written"); the level is about what they have shown, so that piece doesn't raise it. Crediting an
+  insight they didn't express grades your own explanation, not theirs.
 - **A sitting opens with one cold review in the thread they are in.** When reviews were left to
-  the second thread, the learner stayed in the first: about a hundred messages against none over
-  two days, so nearly every graded answer was given with the table or picture just above it, and
-  the count of "correct" said little about what was kept (2026-12-01). It happened again a few
-  days later: a whole new chapter, some twenty grades, all same-day, while the second thread's
-  review stood on screen for a day. The learner on the second thread: mixed feelings; with
-  distractions around, waiting costs little and one thread is easier, because coming back to the
-  other means re-reading their own reply and the question first. So don't count on it to carry
-  the reviews: when they return after a gap of hours or more, put the oldest due review first in
-  the thread they are in, self-contained, one question, then go on. Keep it free-text with a
-  "why": they considered pick-an-option answers and found that being made to explain is what
-  shows them the difference between having read something and understanding it.
+  the second thread, the learner stayed in the first, twice within a week: about a hundred messages
+  against none over two days, so nearly every graded answer was given with its explanation just
+  above it, and the count of "correct" said little about what was kept. Their account: coming back
+  to the other thread means re-reading their own reply and the question first. So when they return
+  after a gap of hours or more, put the oldest due review first in the thread they are in,
+  self-contained, one question, then go on. Keep it free-text with a "why": they considered
+  pick-an-option answers and found that being made to explain is what shows them the difference
+  between having read something and understanding it.
 - **Spaced review:** re-test earlier skills without warning (that shows what was kept), from the
-  `review` notes and the "due for review" list. A failed review lowers the level and puts the
-  skill back in the loop.
+  `review` notes and the "due for review" list. A failed review that was no slip (below) lowers the
+  level and puts the skill back in the loop.
 - **Once shown, it's known: spend the next question where you can still learn something.** A
   question is worth what its answer can tell you. In one topic's first five days about 45
-  questions asked again an idea the learner had already got right: the same mechanism as one more
-  example inside a lesson, a "review" of a skill whose checks all fell on its first day, a
-  placement run meant to map what lay beyond the lessons. 36 of the 38 graded came back right, and
-  five times the learner objected ("don't make me explain the same thing I explained 2h ago", "the
-  same thing 10th time"), then said it outright: once they have answered something correctly,
-  understanding it, don't ask it again; move forward and widen the coverage. Two things kept the
-  re-asks coming. Levels lagged the evidence: set on the first day and rarely raised, a skill
-  answered right ten times over three days still read "can follow along", so it looked unchecked.
-  And nothing a tutor reads at the start said *which* ideas had been asked and passed (the tree
-  says how far, not what), so a new question couldn't be checked against the old ones. What we
-  suggest: raise the level when the evidence is there (written answers plus a right one on a later
-  day is a 3; resume marks a level the grades have outrun with ⇡), and read each new question
-  against what they have shown before posting, reviews and placement picks included: resume's
-  "Shown already" lists it for the focus and the skills with a review note, `bin/learn shown
-  <skill>` for any other, and post's "asked before" says when a box matches one they answered.
-  Grades don't see everything (an idea they worked out in a question of their own), so a short map
-  in "Resume here" still earns its place. A shown idea comes back as a step inside something new,
-  not as the question. A placement run asked for mid-course is the same check, pitched where intuition fails:
+  questions asked again an idea the learner had already got right: as one more example inside a
+  lesson, as a "review" of a skill whose checks all fell on its first day, in a placement run meant
+  to map what lay beyond the lessons. 36 of the 38 graded came back right, and five times the
+  learner objected ("don't make me explain the same thing I explained 2h ago"), then said it
+  outright: move forward and widen the coverage. Two things kept the re-asks coming: levels that
+  lagged the evidence, so that a skill answered right ten times looked unchecked, and nothing that
+  said *which* ideas had been passed. So raise the level when the evidence is there (`resume` marks
+  one the grades have outrun with ⇡), and read each new question against what they have shown
+  before posting, reviews and placement picks included: `resume`'s "Shown already" lists it for the
+  focus and the skills with a review note, `bin/learn shown <skill>` for any other. `post` says
+  `asked before:` when a box shares its words with one they answered; an old idea in a new dress,
+  or one they worked out in a question of their own, it can't see, so a short map in "Resume here"
+  still earns its place. A shown idea comes back as a step inside something new, not as the
+  question. A placement run asked for mid-course is the same check, pitched where intuition fails:
   the everyday cases were mostly known before the course.
 - **A slip or a misunderstanding: what decides the follow-up.** "Grade what is written" says to
   ask before grading a line that reads like a slip; what to do afterwards is a separate choice,
