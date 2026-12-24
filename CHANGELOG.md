@@ -5,6 +5,8 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **A printed cheat sheet is shorter:** the small print under each drawing stays folded on paper
+  (a drawing printed alone still has it).
 - **The 3D body can play a mechanism in steps.** The first one is a heartbeat: filling, the atria
   squeeze, the ventricles squeeze, relaxing, with the valves lit and the chambers changing size
   (marked schematic). Step through it in the Body tab, or open it from a lesson at a given step.

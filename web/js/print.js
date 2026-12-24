@@ -5,10 +5,14 @@ import { h } from '../viz/core.js';
 import { icon } from './icons.js';
 
 // Folded text (<details>) is printed open, and folded again afterwards. For any print, the
-// browser's own Ctrl+P included.
+// browser's own Ctrl+P included. Not the rest of a drawing's "what is simplified" note: opened on
+// every drawing it made most of a printed cheat sheet small print (2026-12-24); a picture printed
+// alone still has it (printFigure).
 let opened = [], solo = null, only = null;
 window.addEventListener('beforeprint', () => {
-  for (const d of document.querySelectorAll('details:not([open])')) { d.open = true; opened.push(d); }
+  for (const d of document.querySelectorAll('details:not([open])')) {
+    if (d.closest('.visual-note')) continue;
+    d.open = true; opened.push(d); }
 });
 window.addEventListener('afterprint', () => {
   for (const d of opened) d.open = false;
