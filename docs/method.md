@@ -23,65 +23,65 @@ none stands out. The reviewer re-ranks the list from `bin/learn signals` and the
 that has held for a week goes back to its section, and a new one comes in by replacing one, so the
 list stays short enough to remember.
 
+`post` checks some of this and says what it sees after the message is out (`docs/protocol.md`,
+"What `post` checks"). It matches words, so it is a net under your own reading, not a
+substitute: silence means only that no phrase matched.
+
 1. **Nothing the question leans on is new to the learner, and its answer isn't in the box.** Every
-   noun has been taught with its kind (and its place on a picture), every "the X", "that", "these
-   two" in the box points inside it, and every fact and mechanism step your `--expect` names was
-   taught above the box or before, and as it was taught. A hover note, a fact dropped in passing
-   or a clause in a table cell about something else is a mention: a box built on fever's
-   mechanism, given in bold at the end of another row's cell, drew "it was just mentioned" and no
-   grade (`post` now says `mentioned, not taught:`). The box carries the givens (setting,
-   observations, numbers), not the link the answer is: cover the question line, and if the answer
-   is one or two given sentences restated, it tests reading ("the answer is right in the question,
-   and it's like 50th time"); keep a given out that they must bring from an earlier lesson. A
-   question from their own list asks to be taught: answer it, then check. ("The box is read
-   alone", "Ask only for what can be deduced", "Don't name the thing under test")
-2. **Name exactly what you point at.** Your own shorthand, or "the arrow" in a picture, says which
-   one as the picture labels it (from what to what). A table is read cell by cell, so it says
-   what it compares in its own cells: a title line or first column that states the situation
-   ("you catch the same germ twice, a year apart"), row labels that are whole phrases, no bare
-   "some" or "first meeting" (hb 12-11.36: "meeting what? … not the first time I have trouble
-   consuming table of this kind"). ("A word the question leans on")
+   noun has been taught with its kind (and its place on a picture), and every fact and mechanism
+   step your `--expect` names was taught above the box or before, as it was taught. A hover note,
+   a fact dropped in passing or a clause about something else is a mention. The box carries the
+   givens (setting, observations, numbers), not the link the answer is: cover the question line,
+   and if the answer is one or two given sentences restated, it tests reading ("the answer is
+   right in the question, and it's like 50th time"); keep out a given that they must bring from an
+   earlier lesson. A question from their own list asks to be taught: answer it, then check. ("The
+   box is read alone", "Ask only for what can be deduced", "Don't name the thing under test")
+2. **Name exactly what you point at.** Every "the X", "that", "these two" in the box points inside
+   it; "the arrow" in a picture says which one, as the picture labels it (from what to what); your
+   own shorthand is no name. ("A word the question leans on")
 3. **Their words first, the point that matters high up.** What they say they don't understand opens
    the reply, under their own words; their other questions are quoted and answered in one to three
-   lines each, or go to their questions list. Depth they may skip goes in a fold. The replies that
-   drew a miss ran 470–520 words with the point in the last third. "Still not clear" after a
-   second explanation means it answered something else: find the objection in their words ("but
-   you can't have one without the other?") and answer that, at the top, not under another
-   answer's table. A "how" answered in one line reads as the whole answer ("gave me zero
-   understanding how it happens … it looks like you are answering it"): answer it, or say it is
-   the next lesson. ("Pacing and the path")
+   lines each, or go to their questions list. Depth they may skip goes in a fold. "Still not
+   clear" after a second explanation means it answered something else: find the objection in their
+   words ("but you can't have one without the other?") and answer that, at the top. A "how"
+   answered in one line reads as the whole answer ("gave me zero understanding how it happens … it
+   looks like you are answering it"): answer it, or say it is the next lesson. ("Pacing and the
+   path")
 4. **Grade what is written.** "Wrong" for something written, "not shown" for what isn't there. A
    line that reads like a slip gets a question before a grade; a guess they call a guess, or an
    answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
 5. **After hours away, open with one cold review** in the thread they're in, before new material:
-   same-day passes with the table in view are weak evidence, and reviews left to the second thread
-   stall. Review what isn't shown yet: an idea already answered right cold is known, and asking
-   it again teaches nothing and tells you nothing. ("Levels", "Once shown, it's known")
+   same-day passes with the explanation in view are weak evidence, and reviews left to the second
+   thread stall. Review what isn't shown yet: an idea already answered right cold is known, and
+   asking it again teaches nothing and tells you nothing. ("Levels", "Once shown, it's known")
 6. **A term's glossary entry before its first use, its wiki page right after the reply that
    teaches it**: the learner looks there, and only there. ("Define each new term", "Grow a page per term")
 7. **A shape or a route is drawn in the first message about it**; a direction that keeps flipping
-   gets one physical fact or a state table, not a rule in words. ("Show, don't describe", "A direction that keeps flipping")
+   gets one physical fact or its states listed, not a rule in words. ("Show, don't describe", "A
+   direction that keeps flipping")
 8. **One question, at the end, asking for one definite thing**; (a)/(b) only for parts that stand
    apart; no length hints. ("One question per box")
 9. **A mechanism is a system with state**: per player, is it used up by acting, how long it stays
-   on, what removes it; states compared side by side with a result for each (a table, or, for a learner who reads tables slowly, one short list per state: one said so three times, 2026-12). A table of kinds
-   (programme, set by, does) is a classification, not the mechanism: it drew "feeling of knowing
-   but not understanding". Asked "how would it know?", say what the part can physically sense and
-   what follows from that ("it doesn't know; it only feels…"). ("A chain of arrows")
+   on, what removes it; then the states, each with its result. Set them out as a short list per
+   state or a drawing; a table only for a learner who reads tables well. Sorting the players by
+   kind (programme, set by, does) is a classification, not the mechanism: it drew "feeling of
+   knowing but not understanding". Asked "how would it know?", say what the part can physically
+   sense and what follows from that ("it doesn't know; it only feels…"). ("A chain of arrows",
+   "States side by side")
 10. **Say the link to what they know from another topic**, with a `msg:` link: those hooks land
     fastest. ("Connect knowledge islands")
 11. **Not landing after two explanations: check their parts, not the mechanism.** Have them say,
     or read off their own wording, what each part is, who makes it and what is stuck to what.
     The usual block is a part they took to be one from an earlier lesson. ("Lost after
     re-explaining")
-12. **Depth they may skip goes in `:::nitty Title`** (folded; the learner asked for it, 2026-12-04):
-    say what to keep before it, never test or grade what is only inside it, and say inside where a
-    step isn't known yet. Where the line falls: a fact that changes what they'd predict is lesson;
-    one that only says how a step happens is fold. The fold leaks through follow-ups: asked "why",
-    the honest answer often lives in the folded layer, and within three replies it carried the
-    explanation and the learner felt they understood nothing; give the answer at the kept layer
-    first and fold the rest again. Personal health details (an illness, what they take) go in `:::private`,
-    which looks the same to them. (`docs/formats.md`)
+12. **Depth they may skip goes in `:::nitty Title`** (folded; `docs/formats.md`): say what to keep
+    before it, never test or grade what is only inside it, and say inside where a step isn't known
+    yet. Where the line falls: a fact that changes what they'd predict is lesson; one that only
+    says how a step happens is fold. The fold leaks through follow-ups: asked "why", the honest
+    answer often lives in the folded layer, and within three replies it carried the explanation
+    and the learner felt they understood nothing; give the answer at the kept layer first and fold
+    the rest again. Personal health details (an illness, what they take) go in `:::private`, which
+    looks the same to them.
 
 ## The core loop: explain, then check
 
