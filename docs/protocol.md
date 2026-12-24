@@ -347,72 +347,61 @@ was never drawn).
     bin/learn show <id> --raw · recent [n] --full | --raw    # the exact source · recent without shortening
 
 `show`, `recent` and the entries `resume` prints give a message in its **reading view**: what was
-said, without what only the browser needs. A `viz` block becomes one line (`[drawing: viz js
-"its caption", 9.1 KB; …]`; a small declarative one, a few bars or a short matrix, stays, since
-its numbers are what the learner was looking at), an embedded picture becomes `[picture: caption
-(visual:name)]`, and `tip:` / `more:` / `term:` links and `{{name|key}}` marks become their
-words. Tables, `:::` blocks, formulas, code spans and `msg:` / `wiki:` / `skill:` links stay as they are. The
-reason (the learner's point, 2026-12-02): one reply fetched with `show` was 11 KB, 9 KB of it
-drawing code, and a tutor reading history should spend its attention on what was said.
-`--raw` is the source as stored, for when you need the code: to correct the message, or to
-reuse a drawing. Where `recent` and `resume` shorten a long message they do it by block and say
-what went (`… 412 chars …`, `… 6 more rows`, `… 2 paragraphs, 900 chars`): a `:::question` is
-always whole and a table keeps its header and first rows, because the next message usually
-refers to exactly those. The learner's own messages are never shortened or changed.
+said, without what only the browser needs, since a tutor reading history should spend its attention
+on that (one reply was 11 KB, 9 KB of it drawing code). A `viz` block becomes one line (`[drawing:
+viz js "its caption", 9.1 KB; …]`; a small declarative one stays, since its numbers are what the
+learner was looking at), an embedded picture `[picture: caption (visual:name)]`, and `tip:` /
+`more:` / `term:` links and `{{name|key}}` marks their words. `--raw` is the source as stored, for
+when you need the code: to correct the message, or to reuse a drawing. Where `recent` and `resume`
+shorten a long message they do it by block and say what went (`… 412 chars …`, `… 6 more rows`); a
+`:::question` is always whole, and the learner's own messages are never shortened or changed.
 
 **Rounds.** A broad topic taught straight at its target gets one branch deep while the rest of
 the tree is still unknown, and the learner then meets questions that rest on branches never
-taught; the learner asked for passes instead (2026-12-05: once the basics are in place,
-"upgrade" to a deeper round). `bin/learn round [t] to 2` makes it a thing the app knows: round 1
-takes every skill to 2, `round next` starts the next one a level deeper, and the last round's
-level is the target. `resume` says how far the round is and which skills are still below it,
-`focus` and `level` say when a skill goes past the round or the round is done, and the learner
-sees it in the sidebar and on Progress, where a finished round offers "Go deeper" (an action
-`next round: …` that reaches you: run `round next` and say what the round will cover). A topic
-without a round is taught to its target as before; a narrow one rarely needs rounds. Use your
-judgment within a round too: a learner who asks to go deep on one thing should get to.
+taught; the learner asked for passes instead (once the basics are in place, "upgrade" to a deeper
+round). `bin/learn round [t] to 2` makes it a thing the app knows: round 1 takes every skill to 2,
+`round next` starts the next one a level deeper, and the last round's level is the target. `resume`
+says how far the round is and which skills are still below it, `focus` and `level` say when a skill
+goes past the round or the round is done, and the learner sees it in the sidebar and on Progress,
+where a finished round offers "Go deeper" (an action `next round: …` that reaches you: run `round
+next` and say what the round will cover). A topic without a round is taught to its target as
+before; a narrow one rarely needs rounds. Use your judgment within a round too: a learner who asks
+to go deep on one thing should get to.
 
 **Term pages** (`terms/<name>.md`: one per glossary term, what goes in them in `docs/method.md`,
-format in `docs/formats.md`) are written *during* the lesson, by you, because you have the context: right
-after each reply, once `wait` is re-armed (so the learner reads while you write), put what that
-reply taught into the article of each term it taught (`post` lists them, with the file to write:
-new page or extend the existing one; new text goes above the page's closing `:::fog`, and what it
-answered comes out of the fog), then `bin/learn check`. A background subagent may write it
-if you hand it the facts, but now rather than "later": the learner opens these pages when a lesson
-links back to something they've forgotten, and an article that just says "explained
-[here](msg:…)" fails them. A reply still comes first; if a message arrives meanwhile, answer it
-and finish the page after. `resume` lists the focus terms that still have no page, the terms
-the last 30 lessons used that have none, and the skills whose pages are eight lessons behind.
+format in `docs/formats.md`) are written *during* the lesson, by you, because you have the context:
+right after each reply, once `wait` is re-armed (so the learner reads while you write), put what
+that reply taught into the article of each term it taught (`post` lists them, with the file to
+write; new text goes above the page's closing `:::fog`, and what it answered comes out of the fog),
+then `bin/learn check`. A background subagent may write it if you hand it the facts, but now rather
+than "later": the learner opens these pages when a lesson links back to something they've
+forgotten, and an article that just says "explained [here](msg:…)" fails them. A reply still comes
+first; if a message arrives meanwhile, answer it and finish the page after. `resume` lists what
+still has no page.
 
 **Chapter pages** (`pages/<name>.md`): term pages answer "what is X"; a learner looking something
 up after a few days often wants the story that ties ten terms together. These are yours to write
-too, for the same reason as term pages: you have the context (which explanation landed, the
-learner's words, the drawing). The learner asked for this (2026-11-30: "I think you have the
-best context to be adding them"); the background wiki job no longer writes first drafts, it
-edits what you wrote (splits, merges, dedupes, lifts fog: `docs/jobs/wiki.md`). When a chapter
-has taken shape (several lessons, a handful of new terms), start its page then, as running prose
-rather than chat excerpts, and extend it as the chapter goes; a background subagent with the
-message ids does this well while you keep teaching. Link the skills it covers (`skill:`): that
-is what puts it under its chapter on the wiki's main page. Sentences needed to make the text
-hang together about things not yet covered go in `:::fog`; when you later teach one of them,
-move it out of the fog. `resume` lists the taught skills that no chapter page links.
+too, for the same reason: you know which explanation landed, the learner's words, the drawing. The
+background wiki job writes no first drafts, it edits what you wrote (splits, merges, dedupes, lifts
+fog: `docs/jobs/wiki.md`). When a chapter has taken shape (several lessons, a handful of new terms),
+start its page then, as running prose rather than chat excerpts, and extend it as the chapter goes;
+a background subagent with the message ids does this well while you keep teaching. Link the skills
+it covers (`skill:`): that is what puts it under its chapter on the wiki's main page. Sentences
+needed to make the text hang together about things not yet covered go in `:::fog`; when you later
+teach one of them, move it out of the fog. `resume` lists the taught skills that no chapter page
+links.
 
 **The cheat sheet** (`cheatsheet.md`, Notebook → Cheat sheet; the page they print): the few
-facts, tables and pictures worth a glance while learning ("I keep forgetting whether right or left
-is oxygenated"). It went stale for days because no step of the process owned it after the first
-lessons, and the learner noticed (2026-12-04: "very nice but not up to date, the process must be
-such that they are up to date, these are useful as I'm learning about the topic"). So it is yours
-like the term pages: when a skill rises a level, something new is known well enough to be worth a
-glance; at the next pause, add its one line, row or embed (a `visual:` or `msg:#table` already
-made, not a copy), and drop what has become second nature. Dropping is a move, not a delete: put
-the item at the top of `cheatsheet-archive.md` (newest first, under its heading, with the day it
-left the sheet), and make sure what it said is on a wiki page too. The learner asked for this
-(#247): "if I stop using the system for some time old ones might become useful". The Notebook
-shows the archive folded under the sheet, and prints it only from its own Print button, so the
-printed sheet stays short. `level` prints the sheet's state when
-it is behind, `resume` always does ("Cheat sheet: last changed …, BEHIND: …"), and the wiki job
-brings it current when a run finds it behind (`docs/jobs/wiki.md`). Keep it short enough to print
-on a sheet or two: the wiki is where the whole story goes.
+facts and pictures worth a glance while learning ("I keep forgetting whether right or left is
+oxygenated"). It went stale for days because no step of the process owned it, and the learner
+noticed. So it is yours like the term pages: when a skill rises a level, something new is known well
+enough to be worth a glance; at the next pause, add its one line or embed (a `visual:` or
+`msg:#table` already made, not a copy), and drop what has become second nature. Dropping is a move,
+not a delete ("if I stop using the system for some time old ones might become useful"): put the item
+at the top of `cheatsheet-archive.md` (newest first, under its heading, with the day it left the
+sheet), and make sure what it said is on a wiki page too. `level` prints the sheet's state when it
+is behind, `resume` always does, and the wiki job brings it current when a run finds it behind.
+Keep it short enough to print on a sheet or two: the wiki is where the whole story goes.
 
 **The main page** (Wiki → Main page) is generated: the skill tree with the levels, the chapter
 pages, the terms, and what isn't reached yet as fog, so there is nothing to maintain. Its one
@@ -425,34 +414,28 @@ turns a corner; `resume` says whether there is one.
 When you notice a gap that's worth fixing but would derail the current thread, record it as a
 `hole` instead of chasing it; something of your own that you put off, `parked`; a confusion,
 `misconception` (close it when resolved); something to re-test, `review` with a due date. Close
-notes when they're settled. An error of your own that you can't fix now, or that a review found,
-is a note that names the messages saying it (`--corrects <id>[,<id>]`), with `--in-lesson` when
-fixing the text isn't enough: the learner built on it (answered on it, repeated it), or no one
-message holds it. `resume` lists these first ("Put right"); `post --corrects` closes one that is
-only about the text, `note done --by <msg>` one that was said in a lesson. Their own bigger questions are notes too, of kind `question` (next
-paragraph). Cross-topic observations (shaky maths, a link to another topic) go to
-`data/learner/knowledge.md`; lasting preferences about how they like to be taught go to
-`data/learner/profile.md`.
+notes when they're settled. An error of your own that you can't fix now is a note that names the
+messages saying it (`--corrects <id>[,<id>]`), with `--in-lesson` when fixing the text isn't
+enough: the learner built on it (answered on it, repeated it), or no one message holds it; `note
+done --by <msg>` closes that one once it was said in a lesson. Cross-topic observations (shaky
+maths, a link to another topic) go to `data/learner/knowledge.md`; lasting preferences about how
+they like to be taught go to `data/learner/profile.md`.
 
 **The learner's questions** (`bin/learn note question`): the learner asked for their questions to
 be kept as a list, each with what it depends on, so they can "look how far away I am from
-understanding the answer on a decent level" (2026-12-01). A question that is bigger than the
-lesson at hand is curiosity you can't pay off yet, and a learner who sees it kept, and sees the
-distance shrink as they learn, keeps asking. So when one comes: answer in short if a short answer
-is honest, and note it in their words with the skills the full answer builds on, in the order
-you'd teach them:
+understanding the answer on a decent level". A question that is bigger than the lesson at hand is
+curiosity you can't pay off yet, and a learner who sees it kept, and sees the distance shrink as
+they learn, keeps asking. So when one comes: answer in short if a short answer is honest, and note
+it in their words with the skills the full answer builds on, in the order you'd teach them:
 
     bin/learn note question --needs 1.2,6.1,6.2 --ref <msg where they asked> \
         --short "the short answer, one line" --answer <msg that gave it> "the question, as they'd recognise it"
 
-The Questions view (in the top bar; link `wiki:questions`) draws each one with its chain of blocks and
-every block's level *as the tree has it now*, so "how far" is never typed and never stale; that
-is why there is no hand-kept questions page any more (one was kept by hand for a few days, and
-its "how far" column was out of date after every level change). The same page lists, below,
-every question they put in an Ask or in the middle of an answer with a link to your reply,
-derived from the journal: nothing to keep up there either, and no need to note a small question
-you answered on the spot (do note it, with `--by <your reply>`, when the answer is one they
-will want to find again in a line: `--short` is what the page shows).
+The Questions view (in the top bar; link `wiki:questions`) draws each one with its chain of blocks
+and every block's level *as the tree has it now*, so "how far" is never typed and never stale. Below,
+it lists every small question they asked with a link to your reply, derived from the journal: no
+need to note one you answered on the spot (do note it, with `--by <your reply>`, when the answer is
+one they will want to find again in a line: `--short` is what the page shows).
 Later, without retyping: `note update <id> --ref <msg>` when they ask it again, `--answer` /
 `--short` when a short answer was given, `--needs` when the plan changes (a need that isn't a
 skill yet is a sign the tree lacks it; `--remark` holds a line the chain can't say, like "comes
@@ -460,10 +443,9 @@ with each chapter"). A block counts as in place at level 2. When the last one ge
 tells you at once and `resume` puts the question on top of its list: that is the moment the
 learner was promised, so give the full answer at the next fitting point, say that it is the
 answer to what they asked back then, and close it with `note done <id> --by <that message> "…"`.
-The learner can also add a question themselves on that page (a note with `own: true`, no
-`--ref`): it is not a message, so it doesn't interrupt; `wait` shows it once under your next
-message as a low-priority block (and `resume` under "New: …"). Take it up when the lesson reaches
-it or in a pause, name its `--needs`, and treat it from then on like the ones you noted.
+The learner can also add a question themselves on that page: it is not a message, so it doesn't
+interrupt; `wait` shows it once, as low priority (and `resume` under "New: …"). Take it up when the
+lesson reaches it or in a pause, name its `--needs`, and treat it from then on like the others.
 
 ## Topic switch and handoff
 
