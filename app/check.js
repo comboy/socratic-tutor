@@ -144,6 +144,7 @@ function checkTopic(slug) {
     }
     if (!g.short) bad(`glossary "${g.term}"`, 'no definition paragraph');
     if (nativeTail && !g.native && nativeTail.test(g.short)) warn(`glossary "${g.term}"`, `the definition ends with the name in ${lang}: move it to a "native:" line, so it is shown in its own style and found when typed`);
+    if (g.roots && !parseRoots(g.roots).some(r => r.part)) warn(`glossary "${g.term}"`, `roots: "${g.roots}" has no "part = meaning" (angio = vessel; tensin = tension), so it groups with no other name`);
     for (const s of g.skills) if (!skills.has(s)) bad(`glossary "${g.term}"`, `unknown skill ${s}`);
     if (g.role && !S.TERM_ROLES.includes(g.role)) warn(`glossary "${g.term}"`, `role: "${g.role}" is neither core nor context, so it counts as core (\`bin/learn term set "${g.term}" --context|--core\`)`);
     for (const s of g.see) if (!forms.has(s.toLowerCase())) warn(`glossary "${g.term}"`, `see: "${s}" is not a term`);
@@ -184,7 +185,7 @@ function checkTopic(slug) {
   const check = linkChecker(slug);
   const links = (where, text) => { for (const p of check(text)) (p.error ? bad : warn)(where, `broken link ${p.type}:${p.id} (${p.why})`); };
   for (const s of skills.values()) { links(`skill ${s.id} summary`, s.summary); links(`skill ${s.id} notes`, s.notes); }
-  for (const g of glossary) links(`glossary "${g.term}"`, g.short + '\n' + g.body);
+  for (const g of glossary) links(`glossary "${g.term}"`, [g.short, g.body, ...NAME_FIELDS.map(k => g[k])].filter(Boolean).join('\n'));
   links('cheatsheet.md', S.readText(file('cheatsheet.md'), ''));
   links('cheatsheet-archive.md', S.readText(file('cheatsheet-archive.md'), ''));
   links('progress.md', S.readText(file('progress.md'), ''));
@@ -265,7 +266,7 @@ function staleNoteRefs(slug) {
 // Bold phrases are how a tutor marks a new term, so a bold phrase that names no glossary term or
 // alias is probably a term that was never added. Heuristic: 1–4 words, not a sentence or a label
 // like "**Correct:**". Matching is the UI's own (web/js/terms.js), plurals and case included.
-const { termMatcher, termStatus, termUse } = require('../web/js/terms.js');
+const { termMatcher, termStatus, termUse, parseRoots, NAME_FIELDS } = require('../web/js/terms.js');
 const { plainNames } = require('../web/js/markup.js');
 // first words of emphasis rather than of a term; words that make a phrase a clause; last words of
 // a label ("**The error-rate answer:**")
@@ -1042,6 +1043,11 @@ until through without within between under against again still even much many ma
 // rubric of three topics (2026-12-13), it marks 22 cards, nearly all of them saying the answer; three
 // words and a quarter marked 97, half of them for words like "blood" and "cells")
 const GIVE_MIN = 4, GIVE_MANY = 7, GIVE_SHARE = 0.35;
+// The lines about the name (roots:, hook:, local:) are on the same card, a few words each, where four
+// words in common would never be reached: each is weighed on its own, two words of what the roots
+// mean ("high; potassium; blood" answers "what does the name say?") or three of a hook or local note,
+// and the same share.
+const GIVE_LINE = { roots: 2, hook: 3, local: 3 };
 const giveKeys = s => {
   const out = new Map();
   for (const w of String(s || '').toLowerCase().replace(/\$[^$]*\$/g, ' ').match(/\p{L}[\p{L}'-]*/gu) || []) {
@@ -1069,10 +1075,15 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
       const card = giveKeys(`${g.short || ''}\n${g.body || ''}`);
       const shared = [...card.keys()].filter(k => rubric.has(k) && !inBox.has(k));
       if (shared.length >= GIVE_MIN && (shared.length >= GIVE_MANY || shared.length / Math.max(1, card.size) >= GIVE_SHARE)) out.push({ term: g.term, id: b.id || null, words: shared.map(k => card.get(k)) });
+      for (const k of NAME_FIELDS) {
+        const line = giveKeys(k === 'roots' ? parseRoots(g.roots).map(r => r.meaning).join(' ') : g[k]);
+        const hit = [...line.keys()].filter(w => rubric.has(w) && !inBox.has(w));
+        if (hit.length >= GIVE_LINE[k] && hit.length / line.size >= GIVE_SHARE) out.push({ term: g.term, id: b.id || null, field: k, words: hit.map(w => line.get(w)) });
+      }
     }
   }
   return out;
 }
-const cardWarning = (w, box = `the open question box of ${w.id}`) => `the card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. Word the card without them (its definition line in glossary.md), or unlink it there.`;
+const cardWarning = (w, box = `the open question box of ${w.id}`) => `the ${w.field ? `${w.field}: line on the ` : ''}card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. ${w.field ? `Hold that line back until they have answered (\`bin/learn term set "${w.term}" --${w.field} ""\` takes it out)` : 'Word the card without them (its definition line in glossary.md)'}, or unlink it there.`;
 
 module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

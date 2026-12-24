@@ -74,6 +74,42 @@ const scopedOf = entry => (entry?.scoped || []).filter(x => x && x.form && x.in?
 // Every name of an entry: the term, its aliases, its scoped forms (for a lookup by name, a filter).
 export const allForms = entry => [entry.term, ...(entry.aliases || []), ...scopedOf(entry).map(x => x.form)];
 
+// What the parts of a name mean (`roots:`): "angio = vessel (Greek angeion); tensin = tension"
+// -> [{ part, meaning, origin }]. Pairs are parted by ";", or by a comma when another "x =" follows
+// it; a piece without "=" is a remark: { part: '', meaning: the text }.
+export function parseRoots(text) {
+  return String(text || '').split(/;|,(?=[^,;=()]*=)/).map(s => s.trim()).filter(Boolean).map(s => {
+    const i = s.indexOf('=');
+    if (i < 1) return { part: '', meaning: s, origin: '' };
+    const v = s.slice(i + 1).trim(), m = v.match(/^(.*\S)\s*\(([^()]*)\)$/);
+    return { part: s.slice(0, i).trim(), meaning: m ? m[1] : v, origin: m ? m[2].trim() : '' };
+  });
+}
+// One root in its spellings is one key: "-emia" and "-aemia", "angio-" and "angi"
+export const rootKey = part => { const k = String(part || '').toLowerCase().normalize('NFD').replace(/[^\p{L}]/gu, '').replace(/[ao]e/g, 'e'); return k.length > 3 ? k.replace(/o$/, '') : k; };
+// The one-line fields about a term's name (roots, a memory hook, its use where the learner lives)
+export const NAME_FIELDS = ['roots', 'hook', 'local'];
+export const nameNotes = t => NAME_FIELDS.map(k => t?.[k]).filter(Boolean).join(' ');
+// The entries that have any, by the roots they share, for the glossary's "Names" view: first the
+// roots of two terms or more (a term under each of its own), the most shared first, then the
+// terms whose roots stand alone, then those with only a hook or a local note.
+// -> [{ kind: 'root', part, meaning, terms } | { kind: 'once' | 'hook' | 'local', terms }]
+export function byRoots(entries) {
+  const roots = new Map(), G = (entries || []).filter(nameNotes);
+  for (const t of G) for (const r of parseRoots(t.roots)) {
+    const k = r.part && rootKey(r.part);
+    if (!k) continue;
+    const x = roots.get(k) || { kind: 'root', part: r.part, meanings: [], terms: [] };
+    if (r.meaning && !x.meanings.some(m => m.toLowerCase() === r.meaning.toLowerCase())) x.meanings.push(r.meaning);
+    if (!x.terms.includes(t)) x.terms.push(t);
+    roots.set(k, x);
+  }
+  const shared = [...roots.values()].filter(x => x.terms.length > 1).sort((a, b) => b.terms.length - a.terms.length || a.part.localeCompare(b.part));
+  const seen = new Set(shared.flatMap(x => x.terms)), rest = G.filter(t => !seen.has(t));
+  return [...shared.map(({ meanings, ...x }) => ({ ...x, meaning: meanings.join(' / ') })),
+    { kind: 'once', terms: rest.filter(t => t.roots) }, { kind: 'hook', terms: rest.filter(t => !t.roots && t.hook) },
+    { kind: 'local', terms: rest.filter(t => !t.roots && !t.hook) }].filter(x => x.terms.length);
+}
 // The entry a name means: the term, an alias, or (only when neither has it) a native name. The
 // term spelled exactly so comes first: "Token" and "token" may be two entries, and a lookup by one
 // (a star, a role) must not land on the other.

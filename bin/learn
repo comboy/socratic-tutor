@@ -189,9 +189,10 @@ bin/learn note update <id> [--needs ids|none] [--ref msg] [--answer msg] [--shor
                                          change a note in place (--ref / --answer / --corrects add: asked again, another answer)
 bin/learn note done <id> ["outcome"] [--by msg]  ·  note list [--all]  ·  note show <id>  ·  note questions [--all]
 bin/learn summary [t] <skill> "- bullet with (msg:…) links"   append to a skill's summary
-bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--context] [--body "…" | --body - < file]
+bin/learn term add [t] "name" --short "…" [--skill id] [--full …] [--native "its name in the learner's language"] [--roots "angio = vessel; tensin = tension"] [--hook "a memory hook"] [--local "its name or use where they live"] [--aliases a,b] [--parts …] [--see …] [--refs …] [--context] [--body "…" | --body - < file]
                                          --context: named so the learner can follow, not to learn (no level shown)
 bin/learn term set [t] "name" --context | --core   change it later (core, to learn, is the default)
+bin/learn term set [t] "name" [--roots "…"] [--hook "…"] [--local "…"] [--native "…"]   one of these lines on a term that exists ("" takes it out)
 bin/learn term show [t] <name>  ·  terms [t]  ·  terms-missing [t] [--last n | --all]   bold phrases not in the glossary
 bin/learn names [t] [--skill id] [--last n] [--json]     the real names hung on simplified wording with [x](more:name | detail)
 bin/learn term pages [t]                 terms with their own page (terms/<name>.md), and the most-mentioned ones without
@@ -1756,14 +1757,23 @@ function putRightSection(notes, meta) {
 // a path relative to the working directory when it's inside it (shorter to read), else absolute
 const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };
 commands.term = () => {
-  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string', context: 'bool', core: 'bool' });
+  const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string', roots: 'string', hook: 'string', local: 'string', context: 'bool', core: 'bool' });
   const sub = f._.shift();
   const topic = topicOf(f);
   const name = f._.join(' ');
+  const lineFields = S.LINE_FIELDS.filter(k => f[k] != null);
+  // the lines about its name on a term that exists: native, roots, hook, local (#291)
+  const setLines = () => {
+    const extra = ['short', 'body', 'full', 'skill', 'aliases', 'parts', 'see', 'refs', 'size'].filter(k => f[k] != null);
+    if (extra.length) die(`"${name}": on a term that exists, only ${S.LINE_FIELDS.map(k => '--' + k).join(', ')}, --context and --core can be set; change ${extra.join(', ')} in ${topic}/glossary.md. Nothing was changed.`);
+    let r; try { r = S.setTermFields(topic, name, f); } catch (e) { die(e.message); }
+    console.log(`"${r.term}": ${[r.set.length && `set ${r.set.join(', ')}`, r.removed.length && `took out ${r.removed.join(', ')}`].filter(Boolean).join('; ')}`);
+    const C = require('../app/check'); for (const w of C.cardGivesAway(topic, { terms: [r.term] })) if (r.set.includes(w.field)) console.error('warning: ' + C.cardWarning(w));
+  };
   if (sub === 'show') {
     const g = S.findTerm(S.readGlossary(topic), name);
     if (!g) die(`no term "${name}"`);
-    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`, g.role && `role: ${g.role}`,
+    console.log([`## ${g.term}`, g.full && `full: ${g.full}`, g.native && `native: ${g.native}`, g.roots && `roots: ${g.roots}`, g.hook && `hook: ${g.hook}`, g.local && `local: ${g.local}`, g.aliases.length && `aliases: ${g.aliases.join(', ')}`, g.skills.length && `skill: ${g.skills.join(', ')}`, g.role && `role: ${g.role}`,
       g.parts.length && `parts: ${g.parts.join(', ')}`, g.see.length && `see: ${g.see.join(', ')}`, g.refs.length && `refs: ${g.refs.join(', ')}`, g.short, g.body && '\n' + g.body].filter(Boolean).join('\n'));
     const pg = S.pageForTerm(g, S.readTermPages(topic));
     const st = require('../app/check').termStatuses(topic).find(x => x.term === g.term);
@@ -1790,6 +1800,8 @@ commands.term = () => {
     }
     const cand = G.filter(g => !S.pageForTerm(g, P) && count.get(g.term)).sort((a, b) => count.get(b.term) - count.get(a.term)).slice(0, Number(f.n) || 15);
     if (cand.length) console.log(`Most-mentioned terms without a page (messages): ${cand.map(g => `${g.term} (${count.get(g.term)})`).join(', ')}`);
+  } else if (sub === 'add' && !f.short && lineFields.length && !f.context && !f.core && S.findTerm(S.readGlossary(topic), name)) {
+    setLines();   // (a line for a term that is there already: no need to retype its definition)
   } else if (sub === 'add') {
     if (f.skill) for (const s of list(f.skill)) if (!S.findSkill(S.loadTopicMeta(topic), s)) die(`no skill ${s} in ${topic}`);
     const body = f.body === '-' ? readStdin() : f.body || '';
@@ -1799,14 +1811,15 @@ commands.term = () => {
     // every form is linked wherever it stands in a message, so an alias has to mean this term in any sentence
     for (const al of list(f.aliases)) if (require('../app/check').articleAlias(al)) die(`not added: the alias "${al}" begins with an article, and the UI would link every "${al}" to this term, whatever it means there (it happened: a protein's chain read as the respiratory chain). Give the fuller name as the alias, or leave it out.`);
     if (f.context && f.core) die('not added: --context or --core, not both');
-    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, skill: f.skill, role: f.context ? 'context' : null, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
+    S.addTerm(topic, { term: name, short: f.short, body, full: f.full, native: f.native, roots: f.roots, hook: f.hook, local: f.local, skill: f.skill, role: f.context ? 'context' : null, aliases: list(f.aliases), parts: list(f.parts), see: list(f.see), refs: list(f.refs), size: f.size });
     const missing = list(f.parts).filter(p => !S.readGlossary(topic).some(g => [g.term, ...g.aliases].some(x => x.toLowerCase() === p.toLowerCase())));
     console.log(`added "${name}" to ${topic}/glossary.md${f.context ? ' as context (named for orientation, not to learn)' : ''}${missing.length ? ` (parts not in the glossary yet: ${missing.join(', ')})` : ''}`);
     // its card shows on hover inside an open question box that names it: one that says that box's rubric gives the answer away (#260)
     { const C = require('../app/check'); for (const w of C.cardGivesAway(topic, { terms: [name] })) console.error('warning: ' + C.cardWarning(w)); }
   } else if (sub === 'set') {
+    if (name && lineFields.length && !(f.context && f.core)) { setLines(); if (!f.context && !f.core) return; }
     // core (to learn) or context (named so they can follow, not to learn): the learner's distinction (#245)
-    if (!name || !!f.context === !!f.core) die('usage: term set [t] "name" --context | --core');
+    if (!name || !!f.context === !!f.core) die('usage: term set [t] "name" --context | --core | --roots "…" --hook "…" --local "…" --native "…"');
     let r; try { r = S.setTermRole(topic, name, f.context ? 'context' : 'core'); } catch (e) { die(e.message); }
     console.log(r.was === r.role ? `"${r.term}" is already ${r.role}` : `"${r.term}" is now ${r.role === 'context' ? 'context: named for orientation, not to learn (the learner sees it marked so, without a level)' : 'core: to learn'}`);
   } else die('usage: term add|set|show|pages …');
