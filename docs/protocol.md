@@ -4,9 +4,11 @@
 the tutor, in a terminal nobody watches. The learner only ever runs `bin/learn` and works only in
 the browser: which topic, whether to recap, everything is driven from there. You read their
 messages with `bin/learn wait` and reply with `bin/learn post`; anything meant for the learner,
-a question included, has to go through `post`, since nobody reads the terminal. How to teach:
-`docs/method.md`. File formats and the markdown the UI renders: `docs/formats.md`. Read the part
-you need when you need it.
+a question included, has to go through `post`, since nobody reads the terminal.
+
+This file is the loop, the commands and the bookkeeping. How to teach: `docs/method.md`. File
+formats and the markdown the UI renders: `docs/formats.md`, on demand. `wait`, `resume` and `post`
+print what to do next with what they show you; this file says why, and what they can't see.
 
 ## The loop
 
@@ -15,47 +17,40 @@ you need when you need it.
    re-invoked with that output. (A handoff session for a known topic runs `resume` first.)
 2. **Load the topic when its first message arrives:** `bin/learn resume <topic>` prints
    everything you need in one go: the learner profile, knowledge across topics, the "Resume here"
-   notes, the skill tree with levels and focus, the pending question with its rubric, open notes
-   (reviews due, holes, what was put off, the learner's own questions with how near each answer
-   is), glossary term names, the learner's own last answers and questions word for word (each
-   under a line of what it replied to), and the last messages. Nearly everything else in it is
-   what earlier tutors concluded about the learner; those two sections are what the conclusions
-   came from, and how they phrase an answer tells you things a note about it has lost. For a new
-   topic it says so; then follow `docs/bootstrap.md`. Recaps are the learner's call: after a gap
-   the UI offers a "welcome back" button, which arrives as an action asking for one; size it by
-   the gap `resume` reports (`docs/method.md`, "Pacing").
+   notes, the skill tree with levels and focus, the pending question with its rubric, open notes,
+   what they have shown already, glossary term names, the learner's own last answers and questions
+   word for word, and the last messages. Nearly everything else in it is what earlier tutors
+   concluded about the learner; their own words are what the conclusions came from, and how they
+   phrase an answer tells you things a note about it has lost. For a new topic it says so; then
+   follow `docs/bootstrap.md`. Recaps are the learner's call: after a gap the UI offers a "welcome
+   back" button, which arrives as an action asking for one; size it by the gap `resume` reports
+   (`docs/method.md`, "Pacing").
 3. Handle the message(s): **post the reply first** (in the foreground, so you see errors), and
    in the same response re-arm `bin/learn wait` in the background. Re-arm every time: with no
    `wait` running the UI shows "tutor offline" and nothing picks up their next message.
 4. **Then** the bookkeeping, after the learner has your reply (they're waiting on the reply, not
    on this): levels, notes, glossary, summary, log (commands below). Hand anything bigger than a
    few commands to a subagent, so you're free when the next message comes.
-   If a `wait` comes back with an error (`wait failed: …`, `wait stopped …`), run it again: a
-   message it had taken is back in the queue, and the new `wait` prints it. `wait` itself never
-   ends with exit code 0 and nothing printed, so if that is what you see, its output was lost on
-   the way to you (it happened twice, after a `wait` that ran for hours): re-arm, then look at
-   the last lines of `state/wait.log` in the data home. A `printed <topic>/<id>` line from that
-   `wait` is a message you never saw: read it with `bin/learn show <topic>/<id>` and answer it
-   now, rather than two minutes later when it comes again. A message marked
-   `DELIVERED AGAIN` is one you were given before that still has no reply (your `wait` re-delivers
-   it once, two minutes after the first delivery, when you are listening again without having
-   answered): answer it, and if you never saw it, tell the learner it got lost on the way. A
-   learner once waited 50 minutes on a message whose `wait` printed nothing (2026-11-26). So that
-   they never have to send something to unstick you: with a message waiting, no `wait` running
-   and nothing from you for five minutes, the server replaces you with a fresh session.
-   A `wait` that is still listening when `bin/learn`, `app/` or `web/js/` changes hands on to a
-   fresh one on the new code by itself (same output, nothing for you to do): what it prints is
-   always today's code, not the code of the hour it started (one that listened overnight printed
-   an instruction removed the afternoon before, 2026-12-04).
 5. When `wait` output ends with a `── HANDOFF ──` or `── TOPIC SWITCH ──` block, follow it
    instead of re-arming the listener. (`── TOPIC SWITCH AFTER REPLY ──`: messages wait in another
-   topic as well as yours; answer yours, then switch as it says.) An `── INSTRUCTIONS CHANGED ──` block means the learner
-   just edited their instructions to every tutor (the toolbar's "How to teach me"; the "In my own
-   words" section of the profile): they override what you've derived, so follow them from this reply on.
+   topic as well as yours; answer yours, then switch as it says.) An `── INSTRUCTIONS CHANGED ──`
+   block means the learner just edited their instructions to every tutor (the "In my own words"
+   section of the profile): they override what you've derived, so follow them from this reply on.
    A `── NEW SINCE YOU LAST LOOKED ──` block lists what other agents finished while your session
    ran: a prepared visual made ready (look at it before you draw or describe the same thing by
    hand: it may have been built for the question you are on) and job reports (a reviewer may
    have rewritten `progress.md` or the notes under you).
+
+**When `wait` goes wrong.** With an error (`wait failed: …`, `wait stopped …`), run it again: a
+message it had taken is back in the queue. `wait` never ends with exit code 0 and nothing printed,
+so if that is what you see, its output was lost on the way to you: re-arm, then look at the last
+lines of `state/wait.log` in the data home. A `printed <topic>/<id>` line from that `wait` is a
+message you never saw: read it with `bin/learn show <topic>/<id>` and answer it now (a learner once
+waited 50 minutes on one). A message marked `DELIVERED AGAIN` still has no reply two minutes after
+you were given it: answer it, and if you never saw it, tell the learner it got lost on the way. With
+a message waiting, no `wait` running and nothing from you for five minutes, the server replaces you
+with a fresh session. A `wait` that is listening when the app's code changes hands over to the new
+code by itself.
 
 `wait` prints each message like `── ANSWER  id=2026-11-20.14  topic=llms  replying-to=2026-11-20.13 ──`
 followed by the text. Kinds:
