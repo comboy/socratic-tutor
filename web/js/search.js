@@ -20,7 +20,7 @@
 import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime, navLink } from './util.js';
 import { t } from './i18n.js';
 import { plain } from './md.js';
-import { pageForTerm, abbreviates } from './terms.js';
+import { pageForTerm, abbreviates, nameNotes } from './terms.js';
 import { icon } from './icons.js';
 import { app, go, hrefTo } from './app.js';
 import { openDock } from './panels.js';
@@ -102,7 +102,7 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
     if (!F.empty) {
       // (one word that is a term's letters, "icf", names it: terms.js abbreviates)
       const letters = t => words.length === 1 && [t.term, ...t.aliases, plain(t.full || '', 200)].some(f => abbreviates(words[0], f));
-      for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(pageForTerm(t, app.topic.termPages)?.text || '') || letters(t)) rest.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) || letters(t) ? 3 : 1 });
+      for (const t of app.topic.glossary) if (has(t.term + ' ' + t.aliases.join(' ') + ' ' + (t.native || '') + ' ' + plain(t.full || '', 200)) || has(t.short) || has(nameNotes(t)) || has(pageForTerm(t, app.topic.termPages)?.text || '') || letters(t)) rest.push({ type: 'term', id: t.term, title: t.term, sub: plain(t.short, 120), score: t.term.toLowerCase().startsWith(words.join(' ')) ? 3.5 : has(t.term) || letters(t) ? 3 : 1 });
       for (const s of flatSkills(app.topic.meta.skills)) if (has(s.name) || has(s.summary || '')) rest.push({ type: 'skill', id: s.id, title: `${s.id} ${s.name}`, sub: t('level {l}', { l: fmtLevel(levelOf(s.node)) }), score: has(s.name) ? 2.5 : 1 });
       for (const pg of app.topic.pages || []) if (has(pg.title) || has(pg.text)) rest.push({ type: 'page', id: pg.name, title: pg.title, sub: t('wiki page · {file}', { file: `pages/${pg.name}.md` }), score: has(pg.title) ? 2.8 : 1.2 });
       for (const n of app.topic.map?.nodes || []) if (has(n.label) || has(n.desc || '')) rest.push({ type: 'node', id: n.id, title: n.label, sub: n.sub || '', score: 2 });

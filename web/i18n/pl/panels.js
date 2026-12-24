@@ -365,6 +365,16 @@ export default {
   // starred terms (#259)
   'The terms you starred: the words you want to come back to': 'Pojęcia oznaczone gwiazdką: słowa, do których chcesz wracać',
   'Starred': 'Z gwiazdką',
+  // the name taken apart, a memory hook, local use (#291)
+  'The name': 'Nazwa',
+  'Its name': 'Nazwa',
+  'To remember': 'Do zapamiętania',
+  'Where you live': 'U ciebie',
+  'Also with {root}': 'Też z {root}',
+  'Names': 'Nazwy',
+  'Names taken apart, grouped by the roots they share, with the memory hooks': 'Nazwy rozłożone na części, pogrupowane według wspólnych rdzeni, i skojarzenia do zapamiętania',
+  'Roots in one name so far': 'Rdzenie na razie w jednej nazwie',
+  'Memory hooks': 'Skojarzenia do zapamiętania',
   'Show the terms you starred, or all': 'Pokaż pojęcia z gwiazdką albo wszystkie',
   'Showing only the terms you starred ({n}); click for all': 'Widać tylko pojęcia z gwiazdką ({n}); kliknij, by pokazać wszystkie',
   'Show only the terms you starred ({n})': 'Pokaż tylko pojęcia z gwiazdką ({n})',

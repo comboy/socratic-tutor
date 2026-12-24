@@ -1245,6 +1245,18 @@ svg text { -webkit-user-select: none; user-select: none; }
 .native-lang { font-size: 9.5px; font-weight: 800; font-style: normal; text-transform: uppercase; letter-spacing: .05em; color: var(--faint); }
 .term-native { margin: 4px 0 2px; } .term-native .native-name { font-size: 13px; }
 .gl-term .native-name, .tc-name .native-name { margin-left: 6px; font-size: 11px; }
+.gl-def-col > .name-row { margin-top: 3px; }
+/* what a name says (roots:), a memory hook, its use where the learner lives (panels.js nameRows, #291):
+   the roots as a gloss, each part over its meaning; on one line in the glossary's rows */
+.hc-name { display: grid; gap: 4px; padding: 6px 12px 7px; border-top: 1px solid var(--line-soft); }
+.name-rows { display: grid; gap: 7px; }
+.name-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 2px 8px; align-items: baseline; font-size: 13px; }
+.name-row .hc-parts-label { margin: 0; overflow-wrap: anywhere; }
+.roots { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.root { display: inline-flex; flex-direction: column; line-height: 1.35; }
+.root b { color: var(--accent); font-weight: 700; }
+.root-is { color: var(--fg); }
+.roots-line .root { flex-direction: row; gap: 5px; }
 .hc-parts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 5px 12px 7px; border-top: 1px solid var(--line-soft); background: var(--well); font-size: 12.5px; }
 .hc-parts-label { font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--faint); margin-right: 2px; }
 .parts { display: flex; flex-direction: column; }
@@ -1290,6 +1302,8 @@ svg text { -webkit-user-select: none; user-select: none; }
 .chip.chip-ctx:not(.chip-btn) { background: var(--band); }
 .gl-filter { display: flex; gap: 8px; align-items: center; }
 .gl-filter .input { flex: 1; min-width: 0; }
+/* (five filters with their counts are wider than a phone: a second line) */
+.gl-role { flex-wrap: wrap; max-width: 100%; }
 .gl-role .count { margin-left: 2px; font-weight: 400; color: var(--faint); }
 /* other courses' terms in the glossary (panels.js othersToggle): the switch, pressed while on; the course a term is from */
 .gl-others { height: 22px; padding: 0 7px; font-size: 11.5px; white-space: nowrap; }

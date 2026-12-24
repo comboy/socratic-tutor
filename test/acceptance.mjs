@@ -1016,6 +1016,13 @@ async function main() {
       assert(r.status === 0 && /warning: the card of "killer T cell", linked from this message's question box, repeats its rubric's words/.test(r.stderr), 'post: ' + r.status + ' ' + r.stderr);
       r = run('And.\n\n:::question\nWhat does a killer T cell do once it has found one?\n:::', 'post', '--topic', 'cells', '--expect', 'It makes the cell destroy itself; the virus factory goes with it.');
       assert(r.status === 0 && !/warning: the card/.test(r.stderr), 'a card that keeps clear of the rubric warned: ' + r.stderr);
+      // the lines about its name are on the card too, each weighed on its own (#291)
+      run('', 'term', 'add', 'cells', 'polycythaemia', '--short', 'A state seen in people who live high in the mountains.');
+      run('And.\n\n:::question\nWhat does the name **polycythaemia** tell you?\n:::', 'post', '--topic', 'cells', '--expect', 'Many cells in the blood.');
+      r = run('', 'term', 'set', 'cells', 'polycythaemia', '--roots', 'poly = many; cyt = cell; -aemia = blood');
+      assert(r.status === 0 && /warning: the roots: line on the card of "polycythaemia", linked from the open question box/.test(r.stderr), 'roots that answer the box: ' + r.stderr);
+      r = run('', 'term', 'set', 'cells', 'polycythaemia', '--hook', 'think of thin mountain air');
+      assert(r.status === 0 && !/warning/.test(r.stderr), 'a harmless hook warned: ' + r.stderr);
     } finally { fs.rmSync(H, { recursive: true, force: true }); }
   });
   await test('glossary metadata: full and parts parse; entries without them are unchanged', async () => {
@@ -6693,6 +6700,72 @@ async function main() {
       await page.shot('term-native');
       await page.mouse('mouseMoved', 5, 5); await sleep(500);
     } finally { fs.writeFileSync(gp, before); setConfig(); }
+  });
+  await test('a name taken apart (#291): roots, hook and local lines set by term add and term set, shown apart from the definition, grouped by shared root under Names, found when typed; a term without them is as before', async () => {
+    const { parseRoots, rootKey, byRoots } = await import(path.join(CODE, 'web/js/terms.js'));
+    assert(JSON.stringify(parseRoots('thermo = heat (Greek therme, warmth); meter = measure, gauge')) === JSON.stringify([{ part: 'thermo', meaning: 'heat', origin: 'Greek therme, warmth' }, { part: 'meter', meaning: 'measure, gauge', origin: '' }]), JSON.stringify(parseRoots('thermo = heat (Greek therme, warmth); meter = measure, gauge')));
+    assert(parseRoots('a = x, b = y').length === 2 && parseRoots('just words')[0].part === '' && !parseRoots(null).length, 'commas, no "=", nothing');
+    assert(rootKey('-aemia') === rootKey('emia') && rootKey('angio-') === rootKey('angi') && rootKey('geo') === 'geo', 'spellings of a root');
+    const gp = path.join(HOME, 'topics/demo/glossary.md'), before = fs.readFileSync(gp, 'utf8');
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8' });
+    try {
+      await page.eval(`localStorage.removeItem('learn:glossaryRole'); localStorage.removeItem('learn:glossarySort'); localStorage.removeItem('learn:glossaryOthers')`);
+      await page.nav(`${BASE}/#/demo/wiki/term/token`, 900);
+      await page.waitFor(`document.querySelector('.sheet .title-block')`, { timeout: 4000 });
+      assert(await page.eval(`!document.querySelector('.name-row, .name-rows, .roots')`), 'a term without the lines shows nothing new');
+      learn('term', 'add', 'demo', 'thermometer', '--short', 'A device that reads how hot a thing is.', '--skill', '1.1', '--roots', 'thermo = heat (Greek therme); meter = measure', '--hook', 'the **red** line climbs', '--local', 'sold as\n"Termo"');
+      assert(/^## thermometer\nroots: thermo = heat \(Greek therme\); meter = measure\nhook: the \*\*red\*\* line climbs\nlocal: sold as "Termo"\nskill: 1\.1\nA device/m.test(fs.readFileSync(gp, 'utf8')), 'term add writes the lines');
+      learn('term', 'add', 'demo', 'barometer', '--short', 'A device that reads the weight of the air.', '--roots', 'baro- = weight; -meter = measure');
+      // one line on a term that exists, the rest of the file as it was; "" takes it out
+      const was = fs.readFileSync(gp, 'utf8');
+      assert(/"softmax": set hook/.test(learn('term', 'set', 'demo', 'soft-max', '--hook', 'a soft pick of the biggest')), 'term set by an alias');
+      const now = fs.readFileSync(gp, 'utf8');
+      assert(now.replace('hook: a soft pick of the biggest\n', '') === was, 'only that line is new');
+      assert(/"softmax": set hook/.test(learn('term', 'add', 'demo', 'softmax', '--hook', 'the biggest, softly')) && fs.readFileSync(gp, 'utf8') === now.replace('a soft pick of the biggest', 'the biggest, softly'), 'term add without --short on a term that exists does the same');
+      const no = run('term', 'set', 'demo', 'softmax', '--hook', 'x', '--short', 'y');
+      assert(no.status !== 0 && /Nothing was changed/.test(no.stderr) && !/^hook: x$/m.test(fs.readFileSync(gp, 'utf8')), 'other fields are refused, not dropped: ' + no.stderr);
+      learn('term', 'set', 'demo', 'softmax', '--hook', '');
+      assert(fs.readFileSync(gp, 'utf8') === was, 'an empty value takes the line out');
+      learn('term', 'set', 'demo', 'softmax', '--hook', 'the biggest, softly');
+      assert(/^hook: the biggest, softly$/m.test(learn('term', 'show', 'demo', 'softmax')) && /^demo: ok$/m.test(learn('check', 'demo')), 'term show, check');
+      const G = (await api('/api/topic/demo')).glossary;
+      const groups = byRoots(G).map(x => `${x.kind}:${x.part || ''}:${x.meaning || ''}:${x.terms.map(t => t.term)}`);
+      assert(groups.length === 2 && /^root:-?meter:measure:/.test(groups[0]) && groups[1] === 'hook:::softmax', JSON.stringify(groups));
+      // the term page: a group of its own, the definition clean, the other name with the root
+      await page.nav(`${BASE}/#/demo/wiki/term/thermometer`, 900);
+      const rows = await page.waitFor(`(() => { const r = [...document.querySelectorAll('.sheet .name-rows .name-row')].map(x => x.innerText.replace(/\\s+/g, ' ')); return r.length && r.join(' | '); })()`, { timeout: 4000 });
+      assert(/thermo heat \(Greek therme\) meter measure/.test(rows) && /the red line climbs/.test(rows) && /sold as "Termo"/.test(rows) && /barometer/.test(rows), rows);
+      assert(await page.eval(`!/Greek|climbs|Termo/.test(document.querySelector('.sheet .def').textContent)`), 'the definition stays clean');
+      await page.shot('term-roots');
+      // the hover card
+      await page.eval(`document.querySelector('.title-block').insertAdjacentHTML('beforeend', '<button class="ref ref-term" data-ref="term" data-id="thermometer" id="zz-root">card</button>')`);
+      await page.hover('#zz-root', 700);
+      const card = await page.waitFor(`document.querySelector('.hovercard.on .hc-name')?.innerText`, { timeout: 3000 });
+      assert(/thermo/.test(card) && /heat/.test(card) && /climbs/.test(card), card);
+      await page.shot('term-roots-card');
+      await page.mouse('mouseMoved', 5, 5); await sleep(500);
+      // the wiki's glossary: Names, grouped by shared root; typing finds by a meaning
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.querySelector('.sheet .gl-role [data-role="names"]')`, { timeout: 4000 });
+      await page.click('.sheet .gl-role [data-role="names"]');
+      const seen = await page.eval(`[...document.querySelectorAll('.sheet .gl-letter, .sheet .gl-row .gl-name')].map(x => x.classList.contains('gl-letter') ? '#' + x.textContent : [...x.childNodes].find(n => n.nodeType === 3).textContent.trim()).join()`);
+      assert(/^#-?meter = measure,barometer,thermometer,#Memory hooks,softmax$/.test(seen), seen);
+      await page.shot('glossary-names');
+      // a phone, with every filter there is: nothing scrolls sideways
+      learn('term', 'set', 'demo', 'softmax', '--context');
+      await api('/api/star', { topic: 'demo', term: 'token', on: true });
+      await page.phone(390, 844);
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.documentElement.classList.contains('phone') && document.querySelectorAll('.sheet .gl-role button').length === 5`, { timeout: 4000 });
+      await page.shot('glossary-names-phone');
+      const wide = await page.eval(`(() => { const s = document.querySelector('.sheet .gl-role').getBoundingClientRect(), q = document.querySelector('.sheet .gl-filter input').getBoundingClientRect(); return { right: s.right, q: q.width, doc: document.documentElement.scrollWidth, w: document.querySelector('.sheet').getBoundingClientRect().right }; })()`);
+      assert(wide.right <= wide.w - 8 && wide.doc <= 390 && wide.q > 120, 'phone: ' + JSON.stringify(wide));
+      await page.size(1400, 900);
+      await page.nav(`${BASE}/#/demo/wiki/glossary`, 900);
+      await page.waitFor(`document.querySelector('.sheet .gl-filter input')`, { timeout: 4000 });
+      await page.eval(`(() => { const q = document.querySelector('.sheet .gl-filter input'); q.value = 'therme'; q.dispatchEvent(new Event('input')); })()`);
+      assert(await page.eval(`[...document.querySelectorAll('.sheet .gl-row .gl-name')].map(x => x.textContent).join()`).then(x => /thermometer/.test(x) && !/softmax|barometer/.test(x)), 'found by what a root means');
+    } finally { fs.writeFileSync(gp, before); fs.rmSync(path.join(HOME, 'topics/demo/starred.json'), { force: true }); await page.size(1400, 900); await page.eval(`localStorage.removeItem('learn:glossaryRole')`); }
   });
   await test('post refuses links to grade entries and unknown skills; --expect stores the rubric', async () => {
     const grade = journal().find(e => e.kind === 'grade');
