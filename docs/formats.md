@@ -733,7 +733,7 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   (three times as long for an agent whose activity can't be read). `app/session.js` and
   `app/server.js` have the reasons.
 - `agent`: the CLI agent of the tutor and the background jobs: `"claude"` (default), `"codex"`,
-  `"gemini"`, or `{ "cmd": "x", "interactive": ["{prompt}"], "headless": ["exec", "{prompt}"] }`
+  `"gemini"`, `"agy"` (Antigravity CLI), or `{ "cmd": "x", "interactive": ["{prompt}"], "headless": ["exec", "{prompt}"] }`
   for any other (see `app/agent.js`). `tutorAgent` / `jobAgent` set one side, e.g.
   `"tutorAgent": "codex"` to try another model as tutor while the maintenance runs stay on Claude;
   `bin/learn --agent codex` does it for one run. A fresh tutor reads them again.
@@ -761,7 +761,8 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `--approve-for-me` (its automatic reviewer instead of a person); `"full"` runs it without
   sandbox or approvals, for a machine where the sandbox can't start (`bin/learn doctor` tries
   it). Gemini CLI: `"yolo"` (every action allowed: its other modes stop for a person at each
-  shell command), or another `--approval-mode`. Each CLI has its own modes, so a mode can be set
+  shell command), or another `--approval-mode`. Antigravity: `--mode auto`, which needs its
+  sandbox (without it, it asks at every command; `bin/learn doctor` tells), or `"full"`. Each CLI has its own modes, so a mode can be set
   per agent with an object: `"tutorPermissionMode": { "codex": "full" }` takes the sandbox off a
   Codex tutor only, and a Claude tutor keeps `"auto"` (an agent the object doesn't name gets
   `"auto"`, or its own default).

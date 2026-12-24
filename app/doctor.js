@@ -10,16 +10,17 @@ const S = require('./store');
 const run = (cmd, args, timeout = 15000) => spawnSync(cmd, args, { encoding: 'utf8', timeout, stdio: ['ignore', 'pipe', 'pipe'] });
 const missing = r => r.error && r.error.code === 'ENOENT';
 
-// One agent CLI: on PATH, logged in, and (codex) its sandbox able to start.
+// One agent CLI: on PATH, logged in, and (codex, agy) its sandbox able to start.
 function agentChecks(A, role) {
-  const out = [], cmd = A.cmd(), who = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI' }[A.name] || `agent (${cmd})`;
+  const out = [], cmd = A.cmd(), who = { claude: 'Claude Code', codex: 'Codex', gemini: 'Gemini CLI', agy: 'Antigravity CLI' }[A.name] || `agent (${cmd})`;
   const label = `${who} (${role === 'job' ? 'background jobs' : 'tutor'})`;
   const v = run(cmd, ['--version']);
   const found = !missing(v);
   out.push({ name: label, ok: found, detail: found ? ((v.stdout || '').trim().split('\n')[0] || cmd) : `\`${cmd}\` not found on PATH`,
     fix: { claude: 'install Claude Code (https://claude.com/claude-code), or set "agent" in data/config.json to another CLI agent',
       codex: 'install Codex (`npm install -g @openai/codex`), or change "tutorAgent" / "agent" in data/config.json',
-      gemini: 'install Gemini CLI (`npm install -g @google/gemini-cli`), or change "tutorAgent" / "agent" in data/config.json' }[A.name] || `install ${cmd}, or change "agent" in data/config.json` });
+      gemini: 'install Gemini CLI (`npm install -g @google/gemini-cli`), or change "tutorAgent" / "agent" in data/config.json',
+      agy: 'install the Antigravity CLI (https://antigravity.google), or change "tutorAgent" / "agent" in data/config.json' }[A.name] || `install ${cmd}, or change "agent" in data/config.json` });
   if (!found) return out;
   if (A.name === 'claude' && !process.env.ANTHROPIC_API_KEY) {
     const a = run(cmd, ['auth', 'status']);
@@ -41,6 +42,15 @@ function agentChecks(A, role) {
     let settings = ''; try { settings = fs.readFileSync(path.join(home, '.gemini', 'settings.json'), 'utf8'); } catch {}
     const ok = !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY || process.env.GOOGLE_GENAI_USE_VERTEXAI || process.env.GOOGLE_GENAI_USE_GCA || /selectedType/.test(settings) || fs.existsSync(path.join(home, '.gemini', 'oauth_creds.json')));
     out.push({ name: 'Gemini CLI login', ok, detail: ok ? 'an auth method is set' : 'no auth method set', fix: 'run `gemini` once in a terminal and log in (or set GEMINI_API_KEY)' });
+  }
+  if (A.name === 'agy') {
+    // (what it prints names the account's address: left out, a doctor's output gets pasted around)
+    const st = run(cmd, ['login', '--status']);
+    if (!st.error) out.push({ name: 'Antigravity login', ok: st.status === 0, detail: st.status === 0 ? 'signed in' : 'not signed in', fix: 'run `agy login` in a terminal (on a server without a browser: `agy login --no-browser`)' });
+    // without the sandbox, auto mode asks about every command, in a terminal nobody watches
+    const why = A.sandboxProblem(role);
+    if (why) out.push({ name: 'Antigravity auto mode', ok: false, detail: `not available on this machine, so it would stop to ask at every command: ${why}`,
+      fix: `set "${role === 'job' ? 'jobPermissionMode' : 'tutorPermissionMode'}": { "agy": "full" } in data/config.json (it then runs every command it decides on, with no sandbox and no questions; the other agents keep their own mode), or let its sandbox run (an AppArmor profile granting userns to agy, or sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0)` });
   }
   return out;
 }

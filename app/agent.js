@@ -5,7 +5,7 @@
 //   { "agent": "claude" }        (default) the tutor and the jobs
 //   { "tutorAgent": "codex" }    the tutor only; the jobs stay on "agent"
 //   { "jobAgent": "…" }          the jobs only
-//   "codex" and "gemini" are built in (below); { "cmd": "x", "interactive": ["{prompt}"],
+//   "codex", "gemini" and "agy" are built in (below); { "cmd": "x", "interactive": ["{prompt}"],
 //   "headless": ["exec", "{prompt}"] } runs any other CLI.
 // `bin/learn --agent codex [--model m]` picks the tutor's agent for one run, without editing JSON.
 //
@@ -15,7 +15,7 @@
 // message count (config "handoffMessages", default 80) instead of by tokens. Everything the tutor
 // needs is in AGENTS.md and docs/, so any agent that can run shell commands can tutor.
 // LEARN_CLAUDE overrides the command (tests use test/fake-tutor.mjs, which speaks Claude's flags);
-// LEARN_CODEX and LEARN_GEMINI the others'.
+// LEARN_CODEX, LEARN_GEMINI and LEARN_AGY the others'.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -191,6 +191,50 @@ const gemini = {
   modelOf: sess => { if (sess?.model) return sess.model; try { const m = JSON.parse(readText(path.join(os.homedir(), '.gemini', 'settings.json')) || '{}').model; return (typeof m === 'string' ? m : m?.name) || null; } catch { return null; } },
 };
 
+// Antigravity CLI (`agy`, Google's; flags as of 1.6.3, all of this seen in real runs on Linux,
+// 2026-12-24, unless it says otherwise).
+// - Permissions: --mode auto runs commands in its terminal sandbox and has a second agent review
+//   what would leave it, asking a person about the rest. Where the sandbox can't start (Ubuntu
+//   24.04's AppArmor rule on user namespaces, as with Codex) it says so and falls back to asking
+//   about every command: the tutor's first `bin/learn wait` then sits at a prompt nobody sees.
+//   sandboxProblem() tells the doctor. How auto does with a working sandbox is not known.
+//   "full" (tutorPermissionMode: { "agy": "full" }) runs without the sandbox or questions.
+// - The folder it runs in must be one the person has said they trust (asked once, at the first
+//   `agy` there): a question in the terminal too.
+// - --no-server: the session is this process and not a shared `agy server` that may have been
+//   started elsewhere with another environment (what bit Codex, codexEnv above). Its commands are
+//   its children with our LEARN_*, and SIGTERM on it ends a background `bin/learn wait` too.
+// - A background command wakes the model when it ends, with its output. Output over ~10 KB comes
+//   with its middle cut out and the path of the whole: the first tutor tried read the two ends of
+//   `resume` and taught from those, so the hint says to read the file.
+// - Its ANTIGRAVITY_* variables name the conversation a command belongs to: not passed on to a
+//   tutor started from inside another agy session.
+const AGY_ENV = ['CONVERSATION_ID', 'ROOT_CONVERSATION_ID', 'TRAJECTORY_ID', 'LS_ADDRESS', 'CSRF_TOKEN', 'PROJECT_ID', 'AGENT', 'AGENTAPI_EXE', 'SOURCE_METADATA'];
+const agyDir = () => path.join(os.homedir(), '.gemini', 'antigravity-cli');
+const agyPerms = role => (FULL.test(modeOf(role, 'agy')) ? ['--dangerously-skip-permissions'] : ['--mode', 'auto']);
+// Why agy's auto mode can't have its sandbox here, or null. The same rule agy reads (its warning
+// names it); an AppArmor profile that lets agy through is looked for by name, so it isn't refused.
+function usernsProblem(sysctl = '/proc/sys/kernel/apparmor_restrict_unprivileged_userns', profiles = '/etc/apparmor.d') {
+  if (readText(sysctl).trim() !== '1') return null;
+  try { if (fs.readdirSync(profiles).some(f => /agy|antigravity/i.test(f))) return null; } catch {}
+  return 'AppArmor restricts unprivileged user namespaces (kernel.apparmor_restrict_unprivileged_userns = 1)';
+}
+const agy = {
+  name: 'agy',
+  cmd: () => process.env.LEARN_AGY || 'agy',
+  sessions: false,
+  interactive: ({ prompt, model }) => ['--no-server', ...modelArgs(model), ...agyPerms('tutor'), ...dataDirs().flatMap(d => ['--add-dir', d]), '-i', prompt],
+  headless: ({ prompt, model }) => ['--no-server', ...modelArgs(model), ...agyPerms('job'), ...dataDirs().flatMap(d => ['--add-dir', d]), '-p', prompt],
+  waitHint: 'Antigravity: a command\'s output over ~10 KB reaches you with its middle cut out and the path of a file with all of it. `bin/learn resume` is always that long: read that file to its end before you reply (and the rest of any guide a read cut short). Start `bin/learn wait` with run_command and WaitMsBeforeAsync 500, so it goes to the background; then end your turn with no further tool call. You are woken with its output when it ends. Do not poll it (manage_task, command_status, schedule): every poll sends your whole context again.',
+  sandboxProblem: (role = 'tutor') => (FULL.test(modeOf(role, 'agy')) ? null : usernsProblem()),
+  env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined, ...Object.fromEntries(AGY_ENV.map(k => ['ANTIGRAVITY_' + k, undefined])) }),
+  bindThread: bindAgyThread,
+  contextTokens: agyContext,
+  lastActivity: id => { try { return fs.statSync(agyTranscript(id)).mtimeMs; } catch { return null; } },
+  answering: agyAnswering,
+  modelOf: sess => { const m = agyContext(sess?.id)?.model || sess?.model; if (m) return m; try { return JSON.parse(readText(path.join(agyDir(), 'settings.json')) || '{}').model || null; } catch { return null; } },
+};
+
 function generic(spec) {
   const fill = (arr, prompt) => (arr || ['{prompt}']).map(a => a.replace('{prompt}', prompt));
   return {
@@ -296,7 +340,7 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
   };
 }
 
-const PRESETS = { claude, codex, gemini };
+const PRESETS = { claude, codex, gemini, agy };
 function resolve(a) {
   if (!a) return claude;
   if (typeof a === 'string' && PRESETS[a.trim().toLowerCase()]) return PRESETS[a.trim().toLowerCase()];
@@ -379,6 +423,34 @@ function codexContext(id) {
   });
 }
 
+// Antigravity names the conversation in every command's environment (ANTIGRAVITY_CONVERSATION_ID;
+// a subagent's own, with the tutor's as ANTIGRAVITY_ROOT_CONVERSATION_ID), and keeps a transcript
+// per conversation under its data dir. As with Codex, the tutor's `wait` links the two ids.
+const UUID = /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
+const agyBinding = path.join(S.STATE, 'agy-thread.json');   // (state/session.json's id -> the conversation)
+function bindAgyThread(session) {
+  const e = process.env, conversation = e.ANTIGRAVITY_CONVERSATION_ID, root = e.ANTIGRAVITY_ROOT_CONVERSATION_ID;
+  if (!session.id || !UUID.test(conversation) || (root && root !== conversation)) return;
+  S.writeJSON(agyBinding, { id: session.id, conversation, dir: e.ANTIGRAVITY_APP_DATA_DIR || agyDir() });
+}
+function agyTranscript(id) {
+  let link; try { link = JSON.parse(fs.readFileSync(agyBinding, 'utf8')); } catch { return null; }
+  if (!id || link?.id !== id || !UUID.test(link.conversation) || typeof link.dir !== 'string') return null;
+  return path.join(link.dir, 'brain', link.conversation, '.system_generated', 'logs', 'transcript.jsonl');
+}
+function agyContext(id) {
+  return lastUsage(agyTranscript(id), '"input_tokens"', d => {
+    if (d.type !== 'PLANNER_RESPONSE' || !Number.isSafeInteger(d.input_tokens)) return;
+    // input_tokens leaves out the cached ones, unlike OpenAI's: one session's turns went 39677 + 0,
+    // 8092 + 39675, 2467 + 45718, 3814 + 47835 (input + cache_read), so the context is the sum
+    const tokens = d.input_tokens + (d.cache_read_tokens || 0) + (d.output_tokens || 0);
+    return tokens > 0 ? { tokens, model: d.model || null } : undefined;
+  });
+}
+// its last line: a turn of the model that called no tool is the end of its answer; anything else
+// (a tool's result, a message, the notice that woke it, a call under way) is work in hand
+function agyAnswering(id) { return lastLine(agyTranscript(id), d => !(d.type === 'PLANNER_RESPONSE' && !d.tool_calls?.length)); }
+
 // ---------- context size from the Claude Code transcript ----------
 // (~/.claude/projects/*/<session id>.jsonl): the last assistant turn's input + cache + output tokens.
 const transcriptCache = new Map();
@@ -444,7 +516,10 @@ function lastActivity(id) {
 // answering, so it is at work however long it has been silent (a long term page is written as one
 // block, 20-60 s with no line). -> true / false, or null when unknown (no transcript, another CLI)
 function answering(id) {
-  const f = findTranscript(id);
+  return lastLine(findTranscript(id), d => (d.type === 'user' ? true : d.type === 'assistant' ? false : null));
+}
+// what `read` makes of the transcript's last line it has an answer for (not null)
+function lastLine(f, read) {
   if (!f) return null;
   try {
     const fd = fs.openSync(f, 'r'), size = fs.fstatSync(fd).size, n = Math.min(size, 256e3), buf = Buffer.alloc(n);
@@ -452,8 +527,7 @@ function answering(id) {
     const lines = buf.toString('utf8').split('\n').filter(l => l.trim());
     for (let i = lines.length - 1; i >= 0; i--) {
       let d; try { d = JSON.parse(lines[i]); } catch { continue; }
-      if (d.type === 'user') return true;
-      if (d.type === 'assistant') return false;
+      const r = read(d); if (r != null) return r;
     }
   } catch {}
   return null;
@@ -524,4 +598,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, PRESETS };
+module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, usernsProblem, PRESETS };
