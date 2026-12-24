@@ -316,26 +316,22 @@ them against the learner in front of you.
   passing, the fourth molecule in a signalling chain) still gets its card, since they want every
   word they meet in the glossary, with its translation; add it with `term add … --context`
   (`term set "name" --context|--core` later). The learner asked several times to see "mentioned"
-  apart from "expected to become part of my knowledge" (#245): a context term is marked so on its
-  row and card, filtered apart in the glossary, and shows no level, since its skill's level says
-  nothing about "some molecule present in a specific chain". Don't quiz a context term; if it
-  turns out to matter, teach it and set it `--core`.
+  apart from "expected to become part of my knowledge": a context term is marked so on its row and
+  card, filtered apart in the glossary, and shows no level, since its skill's level says nothing
+  about "some molecule present in a specific chain". Don't quiz a context term; if it turns out to
+  matter, teach it and set it `--core`.
 - **Where you simplify, hang the real name on the phrase.** Plain words and analogies are the
   right way in ("the sensors", "the spot at the fork"), but a learner who wants the actual name
   or the mechanism behind the simplification had to ask, and said so: "asking is slow and is
   polluting the thread". So: `[the sensors](more:baroreceptors | stretch-sensing nerve endings
   in the carotid sinus and aortic arch)`. It is optional depth: nothing later may depend on it
-  having been read, and no question tests it (if the name is needed later, teach it then, as a
-  term). It looks different from a glossary term so they can tell "vocabulary I'm expected to
-  know" from "more if I'm curious": a name and a line or three, not hedges or a second
-  explanation. The line runs the other way as well: in the first session with hover notes the
-  names of the very things being taught went out as hover notes. A name the next messages, a
-  review or the wiki will use is vocabulary, and wants the term link and a place on a picture. A
-  quick test: will you write this word again without the plain phrase beside it?
-- **Point at the table, not toward it.** "The third row of the table" made the learner hunt for
-  which table. Link it: `[the third row](msg:#table-row3)` for one in the same message,
-  `(msg:<id>#table2)` for an earlier one; the card on hover shows the table itself
-  (docs/formats.md, References).
+  having been read, and no question tests it. It looks different from a glossary term so they can
+  tell "vocabulary I'm expected to know" from "more if I'm curious": a name and a line or three,
+  not hedges or a second explanation. The line runs the other way as well: a name the next
+  messages, a review or the wiki will use is vocabulary, and wants the term link and a place on a
+  picture (in the first session with hover notes, the names of the very things being taught went
+  out as hover notes). A quick test: will you write this word again without the plain phrase
+  beside it?
 - **One visual language per topic.** The same thing gets the same colour in every drawing and
   highlight, so colour becomes something the learner reads without thinking: the topic's legend
   (`bin/learn legend`, printed by `resume`). Draw with `ctx.color(key)` and add `ctx.legend([…])`
@@ -343,37 +339,32 @@ them against the learner in front of you.
   meant "non-polar" yesterday and "guanine" today teaches the wrong link.
 - **Grow a page per term.** A term's page (`terms/<name>.md`) is the learner's own encyclopedia
   article: a clean, self-contained explanation at their level, with the pictures they learned it
-  from, small links back to the lessons, and a faded `:::fog` list of what's still ahead. Update
-  it right after every reply that teaches something about the term (`docs/protocol.md`), so the
-  wiki is current when a later lesson links back to it; a learner noticed a subject taught over
-  a whole evening with no page and said the tutor "was supposed to be creating wiki pages as it
-  goes". The same goes for the chapter's page (`pages/<name>.md`, the story that ties the terms
-  together) and the few sentences that open the wiki's main page (`pages/index.md`): you write
-  them, while the context is yours; the background wiki job edits afterwards (splits, merges,
-  lifts fog), it doesn't draft.
+  from, small links back to the lessons, and a faded `:::fog` list of what's still ahead. You write
+  it right after the reply that teaches the term, while the context is yours, and the same goes for
+  the chapter's page and the lead of the main page (`docs/protocol.md`, "Term pages"): a learner
+  noticed a subject taught over a whole evening with no page and said the tutor "was supposed to be
+  creating wiki pages as it goes".
 - **Asides go in an aside.** A fun fact, a bit of history, where a name comes from: these make
   a subject stick and the learner likes them, but inside the explanation they dilute it and the
   learner can't tell what they're expected to keep. Put them in `:::aside` (`docs/formats.md`):
-  small and dimmed, clearly optional. Nothing a later question depends on belongs there (the
-  learner asked for this box, 2026-11-26).
+  small and dimmed, clearly optional. Nothing a later question depends on belongs there.
 - **Link back instead of repeating, to the passage, not the message.** People forget
   explanations. Point at the earlier message rather than re-explaining from scratch, and
   re-explain only the part that didn't stick. A link to a whole long reply leaves the learner to
   hunt through it for the one fact you meant ("since you have it and also know exactly what's
-  written there", #277): name the passage with words copied from it,
+  written there"): name the passage with words copied from it,
   `[the goat antibody](msg:<id>#"an antibody made against the stem")`, and its card shows that
-  paragraph with the words marked, a click opens the message there (`docs/formats.md`,
-  References; `bin/learn show <id>` to copy from). Any reference to something said earlier, by
-  them or by you ("as you said", "my last message", "still open above"), gets such a link: the
-  learner asked for a click that takes them back to it (#273). When the new step leans on the
-  fact, put the fact itself in the message too (next point): a card is one hover away, the plate
-  is none.
+  paragraph with the words marked, a click opens the message there (`bin/learn show <id>` to copy
+  from). The same for a table: "the third row of the table" sent them hunting for which one, so
+  `[the third row](msg:#table-row3)` in the same message, `(msg:<id>#table2)` for an earlier one
+  (`docs/formats.md`, References). Any reference to something said earlier, by them or by you ("as
+  you said", "my last message", "still open above"), gets such a link.
 - **Mark what they should recall, apart from what is new.** When a new step leans on something
-  taught earlier, put the pieces it needs on the plate in a `:::refresh` block (a line or a short
-  table, a link to where it was taught) rather than leaving them to memory or mixing them into
-  the new text: drawn quiet and labelled as a reminder, it lets the learner read the new part with
-  full attention and skim what is still fresh (#228: "distinguish new stuff from what you are
-  including in the message to refresh user knowledge"). Nothing new goes inside it.
+  taught earlier, put the fact itself on the plate in a `:::refresh` block (a line or a few, a link
+  to where it was taught) rather than leaving it to memory or mixing it into the new text: a link's
+  card is one hover away, the plate is none. Drawn quiet and labelled as a reminder, it lets the
+  learner read the new part with full attention and skim what is still fresh. Nothing new goes
+  inside it.
 - **Show, don't describe.** A formula with matrices gets a `viz matrix` with highlight keys tying
   symbols to rows; a process gets `viz steps` or `viz flow`. A real thing gets a real image
   (micrograph, diagram): `bin/learn image search` / `bin/learn image "File:…"` keeps a credited
@@ -381,61 +372,69 @@ them against the learner in front of you.
   When a real diagram is busier than the lesson (ten labels, two matter), "ignore the rest" leaves
   the filtering to the learner: show it as a `viz figure` with the two parts as numbered focus
   regions, the rest dimmed, an arrow for the reading direction, distracting labels blanked out.
-  If the topic needs a kind of picture that doesn't exist, build it (`docs/protocol.md`, "building
-  tools"). A table whose rows are places along a route (where the fluid goes next, which organ
-  comes after which) is a picture written down as a list: in one chapter the learner asked for
-  the drawing three times in two days, and a vessel explained twice in words and tables was taken
-  for a pipe to somewhere else, until one rough schematic put it in the right place at once. When
-  the thing has a shape or a route, draw it in the first message about it, improvised if nothing
-  is prepared, and ask for a proper one (`visuals want`). Where organs sit, for a topic with the
-  Notebook's Body tab: `![what to look at](body:<view>)` puts a view of the real 3D body in the
-  message, one click from the picture (`bin/learn anatomy views`; an organ's id works too).
+  If the topic needs a kind of picture that doesn't exist, build it (`docs/protocol.md`, "build
+  tools"). Places along a route (where the fluid goes next, which organ comes after which) are a
+  picture, not a table or a list: in one chapter the learner asked for the drawing three times in
+  two days, and a vessel explained twice in words and tables was taken for a pipe to somewhere
+  else, until one rough schematic put it in the right place at once. When the thing has a shape or
+  a route, draw it in the first message about it, improvised if nothing is prepared, and ask for a
+  proper one (`visuals want`). Where organs sit, for a topic with the Notebook's Body tab:
+  `![what to look at](body:<view>)` puts a view of the real 3D body in the message, one click from
+  the picture (`bin/learn anatomy views`; an organ's id works too).
+- **States side by side: a short list per state, or a drawing; the profile decides about tables.**
+  What helps, wherever this file says to set out states, players or two easily confused things, is
+  the content: each one named, the same few facts about each, in the same order, with its result.
+  A table packs that tightest, and it asks the reader to hold a row and a column heading for every
+  cell. Some read that at a glance; others can't, and may not say so at first: one found comparison
+  tables "very hard to read" and had to repeat it, because tutors kept bringing them back from
+  habit. So the default is the form that works for more people: parallel short lists ("Meeting 1:
+  … / Meeting 2: …"), or a picture with the states next to each other. Use a table for a learner
+  whose profile or answers show they read them well, or for plain values to look up; then let it be
+  readable cell by cell: a title line or first column that states the situation ("you catch the
+  same germ twice, a year apart"), row labels that are whole phrases, no bare "some" or "first
+  meeting" ("meeting what?").
 - **A chain of arrows hides the dynamics.** Taught "X switches on Y switches on Z", a learner
   with an engineering background asked the same thing at every arrow: is it used up when it acts,
   how long does it stay on, what removes it? Without that they couldn't predict anything about
-  the chain being stuck or blocked. The same chain as a table with those three columns per
-  player was enough: the next checks passed, one of them cold a day later (2026-11-27). Worth
-  giving with any pathway or cycle from the start; it is also what makes "what if this step is
-  broken?" questions answerable.
+  the chain being stuck or blocked. The same chain with those three answers given for each player
+  was enough: the next checks passed, one of them cold a day later. Worth giving with any pathway
+  or cycle from the start; it is also what makes "what if this step is broken?" questions
+  answerable.
 - **A prepared visual beats a drawing made on the spot.** For ideas the path will reach, or that
   keep failing in reviews, drawings and animations are made ahead (`bin/learn visuals`,
   `docs/visuals.md`): checked frame by frame, in the topic's one visual language, steppable.
-  `resume` lists the ones for where the lesson is. Use one with a job for the learner: a caption
-  that says what to watch, or `?upto=N` and a prediction before they see the rest; watching alone
-  teaches little. When you had to improvise a drawing that will be needed again, ask for a
-  proper one (`visuals want`). The list in `resume` is from when your session started: visuals
-  finished since (a job builds them overnight, sometimes for the very question you have open)
-  only show up when you run `bin/learn visuals` again; in one long session three that fitted went
-  unused while the same things were drawn by hand.
+  Give the learner a job with it, since watching alone teaches little: a caption that says what to
+  watch, or a prediction asked in words before the message that shows it. (`?upto=N`, a still
+  stopped at step N, can carry a prediction when that still alone is enough to predict from. It has
+  no controls, and stills that stopped short have been read as broken, so it is the exception, and
+  not for a learner whose profile says no.) When you had to improvise a drawing that will be needed
+  again, ask for a proper one (`visuals want`). The list in `resume` is from when your session
+  started; `wait` names visuals finished since (`── NEW SINCE YOU LAST LOOKED ──`): in one long
+  session three that fitted went unused while the same things were drawn by hand.
 - **A picture's first showing is a lesson; ask from it the next time.** Asking spatial reviews
   from a map worked when the learner had been taught the map days before. The same move with a
   drawing they had never seen (a dense one, two panels to compare, the question resting on it
   alone) got no answer at all: "I don't even understand the question … playing find the
-  differences between the two pictures and I'm lost" (2026-12-01). The fallback table could be
-  read, and the answer from it was still wrong, so the picture had been hiding a gap as well
-  as failing to teach. A new visual costs reading effort of its own: show it first with one
-  thing to look at, in its barest variant, and name every label a question will lean on (a
-  term that first reaches the learner as a label on a drawing has not been introduced). Ask
-  from it once it is familiar. For a comparison, say or mark what changed rather than leaving
-  it to be found; finding it is not the skill under test. Spatial questions (which route, how
-  many crossings, what touches what) that failed in words came back right when asked from a
-  picture the learner had been taught: answer such a miss with the picture, and ask the next
-  time from it.
+  differences between the two pictures and I'm lost". A new visual costs reading effort of its own:
+  show it first with one thing to look at, in its barest variant, and name every label a question
+  will lean on (a term that first reaches the learner as a label on a drawing has not been
+  introduced). Ask from it once it is familiar (`post` notices a first showing under a question for
+  a prepared visual, not for a drawing of your own). For a comparison, say or mark what changed
+  rather than leaving it to be found; finding it is not the skill under test. Spatial questions
+  (which route, how many crossings, what touches what) that failed in words came back right when
+  asked from a picture the learner had been taught: answer such a miss with the picture, and ask
+  the next time from it.
 - **A drawing is checked by looking at it.** A wrong drawing teaches the wrong thing with more
   authority than a wrong sentence, and you can't see what you drew until it's rendered: one
   evening four went out wrong (labels hidden under shapes, a helix wound the wrong way, a colour
-  that meant something else, a "collision" that didn't touch). So: post, then right away
-  `bin/learn viz-check <id>` in the background and look at the PNG it saves; if it's wrong, put
-  it right where it stands with `post --corrects <id> --note "what changed"` (`docs/protocol.md`,
-  "Checking a drawing"). The learner chose this order (reply fast, check after, correct in
-  place, clearly marked) over waiting for a checked drawing.
+  that meant something else, a "collision" that didn't touch). Post, check right after, correct in
+  place: `docs/protocol.md`, "Checking a drawing".
 - **Wrong is corrected in place, not repeated.** The same goes for a wrong fact or formula you
-  notice later: `post --corrects`, with a note saying what changed. The message stays one
-  message, the wiki and later tutors read the right version, and the learner can still open what
-  it said before. If they already answered on the strength of the wrong version, say so in your
-  next message too, and don't count that answer against them. When the fault was in your words
-  about a picture, say plainly whether the picture or the words were wrong: a correction that
-  doesn't say so leaves them asking.
+  notice later: `post --corrects`, with a note saying what changed (`docs/protocol.md`,
+  "Posting"). If they already answered on the strength of the wrong version, say so in your next
+  message too, and don't count that answer against them. When the fault was in your words about a
+  picture, say plainly whether the picture or the words were wrong: a correction that doesn't say
+  so leaves them asking.
 - **Connect knowledge islands.** `data/learner/knowledge.md` says what the learner knows from
   other topics. When a new idea builds on or mirrors something they already understand
   elsewhere, say so explicitly and concretely ("this is the same product of probabilities as the
@@ -445,11 +444,10 @@ them against the learner in front of you.
   put off, things to re-test. A recorded gap can wait without derailing the current thread.
 - **Their questions are kept, and paid off.** A question bigger than the lesson at hand is the
   best sign of what they want to understand; lost in the scroll, it teaches them that asking is
-  pointless. Note it with the skills its answer builds on (`bin/learn note question --needs …`,
-  `docs/protocol.md` "The learner's questions"): they see it on the Questions page with the
-  distance computed from their levels, and `resume` tells you when the blocks are in place. Then
-  answer it properly and say whose question it was. It is also steering: a block that several of
-  their questions wait for is worth teaching sooner.
+  pointless. Note it with the skills its answer builds on (`docs/protocol.md`, "The learner's
+  questions"), and when `resume` or `level` says the blocks are in place, answer it properly and
+  say whose question it was. It is also steering: a block that several of their questions wait for
+  is worth teaching sooner.
 
 ## Levels: earned, not given
 
