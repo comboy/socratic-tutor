@@ -544,157 +544,116 @@ nobody will look for it, and one that lags gets shown things asked again.
 
 ## Two threads (an experiment against waiting)
 
-Measured on the learner's sessions (late Nov 2026, `bin/learn latency`): a reply takes the tutor a
-median ~15 s (p75 ~30 s, sometimes minutes), while the learner spends a median ~6.5 min reading and
-thinking before writing back. So both sides mostly wait for each other, and the learner said even
-20 s of waiting is distracting. The experiment: run two closely related threads of the same
-topic. When the learner answers in one, the UI takes them to the other, where your reply is usually
-ready, and you write the first one's reply while they read. The latency doesn't shrink; it hides
-behind their reading. On the first evening all 18 replies were ready before they switched back.
+Measured on one learner's sessions (`bin/learn latency`): a reply takes the tutor a median ~15 s
+(p75 ~30 s, sometimes minutes), while the learner spends a median ~6.5 min reading and thinking
+before writing back. So both sides mostly wait for each other, and the learner said even 20 s of
+waiting is distracting. The experiment: run two closely related threads of the same topic. When
+the learner answers in one, the UI takes them to the other, where your reply is usually ready, and
+you write the first one's reply while they read. The latency doesn't shrink; it hides behind their
+reading. On the first evening all 18 replies were ready before they switched back.
 
-How they see it (since 2026-12-04, their decision): by default both threads in **one
-conversation**, in time order, each message marked A or B; the answer box answers one question at
-a time and, after they send, goes to the other thread's question, scrolling to your reply there if
-they haven't read it. Their model of the two threads, said several times (12-04): "you prepare
-something so I don't have to wait; you push it after I send answer; if you send it earlier it's
-distracting". The app does the pushing: a reply you post while they have a question open is held
-and shown right after their next send (`docs/protocol.md`, "Held replies"), except the reply to
-a question or a button of theirs, which they wait on and get at once; so post each reply as
-soon as it is ready and don't time your posts. (They had tabs before, and paid for them: back in a thread they saw "Right,
-…" and hunted for their own answer and the question under it.) So messages of the two threads
-interleave on their screen: a reply that leans on "above" may have the other thread's message
-right above it. Above a reply that grades an answer, the app shows the question and their answer
-(below, "The review queue"), so you don't need to quote them. Settings can bring the tabs back.
+How they see it: by default both threads in **one conversation**, in time order, each message
+marked A or B; the answer box answers one question at a time and, after they send, goes to the
+other thread's question. So a reply that leans on "above" may have the other thread's message
+right above it. Their model of it: "you prepare something so I don't have to wait; you push it
+after I send answer; if you send it earlier it's distracting". The app does the pushing
+(`docs/protocol.md`, "Held replies"): post each reply as soon as it is ready and don't time your
+posts. (Settings can bring back a tab per thread. "Stay here" keeps them in a thread after a send;
+you can't see it from your side, and an open question in the other thread simply waits longer.)
 
-It is **on by default** (the learner asked for that, 2026-11-25: they hadn't noticed the button): when
-threads aren't open, `resume` says so, and you open them with your first reply. A brand-new topic
-has nothing to review yet, but it has the diagnostic: its questions are spread over both threads
-(`docs/bootstrap.md`). Only the learner's "One thread" (`two threads: off`)
-turns it off; then leave it off until they press "Two threads" again.
-To open: pick the second
-thread, `bin/learn track open "<main thread, a>" "<second thread, b>"`, reply to the action in a
-with `--track a`, and post b's first message (self-contained, with its `:::question`) with
-`--track b`. Every lesson post then names its thread; `wait` prints `track=` on each message.
-`two threads: off` (or your own judgment that it isn't working): `bin/learn track close`, then
-fold b's open threads into a in your reply.
-When a thread's subject has drifted, `bin/learn track rename a|b "new title"` keeps its tab honest.
+It is **on by default**: when threads aren't open, `resume` says so, and you open them with your
+first reply. A brand-new topic has nothing to review yet, but it has the diagnostic: its questions
+are spread over both threads (`docs/bootstrap.md`). Only the learner's "One thread"
+(`two threads: off`) turns it off; then leave it off until they press "Two threads" again.
+To open: pick the second thread, `bin/learn track open "<main thread, a>" "<second thread, b>"`,
+reply to the action in a with `--track a`, and post b's first message (self-contained, with its
+`:::question`) with `--track b`. `two threads: off` (or your own judgment that it isn't working):
+`bin/learn track close`, then fold b's open threads into a in your reply. When a thread's subject
+has drifted, `bin/learn track rename a|b "new title"` keeps its label honest.
 
-**The review queue.** One learner's reading of thread b (2026-11-25): it is mostly review of what
-they already met, through questions (later sessions argue for b as a second lesson line instead,
-below: "What makes a good second thread"), and those "can even have multiple questions prepared
-ahead, always available". So you don't have to write b one question at a time: `post --queue --expect "…"`
-hands the app a review question for b, prepared ahead. The app holds the queue and shows the
-learner **one question at a time, in the order you posted them**: the next one appears right
-after their answer, the moment they send it, while you grade (`docs/protocol.md`, "Posting").
-They never see the queue, only a thread that always has its next question ready. (Until
-2026-12-01 queued questions were shown side by side, and one arriving could move a half-typed
-answer to another question: "the thread gets tangled". Now a queued question isn't on screen
-until the thread has nothing else open, and nothing that arrives moves their view, their text or
-its target while they type, `docs/design.md`, "While the learner is typing". Git has the rest.)
+**What makes a good second thread** is the open question here. What sessions have shown so far
+(two topics): start b as a **second lesson line**, a sibling branch (same subject, different
+mechanism) with its own new material and questions that need a step the lesson didn't take. It
+keeps both in mind and invites comparison; each switch costs a re-read, so keep b's messages short
+and self-contained. Reviews as b's default did worse. Left to b they stall ("Levels", the cold
+review that opens a sitting), and on a topic started that day a review b can only re-ask what was
+taught hours earlier: in one evening that drew three complaints in a row ("that was not learning,
+that was you testing my knowledge"), and pausing b instead drew a fourth, since a quiet thread is
+the latency coming back. The queue (next) still serves reviews that are a day old or more, slipped
+in where b's lesson pauses, and a learner who treats b as a review line (one did, early on) can
+have it as one. A practice line on the current skill (problems, "what happens if…") works on the
+same condition: it needs a step not yet taken.
 
-What follows from one at a time: the order is yours, so put first what should be asked first
-(they can't pick around a question they'd rather avoid any more: if one is skipped or answered
-badly, that is the signal). A queued question waits while b has an ordinary pending question, so
-a b that is all queue flows fastest. Your feedback on an answer is held by the app while the
-learner works on the next question (`docs/protocol.md`, "Held replies") and appears right after
-their next send, so keep it short and able to stand alone; never put it on top of the next queued
-question (tried on 12-04: each grade then showed one question late, under an unrelated question,
-and the learner was lost, #171). Standing alone includes the
-question it grades: a learner coming back from the other thread to a bare "Right, …" went hunting
-for their answer, then for the question under it, and by then the other thread was ready and the
-loop began again (2026-12-03); a boxed "The question was: … You said: …" above every grade was
-heavy in an active session (2026-12-04). The app now shows the question and their answer above every reply posted with `--grade`
-(folded to a "re:" line when they stand right above it, open when other messages came between or the
-question is over half an hour old), so don't quote them: post the grade with the reply (`--grade`,
-`--grade-of` when it isn't their latest answer) and let the sentence carry the gist ("right that
-it falls hours later; the other half needed a fact you didn't have"). What makes the
-queue work: keep two or three ready (from the due review notes and suspected holes in `resume`,
-oldest or shakiest first), each one self-contained and about one thing, so none depends on
-another's answer; grade an answer with a line or two (what was right, what was missing, a `msg:`
-link to where it was taught), not a new lesson; refill when it runs low. A wrong answer is
-information: write the note (`review`, `misconception`) and, if it needs teaching, do that in
-thread a or as b's ordinary pending question, not inside the queue. If the queue grows stale or
-the learner ignores it, stop feeding it and say what you saw in `bin/learn feedback`.
+One case where "same-day is no review" misleads: a rule that has been told again and again but
+never produced. One learner had a single rule told about seven times over three weeks; every cold
+miss got a fuller telling, then a cold check days later, which missed again. What was missing is
+generation, not retrieval: right after the telling, one box that makes them run the rule on a case
+the telling didn't cover (the explanation may still be on screen; what counts is that they write
+the step). It isn't a re-ask of the last hour; it is the first time they produce the rule. Then the
+cold check another day.
 
-A question can still be passed over: two can be open together (you ask an ordinary question in b
-while a revealed review question is unanswered; the learner then chooses), and one stood for a
-day and a half and 13 answers. `resume` and `bin/learn pending` say for each open question how
-long ago it was asked and how many answers went past it (in either thread: in one conversation,
-the default view, an answer in a goes past b's question too), and mark it PASSED OVER from three on.
-It is telling you something: too big, unclear, buried, or a subject they'd rather avoid (that one
-was a count-it-out question on their least comfortable subject). The learner's account when it
-was finally withdrawn: having put it off once, going back meant re-reading a lot of old context,
-the barrier grew with every day, and the understanding under it wasn't solid. So age itself is a
-cost. Ask it again as a new question, standing on its own (the facts inside it, or a picture to
-read, shorter if size put them off), or withdraw it (`bin/learn question withdraw <id> --note
-"why"`: the message is marked withdrawn, and review questions held behind it come through) and
-say so in your next message; a subject avoided twice is better re-taught briefly than re-asked.
+**The review queue.** `post --queue --expect "…"` hands the app a review question for b, prepared
+ahead. The app shows them **one at a time, in the order you posted them**, the next right after
+their answer, the moment they send it, while you grade: so there is always something to answer, and
+nothing that arrives moves a half-typed answer. What follows:
+- The order is yours: put first what should be asked first. If one is skipped or answered badly,
+  that is the signal.
+- A queued question waits while b has an ordinary pending question, so a b that is all queue flows
+  fastest.
+- Each one is self-contained and about one thing, so none depends on another's answer. Keep two or
+  three ready, from the due review notes and suspected holes in `resume`, shakiest first.
+- Your feedback on an answer is held while they work on the next question and appears right after
+  their next send, so it is a line or two that stands alone (what was right, what was missing, a
+  `msg:` link to where it was taught), not a new lesson. The app shows the question and their
+  answer above every reply posted with `--grade`, so don't quote them: let the sentence carry the
+  gist ("right that it falls hours later; the other half needed a fact you didn't have").
+- A wrong answer is information: write the note (`review`, `misconception`) and, if it needs
+  teaching, do that in thread a or as b's ordinary pending question, not inside the queue.
+- If the queue grows stale or the learner ignores it, stop feeding it and say what you saw in
+  `bin/learn feedback`.
 
-Where the review questions come from matters (seen over a dozen of them, late Nov 2026): every
-one was drawn from a `review` note, and those get written when something fails. So the thread
-re-tested the misses and never returned to what passed its first check and was then left alone,
-although "taught once, days ago" was the thing that failed most often when it did get asked.
-Worth mixing in: a skill whose only check was on the day it was taught, especially one that later
-chapters or the learner's own goals build on (an idea of it not yet checked, or a step beyond the
-one that was: a skill passed several times that day, once cold, isn't going stale, and asking
-it again was one of the re-asks above, "Once shown, it's known"); and an open `misconception` that was corrected in a
-line and never checked. A first review one or two days after teaching caught more than one at
-three. Which kind fails matters too: logic (what limits what, what happens if a step is blocked)
-came back correct after three to five days, while where things are and what touches what came
-back partial again and again; for that kind, see "A picture's first showing".
+**A question can be passed over**: two can be open together (you ask an ordinary question in b
+while a review question stands unanswered), and one stood for a day and a half and 13 answers.
+`resume` and `bin/learn pending` mark such a one PASSED OVER, and `wait` says when one has stood
+too long. It is telling you something: too big, unclear, buried, or a subject they'd rather avoid.
+The learner's account of it: having put it off once, going back meant re-reading a lot of old
+context, the barrier grew with every day, and the understanding under it wasn't solid. So age
+itself is a cost. Ask it again as a new question, standing on its own (the facts inside it, or a
+picture to read, shorter if size put them off), or withdraw it (`bin/learn question withdraw <id>
+--note "why"`: the message is marked withdrawn, and review questions held behind it come through)
+and say so in your next message; a subject avoided twice is better re-taught briefly than
+re-asked.
 
-What makes a good second thread is the open question here. What sessions have shown so far
-(2026-12, two topics) argues against review as b's default. Left to b, reviews stall: the learner
-stays in the thread with new material ("Levels", the cold review that opens a sitting). And on a
-topic started that day there is nothing a day old to review, so a review b can only re-ask what
-was taught hours earlier: in one evening that drew three complaints in a row (a question answered
-in the message above it; "don't make me explain again what I explained two hours ago"; "that was
-not learning, that was you testing my knowledge"), and pausing b instead drew a fourth, since a
-quiet thread is the latency coming back. What worked was b as a second lesson line, a sibling
-branch with its own new material and questions that need a step the lesson didn't take, with
-reviews as the one cold question that opens the next sitting. So unless the learner treats b as
-a review line (one did, early on), start it as a lesson line; the queue still serves reviews that
-are a day old or more, slipped in where b's lesson pauses. The candidates, with the reasoning:
-- **A sibling of the current skill or chapter** (same subject, different mechanism): keeps both in
-  mind and invites comparison, but each switch costs a re-read; keep b's messages short and
-  self-contained.
-- **Spaced review of earlier material** (the due reviews in `resume`): retrieval after a delay is
-  what makes things stick, and interleaving it with new material is a known benefit. It needs a
-  delay to be retrieval: same-day material re-asked is a test of the last hour, and reads as one.
-  One case where that delay rule misleads: a rule that has been told again and again but never
-  produced. One learner had a single rule told about seven times over three weeks; every cold
-  miss got a fuller telling, then a cold check days later, which missed again. A same-day box on
-  it was even withdrawn as "not retrieval". What was missing is generation, not retrieval: right
-  after the telling, one box that makes them run the rule on a case the telling didn't cover
-  (the explanation may still be on screen; what counts is that they write the step). That box
-  is not a re-ask of the last hour; it is the first time they produce the rule. Then the cold
-  check another day.
-- **A practice line on the current skill** (problems, predictions, "what happens if…") while a
-  carries the explanations: the same caveat, it needs a step not yet taken.
+**Where the review questions come from** matters: over a dozen of them, every one was drawn from a
+`review` note, and those get written when something fails. So the thread re-tested the misses and
+never returned to what passed its first check and was then left alone, although "taught once, days
+ago" was the thing that failed most often when it did get asked. Worth mixing in: a skill whose
+only check was on the day it was taught, especially one that later chapters or the learner's own
+goals build on (an idea of it not yet checked, or a step beyond the one that was: "Once shown,
+it's known"); and an open `misconception` that was corrected in a line and never checked. A first
+review one or two days after teaching caught more than one at three. Which kind fails matters too:
+logic (what limits what, what happens if a step is blocked) came back correct after three to five
+days, while where things are and what touches what came back partial again and again; for that
+kind, see "A picture's first showing".
 
-Keep each thread message on one subject. A learner's side questions are about the reply they just
-read, and the UI files them in that thread next to its open question; a message that graded one
-review and then asked an unrelated one put their follow-up beside the wrong question box, and they
-noticed (2026-11-25). When a review thread moves to a new subject, post the new question as its own
-short message. Avoid making b depend on the latest step of a: they will read b while you write a,
-so b shouldn't need a's next message. Answers can cross threads (an answer for b sent in a), so
-grade with `post --grade-of <id>` (`docs/protocol.md`).
-Two threads on related subjects leak into each other: a side question in one often heads straight
-for the box open in the other. Twice on one day (human-body 12-21) a reply in b gave away a's open
-question (stories of each antibody at work, with the gut's IgA in them, under a's IgA question;
-why self-fitting T cells don't attack, under a's CTLA-4 question), and each box was withdrawn,
-its check lost for the day. So before answering a side question, look at the other thread's
-open box (`pending`): answer the rest and say that one part is the question waiting in the other
-thread ("that's your question in A: try it there first"), or answer it all and withdraw that box
-to ask it another day from a new angle. Which is your call (a learner who asked for the whole
-picture should get it); a box quietly answered elsewhere is the thing to avoid. `post` says
-`other box:` when a reply gives away much of what that box turns on.
-The learner can switch on "Stay here" (behind the info button next to the thread tabs, in the
-input's header): both threads stay open, but sending no longer takes them to the other one (they
-asked for it, 2026-11-27). You can't see it from your side; an open question in the other thread
-simply waits longer, which is fine.
-When you stop feeding a thread (late, a chapter closes), say so in that thread: the UI takes the
-learner there after they answer in the other, and an empty thread read as a bug (2026-11-25).
+**Keeping the threads apart.**
+- One subject per message. A learner's side questions are about the reply they just read, and the
+  UI files them in that thread next to its open question; a message that graded one review and then
+  asked an unrelated one put their follow-up beside the wrong box. When a review thread moves to a
+  new subject, post the new question as its own short message.
+- b shouldn't need a's next message: they will read b while you write a.
+- Two threads on related subjects leak into each other: a side question in one often heads straight
+  for the box open in the other, and answering it gives that box away. Twice in one day this
+  happened, and each box was withdrawn, its check lost. So before answering a side question, look
+  at the other thread's open box (`pending`): answer the rest and say that one part is the question
+  waiting in the other thread ("that's your question in A: try it there first"), or answer it all
+  and withdraw that box to ask it another day from a new angle. Which is your call (a learner who
+  asked for the whole picture should get it); a box quietly answered elsewhere is the thing to
+  avoid. `post` says `other box:` when it sees this, but by then the reply is out.
+- When you stop feeding a thread (late, a chapter closes), say so in that thread or close it: the
+  UI takes the learner there after they answer in the other, and an empty thread read as a bug.
+  `post` says when a thread has nothing left to answer.
+
 Watch for signs it's costing more than it saves (they ask "where were we", re-read a lot, answers
 get worse after a switch); say so and offer to go back to one thread. Note what you observe
 (`bin/learn note`, or `data/learner/profile.md` if it's lasting), so the next tutor and the
