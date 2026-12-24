@@ -206,8 +206,8 @@ on something else. `wait` says when a send of theirs showed a held reply of your
   one click away; everything else reads the corrected text from then on. Reposting instead made
   four drawings read as eight. New material is a new message.
   - Start from `bin/learn show <id> --raw`: plain `show` prints the reading view (below), which
-    lacks the drawings, hover notes and colour marks. `post` refuses a text copied from it, and any
-    text with a rubric in it.
+    lacks the drawings, hover notes and colour marks. `post` refuses a text it can tell was
+    copied from there, and any text with a rubric in it.
   - The note is required because it tells the learner whether to re-read ("the arrow pointed the
     wrong way; nothing else changed"). The message keeps its thread, skills and grade; `--expect`
     replaces the rubric.
@@ -225,15 +225,16 @@ on something else. `wait` says when a send of theirs showed a held reply of your
 
 **What `post` checks.** It refuses what would reach the learner broken: a `msg:` or `skill:` link to
 nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a rubric in the
-text. After the message is out it prints what looks wrong in it, each line rare by design, so read
-them: `post --corrects` puts it right before they answer. They were written because reading the
+text. After the message is out it prints what looks wrong in it. Apart from the glossary and page
+reminders each line is rare by design, so read it: `post --corrects` puts it right before they
+answer. They were written because reading the
 advice once at the start didn't bind while writing. Each says what to do; what it can't see is
 yours:
 
 | `post` says | it saw | it can't see |
 |---|---|---|
 | `question box:` | a phrase in the box that points outside it ("the table" where there is none, "of the two", an opening "The same…") | a reference to the previous question, a missing premise |
-| `untaught:` · `mentioned, not taught:` | the box, or your `--expect`, leans on a glossary term no lesson explained, or one this message gives only in a passing table cell or a fold | a fact or a mechanism step that is no term; whether the box hands over the answer |
+| `untaught:` · `mentioned, not taught:` | the box, or your `--expect`, leans on a glossary term no lesson explained, or one this message gives only in a passing table cell or a fold | a fact or a mechanism step that is no term; a term the text above the box uses without explaining it; whether the box hands over the answer (it warns only of a linked glossary card that does) |
 | `asked before:` | the box shares its words with one they answered hours or days ago, and did not miss | the same idea in a new dress |
 | `other box:` | this reply gives away much of the rubric of the other thread's open question or a held review | a box posted without `--expect`; an answer in other words |
 | `no grade:` | 2 or more of the last 8 answered questions closed without a grade | which fact was missing: that is the question to ask |
