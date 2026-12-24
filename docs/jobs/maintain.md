@@ -142,6 +142,11 @@ is what lets you judge the whole; reading everything yourself spends it.
   limit of 40 minutes (a background command's default limit, 10, stopped one at 150 of 155 tests
   on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
   picks up what you commit.
+  Or in parts at the same time, about ten minutes in all: `node test/acceptance.mjs --section
+  "Handoff|Views"` (the headings a run prints), each part from a copy of its own (`git worktree add
+  --detach`): one test edits a file in `web/`, and pages of other parts running from the same
+  checkout reload under their tests. Merge nothing into a copy while it runs. Three or four at once
+  when the machine is busy; a failure in a part is rerun alone before it is believed.
 - Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
   `bin/learn commit "…" -- <paths>`. Feedback items done are ticked with
   `bin/learn feedback done <n> "what changed (commit)"` (a subagent's too, after you merged it).

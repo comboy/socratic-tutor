@@ -131,7 +131,7 @@ bin/learn update [--check]               a newer version of the app on its git r
 bin/learn serve [--host ip]              web server only (http://localhost:${S.PORT})
 bin/learn demo [--empty|--real] [--port n] [--no-open] [--keep]   the UI on a throwaway copy of the demo data
                                          (--empty: the first-run screen; --real: your topics), with a fake tutor
-bin/learn test [--only text] [--headed] [--keep] [--real]   acceptance tests (fixture data, fake tutor,
+bin/learn test [--only text] [--section heading] [--headed] [--keep] [--real]   acceptance tests (fixture data, fake tutor,
                                          headless Chrome; --real also renders your topics, read-only)
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
@@ -550,6 +550,7 @@ commands.resume = () => {
     + (!gl.length ? '' : ctx ? `\nCore or context: \`term add --context\` for a word named so the learner can follow, not to learn; \`term set "name" --context|--core\` to change one.`
       : `\nCore or context: a word you name so the learner can follow but don't expect them to learn (a molecule in a chain, a structure in passing) is added with \`--context\` (or \`term set "name" --context\`; \`--core\` back). Learners want "mentioned" told apart from "expected to become part of my knowledge": context terms are marked, filtered and shown without a level. None here is marked yet: worth a look down the list.`)
     + (lang || nat ? `\nNames in the learner's language${lang ? ` (${lang})` : ''}: ${nat} of ${gl.length} terms have one. Where a term has an everyday name there, give it with \`term add … --native "name"\` (or a \`native:\` line in glossary.md), not in the definition: the UI shows it in its own style and finds the term when the learner types it.` : '')
+    + (gl.length ? `\nNames taken apart: ${G.filter(g => g.roots).length} have \`roots:\`, ${G.filter(g => g.hook).length} a memory \`hook:\`, ${G.filter(g => g.local).length} a \`local:\` naming or use. When you teach a name whose parts mean something: \`term set "name" --roots "angio = vessel; tensin = tension"\` (docs/method.md).` : '')
     + unexplainedLine(slug, J, G) + boxWordsLine(slug, J) + unplacedLine(slug, J, G));
   // The learner's stars (the Glossary's star, #259: "some of these I keep forgetting"): the words they
   // asked to come back to, newest first, capped so the line stays one line however many there are
