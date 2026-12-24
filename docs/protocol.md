@@ -465,7 +465,9 @@ almost nothing. Sessions are replaced *before* the context fills up:
   soon as you are between replies. So what only you know, the plan in your head, survives only where
   you wrote it: keep "Resume here" roughly current when the plan changes, not only at the threshold.
 - If you are the new session: run `bin/learn resume`, then just start `wait`. Don't greet or
-  recap: to the learner it's the same tutor. When the previous one was replaced at once,
+  recap: to the learner it's the same tutor. One exception: when `resume` says NOTHING IS WAITING
+  FOR THE LEARNER and that they are here, post the next step it asks for (both waited for each
+  other for hours once). When the previous one was replaced at once,
   "Resume here" is older than its last messages: `resume` says so and shows them in its place;
   read them as the hand-over, and bring "Resume here" up to date in your bookkeeping once you have
   replied to what is waiting.
