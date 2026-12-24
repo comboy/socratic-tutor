@@ -143,7 +143,7 @@ is what lets you judge the whole; reading everything yourself spends it.
   on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
   picks up what you commit.
   Or in parts at the same time, about ten minutes in all: `node test/acceptance.mjs --section
-  "Phone|Body"` (the headings a run prints; keep "Talking|Handoff|Glossary" in one part, since the
+  "Phone|Body"` (the headings a run prints; keep "Launcher|Talking|Handoff|Glossary" in one part, since the
   System page's test there counts what the run sent), each part from a copy of its own (`git worktree add
   --detach`): one test edits a file in `web/`, and pages of other parts running from the same
   checkout reload under their tests. Merge nothing into a copy while it runs. Three or four at once

@@ -8275,8 +8275,7 @@ async function main() {
       await page.waitFor(`!!document.querySelector('#thread > .later') && !!document.getElementById('m-${J[40].id}')`, { timeout: 3000 });
       await page.eval(`[...document.querySelectorAll('#thread > .later button')].pop().click()`);
       await page.waitFor(`!document.querySelector('#thread > .later') && !!document.getElementById('m-${late}')`, { timeout: 3000 });
-      await sleep(300);
-      assert(await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; })()`), 'not at the end');
+      await page.waitFor(`(() => { const sc = document.querySelector('#threadScroll'); return sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80; })()`, { timeout: 4000 });   // (at the end)
     } finally {
       fs.rmSync(T, { recursive: true, force: true });
       await page.eval(`localStorage.removeItem('learn:topic')`).catch(() => {});
@@ -10090,6 +10089,8 @@ async function main() {
       await page.waitFor(`!document.querySelector('.held-note')`, { timeout: 5000 });
       await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'); app.status = { ...app.status, phase: 'listening', inbox: [], stalled: ['demo/${ask.id}'] }; L.onStatus(); })()`);
       notes.stalled = await one('.typing.stalled');
+      // (a real status from the server can land between the two and take the note away: set and read at once)
+      if (!notes.stalled) notes.stalled = await page.eval(`(async () => { const { app } = await import('/js/app.js'), L = await import('/js/learn.js'); app.status = { ...app.status, phase: 'listening', inbox: [], stalled: ['demo/${ask.id}'] }; L.onStatus(); const n = document.querySelector('.typing.stalled'); return n ? { text: n.innerText.replace(/\\s+/g, ' ').trim(), h: Math.round(n.getBoundingClientRect().height) } : null; })()`);
       await page.eval(`import('/js/app.js').then(async ({ app }) => { const L = await import('/js/learn.js'); app.status = { ...app.status, stalled: [] }; L.onStatus(); })`);
       assert(notes.held && /^A reply ready in B: it comes with your next send\./.test(notes.held.text) && notes.held.h <= 84, 'the held note in a line (and its button): ' + JSON.stringify(notes));
       assert(notes.stalled && /^No reply yet\. Given to the tutor /.test(notes.stalled.text) && !/If one should have come/.test(notes.stalled.text) && notes.stalled.h <= 84, 'the stalled note in a line (and its buttons): ' + JSON.stringify(notes));
