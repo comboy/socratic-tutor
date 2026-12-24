@@ -7807,6 +7807,21 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('a course that loads slowly does not take the page after the learner has gone back: the address and what is shown agree', async () => {
+    await page.nav(`${BASE}/?load=${Date.now()}#/demo/wiki/pages`, 900);
+    try {
+      // (the other course's answer held back for a second)
+      await page.eval(`(() => { const f = window.fetch; window._fetch = f; window._slow = 0; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u).includes('/api/topic/cells')) { await new Promise(r => setTimeout(r, 1000)); window._slow++; } return r; }; })()`);
+      await page.eval(`location.hash = '#/cells/wiki/glossary'`); await sleep(100);
+      await page.eval(`location.hash = '#/demo/wiki/pages'`);
+      await page.waitFor(`window._slow > 0`, { timeout: 10000 }); await sleep(500);
+      const r = await page.eval(`import('/js/app.js').then(m => ({ hash: location.hash, topic: m.app.topic.slug, pages: !!document.querySelector('.term-pages') }))`);
+      assert(r.hash === '#/demo/wiki/pages' && r.topic === 'demo' && r.pages, 'the course left behind took the page: ' + JSON.stringify(r));
+      // and going there for good still works
+      await page.eval(`location.hash = '#/cells/wiki/glossary'`);
+      await page.waitFor(`document.querySelectorAll('.gl-row').length > 0 && /Cell biology/.test(document.title)`, { timeout: 10000 });
+    } finally { await page.nav(`${BASE}/?load=${Date.now()}#/demo/learn`, 900); }
+  });
   await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, in a burst, or in reply to a question of theirs (#176), it shows at once; a reload shows the same; one thread holds nothing', async () => {
     const slug = 'hold', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });

@@ -101,9 +101,11 @@ export async function postJSON(url, body, { tries = 5, timeout = 8000, deadline 
 }
 // -> false when the topic is gone (its folder deleted while the page had it: the server says 404;
 // a read-only copy, null), for the caller to move off it; anything else is thrown as before
-async function loadTopic(slug, keepJournal = false) {
+// wanted: still what the page is to show when the answer comes? null when not (nothing is shown)
+async function loadTopic(slug, keepJournal = false, wanted = () => true) {
   let t;
-  try { t = await getJSON('/api/topic/' + slug); } catch (e) { if (e.status === 404) return false; throw e; }
+  try { t = await getJSON('/api/topic/' + slug); } catch (e) { if (!wanted()) return null; if (e.status === 404) return false; throw e; }
+  if (!wanted()) return null;
   if (!t?.meta) return false;
   showTopic(t, keepJournal);
   return true;
@@ -225,7 +227,9 @@ async function onEvent(m) {
   else if (m.type === 'entries' && m.topic === app.topic?.slug) ingest(m.entries);
   else if (m.type === 'topic' && m.topic === app.topic?.slug) {
     const stars = starKeys();
-    if (!await loadTopic(m.topic, true)) return topicGone();
+    const got = await loadTopic(m.topic, true, () => app.topic?.slug === m.topic);   // (they may have moved to another course meanwhile)
+    if (got === null) return;
+    if (!got) return topicGone();
     // a star this window put on (panels.js toggleStar) is drawn already: a redraw would only take
     // the page's place and its filter away from under the learner's pointer
     if (m.part === 'starred.json' && starKeys() === stars) return;
@@ -277,7 +281,12 @@ export function go(view, ...args) {
   }
   to();
 }
+// A course takes a moment to load, and the address can move on meanwhile (Back pressed right after
+// a link into another course): the course arriving last was then shown under the address of the one
+// they had gone back to. Only the newest move shows what it loaded.
+let moves = 0;
 async function route() {
+  const move = ++moves;
   if (app.view === 'learn') learn.leave();   // (where they were reading, for when they come back: learn.js)
   const hash = location.hash.replace(/^#\/?/, '');
   // #/new?goal=…: the new-topic page (also the first screen when there are no topics)
@@ -309,7 +318,9 @@ async function route() {
   const switched = app.topic?.slug !== slug;
   if (switched && app.cameFrom?.to !== slug) app.cameFrom = null;   // (moved on: the way back is no longer theirs to want)
   // (a topic the menu still lists whose folder has gone: off it, as when the server says so)
-  if (switched && !await loadTopic(slug)) { if (app.topics.some(t => t.slug === slug)) { app.topics = app.topics.filter(t => t.slug !== slug); return route(); } return; }
+  const got = switched ? await loadTopic(slug, false, () => move === moves) : true;
+  if (got === null) return;
+  if (!got) { if (app.topics.some(t => t.slug === slug)) { app.topics = app.topics.filter(t => t.slug !== slug); return route(); } return; }
   if (switched) { store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
   const prev = app.view;
   app.view = view; app.args = args;
