@@ -510,10 +510,11 @@ const entryNode = id => thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
 function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); } }
 // opts.toReply: show the reply waiting there (the first tutor message after the learner's last
 // message in that thread), otherwise its open question, otherwise the end
-export function switchTrack(tk, { toReply = false, note = '' } = {}) {
+// auto: the app moves the view after a send, not the learner's pick: a quote waiting in the box keeps its thread
+export function switchTrack(tk, { toReply = false, note = '', auto = false } = {}) {
   if (!app.d.tracks.open || !thread) return;
   expecting = null;   // (the learner is shown what waits there; nothing moves it after)
-  if (quote) {
+  if (quote && !auto) {
     // a thread picked after quoting: the question goes there (quoteTrack). In tabs each thread has
     // its own draft, so what is written of the question comes along with its quote.
     const from = draftKey('ask', curTrack()), to = draftKey('ask', tk);
@@ -1995,7 +1996,7 @@ function afterSend(tk) {
     // the review question this very answer released was on screen for an instant only: not "seen"
     const l = lastLesson(tk);
     if (l?.queue && app.d.queue.includes(l)) store.set(seenKey(tk), '');
-    switchTrack(o, { toReply: true, note: t('Sent in {a}: the tutor writes that reply while you read {b}.', { a: tk.toUpperCase(), b: o.toUpperCase() }) });
+    switchTrack(o, { toReply: true, auto: true, note: t('Sent in {a}: the tutor writes that reply while you read {b}.', { a: tk.toUpperCase(), b: o.toUpperCase() }) });
   }
 }
 export async function quickAction(text) {

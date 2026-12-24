@@ -76,9 +76,12 @@ export const allForms = entry => [entry.term, ...(entry.aliases || []), ...scope
 
 // What the parts of a name mean (`roots:`): "angio = vessel (Greek angeion); tensin = tension"
 // -> [{ part, meaning, origin }]. Pairs are parted by ";", or by a comma when another "x =" follows
-// it; a piece without "=" is a remark: { part: '', meaning: the text }.
+// it, neither inside brackets; a piece without "=" is a remark: { part: '', meaning: the text }.
 export function parseRoots(text) {
-  return String(text || '').split(/;|,(?=[^,;=()]*=)/).map(s => s.trim()).filter(Boolean).map(s => {
+  // (what is in brackets is set aside while the pairs are parted)
+  const inside = [], flat = String(text || '').replace(/\([^()]*\)/g, b => `\u0001${inside.push(b) - 1}\u0002`);
+  const back = s => s.replace(/\u0001(\d+)\u0002/g, (_, i) => inside[i]);
+  return flat.split(/;|,(?=[^,;=]*=)/).map(back).map(s => s.trim()).filter(Boolean).map(s => {
     const i = s.indexOf('=');
     if (i < 1) return { part: '', meaning: s, origin: '' };
     const v = s.slice(i + 1).trim(), m = v.match(/^(.*\S)\s*\(([^()]*)\)$/);

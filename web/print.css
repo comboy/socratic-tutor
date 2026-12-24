@@ -57,6 +57,9 @@
   /* ---- folded text is printed (print.js opens every <details> for the print and closes them after;
      this covers the browsers that let CSS do it) */
   details::details-content { content-visibility: visible; display: block; }
+  /* (but not the rest of a drawing's "what is simplified" note: small print under every picture of a
+     cheat sheet. A picture printed alone has it: its copy is opened, print.js printFigure) */
+  .visual-note details:not([open]) { display: none; }
   summary { list-style: none; font-weight: 650; } summary::-webkit-details-marker { display: none; }
 
   /* ---- a choice question's options: a lettered list on paper, without what is for the finger */

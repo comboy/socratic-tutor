@@ -121,6 +121,8 @@ function indexPage(info) {
   return html.replace(/(<meta charset[^>]*>\n?)/, `$1${flag}`);
 }
 
+// a term without its `local:` line (its name or use where the learner lives)
+const noLocal = ({ local, ...g }) => g;
 // -> { dir, topics: [{ slug, title, messages, pages, terms, media, visuals, files, left: {…} }], left: [what was left out], learner }
 function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   const all = S.listTopics();
@@ -152,6 +154,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
       // tutor's `notes` on a skill are the learner model too: the same as notes.json's misconception items
       const bare = s => { const o = { ...s }; delete o.misconceptions; delete o.notes; if (Array.isArray(o.children)) o.children = o.children.map(bare); return o; };
       t.meta = { ...t.meta, skills: (t.meta.skills || []).map(bare) };
+      t.glossary = t.glossary.map(noLocal);
     }
     writeJSON(path.join(d, 'api', 'topic', `${slug}.json`), scrub(t));
     const media = copyFiles(S.mediaDir(slug), path.join(d, 'media', slug), f => {
@@ -174,7 +177,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
       pages: t.pages.length, terms: t.termPages.length, media, visuals, files });
   }
   writeJSON(path.join(d, 'api', 'topics.json'), P.topics(chosen));
-  writeJSON(path.join(d, 'api', 'glossaries.json'), scrub(P.glossaries(chosen)));
+  writeJSON(path.join(d, 'api', 'glossaries.json'), scrub(P.glossaries(chosen).map(g => (learner ? g : { ...g, terms: g.terms.map(noLocal) }))));
   const l = P.learner();
   writeJSON(path.join(d, 'api', 'learner.json'), scrub({
     profile: learner ? l.profile : '', instructions: learner ? l.instructions : '', knowledge: learner ? l.knowledge : '', feedback: '',
@@ -195,7 +198,7 @@ function make({ dir, topics = null, learner = false, now = new Date() } = {}) {
   if (sum.meta) report.left.push(`${sum.meta} app-talk entr${sum.meta > 1 ? 'ies' : 'y'} (about the app, not the lesson)`);
   if (sum.svgOut.length) report.left.push(`${sum.svgOut.length} SVG picture${sum.svgOut.length > 1 ? 's' : ''} with script in ${sum.svgOut.length > 1 ? 'them' : 'it'}, which a web server would run on its site: ${sum.svgOut.join(', ')}`);
   if (sum.filesOut) report.left.push(`${sum.filesOut} attached file${sum.filesOut > 1 ? 's' : ''} that aren't images or PDFs`);
-  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, reading.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, the skills\' misconceptions and notes, progress.md, log.md), their asides to the tutor ("> …" lines): --learner puts them in');
+  if (!learner) report.left.push('the learner model (learner/profile.md, knowledge.md, reading.md, pills), the tutor\'s notes about the learner (notes.json beyond their own questions, the skills\' misconceptions and notes, progress.md, log.md), their asides to the tutor ("> …" lines), the glossary\'s notes on where they live (`local:`): --learner puts them in');
   report.left.push('feedback.md, decisions, needs-you, reports, state/, config.json, the access token, attached files no message shows, rubrics and answer keys');
   return report;
 }

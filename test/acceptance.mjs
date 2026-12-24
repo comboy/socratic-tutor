@@ -171,7 +171,7 @@ async function main() {
   launcher = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open'], { env: ENV, stdio: ['ignore', log, log] });
   // (the first test waits for the server; with --only it may not run, and a test that calls the
   // API at once found nothing listening: "fetch failed")
-  if (opt.only) await until(() => api('/api/ping').catch(() => null), 'server', 60000);
+  if (opt.only || opt.section) await until(() => api('/api/ping').catch(() => null), 'server', 60000);
 
   section('Launcher & protocol');
   await test('launcher starts the server and an idle (fake) tutor: no topic, posts nothing, listens', async () => {
@@ -5709,7 +5709,7 @@ async function main() {
         assert(lum(pr.body) > 250 && lum(pr.sheetBg) > 250 && lum(pr.fg) < 80 && lum(pr.vizFg) < 80 && lum(pr.label) < 110, `${theme} theme does not print dark on white: ` + JSON.stringify(pr));
         assert(pr.sheetW > pr.winW - 4 && pr.bodyOverflow === 'visible' && pr.docH > pr.winH * 1.5, 'the page is not laid out as a document at full width: ' + JSON.stringify(pr));
         assert(pr.unfolded, 'folded text is not printed');
-        assert(await page.eval(`(() => { const n = document.querySelector('.sheet .visual-note'); const d = document.createElement('details'); d.innerHTML = '<summary>What else</summary><p>small print</p>'; n.append(d); window.dispatchEvent(new Event('beforeprint')); const open = d.open; d.remove(); return !open; })()`), 'the rest of a drawing\'s note stays folded on paper');
+        assert(await page.eval(`(() => { const n = document.querySelector('.sheet .visual-note'); const d = document.createElement('details'); d.innerHTML = '<summary>What else</summary><p>small print</p>'; n.append(d); window.dispatchEvent(new Event('beforeprint')); const shown = d.checkVisibility() || d.querySelector('p').checkVisibility(); d.remove(); return !shown; })()`), 'the rest of a drawing\'s note stays folded on paper');
         assert(pr.step === '2 / 3' && pr.title && pr.legend && pr.note && /gate lets it pass/.test(pr.cap) && pr.caps === 1, 'the visual prints at its step, with title, legend, caption and note: ' + JSON.stringify(pr));
         assert(lum(pr.refBg) > 250 && pr.refPad === '0px', 'a link still prints as a button: ' + JSON.stringify(pr));
         assert(pr.table === 'avoid' && pr.vizBreak === 'avoid' && pr.callout === 'avoid' && pr.h2 === 'avoid' && pr.key === 'exact', 'page breaks and colours: ' + JSON.stringify(pr));
@@ -6804,6 +6804,7 @@ async function main() {
   await test('a name taken apart (#291): roots, hook and local lines set by term add and term set, shown apart from the definition, grouped by shared root under Names, found when typed; a term without them is as before', async () => {
     const { parseRoots, rootKey, byRoots } = await import(path.join(CODE, 'web/js/terms.js'));
     assert(JSON.stringify(parseRoots('thermo = heat (Greek therme, warmth); meter = measure, gauge')) === JSON.stringify([{ part: 'thermo', meaning: 'heat', origin: 'Greek therme, warmth' }, { part: 'meter', meaning: 'measure, gauge', origin: '' }]), JSON.stringify(parseRoots('thermo = heat (Greek therme, warmth); meter = measure, gauge')));
+    { const r = parseRoots('gear = wheel (Latin gerere; cf. gerund, rota = wheel); box = case'); assert(r.length === 2 && r[0].origin === 'Latin gerere; cf. gerund, rota = wheel' && r[1].part === 'box', 'brackets are not split: ' + JSON.stringify(r)); }
     assert(parseRoots('a = x, b = y').length === 2 && parseRoots('just words')[0].part === '' && !parseRoots(null).length, 'commas, no "=", nothing');
     assert(rootKey('-aemia') === rootKey('emia') && rootKey('angio-') === rootKey('angi') && rootKey('geo') === 'geo', 'spellings of a root');
     const gp = path.join(HOME, 'topics/demo/glossary.md'), before = fs.readFileSync(gp, 'utf8');
@@ -9264,6 +9265,7 @@ async function main() {
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(home, 'learner'), { recursive: true });
     fs.writeFileSync(path.join(home, 'feedback.md'), '# Feedback\n\n- [ ] 2026-01-09 (learner): FEEDBACK-WORDS\n');
     const PNG1 = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==', 'base64');
+    fs.appendFileSync(path.join(home, 'topics/demo/glossary.md'), '\n## copy probe\nlocal: LOCAL-WORDS in Smalltown\n\nA made-up term.\n');
     fs.mkdirSync(path.join(home, 'topics/demo/media'));
     fs.writeFileSync(path.join(home, 'topics/demo/media/dot.png'), PNG1);
     fs.writeFileSync(path.join(home, 'topics/demo/media/active.svg'), '<svg xmlns="http://www.w3.org/2000/svg" onload="alert(1)"><rect width="9" height="9"/></svg>');
@@ -9304,7 +9306,7 @@ async function main() {
       const files = []; const walk = d => { for (const n of fs.readdirSync(d, { withFileTypes: true })) { const p = path.join(d, n.name); if (n.isDirectory()) walk(p); else files.push(p); } }; walk(out);
       const data = files.filter(f => /\.(json|html|txt)$/.test(f)).map(f => fs.readFileSync(f, 'utf8')).join('\n');
       // (the misconceptions on a skill, topic.json, are the learner model as much as notes.json's)
-      for (const w of ['SECRET-HEALTH', 'PRIVATE-WORDS', 'APPTALK-WORDS', 'ASIDE-WORDS', 'RUBRIC-WORDS', 'FEEDBACK-WORDS', 'Synthetic fixture profile', 'Thought logits were already probabilities', 'Mixed up loss and accuracy', home]) assert(!data.includes(w), `${w} is in the copy`);
+      for (const w of ['SECRET-HEALTH', 'LOCAL-WORDS', 'PRIVATE-WORDS', 'APPTALK-WORDS', 'ASIDE-WORDS', 'RUBRIC-WORDS', 'FEEDBACK-WORDS', 'Synthetic fixture profile', 'Thought logits were already probabilities', 'Mixed up loss and accuracy', home]) assert(!data.includes(w), `${w} is in the copy`);
       assert(data.includes('ASIDE-FREE') && data.includes('media:dot.png'), 'the lesson itself is in it');
       for (const f of ['media/demo/dot.png', 'uploads/demo/2026-01-09-photo.png', 'visuals/cells/ball-crosses.js', 'visuals/cells/_kit.js', 'api/topic/demo.json', 'api/topic/cells.json', 'api/glossaries.json', 'js/app.js'])
         assert(fs.existsSync(path.join(out, f)), 'missing ' + f);

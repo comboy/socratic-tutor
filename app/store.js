@@ -691,7 +691,7 @@ function setTermFields(slug, name, fields) {
     const g = findTerm(readGlossary(slug), name);
     if (!g) throw new Error(`no term "${name}" in ${slug}'s glossary`);
     setMetaLines(slug, g, f);
-    return { term: g.term, set: Object.keys(f).filter(k => f[k]), removed: Object.keys(f).filter(k => !f[k]) };
+    return { term: g.term, set: Object.keys(f).filter(k => f[k]), removed: Object.keys(f).filter(k => !f[k] && g[k]) };
   });
 }
 
