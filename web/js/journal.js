@@ -111,7 +111,10 @@ export function tracksState(J) {
 // The learner's last message in a view (a thread, or the whole conversation) if no tutor reply
 // to it has come yet, else null. A reply is a later tutor message that names it (replyTo: an
 // app-talk reply posted with --meta has no thread, so the thread alone can't say) or, for a
-// lesson message, a later lesson message in the same thread.
+// lesson message, a later lesson message in the same thread. So is the message
+// posted with its grade (one moment, `post --grade`), in whichever thread: an answer to one thread's
+// question typed in the other is graded and replied to in the question's (seen 2026-12-23; its own
+// thread then counted as waiting for hours).
 // What the learner sent from the app (not an import of an old terminal session, not a tag): the
 // kinds that wait on a tutor's reply. Also session.js (re-delivery) and learn.js (the phone's line).
 export const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
@@ -123,8 +126,9 @@ export function awaitingReply(J, track = null) {
     if (isSend(e) && (!track || trackOf(e) === track)) { u = e; break; }
   }
   if (!u) return null;
+  const graded = J.findLast(e => e.kind === 'grade' && e.target === u.id)?.ts;
   const answered = J.some(e => e.role === 'tutor' && e.kind === 'message' && !e.queue && e.ts >= u.ts && e.id !== u.id   // (a review question put in the queue is not a reply)
-    && (e.replyTo === u.id || (!e.meta && (!track || trackOf(e) === track))));
+    && (e.replyTo === u.id || (!e.meta && (!track || trackOf(e) === track || e.ts === graded))));
   return answered ? null : u;
 }
 

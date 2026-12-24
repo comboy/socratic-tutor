@@ -538,6 +538,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .btn-exp .ico { color: var(--warn); }
 .quote-chip { display: flex; gap: 6px; align-items: center; font-size: 12.5px; background: var(--ask-soft); padding: 4px 8px 4px 12px; border-bottom: 1px solid var(--line-soft); }
 .quote-text { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-style: italic; }
+.quote-to { flex: none; gap: 5px; }
 .pick-chip { background: var(--answer-soft); } .pick-chip .quote-text { font-style: normal; color: var(--answer); font-weight: 600; }
 /* files attached to a message (attach.js): chips above the text while writing, small pictures under the sent message */
 .att-tray { display: flex; flex-wrap: wrap; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }

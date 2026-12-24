@@ -178,6 +178,8 @@ export default {
   'About {id}:': 'Dotyczy {id}:',
   '“{text}”': '„{text}”',
   'Remove quote': 'Usuń cytat',
+  'goes to thread': 'trafi do wątku',
+  'Your question goes to thread {t}. Click to ask it in thread {o} instead': 'Twoje pytanie trafi do wątku {t}. Kliknij, żeby zadać je w wątku {o}',
   ' One thread is open now: click to open the second, or to keep one.': ' Teraz otwarty jest jeden wątek: kliknij, żeby otworzyć drugi albo zostać przy jednym.',
   'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)':
     'Nie pamiętasz słowa? Znajdź pojęcie w słowniczku po kawałku nazwy albo po tym, do czego służy, i wstaw je do tekstu  (Ctrl+Space)',

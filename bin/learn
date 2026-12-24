@@ -381,6 +381,7 @@ commands.resume = () => {
   out.push(`→ ${advice}`);
   // (a phone message of yesterday says nothing about where they are now)
   if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
+  if (meta.skills?.length && lastUser && nothingWaits(J)) out.push(nothingLine(lastUser));
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
   if (S.learnerBrief()) out.push(S.learnerBrief());
   const notes = S.readNotes(slug);
@@ -1012,6 +1013,7 @@ const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to 
 const PHONE_HOW = 'Small screen, maybe on the move: reviews (the due ones; one short question at a time, queued in thread b with `post --queue` so the next is there at once) and reading (a wiki page, or a short piece off the main line, nothing later lessons must build on). Short replies, no wide tables or big drawings. Leave the desktop lesson where it is: its open question stays open for the desk. They said they can wait: prepare a batch rather than answer in pieces. docs/method.md "Teaching to the phone".';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
 const HANDOFF_STEPS = why =>`── HANDOFF ── ${why} Then, instead of re-arming wait:
+  0. Leave them something to do: when your last reply asked nothing and no thread has an open or queued question (\`bin/learn pending\`), post the next question first, unless they said they are stopping. The fresh tutor posts nothing by itself.
   1. Rewrite progress.md "Resume here" as it stands now: where we are, what you planned next, the learner's current state of mind. Replace what earlier sessions wrote there rather than adding an update on top (history goes in \`bin/learn log\`); keep it under ~4 KB, every tutor start reads it. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.
   2. \`bin/learn commit "…"\` if there are changes.
   3. Run \`bin/learn handoff\`. A fresh tutor session takes over automatically; the learner sees "switching tutor".`;
@@ -1313,18 +1315,35 @@ function postNudges(topic, text, msg, question) {
 // Only with two threads open: a single thread between questions is the lesson itself.
 function idleThreads(J, msg, question) {
   if (!S.tracksState(J).open) return [];
+  return idleIn(J, ['a', 'b'].filter(t => !(t === S.trackOf(msg) && question)));
+}
+// of these threads (null: the one there is), those with nothing for the learner -> [{ track, last }]
+function idleIn(J, tracks) {
   // as it will be once what is held is shown: a held reply asks nothing either, and now is the
   // moment to add the question, not after the learner has found the thread empty
   J = J.map(e => (e.hold ? { ...e, hold: undefined } : e));
   const qs = S.queueState(J), out = [];
-  for (const t of ['a', 'b']) {
-    if (t === S.trackOf(msg) && question) continue;
+  const here = (e, t) => !t || S.trackOf(e) === t;
+  for (const t of tracks) {
     if (S.pendingQuestion(J, t) || S.awaitingReply(J, t)) continue;
-    if ([...qs.open, ...qs.held, ...qs.holding].some(q => q.question && S.trackOf(q) === t)) continue;
-    const last = J.findLast(e => e.role === 'tutor' && e.kind === 'message' && e.question && S.trackOf(e) === t);
+    if ([...qs.open, ...qs.held, ...qs.holding].some(q => q.question && here(q, t))) continue;
+    const last = J.findLast(e => e.role === 'tutor' && e.kind === 'message' && e.question && here(e, t));
     out.push({ track: t, last });
   }
   return out;
+}
+// Nothing for the learner in any thread: `resume` says it at the top. `post` says it to the tutor who
+// is teaching (above), but a tutor whose last reply asked nothing can be replaced right after it: the
+// fresh one is told to post nothing, and both wait for the other (2026-12-23: 3.5 hours, until the
+// learner wrote that nothing seemed to be waiting for them). A topic also rests, when they have gone:
+// so how long ago they wrote decides what is asked, and a goodbye is the tutor's to read.
+const HERE_MS = 3600e3;
+const nothingWaits = J => { const ts = S.tracksState(J).open ? ['a', 'b'] : [null]; return idleIn(J, ts).length === ts.length; };
+function nothingLine(lastUser) {
+  const gap = Date.now() - Date.parse(lastUser.ts), head = '→ NOTHING IS WAITING FOR THE LEARNER: no open question, nothing queued or held, no message of theirs to answer.';
+  return gap < HERE_MS
+    ? `${head} They wrote ${ago(gap)} (${lastUser.id}), so they are here, looking at a lesson that has stopped. Post the next step now, with a question ("Resume here" and the last messages below say what it is), also when your first prompt says to post nothing. Unless that last message says they are stopping (good night, back later): then leave it.`
+    : `${head} They last wrote ${ago(gap)}, so the topic is resting: post nothing until they write. Then don't only answer: end your reply with the next question.`;
 }
 
 // A drawing can only be judged drawn: remind the tutor to check the hand-made ones right after

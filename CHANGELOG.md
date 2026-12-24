@@ -21,6 +21,15 @@ history has the details.
   runs the lessons on it; `bin/learn doctor` says what it still needs on your machine.
 - **The map on a course's main page keeps itself up to date.** It colours each skill by your level
   as it stands now, in the wiki and in a lesson, and a click on a square opens that skill.
+- **"Ask about this" goes to the thread the message is in.** With two threads, a question about a
+  selected passage went to whichever thread the box was on, often the other one. Now it follows the
+  passage, and the box says where it goes ("goes to thread A"); click that to ask it in the other
+  thread instead.
+- **A fresh tutor no longer leaves you with nothing to do.** When a tutor was replaced just after a
+  reply that asked nothing, the new one waited for you while you waited for it. Now it posts the
+  next step, unless you had said you were stopping.
+- **Going back quickly from another course no longer shows the wrong page.** On a busy computer the
+  course you had just left could appear a moment later under the address you had gone back to.
 - **The tutor is warned before giving away the other thread's question.** A side answer in one
   thread that answers the question open in the other is caught when it is posted; and a question
   left open while you ask your own questions in that thread is noticed sooner.
