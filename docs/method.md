@@ -285,7 +285,9 @@ them against the learner in front of you.
   add`): an undefined word is where a reader quietly drops out, and a term gets a hover card
   everywhere. Acronyms get their expansion (`--full "**K**ey **V**alue"`); a learner who knows the
   everyday word in their own language gets it as `--native "…"` (its own field, not a tail of the
-  definition; `resume` says when that applies). `post` lists bold phrases not yet in the
+  definition; `resume` says when that applies). As the name is first taught, take it apart if its
+  etymology is true and helps (`--roots "angio = vessel; tensin = tension"`); a mnemonic you made up
+  is a `--hook`, never a root; `--local` is for its name or use where they live. `post` lists bold phrases not yet in the
   glossary, so a word you never bold slips past it: a technical word used in five messages and a
   question box without ever being bolded got "doesn't have even a glossary". For a reminder that
   only matters in one message, use a tip: `[template strand](tip:the one being read)`. A term

@@ -481,7 +481,7 @@ function removedWording(e) {
 function wikiTexts(slug, { docs = null, G = null } = {}) {
   docs ||= [...S.readPages(slug).map(p => ({ file: `pages/${p.name}.md`, text: p.text })), ...S.readTermPages(slug).map(p => ({ file: `terms/${p.name}.md`, text: p.text }))];
   G ||= S.readGlossary(slug);
-  const texts = [...docs.map(d => ({ file: d.file, text: d.text })), ...G.map(g => ({ file: 'glossary.md', card: g.term, text: `${g.short || ''}\n\n${g.body || ''}` }))];
+  const texts = [...docs.map(d => ({ file: d.file, text: d.text })), ...G.map(g => ({ file: 'glossary.md', card: g.term, text: [g.short, g.body, g.roots, g.hook, g.local].filter(Boolean).join('\n\n') }))];
   const sheet = S.readText(path.join(S.topicDir(slug), 'cheatsheet.md'), '');
   if (sheet.trim()) texts.push({ file: 'cheatsheet.md', sheet: true, text: sheet });
   const df = new Map();

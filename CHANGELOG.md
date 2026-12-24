@@ -7,6 +7,10 @@ history has the details.
 
 - **A printed cheat sheet is shorter:** the small print under each drawing stays folded on paper
   (a drawing printed alone still has it).
+- **Names taken apart, kept on the card.** A glossary term can now show what the parts of its name
+  mean, a memory hook, and how it is named or used where you live, apart from the definition. In the
+  wiki's Glossary, "Names" shows them all together, grouped by the parts they share. The tutor adds
+  them as names come up; the filter appears with the first one.
 - **The 3D body can play a mechanism in steps.** The first one is a heartbeat: filling, the atria
   squeeze, the ventricles squeeze, relaxing, with the valves lit and the chambers changing size
   (marked schematic). Step through it in the Body tab, or open it from a lesson at a given step.

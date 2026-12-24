@@ -64,7 +64,7 @@ const glossaries = (slugs = S.listTopics()) => slugs.map(slug => {
   const lead = text => (String(text).split(/\n\s*\n/).map(s => s.trim()).find(s => s && !/^(```|:::|#|\$\$)/.test(s)) || '').slice(0, 600);
   return { slug, title: meta.title, terms: S.readGlossary(slug).map(g => {
     const p = S.pageForTerm(g, pages);
-    return { term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', short: g.short || '', body: g.body || '',
+    return { term: g.term, aliases: g.aliases, full: g.full || '', native: g.native || '', roots: g.roots || '', hook: g.hook || '', local: g.local || '', short: g.short || '', body: g.body || '',
       level: g.skill ? S.findSkill(meta, g.skill)?.level ?? 0 : 0, role: g.role, page: !!p, ...(p ? { pageAt: p.mtime, pageLead: lead(p.text) } : {}) };
   }) };
 });

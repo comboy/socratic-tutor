@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go, hrefTo } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock, starBtn, noMatch, starredEntries } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, nameRows, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock, starBtn, noMatch, starredEntries } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -122,7 +122,7 @@ const P = {
             hasPage(t) ? h('span', { class: 'gl-has-page', title: ownPage }, icon('page')) : null, ctxMark(t), untaughtMark(t)),
           h('div', { class: 'gl-def-col' },
             t.full || t.native ? h('div', { class: 'gl-full-line' }, t.full ? h('span', { html: md(t.full, { inline: true }) }) : null, t.native ? nativeName(t.native) : null) : null,
-            rich(t.short, 'gl-def hl-scope', { terms: false })),
+            rich(t.short, 'gl-def hl-scope', { terms: false }), ...nameRows(t, { line: true })),
           h('div', { class: 'gl-meta' }, courseTag(t), t.size ? h('span', { class: 'chip', text: t.size }) : null, h('span', { class: 'muted small', text: n ? msgs(n) : '' }), starBtn(t))));
       }
       if (!items.length) list.append(noMatch(draw, 'wiki'));

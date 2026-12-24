@@ -1036,7 +1036,7 @@ skill: 7.2
 An RL algorithm that improves the policy in small, clipped steps.
 ```
 - `## term` starts an entry. Metadata lines (`aliases`, `aliases-in`, `skill`, `size`, `see`, `refs`,
-  `full`, `parts`, `native`, `role`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
+  `full`, `parts`, `native`, `roots`, `hook`, `local`, `role`) go directly under the heading, in any order. The first paragraph after them is the short definition (the
   hover tooltip), so keep it to 1–2 sentences. Everything after that is the long body.
 - `aliases`: other names that mean this term in any sentence, because every form is linked
   wherever it stands. A short form that is also an everyday word ("chain" for the electron
@@ -1080,6 +1080,21 @@ An RL algorithm that improves the policy in small, clipped steps.
   language can spell an everyday English one. The language's name, for labels, is
   `"nativeLanguage"` in config.json (or in a topic's topic.json); `resume` reminds you while it
   is set, and `check` warns about a definition that still ends with "<Language>: name.".
+- `roots`, `hook`, `local`: one line each about the name, all optional (#291: a learner who loses
+  names was delighted that they can be decoded, and wanted that kept with some structure):
+  - `roots: angio = vessel (Greek angeion); tensin = tension`: the parts of the name and what they
+    mean, `part = meaning`, parted by `;`, the origin in brackets if it helps. Write a recurring
+    part the same way each time (`-itis`, `-emia`): the UI groups by it. Hyphens, `ae`/`e` and a
+    final `o` don't matter (`-aemia` is `-emia`), other spellings do. Only true etymology.
+  - `hook: …`: a memory hook for a meaning, a direction, a normal range. A made-up mnemonic goes
+    here, so it never passes for etymology.
+  - `local: …`: naming or use where the learner lives (the name on a lab sheet, a brand, a custom).
+  Set with `term add … --roots "…" --hook "…" --local "…"`; on a term that exists, `term set "name"
+  --hook "…"` writes that line alone (`--native` too; `""` takes it out). Shown under the
+  definition on the hover card, the term page and the wiki's glossary rows, and found by search.
+  The term page links the other terms with the same root, and the wiki glossary's "Names" filter
+  lists them all grouped by shared root. They are on the card, so they can answer an open box:
+  `post`, `term add` and `term set` warn about it as they do for the definition.
 - `role: context`: a word named so the learner can follow, not one they are expected to learn
   (`term add … --context`, `term set "name" --context|--core`); no line means core, to learn.
   The learner asked for the two kept apart (#245): the UI tags a context term "context" on its

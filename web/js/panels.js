@@ -2,7 +2,7 @@
 // message, map node. The same panels render full-width in the wiki. Also: hover-card content.
 import { h, $, store, phoneLayout, levelOf, skillById, descendants, lvChip, meter, fmtLevel, LEVEL_NAMES, fmtDate, shortId, navLink } from './util.js';
 import { rich, legendEntries } from './rich.js';
-import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus } from './terms.js';
+import { termMatcher, pageForTerm, rankTerms, TERM_TIERS, findTerm, termStatus, parseRoots, rootKey, nameNotes, byRoots } from './terms.js';
 import { plain, md, previewSource, withMedia, refHref } from './md.js';
 import { splitMore, passageOf, passageKey } from './markup.js';
 import { icon } from './icons.js';
@@ -179,7 +179,7 @@ function foreignTerm(body, id) {
     t.native ? h('div', { class: 'term-native' }, nativeName(t.native, { label: true })) : null,
     h('div', { class: 'title-meta' }, termLv(t, t.level, tr('your level in {course}', { course: t.from.title })), ctxMark(t), courseTag(t), t.aliases?.length ? h('span', { text: tr('also: {names}', { names: t.aliases.join(', ') }) }) : null),
     navLink(`#/${slug}/wiki/term/${encodeURIComponent(t.term)}`, { class: 'btn btn-small term-read', title: tr('Open it in {course}’s wiki (switches the course)', { course: t.from.title }), onclick: () => { location.hash = `#/${slug}/wiki/term/${encodeURIComponent(t.term)}`; } }, icon('wiki'), t.page ? tr('Read its page in {course}', { course: t.from.title }) : tr('Open in {course}', { course: t.from.title }))));
-  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)));
+  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, rich(t.short, 'def hl-scope', { terms: false }), t.body ? rich(t.body, 'hl-scope', { terms: false }) : null)), nameGroup(t) || '');
 }
 
 // ---------------------------------------------------------------- glossary order
@@ -222,30 +222,35 @@ export function sortedGlossary(mode = store.get('glossarySort', 'alpha'), { own 
 export function filteredGlossary(query, { role = false } = {}) {
   let r = role ? roleNow() : 'all';
   if (role === 'starred' && r !== 'starred') r = 'all';
-  const keep = r === 'all' ? null : r === 'starred' ? isStarred : r === 'context' ? isContext : t => !isContext(t);
+  const keep = r === 'all' ? null : r === 'starred' ? isStarred : r === 'context' ? isContext : r === 'names' ? nameNotes : t => !isContext(t);
+  // the names view: by the roots they share, each term under every one of its own (terms.js byRoots)
+  if (r === 'names' && !String(query || '').trim()) return byRoots([...app.topic.glossary, ...otherEntries()].sort(alpha)).flatMap(x => x.terms.map(t => ({ t,
+    section: x.kind === 'root' ? `${x.part} = ${x.meaning}` : { once: tr('Roots in one name so far'), hook: tr('Memory hooks'), local: tr('Where you live') }[x.kind] })));
   const all = keep ? sortedGlossary().filter(x => keep(x.t)) : sortedGlossary();
   if (!String(query || '').trim()) return all;
-  return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000)).map(({ t, tier }) => ({ t, tier, section: tr(TERM_TIERS[tier]) }));
+  return rankTerms(all.map(x => x.t), query, t => plain(t.full || '', 400) + ' ' + plain(t.short || '', 2000) + ' ' + nameNotes(t)).map(({ t, tier }) => ({ t, tier, section: tr(TERM_TIERS[tier]) }));
 }
 // The glossary filtered by role (#245): all, the words to learn, the words named for context.
 // Remembered; offered only while the course has a context term (else it would filter nothing,
 // and a filter left on "Context" would show an empty glossary).
 // Starred (#259): the terms the learner starred, offered once one is.
 const STARRED_WHY = tr('The terms you starred: the words you want to come back to');
-const ROLES = [['all', tr('All'), tr('Every term')], ['core', tr('To learn'), tr('The terms you are expected to make your own')], ['context', tr('For context'), CTX_WHY], ['starred', tr('Starred'), STARRED_WHY]];
+const ROLES = [['all', tr('All'), tr('Every term')], ['core', tr('To learn'), tr('The terms you are expected to make your own')], ['context', tr('For context'), CTX_WHY], ['starred', tr('Starred'), STARRED_WHY],
+  ['names', tr('Names'), tr('Names taken apart, grouped by the roots they share, with the memory hooks')]];
+const namesCount = () => app.topic.glossary.filter(nameNotes).length;
 const hasContext = () => app.topic.glossary.some(isContext);
 function roleNow() {
   const r = store.get('glossaryRole', 'all');
-  return r === 'starred' ? (starredCount() ? r : 'all') : hasContext() ? r : 'all';
+  return r === 'starred' ? (starredCount() ? r : 'all') : r === 'names' ? (namesCount() ? r : 'all') : hasContext() ? r : 'all';
 }
 export function roleToggle(redraw) {
-  if (!hasContext() && !starredCount()) return null;
-  const mode = roleNow(), n = { all: app.topic.glossary.length, context: app.topic.glossary.filter(isContext).length, starred: starredCount() };
+  if (!hasContext() && !starredCount() && !namesCount()) return null;
+  const mode = roleNow(), n = { all: app.topic.glossary.length, context: app.topic.glossary.filter(isContext).length, starred: starredCount(), names: namesCount() };
   n.core = n.all - n.context;
-  const seg = h('div', { class: 'seg seg-small gl-role', title: hasContext() ? tr('Show the terms to learn, the ones named for context, the starred ones, or all') : tr('Show the terms you starred, or all') });
+  const seg = h('div', { class: 'seg seg-small gl-role', title: hasContext() ? tr('Show the terms to learn, the ones named for context, the starred ones, or all') : n.starred ? tr('Show the terms you starred, or all') : '' });
   for (const [id, label, title] of ROLES) {
     if ((id === 'core' || id === 'context') && !hasContext()) continue;
-    if (id === 'starred' && !n.starred) continue;
+    if ((id === 'starred' || id === 'names') && !n[id]) continue;
     seg.append(h('button', { class: mode === id ? 'on' : '', 'data-role': id, title, 'aria-pressed': String(mode === id), onclick: () => setRole(id, redraw, 'wiki') },
       id === 'starred' ? icon('star') : null, label, id === 'all' ? null : h('span', { class: 'count', text: String(n[id]) })));
   }
@@ -390,6 +395,26 @@ export function nativeName(text, { label = false } = {}) {
   const lang = app.topic?.nativeLanguage || '';
   return h('span', { class: 'native-name', title: lang ? tr('Its name in {language}', { language: lang }) : tr('Its name in your language') }, label && lang ? h('span', { class: 'native-lang', text: lang }) : null, h('i', { text: text }));
 }
+// What a name says and how to keep it (glossary `roots:`, `hook:`, `local:`, #291: names are what a
+// learner loses first, and one taken apart holds). The roots as a gloss, each part over its
+// meaning, so they read as a name taken apart and not as one more sentence of the definition;
+// `line`: on one line, for a list. An origin in brackets is the tooltip, and written out on the card.
+const gloss = (text, { line = false, origin = false } = {}) => h('span', { class: 'roots' + (line ? ' roots-line' : '') }, ...parseRoots(text).map(r =>
+  h('span', { class: 'root', title: r.origin }, r.part ? h('b', { text: r.part }) : null, h('span', { class: 'root-is', text: r.meaning + (origin && r.origin ? ` (${r.origin})` : '') }))));
+const inlineMd = text => h('span', { html: md(text, { inline: true }) });
+// Its rows: [label, content]; none for a term without the fields, which looks as it always did.
+export function nameRows(t, opts) {
+  return [t.roots && [tr('The name'), gloss(t.roots, opts)], t.hook && [tr('To remember'), inlineMd(t.hook)], t.local && [tr('Where you live'), inlineMd(t.local)]].filter(Boolean)
+    .map(([label, x]) => h('div', { class: 'name-row' }, h('span', { class: 'hc-parts-label', text: label }), x));
+}
+// On a term's card: the rows, and the other names that share a root with it
+function nameGroup(t, full) {
+  if (!nameNotes(t)) return null;
+  const mine = t.from ? [] : parseRoots(t.roots).filter(r => r.part && rootKey(r.part)).map(r => ({ part: r.part,
+    terms: app.topic.glossary.filter(g => g.term !== t.term && g.roots && parseRoots(g.roots).some(x => x.part && rootKey(x.part) === rootKey(r.part))) })).filter(x => x.terms.length);
+  return group(tr('Its name'), h('div', { class: 'group-b name-rows' }, ...nameRows(t, { origin: true }),
+    ...mine.map(x => h('div', { class: 'name-row' }, h('span', { class: 'hc-parts-label', text: tr('Also with {root}', { root: x.part }) }), h('span', { class: 'chips' }, ...x.terms.map(g => termChip(g, full)))))));
+}
 // Tutor messages that mention a term (any form, the same matching as the auto-links), oldest
 // first: [{ e, n }]. Computed for all terms at once, again only when the journal or glossary changes.
 let occAll = { journal: null, n: -1, glossary: null, map: null };
@@ -485,7 +510,7 @@ export function termPanel(body, name, { full = false } = {}) {
     !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: tr('Open this term’s page in the middle, as the main content'), onclick: () => go('wiki', 'term', t.term) }, icon('page'), tr('Read its page')) : null));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
-  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope', { skills: t.skills })), t.body ? own(rich(t.body, 'hl-scope', { skills: t.skills })) : null)));
+  body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope', { skills: t.skills })), t.body ? own(rich(t.body, 'hl-scope', { skills: t.skills })) : null)), nameGroup(t, full) || '');
   // the term's own page: what the learner knows about it, written from their lessons
   if (page) body.append(h('div', { class: 'group term-page' }, h('div', { class: 'group-h' }, icon('page'), tr('What you know'), h('span', { class: 'spacer' }),
       h('span', { class: 'group-note', title: `topics/${app.topic.slug}/terms/${page.name}.md`, text: tr('written from your lessons · {date}', { date: fmtDate(page.mtime.slice(0, 10)) }) })),
@@ -816,6 +841,7 @@ export function hoverCard(t) {
         e.full ? h('span', { class: 'hc-full', html: '— ' + md(e.full, { inline: true }) }) : null,
         h('span', { class: 'spacer' }), e.native ? nativeName(e.native) : null, e.size ? h('span', { class: 'chip', text: e.size }) : null, starBtn(e)),
       rich(e.short, 'hc-body hl-scope', { terms: false }),
+      nameNotes(e) ? h('div', { class: 'hc-name' }, ...nameRows(e)) : null,
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: tr('Built from') }),
         ...e.parts.map(p => termEntry(p) ? h('a', { class: 'ref ref-term', href: refHref('term', p) || '#', draggable: 'false', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
       h('div', { class: 'hc-foot', text: `${untaught(e) ? tn(occ.length, 'Mentioned in {n} message', 'Mentioned in {n} messages') + tr(', not explained yet') : tn(occ.length, 'Explained in {n} message', 'Explained in {n} messages')}${termPage(e) ? ' · ' + tr('has its own page') : ''} · ${tr('click for details')}` }));

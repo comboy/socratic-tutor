@@ -518,7 +518,7 @@ function readPages(slug) {
 // What the learner knows about the term, in their terms (any markdown; a :::fog block for what's
 // not covered yet). <name> is termSlug(term or alias), see web/js/terms.js. A leading "# " title
 // line is dropped: the term is the title.
-const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm } = require('../web/js/terms.js');
+const { termSlug, TERM_PAGE, pageForTerm, nativeForms, findTerm, NAME_FIELDS } = require('../web/js/terms.js');
 // ids of app-talk ("meta") entries, see web/js/journal.js
 const ASKED = require('../web/js/asked.js');
 const { roundState, roundLine } = require('../web/js/rounds.js');
@@ -564,6 +564,9 @@ function readMedia(slug) { try { return readJSON(path.join(mediaDir(slug), 'inde
 // parts: sub-terms the expansion or definition is built from (comma list of glossary terms)
 // native: the term's name in the learner's own language (config.json "nativeLanguage"), shown apart
 //   from the definition and found when the learner types it (web/js/terms.js nativeForms)
+// roots, hook, local: one line each about the name (#291): what its parts mean ("angio = vessel;
+//   tensin = tension", web/js/terms.js parseRoots), a memory hook, its name or use where the learner
+//   lives. Shown apart from the definition; `term set` changes one without the rest.
 // role: "context" for a word named so the learner can follow (a molecule in a chain, an organ in
 //   passing), not one they are expected to make their own; absent means core, to learn. Set by the
 //   tutor (`term add --context`, `term set --context|--core`); the UI marks it, hides the level it
@@ -573,7 +576,7 @@ function readMedia(slug) { try { return readJSON(path.join(mediaDir(slug), 'inde
 //   One line per scope, as many as needed. There a scoped form wins over the same form unscoped on
 //   another entry (web/js/terms.js), so one short form can open each chapter's own term (#283).
 //   -> entry.scoped: [{ form, in: ['5'] }]
-const META_KEYS = new Set(['aliases', 'aliases-in', 'skill', 'size', 'see', 'refs', 'full', 'parts', 'native', 'role']);
+const META_KEYS = new Set(['aliases', 'aliases-in', 'skill', 'size', 'see', 'refs', 'full', 'parts', 'native', ...NAME_FIELDS, 'role']);
 const META_LINE = /^([a-z][a-z-]*):\s*(.*)$/;
 // "5 7.2: type 2, T2" -> [{ form, in }], or null when it has no scope or no form
 function parseScoped(v) {
@@ -592,7 +595,7 @@ function parseGlossary(md) {
     const nl = part.indexOf('\n');
     const term = (nl < 0 ? part : part.slice(0, nl)).trim();
     let lines = (nl < 0 ? '' : part.slice(nl + 1)).replace(/^\s*\n/, '').split('\n');
-    const entry = { term, aliases: [], scoped: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, native: null, role: null, short: '', body: '' };
+    const entry = { term, aliases: [], scoped: [], see: [], refs: [], parts: [], skill: null, size: null, full: null, native: null, roots: null, hook: null, local: null, role: null, short: '', body: '' };
     let i = 0;
     for (; i < lines.length; i++) {
       const m = lines[i].match(META_LINE);
@@ -623,6 +626,7 @@ function nativeLanguage(slug) {
   const l = String(config().language || '').trim().toLowerCase(), same = [l, LANGUAGE_NAMES[l], LANGUAGES[l]].filter(Boolean).map(x => x.toLowerCase());
   return v && !same.includes(v.toLowerCase()) ? v : null;
 }
+const oneLine = v => String(v ?? '').replace(/\s+/g, ' ').trim();
 // Append a glossary entry. Refuses a term (or alias) that already exists.
 function addTerm(slug, args) { return withLock(glossaryPath(slug), () => addTermUnlocked(slug, args)); }
 function addTermUnlocked(slug, { term, short, body, ...meta }) {
@@ -631,11 +635,12 @@ function addTermUnlocked(slug, { term, short, body, ...meta }) {
   if (!short || !String(short).trim()) throw new Error('short definition required (--short)');
   const forms = new Map();
   for (const g of readGlossary(slug)) for (const f of [g.term, ...g.aliases]) forms.set(f.toLowerCase(), g.term);
-  for (const f of [term, ...(meta.aliases || [])]) if (forms.has(f.toLowerCase())) throw new Error(`"${f}" is already in the glossary (entry "${forms.get(f.toLowerCase())}")`);
+  for (const f of [term, ...(meta.aliases || [])]) if (forms.has(f.toLowerCase())) throw new Error(`"${f}" is already in the glossary (entry "${forms.get(f.toLowerCase())}"; \`term set\` puts a native, roots, hook or local line on it)`);
   const lines = [`## ${term}`];
   if (meta.role === 'core') meta.role = null;
   else if (meta.role != null && !TERM_ROLES.includes(meta.role)) throw new Error(`role must be one of ${TERM_ROLES.join('|')}`);
-  for (const k of ['full', 'native', 'aliases', 'skill', 'role', 'parts', 'see', 'refs', 'size']) {
+  for (const k of NAME_FIELDS) if (meta[k] != null) meta[k] = oneLine(meta[k]);
+  for (const k of ['full', 'native', ...NAME_FIELDS, 'aliases', 'skill', 'role', 'parts', 'see', 'refs', 'size']) {
     const v = meta[k];
     if (v == null || (Array.isArray(v) && !v.length) || v === '') continue;
     lines.push(`${k}: ${Array.isArray(v) ? v.join(', ') : v}`);
@@ -646,31 +651,47 @@ function addTermUnlocked(slug, { term, short, body, ...meta }) {
   fs.writeFileSync(glossaryPath(slug), cur.replace(/\s*$/, '\n\n') + lines.join('\n') + '\n');
   return lines.join('\n');
 }
-// Change a term's role (core | context) in place: its `role:` line is written, replaced or (core,
-// the default) removed among the entry's metadata lines; nothing else in the file moves.
-// -> { term, was, role }
+// Change metadata lines of a term in place: each is written, replaced or (an empty value) removed
+// among the entry's metadata lines; nothing else in the file moves. Called with the lock held.
+function setMetaLines(slug, g, fields) {
+  const lines = readText(glossaryPath(slug), '').split('\n');
+  const at = lines.findIndex(l => /^## +/.test(l) && l.replace(/^## +/, '').trim() === g.term);
+  if (at < 0) throw new Error(`"${g.term}" has no heading of its own in ${slug}/glossary.md`);
+  let start = at + 1;
+  while (start < lines.length && !lines[start].trim()) start++;   // (the parser skips blank lines before the metadata)
+  for (const [key, value] of Object.entries(fields)) {
+    let i = start, found = -1;
+    for (; i < lines.length; i++) {
+      const m = lines[i].match(META_LINE);
+      if (!m || !META_KEYS.has(m[1])) break;
+      if (m[1] === key) found = i;
+    }
+    if (found >= 0) { if (value) lines[found] = `${key}: ${value}`; else lines.splice(found, 1); }
+    else if (value) lines.splice(i, 0, `${key}: ${value}`);
+  }
+  fs.writeFileSync(glossaryPath(slug), lines.join('\n'));
+}
+// A term's role (core | context); core, the default, has no line. -> { term, was, role }
 function setTermRole(slug, name, role) {
   if (!TERM_ROLES.includes(role)) throw new Error(`role must be one of ${TERM_ROLES.join('|')}`);
   return withLock(glossaryPath(slug), () => {
     const g = findTerm(readGlossary(slug), name);
     if (!g) throw new Error(`no term "${name}" in ${slug}'s glossary`);
     const was = g.role || 'core';   // (a stray "role: x" is rewritten)
-    if (was === role) return { term: g.term, was, role };
-    const lines = readText(glossaryPath(slug), '').split('\n');
-    const at = lines.findIndex(l => /^## +/.test(l) && l.replace(/^## +/, '').trim() === g.term);
-    if (at < 0) throw new Error(`"${g.term}" has no heading of its own in ${slug}/glossary.md`);
-    let i = at + 1;
-    while (i < lines.length && !lines[i].trim()) i++;   // (the parser skips blank lines before the metadata)
-    let found = -1;
-    for (; i < lines.length; i++) {
-      const m = lines[i].match(META_LINE);
-      if (!m || !META_KEYS.has(m[1])) break;
-      if (m[1] === 'role') found = i;
-    }
-    if (found >= 0) { if (role === 'core') lines.splice(found, 1); else lines[found] = 'role: context'; }
-    else if (role === 'context') lines.splice(i, 0, 'role: context');
-    fs.writeFileSync(glossaryPath(slug), lines.join('\n'));
+    if (was !== role) setMetaLines(slug, g, { role: role === 'core' ? '' : role });
     return { term: g.term, was, role };
+  });
+}
+// The one-line fields about a term's name, one or several at a time: native, roots, hook, local.
+// An empty value takes the line out. -> { term, set: [keys written], removed: [keys taken out] }
+const LINE_FIELDS = ['native', ...NAME_FIELDS];
+function setTermFields(slug, name, fields) {
+  const f = Object.fromEntries(LINE_FIELDS.filter(k => fields[k] != null).map(k => [k, oneLine(fields[k])]));
+  return withLock(glossaryPath(slug), () => {
+    const g = findTerm(readGlossary(slug), name);
+    if (!g) throw new Error(`no term "${name}" in ${slug}'s glossary`);
+    setMetaLines(slug, g, f);
+    return { term: g.term, set: Object.keys(f).filter(k => f[k]), removed: Object.keys(f).filter(k => !f[k]) };
   });
 }
 
@@ -1090,7 +1111,7 @@ module.exports = {
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,
-  walkSkills, findSkill, focusDrift, focusDriftLine, coverUnknown, parseGlossary, readGlossary, addTerm, setTermRole, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
+  walkSkills, findSkill, focusDrift, focusDriftLine, coverUnknown, parseGlossary, readGlossary, addTerm, setTermRole, setTermFields, LINE_FIELDS, TERM_ROLES, META_KEYS, nativeForms, findTerm, nativeLanguage, readStarred, starredTerms, starTerm,
   NOTE_KINDS, readNotes, addNote, closeNote, updateNote, notesCorrected, isPutRight, ASKED, parseDue, appendLog,
   journalDir, journalFiles, readJournal, readJournalFile, appendJournal, findEntry, lastEntry, pendingQuestion, metaIds, privateIds, tracksState, trackOf, awaitingReply, applyCorrections, openQueue, queueState, shownOrder, onScreenWhenSent, withdrawn, onPhoneNow, onPhoneIn,
   roundState, roundLine, hasQuestion, questionText, passedOver, PASSED_OVER, splitToTutor, noteOnly, finalGrades, setLevel, COLOR, LEGEND_KEY, setLegend, removeLegend, enqueue, inboxIds, inboxEntries, readInstructions, writeInstructions, profilePath,
