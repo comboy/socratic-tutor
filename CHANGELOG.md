@@ -13,6 +13,10 @@ history has the details.
   the sigmoid colon as organs of their own, in both bodies.
 - **The map on a course's main page keeps itself up to date.** It colours each skill by your level
   as it stands now, in the wiki and in a lesson, and a click on a square opens that skill.
+- **"Ask about this" goes to the thread the message is in.** With two threads, a question about a
+  selected passage went to whichever thread the box was on, often the other one. Now it follows the
+  passage, and the box says where it goes ("goes to thread A"); click that to ask it in the other
+  thread instead.
 - **The tutor is warned before giving away the other thread's question.** A side answer in one
   thread that answers the question open in the other is caught when it is posted; and a question
   left open while you ask your own questions in that thread is noticed sooner.

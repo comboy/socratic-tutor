@@ -69,8 +69,33 @@ export function setTrack(t) { trackNow.set(app.topic.slug, t); store.set(trackKe
 // (Its own key: the thread the desk shows stays the desk's.)
 const phoneLine = () => onPhone();
 const trackKey = slug => (phoneLine() ? 'phoneTrack:' : 'track:') + slug;
-export const shownTrack = () => curTrack();
 const otherTrack = t => (t === 'b' ? 'a' : 'b');
+// "Ask about this" goes to the thread of the message it quotes, not to the one the box happens to
+// be on: after a send the box moves to the other thread's question, so a question about a passage
+// went there, and its follow-ups pulled that subject into the wrong thread for several turns (seen
+// on two evenings, 2026-12-23 and 12-24). The box says where it goes (the chip over the text, the
+// marked tab), and the learner can still send it to the other thread: the chip's button, or
+// picking that thread after quoting (quote.track).
+// -> 'a' | 'b', or null with one thread open
+function quoteTrack() {
+  if (!quote || !app.d?.tracks?.open) return null;
+  if (quote.track) return quote.track;
+  const e = app.d.byId.get(quote.id);
+  // (nothing to follow: a message not in the lesson, or one of a second thread closed since, whose
+  // place an unrelated one may have taken)
+  if (!e || e._meta || e.kind === 'meta' || (e.track === 'b' && e.ts < app.d.tracks.since)) return curTrack();
+  return trackOf(e);
+}
+// the thread the next send goes to
+const boxTrack = () => quoteTrack() || curTrack();
+function setQuote(id, text) {
+  quote = { slug: app.topic.slug, id, text };
+  drawTrackBar();
+  prefillAsk(store.get(draftKey('ask'), ''));
+}
+function dropQuote() { quote = null; drawTrackBar(); drawComposer(); }
+// (one conversation: the thread the t key switches from is the one the box says it writes in)
+export const shownTrack = () => (merged() ? boxTrack() : curTrack());
 // The conversation in the order it is shown. A review question prepared ahead (`post --queue`)
 // is held back until its thread has nothing else open, and a reply that came while the learner had
 // a question open is held until their next send; each then stands right after the entry that
@@ -412,7 +437,7 @@ let barNote = '';   // why the thread just changed, shown for a few seconds
 // tabs, or behind the Two threads button under the input while only one thread is open.
 function drawTrackBar() {
   if (!trackBar) return;
-  const tr = app.d.tracks, cur = curTrack();
+  const tr = app.d.tracks, cur = shownTrack();   // (with a quote in the box, the thread its question goes to)
   if (noteEl) { noteEl.hidden = !barNote; noteEl.textContent = barNote; }
   trackBar.hidden = !tr.open;
   if (tpop) fillTracksPop();
@@ -488,6 +513,13 @@ function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWidth; n.
 export function switchTrack(tk, { toReply = false, note = '' } = {}) {
   if (!app.d.tracks.open || !thread) return;
   expecting = null;   // (the learner is shown what waits there; nothing moves it after)
+  if (quote) {
+    // a thread picked after quoting: the question goes there (quoteTrack). In tabs each thread has
+    // its own draft, so what is written of the question comes along with its quote.
+    const from = draftKey('ask', curTrack()), to = draftKey('ask', tk);
+    if (from !== to && !store.get(to, '').trim()) { store.set(to, store.get(from, '')); store.set(from, ''); moveAttached(from, to); }
+    quote.track = tk;
+  }
   // One conversation: the box goes to that thread (its open question, shown last; or a plain
   // reply there), the text in it stays, and the view goes to what waits there only when it isn't
   // on screen: the reply they haven't seen, else the question. With neither, it goes to the
@@ -535,6 +567,7 @@ export function render(center) {
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
   closeTracksPop();
   prefsChanged();   // (and read again: another tab of the app may have changed them)
+  if (quote && quote.slug !== app.topic.slug) quote = null;   // (another course's message)
   takeOverDrafts();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
   center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
@@ -832,7 +865,7 @@ export function messageNode(e, opts = {}) {
     head.append(h('span', { class: 'head-actions' },
       h('button', { class: 'icon-btn' + (pinned ? ' on' : ''), title: pinned ? t('Unpin from the side panel') : t('Pin to the side panel (keep it visible while answering)'),
         onclick: ev => { togglePin(e.id); ev.currentTarget.classList.toggle('on'); renderDock(); } }, icon('pin')),
-      h('button', { class: 'icon-btn writes', title: t('Ask about this message'), onclick: () => { quote = { id: e.id, text: plain(e.text, 300) }; prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'))));
+      h('button', { class: 'icon-btn writes', title: t('Ask about this message'), onclick: () => setQuote(e.id, plain(e.text, 300)) }, icon('ask'))));
   }
   art.append(head);
   if (folded) return art;
@@ -1468,7 +1501,7 @@ function drawComposer(keepFocus) {
     const old = store.get(key + ':' + pend.id, '');
     if (old) { if (!store.get(key, '').trim()) store.set(key, old); store.set(key + ':' + pend.id, ''); }
   }
-  const qs = boxQs(), mg = merged();
+  const qs = boxQs(), mg = merged(), qt = quoteTrack();
   const strip = qs.length > 1 ? h('div', { class: 'q-strip', title: (qs.length > 2 ? t('They are open.') : t('Both are open.')) + t(' The box answers the marked one; click another to answer it instead (your text stays). Each answer is graded on its own.') },
     h('span', { class: 'q-strip-l', text: tn(qs.length, '{n} open questions, this answers:', '{n} open questions, this answers:') }),
     ...qs.map((q, i) => h('button', { class: 'q-pick' + (q.id === pend?.id ? ' on' : '') + (q.queue ? '' : ' main'), 'data-q': q.id, title: plain(questionText(q.text) || q.text, 200),
@@ -1610,8 +1643,7 @@ function drawComposer(keepFocus) {
     if (!text && !quote && !files.length) return;
     const extra = { ...withFiles };
     if (quote) { text = quote.text.split('\n').map(l => '> ' + l).join('\n') + '\n\n' + (text || t('Can you explain this part?')); extra.quote = quote.id; }
-    const ok = await doSend('ask', text, extra, ta, key);
-    if (ok) { quote = null; drawComposer(); }
+    await doSend('ask', text, extra, ta, key);
   };
   // what the box's own listeners (textBox) do: this draw's, as the question and the mode stand now
   // A child sends with the button only (config.json "audience": "child"): a nine-year-old lost the
@@ -1681,7 +1713,9 @@ function drawComposer(keepFocus) {
     picked ? h('div', { class: 'quote-chip pick-chip' }, h('span', { class: 'muted small', text: t('Your pick:') }), h('span', { class: 'quote-text', text: plain(picked.text.replace(/\n\n/g, ' · '), 160) }),
       h('button', { class: 'icon-btn', id: 'pickClear', title: t('Take the pick back (to write your own answer instead)'), onclick: () => { unpick(pend.id); choicesChanged(); } }, icon('close'))) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: t('About {id}:', { id: shortId(quote.id) }) }), h('span', { class: 'quote-text', text: t('“{text}”', { text: plain(quote.text, 140) }) }),
-      h('button', { class: 'icon-btn', title: t('Remove quote'), onclick: () => { quote = null; drawComposer(); } }, icon('close'))) : null,
+      qt ? h('button', { type: 'button', class: 'btn btn-tiny quote-to', id: 'quoteTo', title: t('Your question goes to thread {t}. Click to ask it in thread {o} instead', { t: qt.toUpperCase(), o: otherTrack(qt).toUpperCase() }),
+        onclick: () => { quote.track = otherTrack(qt); drawTrackBar(); drawComposer(true); } }, t('goes to thread'), h('span', { class: 'thread-mark t-' + qt, text: qt.toUpperCase() })) : null,
+      h('button', { class: 'icon-btn', title: t('Remove quote'), onclick: dropQuote }, icon('close'))) : null,
     sendError ? h('div', { class: 'send-error pop-warn', role: 'alert', text: sendError }) : null,
     att.tray,
   ].filter(Boolean);
@@ -1896,7 +1930,7 @@ function refit() { for (const t of composer.querySelectorAll('textarea')) t.disp
 let sending = null, sendError = '';
 async function doSend(kind, text, extra, box, key) {
   if (sending) return false;
-  const tk = curTrack();
+  const tk = extra?.quote ? boxTrack() : curTrack();
   sending = key; sendError = '';
   drawComposer(true);
   expectReply(tk);   // (before the await: the reply may come before the send's own answer does)
@@ -1916,6 +1950,7 @@ async function doSend(kind, text, extra, box, key) {
     return false;
   }
   sending = null;
+  if (extra?.quote) quote = null;
   store.set(key, '');
   clearAttached(key);
   // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
@@ -1940,7 +1975,11 @@ function unseenReply(tk) {
   return J[i] || null;
 }
 function afterSend(tk) {
-  if (!tk || !app.d.tracks.open || staying()) return;
+  if (!tk || !app.d.tracks.open) return;
+  // tabs: a question about a message of the other thread (from the side panel) went there, and the
+  // learner stays where they are, told where it went
+  if (!merged() && tk !== curTrack()) { showBarNote(t('Sent in {a}: the tutor writes that reply while you read {b}.', { a: tk.toUpperCase(), b: curTrack().toUpperCase() })); return; }
+  if (staying()) return;
   const o = otherTrack(tk), st = trackState(o);
   // One conversation: the box has gone to the other thread's question by itself (the pin went
   // with the send: firstChoice). If a reply waits there that the learner hasn't seen, the view
@@ -2106,7 +2145,7 @@ document.addEventListener('mouseup', () => setTimeout(() => {
   }[what];
   selBtn = h('div', { class: 'selacts' },
     h('button', { class: 'btn btn-ask btn-small selask', onmousedown: ev => ev.preventDefault(),
-      onclick: () => { quote = { id: msg.dataset.id, text: txt }; done(); prefillAsk(store.get(draftKey('ask'), '')); } }, icon('ask'), t('Ask about this')),
+      onclick: () => { done(); setQuote(msg.dataset.id, txt); } }, icon('ask'), t('Ask about this')),
     live && sending !== draftKey(mode) ? h('button', { class: 'btn btn-small seljot', onmousedown: ev => ev.preventDefault(),
       title: jotText[1],
       onclick: () => { done(); jot(txt); } }, icon('compose'), jotText[0]) : null);

@@ -145,6 +145,11 @@ a minimalist "modern web" page.
   hidden (the corner button shows "draft"). The notes are plain paragraphs in the box, so one
   the reply went on to answer is deleted like any text. Quotation marks, not `>`: that already
   means "said to the tutor" (below).
+- **A question about a passage goes where the passage is.** "Ask about this" sends to the thread of
+  the quoted message, whatever thread the box is on: the box moves to the other thread after each
+  send, so follow-up questions pulled one thread's subject into the other for several turns
+  (2026-12-23, 12-24). The chip over the text names the thread and is the button that changes it;
+  picking a thread after quoting changes it too. Then the box is back on the question it showed.
 - **The learner thinks about the topic, not the tool.** Anything about the tool is on one page,
   System (the toolbar's gear, `web/js/system.js`), in six tabs. "Change the app" saves a
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"

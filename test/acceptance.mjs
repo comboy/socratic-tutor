@@ -7669,6 +7669,104 @@ async function main() {
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });
+  await test('"Ask about this" goes to the thread of the message it quotes, wherever the box is, and the box says so; the learner can send it to the other thread; the box is back on its question after; tabs, one thread', async () => {
+    const slug = 'quoting', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)));
+    const clear = () => page.eval(`for (const k of Object.keys(localStorage)) if (/^learn:(draft|qpick|track|trackStay|seen):/.test(k) && k.includes('${slug}')) localStorage.removeItem(k)`);
+    const load = () => page.nav(`${BASE}/?load=${Date.now()}#/${slug}/learn`, 1200);
+    // select a message's paragraph as a drag would, and press "Ask about this"
+    const askAbout = async (id, where = '#thread') => {
+      await page.eval(`(() => { const p = document.querySelector('${where} .msg[data-id="${id}"] .msg-body p') || document.querySelector('${where} [data-id="${id}"] p'); p.scrollIntoView({ block: 'center' });
+        const r = document.createRange(); r.selectNodeContents(p); const g = getSelection(); g.removeAllRanges(); g.addRange(r); document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true })); })()`);
+      await page.waitFor(`!!document.querySelector('.selask')`, { timeout: 3000 });
+      await page.click('.selask', 300);
+      await page.waitFor(`!!document.querySelector('.quote-chip') && document.activeElement?.tagName === 'TEXTAREA'`, { timeout: 3000 });
+    };
+    const st = () => page.eval(`({ to: document.querySelector('#quoteTo .thread-mark')?.textContent || '', on: document.querySelector('.track-tab.on .track-letter')?.textContent || '', chip: !!document.querySelector('.quote-chip'),
+      q: document.querySelector('.box-q')?.dataset.q || '', val: document.querySelector('#composer textarea').value })`);
+    const sendIt = async text => {
+      const n = J().length;
+      await page.type(text + ' FAKE-NOREPLY');
+      await page.click('.send-btn');
+      await until(() => J().slice(n).some(e => e.role === 'user'), 'the question is saved');
+      await page.waitFor(`!document.querySelector('.quote-chip')`, { timeout: 5000 });
+      return J().slice(n).find(e => e.role === 'user');
+    };
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      const at = min => new Date(Date.now() - 3600e3 + min * 60e3).toISOString();
+      const put = entries => api('/api/append', { topic: slug, entries });
+      const [, ma, , mb, qb] = await put([{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Review' }, ts: at(0) },
+        { role: 'tutor', kind: 'message', track: 'a', text: 'A passage of the lesson about membranes.', ts: at(1) },
+        { role: 'user', kind: 'answer', track: 'b', text: 'an earlier answer', ts: at(2) },
+        { role: 'tutor', kind: 'message', track: 'b', text: 'A passage of the review about ribosomes.', ts: at(3) },
+        { role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nReview QUESTION?\n:::', ts: at(4) }]);
+      await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox')`); await clear();
+      await load();
+      let s = await st();
+      assert(s.on === 'B' && s.q === qb.id && !s.to, 'the box is on b\'s question: ' + JSON.stringify(s));
+      // ---- one conversation: a message of a, while the box is on b
+      await askAbout(ma.id);
+      s = await st();
+      assert(s.to === 'A' && s.on === 'A', 'the box does not say the question goes to a: ' + JSON.stringify(s));
+      await page.shot('quote-goes-to-thread');
+      let e = await sendIt('why two layers?');
+      assert(e.kind === 'ask' && e.quote === ma.id && e.track === 'a' && !e.replyTo, 'it went to b: ' + JSON.stringify(e));
+      s = await st();
+      assert(s.q === qb.id && s.on === 'B' && !s.val, 'the box is not back on b\'s question: ' + JSON.stringify(s));
+      // sent to the other thread on purpose: the chip's button; and picking the thread after quoting
+      await askAbout(ma.id);
+      await page.type('kept ');
+      await page.click('#quoteTo', 200);
+      s = await st();
+      assert(s.to === 'B' && s.on === 'B' && s.val === 'kept ', 'the button: ' + JSON.stringify(s));
+      await page.eval(`document.querySelector('#composer textarea').focus()`);
+      e = await sendIt('and here?');
+      assert(e.track === 'b' && e.quote === ma.id, 'the learner chose b: ' + JSON.stringify(e));
+      await askAbout(mb.id);
+      assert((await st()).to === 'B', 'a message of b');
+      await page.click('.track-tab:not(.on)', 400);
+      s = await st();
+      assert(s.to === 'A' && s.on === 'A' && s.chip, 'the thread picked after quoting: ' + JSON.stringify(s));
+      await page.click('.quote-chip .icon-btn', 200);
+      s = await st();
+      assert(!s.chip, 'the quote is dropped');
+      // ---- tabs: quoted from the side panel, a message of the thread not on screen
+      await clear(); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); await load();
+      await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'A'`, { timeout: 5000 });
+      await page.eval(`import('/js/panels.js').then(m => m.openDock('msg', '${mb.id}'))`);
+      await page.waitFor(`!!document.querySelector('#dock .msg[data-id="${mb.id}"] p, #dock [data-id="${mb.id}"] p')`, { timeout: 5000 });
+      await askAbout(mb.id, '#dock');
+      s = await st();
+      assert(s.to === 'B' && s.on === 'A', 'tabs: said on the chip, the tab on screen stays: ' + JSON.stringify(s));
+      e = await sendIt('which part reads?');
+      assert(e.track === 'b' && e.quote === mb.id, 'tabs: ' + JSON.stringify(e));
+      s = await st();
+      assert(s.on === 'A' && /Sent in B/.test(await page.eval(`document.querySelector('.track-note').textContent`)), 'tabs: they stay where they are, told where it went: ' + JSON.stringify(s));
+      // a tab picked after quoting takes the question along, with what is written of it
+      await askAbout(ma.id);
+      await page.type('half a question');
+      await page.click('.track-tab:not(.on)', 500);
+      s = await st();
+      assert(s.to === 'B' && s.on === 'B' && s.val === 'half a question', 'tabs: the question did not come along: ' + JSON.stringify(s));
+      await page.click('.quote-chip .icon-btn', 200);
+      // ---- one thread again: nothing to say, no thread on the message
+      await clear(); await put([{ role: 'tutor', kind: 'tracks', open: false }]);
+      await page.eval(`localStorage.removeItem('learn:threadsView')`); await load();
+      await askAbout(mb.id);
+      assert(!(await st()).to, 'one thread: no thread named');
+      e = await sendIt('one thread?');
+      assert(!e.track && e.quote === mb.id, 'one thread: ' + JSON.stringify(e));
+    } finally {
+      await clear().catch(() => {});
+      await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; localStorage.removeItem('learn:topic')`).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
   await test('held replies (#164, #170, #171): with two threads, a reply posted while the learner has a question open is held and shown right after their next send, in its thread, with its grade mark and what it grades; posted when nothing is open, in a burst, or in reply to a question of theirs (#176), it shows at once; a reload shows the same; one thread holds nothing', async () => {
     const slug = 'hold', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
