@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // Acceptance tests: the whole system on a throwaway copy of test/fixture/topics.
 //
-//   bin/learn test [--headed] [--keep] [--real] [--only <substring>[|<another>…]]
+//   bin/learn test [--headed] [--keep] [--real] [--only <substring>[|<another>…]] [--section <heading>[|<another>…]]
 //
 // Starts the real launcher (bin/learn start) with the fake tutor in place of claude, on its own
 // port and data directory, then drives the UI in headless Chrome. Never touches topics/ or a
@@ -19,9 +19,11 @@ import { launch, chromePath, reapOrphans } from './lib/chrome.mjs';
 
 const CODE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
 const BIN = path.join(CODE, 'bin', 'learn');
-const OUT = path.join(CODE, 'test', 'out');
 const args = process.argv.slice(2);
-const opt = { headed: args.includes('--headed'), keep: args.includes('--keep'), real: args.includes('--real'), only: args.includes('--only') ? args[args.indexOf('--only') + 1] : null };
+const opt = { headed: args.includes('--headed'), keep: args.includes('--keep'), real: args.includes('--real'), only: args.includes('--only') ? args[args.indexOf('--only') + 1] : null,
+  section: args.includes('--section') ? args[args.indexOf('--section') + 1] : null };
+// (runs of different sections at the same time each keep their own screenshots)
+const OUT = path.join(CODE, 'test', 'out', ...(opt.section ? [opt.section.replace(/\W+/g, '-')] : []));
 const sleep = ms => new Promise(r => setTimeout(r, ms));
 const require = createRequire(import.meta.url);
 
@@ -128,7 +130,13 @@ function serveOwn(env) {
 // ---------------------------------------------------------------- tiny runner
 const results = [];
 let page, pageOpts;
+// The suite's sections, by the heading printed. --section "Phone|Body" runs those alone, so a full run
+// can be a few at once, each with its own data home, ports and browser.
+let here = '';
+function section(name) { here = name; if (!opt.section || inSection()) console.log('\n' + name); }
+const inSection = () => opt.section.split('|').some(s => here.includes(s));
 async function test(name, fn) {
+  if (opt.section && !inSection()) return;
   if (opt.only && !opt.only.split('|').some(s => name.includes(s))) return;   // (several: --only 'one|other')
   // The test browser can die under load (killed, out of memory): one failure is then that test's,
   // not every test's after it. A fresh browser on the app, dark as at the start, and it is said.
@@ -165,7 +173,7 @@ async function main() {
   // API at once found nothing listening: "fetch failed")
   if (opt.only) await until(() => api('/api/ping').catch(() => null), 'server', 60000);
 
-  console.log('\nLauncher & protocol');
+  section('Launcher & protocol');
   await test('launcher starts the server and an idle (fake) tutor: no topic, posts nothing, listens', async () => {
     await until(() => api('/api/ping').catch(() => null), 'server');
     const st = await until(async () => { const s = await api('/api/status'); return s.phase === 'listening' && s; }, 'listening');
@@ -447,7 +455,7 @@ async function main() {
     } finally { ctl.abort(); fs.writeFileSync(f, body); }
   });
 
-  console.log('\nTutor commands');
+  section('Tutor commands');
   await test('resume prints the whole startup bundle in one go', async () => {
     const r = learn('resume', 'demo');
     for (const s of ['# Resume: ', 'Learner profile', 'Knowledge across topics', 'Resume here', 'Skill tree', '◀ FOCUS', 'Pending question', 'spaced review', 'suspected holes', 'parked', 'Glossary terms', 'Last ']) assert(r.includes(s), 'missing: ' + s + '\n' + r.slice(0, 600));
@@ -1122,7 +1130,7 @@ async function main() {
     } finally { await page.closeTabs(tabs); srv.kill(); fs.rmSync(rhome, { recursive: true, force: true }); await page.nav('about:blank', 100); page.errors.length = 0; }
   });
 
-  console.log('\nRendering');
+  section('Rendering');
   await test('learn view renders every fixture message without leftovers', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1500);
     await page.waitFor(`document.querySelectorAll('.thread .msg').length > 20`);
@@ -1194,7 +1202,7 @@ async function main() {
     assert(!r.clipped || r.scrolls, 'question preview is clipped and not scrollable');
   });
 
-  console.log('\nTalking to the tutor');
+  section('Talking to the tutor');
   await test('answer with ⌘↵: box clears, tutor replies and grades it', async () => {
     await page.click('#answerBox');
     await page.type('my test answer');
@@ -2547,7 +2555,7 @@ async function main() {
     await page.click('#status', 200);
   });
 
-  console.log('\nHandoff');
+  section('Handoff');
   await test('"Fresh tutor": the old tutor is replaced once it is between replies, without a turn of its own; the new one is told and `resume` shows what came after the notes; entries carry the agent and model', async () => {
     // a lesson exchange after the hand-over notes were last written
     const pre = await api('/api/send', { topic: 'demo', kind: 'ask', text: 'one more before the fresh tutor' });
@@ -3246,7 +3254,7 @@ async function main() {
     assert(fs.readFileSync(path.join(HOME, 'state/listeners', live[0]), 'utf8') === cur, 'listener belongs to current session');
   });
 
-  console.log('\nViews');
+  section('Views');
   for (const [name, hash, check] of [
     ['map', 'demo/map', `document.querySelectorAll('.map-node, .node').length > 5`],
     ['wiki main page', 'demo/wiki', `document.querySelectorAll('.mp-contents .mp-ch').length === 4 && !document.querySelector('.ov-grid, .ov-big') && document.querySelectorAll('.view .tab').length === 3`],
@@ -3605,7 +3613,7 @@ async function main() {
     }
   });
 
-  console.log('\nGlossary & feedback');
+  section('Glossary & feedback');
   await test('term page: expansion with bold initials, parts listed and linked', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/BPE`, 900);
     const r = await page.waitFor(`(() => { const f = document.querySelector('.sheet .title-block .term-full'); return f && { text: f.textContent, strong: f.querySelectorAll('strong').length,
@@ -6475,6 +6483,7 @@ async function main() {
     await page.eval(`localStorage['learn:tellTab'] = '"instructions"'`);
     await page.nav(`${BASE}/#/demo/learn`, 900);
   });
+  section('Lesson text');
   await test('formulas: keyed parts are coloured without hovering; tables are centred', async () => {
     // (a formula of its own: the thread draws the latest 60 entries, and the fixture's formulas
     // scroll out of that as earlier tests add messages)
@@ -7564,6 +7573,7 @@ async function main() {
       assert(r.status === 404 && /no such topic/.test((await r.json()).error), 'the topic payload: ' + r.status);
     } finally { fs.rmSync(T, { recursive: true, force: true }); }
   });
+  section('Two threads, held replies & later');
   await test('review questions in one conversation (#166): the one box answers the review question on screen, with "Stay here" and after picking a thread with nothing open; the answer names it and the next held one appears; an answer sent with no question is named by wait and closed by its grade', async () => {
     const slug = 'qone', T = path.join(HOME, 'topics', slug);
     fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
@@ -9127,7 +9137,7 @@ async function main() {
     }
   });
 
-  console.log('\nLanguage');
+  section('Language');
   // The learner's language (config.json "language"; docs/formats.md): asked on the new-topic page
   // while there is no topic, the page in it at once, kept after the first topic (the topics, notes
   // and wiki are written in it). English, the default, is unchanged: t() returns its key.
@@ -9278,7 +9288,7 @@ async function main() {
     }
   });
 
-  console.log('\nPhone');
+  section('Phone');
   // the text of the question the box answers: its copy above the box, or (hidden, as a phone starts:
   // #243) the question in the message the box marks
   const BOXQ = `(document.querySelector('#composer .box-q') || document.querySelector('#thread .msg.pending-q .callout-question'))?.innerText || ''`;
@@ -10045,7 +10055,7 @@ async function main() {
     } finally { await page.size(1400, 900); }
   });
 
-  console.log('\nBody (3D)');
+  section('Body (3D)');
   // The model's simplifier (components/body/server/simplify.js): edge collapse by quadric error. Until #258 it was vertex
   // clustering on a grid, which made stair steps and, where a wall is thinner than a grid cell (the
   // ventricles), let the inner and outer surfaces fall into each other and leave holes.
@@ -10819,7 +10829,7 @@ async function main() {
   });
 
   if (opt.real) {
-    console.log('\nReal topics (read-only copy)');
+    section('Real topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));
     fs.cpSync(path.join(CODE, 'data', 'topics'), path.join(realHome, 'topics'), { recursive: true });
     const rport = SPARE[200];
