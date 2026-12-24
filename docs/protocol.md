@@ -59,26 +59,16 @@ followed by the text. Kinds:
   question back ("wait, so it's the pump? but you said…"), it has closed the question all the
   same: `bin/learn question reopen <id> --note "why"` (the question's id or the answer's) makes it
   read as a message of theirs and puts the question back in their box; reply to it, and don't
-  grade it. With two threads this is also what keeps the reply from being held: a question back
-  is a question they wait on, and the reply to an answer is held while the other thread's
-  question is on their screen (Held replies, below). A child waited behind the other thread's
-  question for the answer to his own (12-20). Reopen before you post; posted already, `post`
-  says `held` and names the command, and reopening then shows the held reply at once. A pick of a choice
-  question posted with `--key` comes graded already: its header says `(graded by the app from your
-  --key: …)`; reply without `--grade` (`--key`, below), with the lesson's next step as usual.
+  grade it. With two threads, reopen before you post: a question back is one they wait on, and the
+  reply to an answer is held while the other thread's question is on their screen (a child waited
+  so for the answer to his own). Posted already, `post` says `held` and names the command, and
+  reopening then shows the held reply at once. A pick of a choice question posted with `--key`
+  comes graded already (`--key`, below): reply without `--grade`.
 - **ask**: a side question (a message of only `?` lines, below; "Ask about this" on a selection;
   or the Ask box, for a learner who switched back to two boxes). Answer it. It doesn't cancel the
   pending question: if your reply has no new `:::question`, the old one stays open in the UI.
   When an ask is really their answer to the pending question (it happens: the box was in Ask
   mode), grade it as one with `--grade … --grade-of <its id>`, which also closes the question.
-  A question that should no longer wait for an answer (passed over, overtaken by the lesson) is
-  closed with `bin/learn question withdraw <id> --note "why"`, without asking a new one.
-  With two threads, `wait` adds `── THREAD b: ITS QUESTION IS NOT BEING ANSWERED ──` when a
-  thread's open question has stood an hour and 8 of the learner's messages went past it (answers
-  in either thread, and their own questions in its thread, asked under it), and again every 8
-  more: the reviews held behind it reach nobody (12-01: one stood all day while thread a took 80
-  messages; 12-20: a review in b stood 20 h behind 11 questions of theirs in b). Settle it as the
-  line says.
   With `quote=<id>`, the learner selected text in that message (quoted in a `>` block) and asks
   about exactly that.
 - **action**: a button: `just tell me`, `skip`, `harder`, `easier`, `example`, `show progress`,
@@ -86,73 +76,50 @@ followed by the text. Kinds:
 - **start**: a new topic the learner created in the browser (their goal, what for, what they
   know). `docs/bootstrap.md`.
 - **meta**: a remark about the app or the process, not the lesson, sent from the feedback box with
-  "Tell the tutor now" (`── META  id=…  (about the app …) ──`). It is already an open item in
-  `feedback.md` for the builder. Answer briefly with `post --meta` (see "Meta remarks" below); the
-  pending question stays.
+  "Tell the tutor now". It is already an open item in `feedback.md` for the builder. Answer briefly
+  with `post --meta` ("Meta remarks", below); the pending question stays.
 
-**Instructions to you inside a message.** A line the learner begins with `>` is said to you, about
-how to go on ("> shorter explanations please, and skip the recap"), and is not part of their
-answer. `wait` prints such lines apart, after the text, under
-`── INSTRUCTION TO YOU in the same message (not part of the answer) ──`; the stored answer
-(`show`, `grep`, the wiki, the session pages) doesn't contain them. Act on them from this reply
-on, and don't grade them or quote them back as the answer. One that is a lasting preference about
-how they want to be taught goes to `data/learner/profile.md`, so the next tutor has it too; a
-wish about the app, to `bin/learn feedback "…"`. A message that was only such lines arrives as
-`── INSTRUCTION  id=… ──`: it answers nothing and asks nothing, the pending question stays open,
-and a line that you've taken it in is reply enough (a normal `post`, no `--grade`). `resume` and
-`recent` show past instructions as a marked line under their message, since the tutor before you
-may not have recorded one. This is not the `>` block of an ask with `quote=<id>`: that one is the
-tutor's text the learner selected, it stays in the message, and what follows it is the question.
+A question that should no longer wait for an answer (passed over, overtaken by the lesson) is
+closed with `bin/learn question withdraw <id> --note "why"`, without asking a new one. With two
+threads, `wait` says `── THREAD b: ITS QUESTION IS NOT BEING ANSWERED ──` when one has stood an
+hour while 8 of the learner's messages went past it: the reviews held behind it reach nobody.
+Settle it as the line says.
 
-**Files the learner attached.** The learner can attach any file to an answer or a question: a
-photo or a PDF (a lab sheet, a page of working, a diagram they drew), or anything else (a CSV
-export of their reading list, a text, a spreadsheet, a code file). `wait` prints them after the
-text, under `── A FILE THE LEARNER ATTACHED (part of this message: read it with your file tool …) ──`,
-one absolute path per file with its type (`image`, `PDF`, or the extension: `CSV file`) and size.
-They are part of what the learner said: read each with your own file tool before you reply, and
-answer what is in them; an answer may be the file alone (empty text). A data file such as a CSV:
-read it where it is (its head first if it is large, then what you need: shell tools are fine), and
-work from it; it is their data, so don't copy it, or a cleaned-up version of it, into the data repo
-unless they ask; what you learn from it about them (their reading, their background) goes in words
-in the learner files or a note, as anything else you learn. `show`, `recent` and `resume` list a message's
-files as `[attached file, read it with your file tool] <path>`. They stay on this computer, out of
-the data repo (the learner's choice: a lab sheet is health data, an export is personal), so don't copy them into
-`media/`, a wiki page or a commit; if something in one is worth keeping in the lesson, say it in
-words in your message or a note. Format: `docs/formats.md` (`files`).
+What a message can carry besides its text; `wait` prints each apart, with what to do:
 
-**Questions of their own inside a message.** The learner writes in one box by default: a line
-they begin with `?` is a question they ask; everything else answers your pending question (a
-leading `Q ` is their shorthand for "re your question" and changes nothing). The `?` lines stay
-in the text where they were asked, and `wait` also lists them after it, under
-`── QUESTIONS OF THEIR OWN in the same message (lines they began with "?") ──`. Quote each one in
-your reply as a `> ` line and answer it right under the quote, so none is lost in the rest: they
-write in a busy place and have missed answers to their own questions woven into a paragraph
-(2026-12-03). Grade only the answer part. A message that is only `?` lines (and `>` lines)
-arrives as an ASK and leaves the pending question open.
+- **Instructions to you**: lines the learner begins with `>` ("> shorter explanations please"),
+  under `── INSTRUCTION TO YOU … ──`. They are not part of the answer (the stored answer doesn't
+  contain them), so don't grade or quote them; act on them from this reply on. A lasting preference
+  goes to `data/learner/profile.md`, so the next tutor has it too; a wish about the app, to
+  `bin/learn feedback "…"`. A message of only such lines (`── INSTRUCTION  id=… ──`) leaves the
+  pending question open, and a line that you've taken it in is reply enough. (The `>` block of an
+  ask with `quote=<id>` is something else: the tutor's text they selected.)
+- **Questions of their own**: lines they begin with `?`, listed under `── QUESTIONS OF THEIR OWN …
+  ──`; everything else answers your pending question (a leading `Q ` is their shorthand for "re
+  your question"). Quote each one in your reply as a `> ` line and answer it right under the
+  quote: they have missed answers to their own questions woven into a paragraph. Grade only the
+  answer part. A message that is only such lines arrives as an ASK.
+- **Files they attached**, one absolute path per file, under `── A FILE THE LEARNER ATTACHED …
+  ──`: a photo, a PDF, or data such as a CSV. They are part of what the learner said: read each
+  with your own file tool before you reply (a large data file: its head first, then what you
+  need), and answer what is in them; an answer may be the file alone. They stay on this computer,
+  out of the data repo (the learner's choice: a lab sheet is health data, an export is personal),
+  so don't copy one, or a cleaned-up version, into `media/`, a wiki page or a commit unless they
+  ask; what is worth keeping goes in words in your message or a note.
 
-**From the phone.** A message the learner sent from a phone (a small touch screen) carries
-`via=phone`, under a line `── THE LEARNER IS ON THE PHONE ── …` that says what follows from it
-(in full at the first of a run of phone messages, or the first your session sees; shorter after);
-the first message from the computer after one from the phone says `── BACK AT THE COMPUTER ──`.
-`resume` says it too when their last message, within six hours, came from the phone. When they
-open the app on the phone, `wait` may also print `── THE LEARNER OPENED THE APP ON THE PHONE ──`
-on its own (at most once an hour a topic, only to a tutor listening on that topic): not a
-message, nothing to reply to; queue a few due reviews in b if there are any and b is open (if b
-is closed, have them ready and open b when the phone asks: opened now, it shows on their desk
-unasked), then wait again. The phone
-shows thread b by itself, with buttons that ask you for reviews or for reading
-(`phone: …` actions) when nothing waits there, and the desktop lesson in a keeps its open
-question. How to teach to it: `docs/method.md`, "Teaching to the phone". No `via` is the computer
-(older messages have none).
+**From the phone.** A message sent from a phone carries `via=phone`, under a line `── THE LEARNER
+IS ON THE PHONE ── …` that says what follows from it; the first from the desk after one says
+`── BACK AT THE COMPUTER ──`. `resume` says it too when their last message, within six hours, came
+from the phone. `── THE LEARNER OPENED THE APP ON THE PHONE ──` can come on its own (at most once
+an hour a topic): not a message, nothing to reply to; have a few due reviews ready as it says, then
+wait again. How to teach to it: `docs/method.md`, "Teaching to the phone".
 
 With **two threads** open (`docs/method.md`, "Two threads"), every lesson message carries
-`track=a` or `track=b`: reply in that thread with `post --track a|b` (post refuses a lesson message
-without it then). Each thread has its own pending question, and `resume` / `pending` show both.
-Thread b can also hold a **review queue**: questions you prepare ahead, which the app shows the
-learner one at a time (`post --queue`, below). And the app **holds your replies** while the learner
-has a question open on screen, showing each right after their next send (below, `--track`): post
-as soon as a reply is ready, in its thread; it never lands while they work on something else.
-`wait` says when a send of theirs showed a held reply of yours.
+`track=a` or `track=b`: reply in that thread with `post --track a|b`. Each thread has its own
+pending question, and `resume` / `pending` show both. Thread b can also hold a **review queue**
+(`--queue`, below), and the app **holds your replies** while the learner has a question open on
+screen ("Held replies", below): post as soon as a reply is ready; it never lands while they work
+on something else. `wait` says when a send of theirs showed a held reply of yours.
 
 ## Posting
 
