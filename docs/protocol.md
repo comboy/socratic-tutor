@@ -256,16 +256,15 @@ Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`
 image with focus regions, numbered callouts and arrows; `skillmap`: the skill tree with its live levels) (`post` refuses one that
 doesn't parse; in `viz js`, `el`, `ctx` and `d3` are already in scope).
 
-Two of those blocks carry a promise to the learner, so they have rules of use (`docs/formats.md`
-has the reasons). `:::nitty Title` is the nitty-gritty they asked for (2026-12-04): the full
-mechanism, folded, optional, "assumed I remember nothing from them". Keep what they should
-remember outside and before it, never test or grade what is only inside it, and say inside where
-a step isn't known or understood yet. It doesn't count toward your reply's length in the
-signals, so depth there costs them nothing unless they open it. `:::private` wraps personal health
-content (their illnesses, medication, supplements; their lab results are fine): drawn as plain
-text, so nothing changes for them, and left out by a view of their learning that others may one day
-see. Mark it yourself, as you write (they will not), and a message of theirs that tells such things
-with `bin/learn private <id>`; when unsure, mark it.
+Two of those blocks carry a promise to the learner (`docs/formats.md` has the reasons).
+`:::nitty Title` is the full mechanism, folded and optional: keep what they should remember outside
+and before it, never test or grade what is only inside it, and say inside where a step isn't known
+or understood yet. It doesn't count toward your reply's length in the signals, so depth there costs
+them nothing unless they open it. `:::private` wraps personal health content (their illnesses,
+medication, supplements; their lab results are fine): drawn as plain text, so nothing changes for
+them, and left out by a view of their learning that others may one day see. Mark it yourself, as you
+write (they will not), and a message of theirs that tells such things with `bin/learn private <id>`;
+when unsure, mark it.
 
 ## Prepared visuals: look before you draw
 
@@ -280,9 +279,8 @@ fact-checked ahead of time, is animated where a process is the point, and costs 
 and the pending question whole (what each shows, when to use it), those for the skills after it
 and the open reviews in one line each, the rest by name; `visuals show <name>` gives the whole of
 one, so look there before you embed one you saw only as a line. Before writing a `viz js`
-drawing, check whether one exists. `?step=3` opens on one moment; `?upto=2`
-shows a still of step 2 with no controls, which makes a prediction question ("what happens next, and where do the sugars end
-up?") out of the same visual; then post the full one with the answer.
+drawing, check whether one exists. `?step=3` opens on one moment (`?upto=N`, a still without
+controls: `docs/method.md`, "A prepared visual beats", says when it is worth it).
 
 When you draw something yourself and think "this deserved an animation", or a review fails for the
 third time in words, say so in one line with `visuals want`: the visuals job builds from that
@@ -295,37 +293,29 @@ queue while the learner is away. Your own `viz js` drawings follow the topic's c
 
 `post` only parses a drawing; whether the labels can be read is seen only once it's drawn.
 `viz-check` draws every viz block of a message headless, the way the app does, in the light and
-the dark theme, and reports what can be measured: JS errors and error boxes, text hidden under a
-shape, text over text, text cut off at the edge, text that can't be read against its background
-in one theme (a fixed black is gone in dark), tiny text, a drawing wider than the column, bars of a
-`viz bars` chart that don't start at one x (bars drawn by hand in `viz js` it can't tell: look),
-one id on two elements (a second gradient made with the same `ctx.uid` name wears the first's). It
-draws the message once more in a narrow column (640 px: a small laptop with both side panels
-open) and reports what goes wrong only there. It saves a PNG per drawing and theme (in
-`data/state/viz-check/`, runtime only) and exits 1 when it found something. It takes about 5
+the dark theme and in a narrow column, and reports what can be measured: errors, text hidden,
+overlapping, cut off, unreadable in one theme or tiny, a drawing wider than the column. (Bars drawn
+by hand in `viz js` that don't start at one x it can't tell: look.) It saves a PNG per drawing and
+theme (in `data/state/viz-check/`, runtime only) and exits 1 when it found something, in about 5
 seconds.
-
-It also says how much there is to read in each picture ("in the picture: 14 labels, 38 words"),
-and from 40 labels or 200 words on it warns (⚠ busy). That is not an error and the exit code stays
-0, but take it seriously: this learner reads a busy picture slower than prose and has said so
-twice ("very hard to read, going back to it a few times"). One idea per drawing; for a prepared
-visual, pick the barest variant its parameters offer and say the rest in words. For a prepared
-visual you can see this before you embed it: `bin/learn visuals` and `resume` print what its last
-check counted in each frame ("to read: as embedded 12 labels/40 words · step 2 45/210 BUSY"; "not
-measured" where a frame was never drawn). `post` then says when a message embeds a busy frame, or
-asks a question over a visual the learner has not been shown before: a first showing is reading
-work of its own (`docs/method.md`, "A picture's first showing is a lesson"), so that is the
-moment to ask whether the question can be answered without the picture.
 
 The machine can't see meaning: a helix wound the wrong way, a colour that means something else
 than the legend says, two things that should touch and don't all pass the checks. So look at the
 PNG (Read shows it), every time, with the question "would this teach the wrong thing?".
 
-The order the learner asked for (2026-11-26): **post first** (the reply isn't held up), **check
-right after** (`viz-check <id>`, in the background or by a subagent, once `wait` is re-armed),
-and when it's wrong **correct in place** (`post --corrects <id> --note "…"`, then check that
-one too). `post` reminds you when a message has a hand-drawn block. For a big or risky drawing
-(`viz js` with many labels) checking a draft first (`viz-check draft.md`) is worth the 4 seconds.
+The order the learner asked for: **post first** (the reply isn't held up), **check right after**
+(`viz-check <id>`, in the background or by a subagent, once `wait` is re-armed), and when it's
+wrong **correct in place** (`post --corrects <id> --note "…"`, then check that one too). For a big
+or risky drawing (`viz js` with many labels) checking a draft first (`viz-check draft.md`) is worth
+the 5 seconds.
+
+It also says how much there is to read in each picture ("in the picture: 14 labels, 38 words"),
+and from 40 labels or 200 words on it warns (⚠ busy). That is not an error, but take it seriously:
+a busy picture is read slower than prose ("very hard to read, going back to it a few times"). One
+idea per drawing; for a prepared visual, pick the barest variant its parameters offer and say the
+rest in words. `bin/learn visuals` and `resume` print the count of a prepared one before you embed
+it ("to read: as embedded 12 labels/40 words · step 2 45/210 BUSY"; "not measured" where a frame
+was never drawn).
 
 ## Bookkeeping commands
 
