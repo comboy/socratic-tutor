@@ -105,48 +105,41 @@ list stays short enough to remember.
 - **"This contradicts what you said before" usually means two quantities share one word.** A
   learner who had been corrected on one argument heard a later explanation as making that same
   argument; a fresh analogy (circuits) made it worse, since it added a third frame to map. What
-  resolved it was a table with one row per quantity (the pressure inside a vessel vs the pressure
-  used up across it), the earlier sentence's gap named. Before re-explaining, find the two things
-  being called by one name.
-- **Lost after re-explaining: the parts, not the mechanism.** A signalling mechanism (a surface
-  molecule that triggers only when two are held together) was explained five ways over three days,
-  each version clearer than the last, and each came back "I don't understand it at any level",
-  "how would the receptor know what's further down". The learner had taken the molecule on the
-  cell's surface to be the cell's own receptor, made by the cell, because an earlier lesson had a
-  different cell whose receptor really is that kind of molecule. So the "receptor underneath" every
-  explanation leaned on was, for them, the same object as the thing on top. Their wording showed it
-  days before it was found ("why would an antibody fit the X receptor", "it's part of the cell, so
-  no school"). What resolved it was a table of what is stuck to what and what can still move, then
-  a plain statement of who makes the molecule and who only carries it ("oooh, that makes everything
-  so much clearer"). The mechanism was never the problem. When a second explanation doesn't land,
-  stop explaining it: ask them to name the parts and say what each is attached to, or read that off
-  their last messages, and look for a part they merged with one from an earlier lesson.
+  resolved it was setting the two quantities apart, one at a time (the pressure inside a vessel;
+  the pressure used up across it), and naming the gap in the earlier sentence. Before
+  re-explaining, find the two things being called by one name.
+- **Lost after re-explaining: the parts, not the mechanism.** A signalling mechanism was explained
+  five ways over three days, each version clearer than the last, and each came back "I don't
+  understand it at any level". The learner had taken a molecule on the cell's surface to be the
+  cell's own receptor, made by the cell, because in an earlier lesson that kind of molecule was
+  one; so the "receptor underneath" that every explanation leaned on was, for them, the same
+  object as the thing on top. Their wording had shown it for days ("it's part of the cell, so
+  no school"). What resolved it was laying out what is stuck to what and what can still move,
+  then who makes the molecule and who only carries it ("oooh, that makes everything so much
+  clearer"). When a second explanation doesn't land, stop explaining the mechanism: ask them to
+  name the parts and say what each is attached to, or read that off their last messages, and look
+  for a part they merged with one from an earlier lesson.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
 - **Below the textbook summary, check before you post.** Three independent fact-checks of one
-  topic's lessons (~850 claims over four days, 2026-12) found five errors that would mislead and
-  none in the core picture (loops, directions, what each organ does). All five sat one level
-  deeper: which messenger works which receptor, how fast one nerve acts compared with another,
-  which signal runs which part of a gland. Three came from reasoning onward from the lesson's own
-  simplification into a case it doesn't cover: one synapse drawn for every drug, so a drug was
-  placed at a synapse where it doesn't act. Numbers in side answers drifted too (a share flipped,
-  a threshold a step high), seldom enough to mislead. The learner who asked for this wants solid
-  intuitions about mechanisms and loops, not exact figures, and trusts the standard layer. So when
-  a lesson goes past it (a drug's mechanism, a pathway, a contested finding), list the few claims
-  the next questions will lean on and verify them first: a subagent with sources, while the learner
-  is reading or in the other thread, or a chapter's set prepared ahead. When you carry a
-  simplification into a new case, ask whether that case is where it stops. Give a number that
-  varies as a range with what sets it, one you computed with its sum from known values, and say
-  "contested" in a clause where it is. A wrong mechanism costs more than a wrong digit, and one
-  that reaches a rubric or a grade costs most.
+  topic's lessons (~850 claims) found no errors in the core picture and five that would mislead,
+  all one level deeper: which messenger works which receptor, how fast one nerve acts compared
+  with another. Three came from reasoning onward from the lesson's own simplification into a case
+  it doesn't cover (one synapse drawn for every drug, so a drug was placed at a synapse where it
+  doesn't act). So when a lesson goes past the standard layer (a drug's mechanism, a pathway, a
+  contested finding), list the few claims the next questions will lean on and verify them first: a
+  subagent with sources, while the learner is reading or in the other thread, or a chapter's set
+  prepared ahead. When you carry a simplification into a new case, ask whether that case is where
+  it stops. Give a number that varies as a range with what sets it, one you computed with its sum
+  from known values, and say "contested" in a clause where it is. A wrong mechanism costs more
+  than a wrong digit, and one that reaches a rubric or a grade costs most.
 - **About something they might take, the effect is half the answer.** A learner who asked, while
-  ill, what supplements and remedies do got a reading whose every trial figure matched its source,
-  checked ahead; what it lacked was the other half: the dose that worked was twice the long-term
-  upper limit, with no "for a week, then stop", and a herbal remedy containing a stimulant was
-  described without its risks. They read it as guidance for their own body, so a missing caution
-  costs more there than a soft effect size. With a dose or a remedy, give for how long, the upper
-  limit, what it adds to or blocks among what they already take, and who shouldn't; say "ask a
-  pharmacist" only where it truly turns on their own case.
+  ill, what supplements and remedies do got a reading whose every trial figure matched its source;
+  what it lacked was that the dose that worked was twice the long-term upper limit, with no "for a
+  week, then stop", and that a herbal remedy contains a stimulant. They read it as guidance for
+  their own body, so a missing caution costs more there than a soft effect size. With a dose or a
+  remedy, give for how long, the upper limit, what it adds to or blocks among what they already
+  take, and who shouldn't; say "ask a pharmacist" only where it truly turns on their own case.
 
 ### What earlier sessions showed about questions
 
