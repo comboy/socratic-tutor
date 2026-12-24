@@ -28,7 +28,7 @@ const bin = rel(BIN);
 // learner's "Fresh tutor", a stuck tutor, the watchdog). A: the agent (another CLI than Claude may
 // have no way to run a command in the background).
 function prompts(kind, topic, url, prevTokens, { quick = false, A = null } = {}) {
-  const read = `Read docs/protocol.md (the loop, short) and docs/method.md (how to teach).`;
+  const read = `Read docs/protocol.md (the loop, the commands and the bookkeeping) and docs/method.md (how to teach).`;
   const quiet = `Keep terminal output minimal: everything the learner should read goes through \`${bin} post\`.`;
   // the learner's language and audience (config.json): said in the first prompt, so even the first words posted are right
   const who = S.learnerBrief() ? `\n${S.learnerBrief()}` : '';
