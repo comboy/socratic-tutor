@@ -64,7 +64,9 @@ function pill(slug) {
   const W = words();
   const out = W ? [`# ${W.title}: ${meta.title || slug}`, '', W.intro(S.localDate()), ''] : [`# What I understand: ${meta.title || slug}`, '',
     `Where one learner stands in this topic (${S.localDate()}), for a reader who knows the subject: pitch explanations at this level. Levels rose only on evidence (two or more checks, one of them unprompted recall), so they're conservative rather than flattering.`, ''];
-  if (meta.goal) out.push(W ? `**${W.why}:** ${portable(meta.goal)}` : `**Why they're learning it:** ${third(portable(meta.goal))}`, '');
+  // (what they said they knew at the start is left out: the levels below say it better)
+  const goal = [meta.goal, meta.why].filter(Boolean).map(x => portable(x).replace(/\s+/g, ' ')).join(': ');
+  if (goal) out.push(W ? `**${W.why}:** ${goal}` : `**Why they're learning it:** ${third(goal)}`, '');
   out.push(W ? W.overall(avg.toFixed(1), leaves.length, meta.target ?? 4) : `**Overall:** ${avg.toFixed(1)} / 5 across ${leaves.length} skills (target ${meta.target ?? 4}).`, '');
   const levels = W ? W.levels : LEVELS;
 

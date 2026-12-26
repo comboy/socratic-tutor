@@ -7519,7 +7519,7 @@ async function main() {
     await page.nav(`${BASE}/#/new`, 900);
     await page.waitFor(`document.activeElement?.id === 'ntGoal'`, { timeout: 3000 });
     await page.type('How the immune system recognises viruses');
-    await page.eval(`document.querySelector('#ntKnow').value = 'high-school biology'`);
+    await page.eval(`document.querySelector('#ntKnow').value = 'high-school biology'; document.querySelector('#ntWhy').value = 'to follow the news about vaccines'`);
     await page.shot('new-topic');
     await page.key('Enter', { meta: true });
     await page.waitFor(`location.hash.includes('/learn') && document.querySelector('.msg.kind-start')`, { timeout: 4000 });
@@ -7527,6 +7527,11 @@ async function main() {
     assert(/^immune-system/.test(slug), slug);
     const meta = JSON.parse(fs.readFileSync(path.join(HOME, 'topics', slug, 'topic.json'), 'utf8'));
     assert(meta.goal.includes('immune') && Array.isArray(meta.skills), JSON.stringify(meta));
+    // the form's other two answers are kept too, as typed, and every later session reads them (#296)
+    assert(meta.why === 'to follow the news about vaccines' && meta.know === 'high-school biology', JSON.stringify(meta));
+    const res = learn('resume', slug);
+    assert(/^What for, how deep \(learner's words\): to follow the news about vaccines$/m.test(res) && /^What they said they knew when they began \(\d{4}-\d\d-\d\d\): high-school biology$/m.test(res), res.slice(0, 1500));
+    assert(/recognises viruses: to follow the news about vaccines$/m.test(learn('pill', slug)), 'the pill says what for');
     assert(/^.+: ok/m.test(learn('check', slug)), 'scaffold passes check');
     // the demo-topic tutor sees a TOPIC SWITCH and hands off; a fresh session for the new topic replies
     await until(() => sessions().length > before, 'fresh session', 25000);

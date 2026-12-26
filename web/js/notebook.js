@@ -278,7 +278,7 @@ function progress(el) {
       h('div', { class: 'ov-big ' + lvClass(ov) }, h('b', { text: fmtLevel(Math.round(ov * 10) / 10) }), h('small', { text: ' / 5' }), h('div', { class: 'muted small', text: LEVEL_NAMES[Math.round(ov)] })),
       h('div', { class: 'ov-goal' },
         meter(ov, m.target, 'big', rnd?.level),
-        m.goal ? h('p', {}, h('span', { class: 'muted', text: t('Your goal: ') }), m.goal) : null,
+        m.goal ? h('p', {}, h('span', { class: 'muted', text: t('Your goal: ') }), [m.goal, m.why].filter(Boolean).join(' · ')) : null,
         h('p', { class: 'muted small', text: [tn(leaves().length, '{n} skills', '{n} skills'), t('{n} at target', { n: leaves().filter(s => (s.level || 0) >= (m.target || 4)).length }), rnd && !rnd.final ? t('{n} at {level} (round {round})', { n: rnd.there, level: rnd.level, round: rnd.n }) : '', tn(app.topic.glossary.length, '{n} terms', '{n} terms'), tn(new Set(J.map(e => e.ts.slice(0, 10))).size, '{n} days of sessions', '{n} days of sessions')].filter(Boolean).join(' · ') }))))));
   const grid = h('div', { class: 'ov-grid' });
   el.append(sheet(grid));

@@ -404,6 +404,10 @@ commands.resume = () => {
   if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
   if (meta.skills?.length && lastUser && nothingWaits(J)) out.push(nothingLine(lastUser));
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
+  // the rest of what they wrote when they made the topic; a long answer is cut (every start reads this), the START message has it whole
+  const theirs = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 500 ? t.slice(0, 499) + `… (whole: ${S.shown(path.join(dir, 'topic.json'))})` : t; };
+  if (meta.why) out.push(`What for, how deep (learner's words): ${theirs(meta.why)}`);
+  if (meta.know) out.push(`What they said they knew when they began${meta.created ? ` (${meta.created})` : ''}: ${theirs(meta.know)}`);
   if (S.learnerBrief()) out.push(S.learnerBrief());
   const notes = S.readNotes(slug);
   sec(...putRightSection(notes, meta));
