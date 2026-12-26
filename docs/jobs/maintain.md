@@ -138,14 +138,14 @@ is what lets you judge the whole; reading everything yourself spends it.
   arriving a day later.
   Have another company's model read it as well: `bin/learn second-opinion brief.md area.diff --agent
   agy` (the learner's idea, #294: like two people, models see each other's weak spots). It only
-  reads and answers. The first time (2026-12-26, a
-  2,700-line change) a Claude reviewer read it too: Gemini found 12 real defects that one had not, and
-  made 14 claims that were wrong, so check each before acting. They were wary of several models committing here, so what it says is a list of
-  leads to check in the code, and one agent stays responsible for the changes. Split a large diff
-  by area and ask about the parts at the same time (2026-12-26: 230 KB at once ran past nine
-  minutes). The same goes for lessons: the fact-check pays most when the model that checks isn't
-  the one that taught. What it's sent goes to that model's company, so code and lessons it already
-  taught are fine, the learner's profile isn't.
+  reads and answers. They were wary of several models committing here, so what it says is a list
+  of leads to check in the code, and one agent stays responsible for the changes. The first time
+  (2026-12-26, 2,700 lines, a Claude reviewer beside it) it found 12 real defects the other had
+  not, and made 14 claims that were wrong. Split a large diff by area and ask about the parts at
+  the same time (230 KB at once ran past nine minutes; 50-90 KB each took under eight). The same
+  goes for lessons: the fact-check pays most when the model that checks isn't the one that taught.
+  What it's sent goes to that model's company: code, and lessons it taught itself, are fine; the
+  learner's profile isn't.
 - The full `bin/learn test` once before you finish, after everything is merged, and a look at the
   screenshots in `test/out/` for visual changes. It takes over ten minutes, longer than a
   foreground shell call may run: start it in the background with its output in a file and a
@@ -153,8 +153,10 @@ is what lets you judge the whole; reading everything yourself spends it.
   on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
   picks up what you commit.
   Or in parts at the same time, about ten minutes in all: `node test/acceptance.mjs --section
-  "Phone|Body"` (the headings a run prints; keep "Rendering|Talking|Handoff|Glossary" in one part, since the
-  first tests of Talking and the System page's build on the ones before), each part from a copy of its own (`git worktree add
+  "Phone|Body"` (the headings a run prints). A split that works: "Launcher & protocol|Tutor commands",
+  "Rendering|Talking to the tutor|Answer forms|Handoff|Glossary & feedback" (these build on each other),
+  "Views|Lesson text|Body (3D)|Chemistry", "Two threads, held replies & later|Language|Phone" (Phone
+  fails in one part with Lesson text). Each part from a copy of its own (`git worktree add
   --detach`): one test edits a file in `web/`, and pages of other parts running from the same
   checkout reload under their tests. Merge nothing into a copy while it runs. Three or four at once
   when the machine is busy; a failure in a part is rerun alone before it is believed.
