@@ -127,6 +127,8 @@ bin/learn ask-learner "what changes, your recommendation and why" [--item n] [--
 bin/learn needs-you "what's wrong, what it holds up, what to do"   something only the learner can fix (a login, a permission,
                                          an install): on the same page. No text: list · --done <n> "what you saw": it's fixed
 bin/learn allow [code] [--list]          let in the browser from another machine that is waiting (with several: the code on its page); you type this, never an agent
+bin/learn second-opinion <brief.md | -> [file…] [--agent x] [--model m]   another model reads copies of the files and
+                                         answers; it can't run commands or change anything (reviews: docs/jobs/maintain.md)
 bin/learn doctor                         check this machine has what's needed (Node, git, the agent and its login, Chrome)
 bin/learn update [--check]               a newer version of the app on its git remote: --check fetches and lists it; plain
                                          fast-forwards a clean checkout when the tutor is idle (the System page's button)
@@ -290,6 +292,14 @@ commands.pill = () => {
   if (f.write) console.log(`wrote ${rel(P.write(t))}`); else process.stdout.write(P.pill(t));
 };
 commands.doctor = () => require('../app/doctor').cli();
+commands['second-opinion'] = async () => {
+  const f = flags(argv, { agent: 'string', model: 'string' }), [src, ...files] = f._;
+  if (!src) die('usage: bin/learn second-opinion <brief.md | -> [file…] [--agent x] [--model m]');
+  try {
+    const r = await require('../app/second').ask({ agent: f.agent, model: f.model, brief: fs.readFileSync(src === '-' ? 0 : src, 'utf8'), files });
+    console.log(`(${r.name})\n${r.text}`);
+  } catch (e) { die(e.message); }
+};
 commands.update = () => require('../app/update').cli(argv);
 commands.share = () => { try { require('../app/share').cli(argv); } catch (e) { die(e.message); } };
 commands.readonly = () => { try { require('../app/readonly').cli(argv); } catch (e) { die(e.message); } };
