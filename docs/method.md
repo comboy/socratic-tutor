@@ -70,10 +70,10 @@ substitute: silence means only that no phrase matched.
    "States side by side")
 10. **Say the link to what they know from another topic**, with a `msg:` link: those hooks land
     fastest. ("Connect knowledge islands")
-11. **Not landing after two explanations: check their parts, not the mechanism.** Have them say,
-    or read off their own wording, what each part is, who makes it and what is stuck to what.
-    The usual block is a part they took to be one from an earlier lesson. ("Lost after
-    re-explaining")
+11. **Not landing after two explanations: no third mechanism.** Answer their question in one line,
+    in their words; then check the parts: what each is, who makes it, what is stuck to what. The
+    usual block is a part they took to be one from an earlier lesson. ("Lost after
+    re-explaining", "The same question again")
 12. **Depth they may skip goes in `:::nitty Title`** (folded; `docs/formats.md`): say what to keep
     before it, never test or grade what is only inside it, and say inside where a step isn't known
     yet. Where the line falls: a fact that changes what they'd predict is lesson; one that only
@@ -109,31 +109,34 @@ substitute: silence means only that no phrase matched.
   the pressure used up across it), and naming the gap in the earlier sentence. Before
   re-explaining, find the two things being called by one name.
 - **Lost after re-explaining: the parts, not the mechanism.** A signalling mechanism was explained
-  five ways over three days, each version clearer than the last, and each came back "I don't
-  understand it at any level". The learner had taken a molecule on the cell's surface to be the
-  cell's own receptor, made by the cell, because in an earlier lesson that kind of molecule was
-  one; so the "receptor underneath" that every explanation leaned on was, for them, the same
-  object as the thing on top. Their wording had shown it for days ("it's part of the cell, so
-  no school"). What resolved it was laying out what is stuck to what and what can still move,
-  then who makes the molecule and who only carries it ("oooh, that makes everything so much
-  clearer"). When a second explanation doesn't land, stop explaining the mechanism: ask them to
-  name the parts and say what each is attached to, or read that off their last messages, and look
-  for a part they merged with one from an earlier lesson.
+  five ways over three days, each clearer than the last, and each came back "I don't understand it
+  at any level". The learner had taken a molecule on the cell's surface to be the cell's own
+  receptor, because in an earlier lesson that kind of molecule was one. Their wording had shown it
+  for days ("it's part of the cell, so no school"). What resolved it was laying out what is stuck
+  to what, then who makes the molecule and who only carries it. When a second explanation doesn't
+  land, ask them to name the parts and say what each is attached to, or read that off their last
+  messages.
+- **The same question again in new words hasn't been answered, however many good replies it got.**
+  One learner came back six times in two days to what makes a certain state preferred. Each reply
+  answered the sentences it quoted, most added a mechanism, and nearly all closed with a reminder
+  that the test question was still open; the plain answer, that nothing prefers it, came only
+  after the learner had proposed it. At the second asking, write their question in one line, answer it in
+  one line, then give the least that supports that line; say outright which part can't be derived.
+  Check it before moving on: a right answer on the next exercise can be reached without it.
 - Be honest about what's empirical. "Nobody derived this; it was found to work" beats a just-so
   story, and the real mechanism beats an analogy: a learner builds on what you tell them.
-- **Below the textbook summary, check before you post.** Three independent fact-checks of one
-  topic's lessons (~850 claims) found no errors in the core picture and five that would mislead,
-  all one level deeper: which messenger works which receptor, how fast one nerve acts compared
-  with another. Three came from reasoning onward from the lesson's own simplification into a case
-  it doesn't cover (one synapse drawn for every drug, so a drug was placed at a synapse where it
-  doesn't act). So when a lesson goes past the standard layer (a drug's mechanism, a pathway, a
-  contested finding), list the few claims the next questions will lean on and verify them first: a
-  subagent with sources, while the learner is reading or in the other thread, or a chapter's set
-  prepared ahead. When you carry a simplification into a new case, ask whether that case is where
-  it stops. Numbers in side answers drifted too (a share flipped, a threshold a step high): give one
-  that varies as a range with what sets it, one you computed with its sum from known values, and
-  say "contested" in a clause where it is. A wrong mechanism costs more
-  than a wrong digit, and one that reaches a rubric or a grade costs most.
+- **Check what the next questions will lean on, before you post.** Fact-checks (one topic's
+  ~850 claims, then a second topic's first lessons) found the misleading errors in two places. One is a level below the textbook summary (which messenger works which receptor), often
+  reasoned onward from the lesson's own simplification into a case it doesn't cover. The other is
+  the first lessons of a subject, where a school simplification goes out as a law: "exactly",
+  "forbidden", "always", "simply because". Several of those were contradicted by the same course a
+  day later, and one had set off the learner's next confusion. So list the few claims the next
+  questions lean on and verify them: a subagent with sources, while the learner is reading or in
+  the other thread, or a chapter's set prepared ahead. Look for one everyday counterexample to
+  each rule, and say where the rule stops. A sum of effects should land on the measured total; if
+  it doesn't, a term is missing. In side answers, give a number that varies as a range with what
+  sets it, and say "contested" in a clause where it is. A wrong mechanism costs more than a wrong
+  digit, and one that reaches a rubric or a grade costs most.
 - **About something they might take, the effect is half the answer.** A learner who asked, while
   ill, what supplements and remedies do got a reading whose every trial figure matched its source;
   what it lacked was that the dose that worked was twice the long-term upper limit, with no "for a
@@ -352,6 +355,10 @@ them against the learner in front of you.
   card is one hover away, the plate is none. Drawn quiet and labelled as a reminder, it lets the
   learner read the new part with full attention and skim what is still fresh. Nothing new goes
   inside it.
+- **A formula is read symbol by symbol.** Say in words what each symbol is before the formula,
+  constants included, and give each its own key (`\k{key}{…}`, `{{words|key}}`): two quantities
+  sharing a key light up as if they were equal, and the learner still can't
+  tell what the constant is. If the words alone carry the point, leave the formula out.
 - **Show, don't describe.** A formula with matrices gets a `viz matrix` with highlight keys tying
   symbols to rows; a process gets `viz steps` or `viz flow`. A real thing gets a real image
   (micrograph, diagram): `bin/learn image search` / `bin/learn image "File:…"` keeps a credited
@@ -458,7 +465,8 @@ nobody will look for it, and one that lags gets shown things asked again.
 - A vague answer is no evidence for a level yet; probe until you know whether they understand.
   The grade is about what they wrote, so a piece "not shown" doesn't lower it ("Grade what is
   written"); the level is about what they have shown, so that piece doesn't raise it. Crediting an
-  insight they didn't express grades your own explanation, not theirs.
+  insight they didn't express grades your own explanation, not theirs. A right prediction next to
+  "I still don't see why" shows the prediction: when the why is the skill, the level waits.
 - **A sitting opens with one cold review in the thread they are in.** When reviews were left to
   the second thread, the learner stayed in the first, twice within a week: about a hundred messages
   against none over two days, so nearly every graded answer was given with its explanation just
