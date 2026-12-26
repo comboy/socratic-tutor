@@ -2,7 +2,7 @@
 // library (a megabyte) is loaded with the first molecule on the page; after that a drawing is
 // made in the same moment as the text around it, so nothing moves.
 import { registerEmbed, registerViz, h, t } from '../../../js/host.js';
-import { read, heavy, FULL_UP_TO } from './chem.js';
+import { read, parseRef, heavy, FULL_UP_TO } from './chem.js';
 import { flat } from './flat.js';
 import { shape } from './shape.js';
 import { space } from './space.js';
@@ -37,8 +37,9 @@ registerEmbed('mol');
 registerViz('mol', (el, spec, ctx) => {
   const ref = String(spec?.ref || ''), caption = String(spec?.caption || ''), box = h('div', { class: 'mol-box' });
   el.append(box);
-  if (caption) el.append(ctx.md(caption, 'viz-caption'));
-  const three = /[?&]3d(?:&|$)/.test(ref);
+  // (words, formulas and links; a < in it is a sign, not HTML)
+  if (caption) el.append(ctx.md(caption.replace(/(\$[^$\n]+\$|`[^`\n]+`)|</g, (_, keep) => keep || '&lt;'), 'viz-caption'));
+  const three = !!parseRef(ref).opts['3d'];
   const go = () => {
     try { draw(box, ref, ctx); ctx.mountAll(el); }
     catch (e) { box.replaceChildren(h('div', { class: 'viz-err-msg', text: `${t('This molecule could not be drawn: ')}${e.message}` }), h('code', { text: ref })); }

@@ -6,9 +6,9 @@ import { h } from './util.js';
 import { t } from './i18n.js';
 import { rich } from './rich.js';
 import { registerAnswerForm } from './answer.js';
-import { pointTarget } from './forms.js';
+import { pointTarget, pictureOf } from './forms.js';
 
-const HOSTS = '.viz, .media-fig, img';
+const HOSTS = '.viz:not(.viz-embed), .media-fig, img';   // (forms.js pointTarget finds the same one in the text; an embed, a molecule or the body, is no target)
 // the element that holds the picture: the last one above el in the question, else in the message
 function hostFor(el, art) {
   const box = el.closest('.callout-body'), above = n => el.compareDocumentPosition(n) & Node.DOCUMENT_POSITION_PRECEDING;
@@ -28,13 +28,23 @@ function surfaceOf(host) {
 const pct = v => Math.round(v * 100);
 const where = v => ({ x: pct(v.at[0]), y: pct(v.at[1]) });
 
+// where the picture is drawn: an image's white margin (its padding) is not part of it, and the
+// regions are fractions of the picture
+function pictureRect(s) {
+  const r = s.getBoundingClientRect();
+  if (s.tagName !== 'IMG' || r.width < 8) return r;
+  const c = getComputedStyle(s), px = p => parseFloat(c[p]) || 0, L = px('paddingLeft') + px('borderLeftWidth'), T = px('paddingTop') + px('borderTopWidth');
+  return { left: r.left + L, top: r.top + T, width: r.width - L - px('paddingRight') - px('borderRightWidth'), height: r.height - T - px('paddingBottom') - px('borderBottomWidth') };
+}
+
 // A layer exactly over the picture, kept there as it loads, resizes or draws itself again
-function layerOver(host, layer) {
+function layerOver(host, layer, onplace = null) {
   const place = () => {
     const s = surfaceOf(host);
     if (layer.parentNode !== host) host.append(layer);
+    onplace?.(!!s);
     if (!s) { layer.hidden = true; return; }
-    const r = s.getBoundingClientRect(), o = host.getBoundingClientRect();
+    const o = host.getBoundingClientRect(), r = pictureRect(s);
     layer.hidden = r.width < 8 || r.height < 8;
     Object.assign(layer.style, { left: r.left - o.left - host.clientLeft + host.scrollLeft + 'px', top: r.top - o.top - host.clientTop + host.scrollTop + 'px', width: r.width + 'px', height: r.height + 'px' });
     ro.observe(s);
@@ -50,6 +60,7 @@ const pinAt = v => h('span', { class: 'pt-pin', style: { left: v.at[0] * 100 + '
 const inert = v => h('span', { class: 'pt-layer', role: 'img', 'aria-label': t('Your mark: {x}% from the left, {y}% from the top', where(v)) }, pinAt(v));
 
 registerAnswerForm('point', {
+  about: q => pictureOf(pointTarget(q.text)),
   text: v => t('My mark on the picture: {x}% from the left, {y}% from the top', where(v)),
   hint: v => (v ? t('Your mark: {x}% from the left, {y}% from the top', where(v)) : matchMedia('(pointer: coarse)').matches ? t('Tap the place on the picture, then Send.') : t('Click the place on the picture, then Send.')),
   echo(el, v, q) {
@@ -59,9 +70,10 @@ registerAnswerForm('point', {
     el.append(d);
     layerOver(host, inert(v));
   },
-  mount(el, { art, live, value, change, send }) {
+  mount(el, { art, live, value, change, row }) {
     const host = (live || value) && hostFor(el, art);
-    if (!host) return null;
+    const none = () => t('This picture can’t be marked: answer in words in the box below.');
+    if (!host) return live ? { problem: none } : null;
     if (!live) return { off: layerOver(host, inert(value)) };
     let now = value;
     const layer = h('button', { type: 'button', class: 'pt-layer pt-live', 'aria-label': t('The picture: click the place you mean. From the keyboard: Enter puts a mark in the middle, the arrow keys move it (Shift: small steps).') });
@@ -92,7 +104,9 @@ registerAnswerForm('point', {
       layer.addEventListener('pointermove', move); layer.addEventListener('pointerup', up); layer.addEventListener('pointercancel', up);
     });
     draw();
-    const off = layerOver(host, layer);
-    return { sync(v) { now = v; draw(); }, off };
+    // (a drawing with no picture in it, only words and boxes; a prepared visual comes a moment later)
+    let found = true;
+    const off = layerOver(host, layer, ok => { ok ||= !!host.closest('.viz-visual') && !!window.__vizLoading; if (ok !== found) { found = ok; row(); } });
+    return { sync(v) { now = v; draw(); }, off, problem: () => (found ? '' : none()) };
   },
 });

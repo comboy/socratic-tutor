@@ -15,7 +15,7 @@ import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf, choiceText } from './choice.js';
 import { withoutForm } from './forms.js';
-import { answerForm, wireForms, loadForms, formDrafts, dropForm, formedAnswer, echoForm } from './answer.js';   // the other ways to answer
+import { answerForm, wireForms, loadForms, formDrafts, dropForm, formedAnswer, echoForm, formReady, keepFormFocus } from './answer.js';   // the other ways to answer
 import './answer-math.js';
 import './answer-point.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
@@ -255,7 +255,10 @@ const pickable = qid => !RO && boxQs().some(q => q.id === qid) && !app.d.withdra
 // (a question whose answer is made in its message, picked or in another form: the box says it in one line)
 const madeAbove = q => !!choiceOf(q.text) || !!answerForm(q);
 const FORM_ON = { live: qid => pickable(qid), sent: qid => { const a = choiceAnswer(qid); return a?.form ? a : null; }, question: qid => app.d.byId.get(qid),
-  changed(qid) { if (!pickable(qid)) return; if (curPending()?.id !== qid) pickQuestion(qid, false); else drawComposer(true); }, send: qid => sendChoice(qid) };
+  // (the box goes to another question only by the learner's own act: a form that finished loading took it
+  // there after a reload, with the words written for the question it was on)
+  changed(qid, { later = false } = {}) { if (!pickable(qid)) return; if (curPending()?.id !== qid) pickQuestion(qid, false); else if (!later) drawComposer(true); },
+  redraw(qid) { if (curPending()?.id === qid) drawComposer(true); }, send: qid => sendChoice(qid) };
 const unpick = qid => { dropForm(qid); picks.delete(qid); idks.delete(qid); unsures.delete(qid); };
 // (a phone: a press on Send and its neighbours leaves the focus in the answer box, as the box's
 // Send does, so the keyboard doesn't drop and move the button away between the press and the click)
@@ -364,6 +367,7 @@ function pickedAnswer(qid) {
 async function sendChoice(qid) {
   const ta = composer?.querySelector('textarea#answerBox');
   if (ta?._c && curPending()?.id === qid) { await ta._c.send(); return; }
+  await formReady(app.d.byId.get(qid));
   const p = pickedAnswer(qid);
   if (!p) return;
   if (await doSend('answer', p.text, { replyTo: qid, ...p.extra }, null, 'choice')) { unpick(qid); choicesChanged(); }
@@ -1210,8 +1214,9 @@ function isWriting() { const a = document.activeElement; return !!a && a.tagName
 function redrawEntry(id) {
   const n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`), e = app.d.byId.get(id);
   if (!n || !e) return null;
-  const fresh = messageNode(e);
+  const refocus = keepFormFocus(n), fresh = messageNode(e);
   n.replaceWith(fresh);
+  refocus(fresh);
   return fresh;
 }
 // the tutor tagged (or untagged) entries as app talk: dim and fold them, except one the learner is
@@ -1453,6 +1458,7 @@ function pinAnswer(text, pend) {
   const t = curTrack();
   if (mode !== 'answer') return;   // (with one thread the pin only keeps a draft on a question withdrawn meanwhile: curPending)
   const p = pinOf(t);
+  if (text.trim() && store.get(wordsKey(), null) !== (pend?.id || '')) store.set(wordsKey(), pend?.id || '');
   // (one conversation: a reply begun with no question open remembers its thread; emptied, the box
   // keeps showing the question it showed)
   if (text.trim()) { if (!p || p.id !== (pend?.id || '')) store.set(pickKey(t), { id: pend?.id || '', auto: true, ...(merged() && !pend ? { track: t } : {}) }); }
@@ -1460,6 +1466,9 @@ function pinAnswer(text, pend) {
 }
 const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
 const draftKey = (m, t = curTrack()) => rawDraftKey(m, merged() ? null : t);
+// The question the words in the box were written for. The text stays when the box goes to another
+// question, so an equation or a mark made there would take those words along as its own (sendIt asks).
+const wordsKey = () => `wordsfor:${draftKey('answer')}`;
 export function openComposer(m, focus = true) {
   if (RO) return;
   // (one box: q, or the corner's Ask, begins a "?" line in it)
@@ -1638,7 +1647,7 @@ function drawComposer(keepFocus) {
     // (an upload still going: the box waits read-only, and the text is read once it is done, so
     // nothing typed meanwhile is sent half or wiped by the send)
     ta.readOnly = true;
-    try { await att.ready(); } finally { ta.readOnly = sending === key; }
+    try { await att.ready(); if (mode === 'answer' && pend) await formReady(pend); } finally { ta.readOnly = sending === key; }
     if (sending) return;
     let text = ta.value.trim();
     const files = att.list(), withFiles = files.length ? { files } : {};
@@ -1651,7 +1660,14 @@ function drawComposer(keepFocus) {
       // (no pick and only "?" lines: a question of theirs, sent as one and leaving the question open anyway)
       const sp = splitToTutor(text), words = p ? !!(sp.answer || sp.asks.length) : !!sp.answer;
       if (words && !how && pend && !wd && pickable(pend.id) && choiceOf(pend.text)) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
+      const wrote = store.get(wordsKey(), null);
+      if (words && !how && p?.form && !wd && wrote && wrote !== pend.id) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
       choiceAsking = null;
+      // the equation or mark alone: the words stay, and the box goes back to the question they are for
+      if (how === 'alone') {
+        if (await doSend('answer', p.text, { replyTo: pend.id, ...p.extra }, null, 'choice')) { unpick(pend.id); choicesChanged(); if (boxQs().some(q => q.id === wrote)) pickQuestion(wrote, false); }
+        return;
+      }
       // a remark: sent as a question of theirs, the question stays open (and the pick, not sent, stays)
       if (how === 'remark') { await doSend('ask', text, withFiles, ta, key); return; }
       if (p) { if (await doSend('answer', text ? `${p.text}\n\n${text}` : p.text, { replyTo: pend.id, ...p.extra, ...withFiles }, ta, key)) { unpick(pend.id); choicesChanged(); } return; }
@@ -1686,7 +1702,11 @@ function drawComposer(keepFocus) {
   const asking = mode === 'answer' && pend && choiceAsking?.key === key && choiceAsking.q === pend.id && choiceAsking.text === ta.value.trim() ? choiceAsking : null;
   if (!asking) choiceAsking = null;
   const askPick = asking && pickedAnswer(pend.id);   // (its buttons keep the keyboard up on a phone: keepKeys)
-  const askRow = asking ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Answer or remark?') },
+  const askRow = askPick?.form ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Send these words with it?') },
+    h('div', { class: 'ca-text' }, h('b', { text: t('Send these words with your answer above?') }), h('span', { text: ' ' + t('You wrote them for another question.') })),
+    h('div', { class: 'ca-btns' },
+      h('button', { type: 'button', class: 'btn ca-alone', onclick: () => sendIt('alone'), ...keepKeys }, t('Only the answer above')),
+      h('button', { type: 'button', class: 'btn ca-answer', onclick: () => sendIt('answer'), ...keepKeys }, t('Send both')))) : asking ? h('div', { class: 'choice-ask', role: 'group', 'aria-label': t('Answer or remark?') },
     h('div', { class: 'ca-text' }, askPick
       ? h('b', { text: askPick.extra.idk ? t('Send “I don’t know” with these words?') : t('Send {pick} with these words as your why?', { pick: askPick.label }) })
       : h('b', { text: t('Are these words your answer to “{q}”?', { q: choiceStem(pend, 70) }) }),

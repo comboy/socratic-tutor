@@ -40,16 +40,25 @@ export function formOf(md) {
 // the question without its form line (where its words are shown on their own)
 export const withoutForm = src => String(src || '').split('\n').filter(l => !FORM_LINE.test(l)).join('\n');
 
-// What the learner points at: the last picture or drawing in the question above its form line,
-// else the last one of the whole message -> its markdown, or null
-const PICTURE = /^ {0,3}(`{3,}|~{3,})[ \t]*viz[ \t]+[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$|!\[[^\]\n]*\]\((?:media|visual|https?):[^)\s]*\)/gm;
-const last = src => (String(src || '').match(PICTURE) || []).at(-1) || null;
+// What the learner points at: the last picture or drawing above the form line, in the question, else
+// in the message before it -> its markdown, or null. The browser puts the layer on the same one
+// (answer-point.js hostFor); one below the line is neither, so `post` refuses it.
+// (code is matched too, and left out: a picture written in an example is not one)
+const PICTURE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$|`[^`\n]+`|!\[[^\]\n]*\]\((?:media|visual|https?):[^)\s]*(?:[ \t]+"[^"\n]*")?\)/gm;
+const last = src => (String(src || '').match(PICTURE) || []).filter(m => m[0] === '!' || /^ {0,3}(?:`{3,}|~{3,})[ \t]*viz[ \t]/.test(m)).at(-1) || null;
 export function pointTarget(md) {
   const b = block(md);
   if (b == null) return null;
   const L = b.split('\n'), at = L.findIndex(l => FORM_LINE.test(l));
-  return last(L.slice(0, at < 0 ? L.length : at).join('\n')) || last(md);
+  return last(L.slice(0, at < 0 ? L.length : at).join('\n')) || last(String(md).slice(0, String(md).search(/^:::question/m)));
 }
+// the picture itself, whatever its caption or the size it is shown at: a mark stays right while this is the same
+export const pictureOf = target => {
+  const m = /^!\[[^\]\n]*\]\(([^)\s]*)/.exec(target || '');
+  if (!m) return target || null;
+  const [file, q = ''] = m[1].split(/\?(.*)/s), rest = q.split('&').filter(kv => kv && !/^w=/.test(kv)).join('&');
+  return file + (rest ? '?' + rest : '');
+};
 
 const num = v => typeof v === 'number' && Number.isFinite(v);
 const unit = v => num(v) && v >= 0 && v <= 1;
@@ -129,9 +138,13 @@ export const FORMS = {
 // forms there are (this file's and the components'). hasChoice: its question has options too.
 export function formProblems(md, key, forms = FORMS, hasChoice = false) {
   const b = block(md), inQ = b == null ? [] : lines(b), all = lines(md);
+  // a line meant as one that isn't would be read by the learner as text
+  const near = !all.length && b != null && noFences(b).replace(/`[^`\n]+`/g, '').match(/[^\n]*\[\s*answer\s*:[^\n]*/i);
+  if (near) return [`"${near[0].trim().slice(0, 80)}" is not read as an answer form, so the learner would see it as text: it is a line of its own, in small letters, like [answer: point]`];
   if (!all.length) return key ? ['--key was given as JSON, the key of an answer form, and this :::question has no [answer: …] line'] : [];
+  if (all.length > inQ.length && b != null && /^:::[ \t]*[a-z]/m.test(b)) return ['the question ends at the first ::: line, and that one closes a block inside it, so the [answer: …] line is outside: put the inner block before the question'];
   if (all.length > inQ.length) return ['the [answer: …] line belongs inside the :::question block, after what it is about'];
-  const out = [], { type } = formOf(md), F = forms[type];
+  const out = [], { type } = formOf(md), F = Object.hasOwn(forms, type) ? forms[type] : null;
   if (inQ.length > 1) out.push('one [answer: …] line per question');
   if (!F) return [...out, `there is no answer form "${type}" (there are: ${Object.keys(forms).join(', ')})`];
   if (hasChoice) out.push(`its question has options and [answer: ${type}]: ask for one or the other`);
@@ -143,7 +156,7 @@ export function formProblems(md, key, forms = FORMS, hasChoice = false) {
 // A form's value as a browser sent it with an answer to this question -> { form, read } or null
 // (then the answer is kept as its text alone). read: for the tutor only.
 export function formAnswer(q, sent, forms = FORMS) {
-  const f = q && formOf(q.text), F = f && forms[f.type];
+  const f = q && formOf(q.text), F = f && Object.hasOwn(forms, f.type) ? forms[f.type] : null;
   if (!F || !sent || sent.type !== f.type || sent.value == null) return null;
   if (JSON.stringify(sent.value).length > VALUE_MAX) return null;
   const value = F.clean ? F.clean(sent.value) : sent.value;

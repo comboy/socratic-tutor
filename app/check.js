@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
-const { passageOf, hasPassage, mathSpans, keyedCe } = require('../web/js/markup.js');
+const { passageOf, hasPassage, mathSpans, keyedCe, trustTex } = require('../web/js/markup.js');
 
 const LINK = /\]\((msg|term|skill|map|wiki):([^)\n]+)\)/g;
 const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|questions|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
@@ -97,8 +97,10 @@ function mathProblems(text) {
   }
   const out = [];
   for (const { tex, display } of spans) {
-    try { KATEX.renderToString(keyedCe(tex), { displayMode: display, throwOnError: true, strict: false, trust: true, macros: { '\\k': '\\htmlData{k=#1}{#2}' } }); }
-    catch (e) { out.push({ tex, why: String(e.message || e).replace(/^KaTeX parse error: /, '').normalize('NFD').replace(/\u0332/g, '') }); }
+    let refused = null;   // (a command the page doesn't let through: no error, but drawn as its source in red)
+    try { KATEX.renderToString(keyedCe(tex), { displayMode: display, throwOnError: true, strict: false, trust: ctx => trustTex(ctx) || (refused = ctx.command, false), macros: { '\\k': '\\htmlData{k=#1}{#2}' } }); }
+    catch (e) { out.push({ tex, why: String(e.message || e).replace(/^KaTeX parse error: /, '').normalize('NFD').replace(/\u0332/g, '') }); continue; }
+    if (refused) out.push({ tex, why: `${refused} is not drawn here (a link is written in the text: [words](https://…))` });
   }
   return out;
 }

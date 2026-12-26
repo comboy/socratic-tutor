@@ -117,8 +117,9 @@ line of its own at the end of the block. The box below stays, and words alone an
     :::
 
 - `[answer: point]`: a click (a tap, or the arrow keys) on the last picture or drawing above the line, in
-  the question or else in the message: `![…](media:…)`, `![…](visual:…)`, any `viz` block (not
-  `body:`, whose picture is on a page of its own). Name the places with `--key`, as JSON or `@file.json`:
+  the question or else in the message before it: `![…](media:…)`, `![…](visual:…)`, any `viz` block (not
+  `body:`, whose picture is on a page of its own, nor `mol:`). A correction that puts another picture
+  file there drops the regions: give the new ones with it. Name the places with `--key`, as JSON or `@file.json`:
   `[{"name": "nucleus", "x": 0.23, "y": 0.27, "w": 0.24, "h": 0.36}, {"name": "membrane", "points":
   [[0.1, 0.2], …]}]`, in fractions of the picture as shown, from its top left (with a `crop`, of the
   cropped part). `wait` then says which one the mark is in, or the nearest and how far off; without a

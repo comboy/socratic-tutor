@@ -6,7 +6,7 @@
 // Why not a structured editor (MathLive): docs/subject-tools.md.
 /* global katex */
 import { h, isSendKey } from './util.js';
-import { t, SEND_KEY } from './i18n.js';
+import { t, SEND_KEY, LOCALE } from './i18n.js';
 import { renderMath, esc } from './md.js';
 import { registerAnswerForm } from './answer.js';
 
@@ -17,7 +17,21 @@ const load = () => (loading ||= import('../vendor/asciimath2tex/asciimath2tex.js
 // Δv/Δt (it takes one letter each side of the stroke), n!/k!
 const SIGNS = { '√': 'sqrt ', '×': ' xx ', '÷': '-:', '·': '*', '−': '-', '–': '-', '≤': '<=', '≥': '>=', '≠': '!=', '±': '+-', '→': '->', '⇒': '=>', '∞': 'oo', '∫': 'int ', '∑': 'sum ', '²': '^2', '³': '^3', '°': '^circ', '≈': '~~',
   α: 'alpha ', β: 'beta ', γ: 'gamma ', δ: 'delta ', ε: 'epsilon ', θ: 'theta ', λ: 'lambda ', μ: 'mu ', π: 'pi ', ρ: 'rho ', σ: 'sigma ', τ: 'tau ', φ: 'phi ', ω: 'omega ', Δ: 'Delta ', Σ: 'Sigma ', Ω: 'Omega ' };
+// 3,5 where the comma is the decimal sign (Polish): one number, or 3,5/2 would be 3 and five halves. Written with
+// a dot for the parser, which keeps a number whole, and with its comma again in what comes out.
+const COMMA = /,/.test((1.5).toLocaleString(LOCALE));
+export function decimals(s, parse, comma = COMMA) {
+  if (!comma) return parse(s);
+  const nums = [];
+  s = s.replace(/\d+[.,]\d+/g, n => { nums.push(n.includes(',')); return n.replace(',', '.'); });
+  const out = parse(s), found = String(out).match(/\d+\.\d+/g) || [];
+  if (typeof out !== 'string' || found.length !== nums.length) return out;
+  let i = 0;
+  return out.replace(/\d+\.\d+/g, n => (nums[i++] ? n.replace('.', '{,}') : n));
+}
 function plainly(s) {
+  // 5!=120 is a factorial, x!=3 is "not equal"
+  s = s.replace(/(\d)!=/g, '$1! =');
   s = s.replace(/[^\x00-\x7f]/g, c => SIGNS[c] ?? c);
   const D = '((?:Delta|delta) ?[A-Za-z](?:_\\w)?)';
   return s.replace(new RegExp(D + '\\s*/', 'g'), '($1)/').replace(new RegExp('/\\s*' + D, 'g'), '/($1)').replace(/([A-Za-z0-9]+)!\s*\//g, '($1!)/');
@@ -27,7 +41,8 @@ export function texOf(line) {
   const s = String(line).replace(/\$/g, '').trim();
   if (!s) return null;
   let tex;
-  try { tex = s.includes('\\') ? s : parser && parser.parse(plainly(s)); katex.renderToString(tex, { strict: false }); } catch { return null; }
+  // (a bare % would hide the rest of the line: LaTeX's comment)
+  try { tex = s.includes('\\') ? decimals(s, x => x).replace(/\\[\s\S]|%/g, m => (m === '%' ? '\\%' : m)) : parser && decimals(s, x => parser.parse(plainly(x))); katex.renderToString(tex, { strict: false }); } catch { return null; }
   return tex || null;
 }
 const eqs = v => String(v || '').split('\n').filter(l => l.trim());
@@ -56,6 +71,8 @@ function insert(ta, plain, latex) {
 
 registerAnswerForm('math', {
   text: asText,
+  // (sent before the parser is here, a plain x^2/3 would arrive, and stay, as code)
+  ready: v => (parser || eqs(v).every(l => l.includes('\\')) ? null : load()),
   hint: v => (v == null ? t('Type it plainly: x^2/3, sqrt(x+1), alpha >= 2 pi. LaTeX works too.') : ''),
   mount(el, { live, value, change, send, redraw }) {
     if (!live) return null;   // (sent: the equation stands in their message, drawn)
@@ -73,7 +90,7 @@ registerAnswerForm('math', {
     el.append(show, ta, h('div', { class: 'am-keys', role: 'group', 'aria-label': t('Put in a sign') }, ...KEYS().map(([tex, plain, latex, name]) =>
       h('button', { type: 'button', class: 'btn am-key', title: name, 'aria-label': name, html: renderMath(tex, false), onmousedown: ev => ev.preventDefault(), onclick: () => insert(ta, plain, latex) }))));
     draw();
-    if (!parser) load().then(() => { if (el.isConnected || ta.value) { draw(); if (ta.value.trim()) redraw(); } });
+    if (!parser) load().then(() => { if (!ta.isConnected) return; draw(); if (ta.value.trim()) redraw(); });
     return { sync(v) { if (document.activeElement !== ta || !v) { ta.value = v || ''; draw(); } } };
   },
 });

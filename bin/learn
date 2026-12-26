@@ -1336,7 +1336,7 @@ function heldNote(topic, saved) {
 function refuseMath(text, f) {
   const bad = require('../app/check').mathProblems(text);
   for (const p of bad) console.error(`error: formula ${p.tex.length > 120 ? p.tex.slice(0, 119) + '…' : p.tex}: ${p.why}`);
-  if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; a dollar sign that is money: write \\$).');
+  if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; dollar signs that are money: write each as \\$).');
 }
 function postNudges(topic, text, msg, question) {
   const C = require('../app/check'), out = [], id = msg?.id || '<id>';
@@ -1476,14 +1476,19 @@ async function postCorrection(f, key = null, formRaw = null) {
   { const why = S.rubricIn(S.readJournal(topic), `${text}\n\n${f.note}`, { extra: [f.expect, question ? target.expect : null] }); if (why) die(why); }
   // a choice question: its options and its key (the new one, or the one it was posted with) still agree
   if (key && !question) die('not posted: --key is the key of a choice question, and the corrected text has no :::question block');
+  if (formRaw && !question) die('not posted: --key is the key of a question, and the corrected text has no :::question block');
   const formKey = target.meta ? null : checkForm(text, formRaw, die);
+  // another picture file: the old regions name places on a picture that is gone
+  const oldPic = S.FORMS.pictureOf(S.FORMS.pointTarget(target.text)), newPic = S.FORMS.pictureOf(S.FORMS.pointTarget(text)), file = p => (/^[a-z]+:[^\n]*$/.test(p || '') ? p.split('?')[0] : null);
+  const dropKey = !!target.formKey && !formKey && !!file(oldPic) && !!file(newPic) && file(oldPic) !== file(newPic);
   if (question) {
-    const probs = S.CHOICE.choiceProblems(text, key || target.answerKey || null).filter(p => !/more than one option list/.test(p));
-    if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && target.answerKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
-    for (const w of S.CHOICE.choiceTells(text, key || target.answerKey || null)) console.error('warning: ' + w);
+    const oldKey = S.FORMS.formOf(text) ? null : target.answerKey;   // (its options replaced by an answer form: their key goes with them)
+    const probs = S.CHOICE.choiceProblems(text, key || oldKey || null).filter(p => !/more than one option list/.test(p));
+    if (probs.length) die(`not posted: the choice question: ${probs.join('; ')}${!key && oldKey ? ` (the key ${id} was posted with is ${target.answerKey.join(',')}: give the new one with --key)` : ''}.`);
+    for (const w of S.CHOICE.choiceTells(text, key || oldKey || null)) console.error('warning: ' + w);
     // options reworded or reordered, the key kept: its letters may now name other words, and the
     // app would grade picks by them without a word (review of 2026-12-07). Say what they point at.
-    if (!key && target.answerKey?.length) {
+    if (!key && oldKey?.length) {
       const words = t => (S.CHOICE.choiceOf(t)?.options || []).map(o => o.text);
       const was = words(target.text), now = words(text);
       if (was.join('\n') !== now.join('\n')) {
@@ -1496,8 +1501,9 @@ async function postCorrection(f, key = null, formRaw = null) {
   // not on the learner's screen yet (a review question held in the queue, a held reply): corrected
   // without a word, since they never read what it replaces (#214; journal.js applyCorrections)
   const unseen = S.queueState(S.readJournal(topic)).hidden.has(id);
-  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(formKey ? { formKey } : {}), ...(unseen ? { unseen: true } : {}) };
-  if (target.formKey && !formKey && question && S.FORMS.pointTarget(text) !== S.FORMS.pointTarget(target.text)) console.error(`note: the picture to point at changed and ${id} keeps its regions (${keyText(target)}): if they moved, correct again with --key.`);
+  const entry = { role: 'tutor', kind: 'correction', target: id, newText: text, note: String(f.note).trim(), question, ...(f.expect && question ? { expect: f.expect } : {}), ...(key && question ? { answerKey: key } : {}), ...(formKey ? { formKey } : dropKey ? { formKey: null } : {}), ...(unseen ? { unseen: true } : {}) };
+  if (dropKey && S.FORMS.formOf(text)) console.error(`note: the picture to point at is another one, so the regions of ${id} are dropped: their answer arrives as coordinates only. Name the new ones: correct again with --key.`);
+  else if (target.formKey && !formKey && S.FORMS.formOf(text)?.type === S.FORMS.formOf(target.text)?.type && S.FORMS.pointTarget(text) !== S.FORMS.pointTarget(target.text)) console.error(`note: the picture to point at changed and ${id} keeps its regions (${keyText(target)}): if they moved, correct again with --key.`);
   const [saved] = await viaServer('POST', '/api/append', { topic, entries: [entry] }, () => S.appendJournal(topic, [entry]));
   if (unseen) console.log(`corrected ${id} in place (${saved.id}) before the learner saw it (held, not on their screen yet): they will see only the new version, with no "corrected" mark; your note stays in the journal. \`bin/learn show ${id} --previous\` prints the earlier text.`);
   else console.log(`corrected ${id} in place (${saved.id}): the learner sees the new version where the message stands, marked "corrected: ${entry.note}", with the earlier version one click away. \`bin/learn show ${id} --previous\` prints the earlier text.`);

@@ -7,6 +7,13 @@ export default {
   'Answer in the question above, or in words here.': 'Odpowiedz w pytaniu powyżej albo słowami tutaj.',
   'Answer above, or in words here': 'Odpowiedz powyżej albo słowami tutaj',
 
+  'Send these words with it?': 'Wysłać te słowa razem z odpowiedzią?',
+  'Send these words with your answer above?': 'Wysłać te słowa razem z odpowiedzią powyżej?',
+  'You wrote them for another question.': 'Powstały przy innym pytaniu.',
+  'Only the answer above': 'Tylko odpowiedź powyżej',
+  'Send both': 'Wyślij jedno i drugie',
+  'This picture can’t be marked: answer in words in the box below.': 'Na tym rysunku nie da się postawić znacznika: odpowiedz słowami w polu poniżej.',
+
   'Fraction': 'Ułamek',
   'Power': 'Potęga',
   'Index, below the line': 'Indeks dolny',
