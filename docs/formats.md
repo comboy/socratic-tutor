@@ -593,6 +593,8 @@ structured things live elsewhere (pending question + rubric in the journal, revi
 notes.json, focus and levels in topic.json). It goes stale quietly, because notes change every
 lesson and this file only when someone rewrites it: `check` warns, and `resume` flags under "Resume
 here", when it names a note id that's already closed (a mention that says so, "n9 closed", is fine).
+`resume` and the hand-over steps also say, in one line, when it calls a question open that has been
+answered ("Open question 12-25.42"), and when `log.md` has no entry for 20 or more learner messages.
 Rewrite the stale lines then; the next tutor reads this section first. `log.md` is the session history:
 `bin/learn log "…"` appends a bullet under today's date. Both are on the learner's Notebook ("Tutor's
 notes"): name an open question by its id, never its rubric or the answer it expects (the server

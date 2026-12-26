@@ -5425,6 +5425,49 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('the hand-over files behind the lesson (#298): resume and the hand-over steps say in one line which question "Resume here" calls open though it was answered, and that log.md has no entry for a long stretch; nothing when they are current', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-behind-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: 'behind-session', LEARN_HANDOFF_MESSAGES: '1' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}), G = require(${JSON.stringify(path.join(CODE, 'app', 'signals.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const append = es => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', ${JSON.stringify(es)})))`));
+    const progress = text => fs.writeFileSync(path.join(copy, 'topics/cells/progress.md'), `# Cells\n\n## Resume here (read first)\n\n${text}\n`);
+    const line = () => { const r = run(['resume', 'cells']); assert(r.status === 0, r.stderr); return (r.stdout.match(/^⚠ Behind the lesson: .*$/m) || [''])[0]; };
+    try {
+      const q = (n, track) => ({ id: `2026-01-02.${n}`, role: 'tutor', kind: 'message', track, question: true, text: ':::question\nWhich one?\n:::' });
+      const a = (n, to, track) => ({ id: `2026-01-02.${n}`, role: 'user', kind: 'answer', track, replyTo: `2026-01-02.${to}`, text: 'that one' });
+      const J = path.join(copy, 'topics/cells/journal'); fs.mkdirSync(J);
+      const write = es => fs.writeFileSync(path.join(J, '2026-01-02.jsonl'), es.map((e, i) => JSON.stringify({ ts: new Date(Date.parse('2026-01-02T10:00:00Z') + i * 60e3).toISOString(), ...e })).join('\n') + '\n');
+      const es = [{ id: '2026-01-02.1', role: 'tutor', kind: 'tracks', open: true, titles: { a: 'x', b: 'y' } }, q(2, 'a'), q(3, 'b'), a(4, 2, 'a'), q(5, 'a')];
+      write(es);
+      progress('**Open questions:** a: 02.2 (the gate). b: 02.3.\n\nTaught in 2026-01-02.2, the gates open slowly.');
+      assert(/calls 2026-01-02\.2 open, answered in 2026-01-02\.4\.$/.test(line()), 'the first of two: ' + line());
+      progress('- **Thread A:** Open question `2026-01-02.2` (the gate).');
+      assert(/calls 2026-01-02\.2 open/.test(line()), 'by its full id: ' + line());
+      for (const ok of ['Open in a: 02.5. b: 02.3.', 'The gates open slowly; taught in 2026-01-02.2.', 'Open question 02.2: answered since (02.4), graded right.', 'Skill 1.1 opened 02.2.']) { progress(ok); assert(!line(), ok + ' -> ' + line()); }
+      // the log: twenty messages after its last entry, on later days
+      write([...es, ...Array.from({ length: 19 }, (_, i) => a(6 + i, 5, 'a'))]);
+      const log = path.join(copy, 'topics/cells/log.md');
+      fs.writeFileSync(log, '# Cells: session log\n\n### 2026-01-01\n- began\n');
+      assert(/log\.md has no entry since 2026-01-01, with 20 learner messages after it/.test(line()), line());
+      fs.writeFileSync(log, '# Cells: session log\n');
+      progress('**Open question 02.2**');
+      assert(/calls 2026-01-02\.2 open, .*log\.md has no entry yet, with 20 learner messages/.test(line()), 'both in one line: ' + line());
+      // the tutor about to hand over is told the same, in the step that rewrites the file
+      fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+      const steps = () => {
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'behind-session', topic: 'cells', kind: 'fresh', startedAt: '2026-01-01T00:00:00.000Z', launcherPid: 0 }));
+        node(`S.ensureDir(S.INBOX); S.enqueue(S.appendJournal('cells', [{ role: 'user', kind: 'ask', track: 'a', text: 'one more thing' }])[0])`);
+        const o = run(['wait']); assert(/── HANDOFF ──/.test(o.stdout), o.stdout + o.stderr); return o.stdout;
+      };
+      assert(/^ {5}Now: "Resume here" calls 2026-01-02\.2 open, answered in .*log\.md has no entry yet/m.test(steps()), 'the hand-over steps');
+      assert(run(['log', 'cells', 'the gates']).status === 0); progress('Open in b: 02.3.');
+      assert(!line() && !/^ {5}Now:/m.test(steps()), 'current again: nothing said');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('signals: a learner line reads like a miss when something did not land, not when they think aloud before a right answer, wonder, speak of others, or quote the tutor', async () => {
     const { missLine } = (await import(path.join(CODE, 'app/signals.js'))).default;
     const m = (text, o = {}, e = {}) => missLine({ text, ...e }, o);
