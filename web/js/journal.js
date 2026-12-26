@@ -1,5 +1,7 @@
 // Journal helpers shared by the UI (util.js) and the CLI/server (app/store.js, via require). No DOM.
 
+import { formOf } from './forms.js';
+
 // App talk ("About the app"): kept in the journal, but out of the learning record (wiki, session
 // pages, stats, `msgs`, `resume`). An entry is meta when
 //  - it says so: "meta": true (the learner's "About the app" message, kind "meta", or a tutor
@@ -212,8 +214,12 @@ export function applyCorrections(J) {
     t.text = c.newText;
     if (typeof c.question === 'boolean') t.question = c.question;
     if (c.expect) t.expect = c.expect;
-    if (Array.isArray(c.answerKey)) t.answerKey = c.answerKey;   // (a choice question's key, post --corrects --key)
-    if (c.formKey) t.formKey = c.formKey;   // (an answer form's: forms.js)
+    if (Array.isArray(c.answerKey)) { t.answerKey = c.answerKey; delete t.formKey; }   // (a choice question's key, post --corrects --key)
+    // (an answer form's: forms.js. It goes with its form: kept on a question corrected into another
+    // kind, the old regions stood in front of the new key in all the tutor reads. null: another picture)
+    if (c.formKey) { t.formKey = c.formKey; delete t.answerKey; }
+    else if (formOf(c.newText)) delete t.answerKey;
+    if (!c.formKey && t.formKey && (c.formKey === null || formOf(c.newText)?.type !== formOf(t.versions.at(-1).text)?.type)) delete t.formKey;
     if (c.unseen) t.fixed = [...(t.fixed || []), c.id];
     else t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
   }
