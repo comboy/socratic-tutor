@@ -6554,9 +6554,12 @@ async function main() {
   });
   await test('bookkeeping never moves the conversation: grade, level, note, term at the bottom; growth, folds and new lines above and below', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 1200);
-    const place = id => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), top = sc.getBoundingClientRect().top;
+    // (what is held is the text being read: the paragraph at the top edge, when its message began above it. The
+    // message's own top may move by a pixel or two when something in it, out of sight, is drawn again.)
+    const place = (id, k = null) => page.eval(`(() => { const sc = document.querySelector('#threadScroll'), top = sc.getBoundingClientRect().top;
       const n = ${id ? `document.getElementById(${JSON.stringify(id)})` : `[...document.querySelectorAll('#thread > [id]')].find(n => n.getBoundingClientRect().bottom > top + 1)`};
-      return n && { id: n.id, off: Math.round(n.getBoundingClientRect().top - top), st: Math.round(sc.scrollTop), gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight) }; })()`);
+      const parts = [...n?.querySelectorAll(':scope > .msg-body > *') || []], k = ${k} ?? (n && n.getBoundingClientRect().top < top ? parts.findIndex(p => p.getBoundingClientRect().bottom > top) : -1);
+      return n && { id: n.id, k, off: Math.round((parts[k] || n).getBoundingClientRect().top - top), msgTop: Math.round(n.getBoundingClientRect().top - top), st: Math.round(sc.scrollTop), gap: Math.round(sc.scrollHeight - sc.scrollTop - sc.clientHeight) }; })()`);
     const same = (a, b, what) => assert(b && Math.abs(b.off - a.off) <= 1, `${what} moved the text: ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
     // 1. at the bottom, where a reply was just read: the tutor's bookkeeping lands below, nothing moves
     await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.scrollTop = sc.scrollHeight; })()`);
@@ -6572,7 +6575,7 @@ async function main() {
     execFileSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--grade', 'partial', '--grade-of', lastAnswer, '--note', 'scroll test'], { env: ENV, encoding: 'utf8' });
     await page.waitFor(`[...document.querySelectorAll('#thread .sysline')].some(x => /scroll test/.test(x.textContent))`);
     await sleep(1200);   // the topic-file broadcasts arrive and settle
-    const b = await place(a.id);
+    const b = await place(a.id, a.k);
     same(a, b, 'bookkeeping at the bottom');
     assert(Math.abs(b.st - a.st) <= 1 && b.gap > 10, `scrolled to the new line: ${JSON.stringify(a)} → ${JSON.stringify(b)}`);
     assert(await page.eval(`window.__probe.isConnected`), 'the conversation was redrawn instead of updated in place');
@@ -6585,27 +6588,27 @@ async function main() {
       const b = [...document.querySelectorAll('#thread .msg-body')].filter(x => x.getBoundingClientRect().bottom < top - 10).at(-1);
       b.append(Object.assign(document.createElement('div'), { className: 'grow-probe', style: 'height: 300px' })); })()`);
     await sleep(300);
-    const d = await place(c.id);
+    const d = await place(c.id, c.k);
     same(c, d, 'content growing above');
     assert(d.st >= c.st + 295, 'scrollTop did not follow the growth: ' + JSON.stringify([c, d]));
     await page.eval(`document.querySelector('.grow-probe').remove()`);
     await sleep(300);
-    same(c, await place(c.id), 'content shrinking above');
+    same(c, await place(c.id, c.k), 'content shrinking above');
     const above = await page.eval(`(() => { const top = document.querySelector('#threadScroll').getBoundingClientRect().top;
       return [...document.querySelectorAll('#thread .msg-tutor')].filter(m => m.getBoundingClientRect().bottom < top - 10).at(-1).dataset.id; })()`);
     learn('meta', 'demo', above);
     await page.waitFor(`document.querySelector('[id="m-${above}"].msg-meta.folded')`);
     await sleep(300);
-    same(c, await place(c.id), 'an entry above folding');
+    same(c, await place(c.id, c.k), 'an entry above folding');
     learn('meta', 'demo', above, '--off');
     await page.waitFor(`document.querySelector('[id="m-${above}"]:not(.msg-meta) .msg-body')`);
     await sleep(300);
-    same(c, await place(c.id), 'an entry above unfolding');
+    same(c, await place(c.id, c.k), 'an entry above unfolding');
     // 3. a level change below the window: no move, no pill
     learn('level', 'demo', '4.2', '1', 'scroll test again');
     await page.waitFor(`[...document.querySelectorAll('#thread .sysline')].some(x => /scroll test again/.test(x.textContent))`);
     await sleep(800);
-    same(c, await place(c.id), 'a level change below');
+    same(c, await place(c.id, c.k), 'a level change below');
     assert(!await page.eval(`document.querySelector('.newpill')`), 'a level change showed the "New message" pill');
   });
   await test('bin/learn meta tags an old exchange (append-only): folded in the thread, out of msgs --skill, the skill and session pages, stats, resume; --off undoes it', async () => {
