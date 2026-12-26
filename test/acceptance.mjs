@@ -2611,6 +2611,11 @@ async function main() {
       [`Where?\n${PICTURE}\n[answer: point]`, '[{"name":"n","x":0.1', /--key is not JSON/],
       ['x?\n[answer: math]', '[{"name":"n"}]', /takes no --key/],
       ['Which?', '[{"name":"n"}]', /has no \[answer: …\] line/],
+      // a line that would be read as text, a form that is none, an inner block that ends the question
+      [`Where?\n${PICTURE}\n[Answer: point]`, null, /"\[Answer: point\]" is not read as an answer form/], [`Where?\n${PICTURE}\n- [answer: point]`, null, /is not read as an answer form/], [`Where?\n${PICTURE} [answer: point]`, null, /is not read as an answer form/],
+      [`Where?\n${PICTURE}\n[answer: constructor]`, null, /no answer form "constructor"/], [`Where?\n:::details More\nx\n:::\n${PICTURE}\n[answer: point]`, null, /put the inner block before the question/],
+      // a picture under the line, or in code, is not one to point at
+      [`Where?\n[answer: point]\n${PICTURE}`, null, /needs a picture or drawing to point at/], [`Where?\n[answer: point]\n:::\n\n${PICTURE}\n\n:::note\nx`, null, /needs a picture/], [`Where?\n\`${PICTURE}\`\n[answer: point]`, null, /needs a picture/],
     ]) { const r = formPost(`:::question\n${text}\n:::`, '--expect', 'e', ...(key ? ['--key', key] : [])); assert(r.status !== 0 && re.test(r.stderr), `${text} ${key}: ${r.stderr}${r.stdout}`); }
     assert(journal().length === before, 'a refused post wrote something');
     // a correction may bring new regions, or keep them; the picture changed under them is said
@@ -2620,6 +2625,16 @@ async function main() {
     assert(formPost(text.replace('Where?', 'Where is it?'), '--corrects', id, '--note', 'n', '--key', JSON.stringify(REGIONS.slice(0, 1))).status === 0 && now() === 'the nucleus zone', now());
     const moved = formPost(`:::question\nWhere?\n${PICTURE.replace('.png', '.png?w=300')}\n[answer: point]\n:::`, '--corrects', id, '--note', 'n');
     assert(moved.status === 0 && now() === 'the nucleus zone' && /the picture to point at changed and .* keeps its regions/.test(moved.stderr), moved.stderr);
+    // another picture file: the old regions go; corrected into a choice question: its key is the one said
+    assert(F.pointTarget(`![up](media:1.png "t")\n\n:::question\nx\n[answer: point]\n:::\n\n![down](media:2.png)`) === '![up](media:1.png "t")', 'the picture above, not the one below');
+    const entry = () => require(path.join(CODE, 'web/js/journal.js')).applyCorrections(journal()).find(x => x.id === id);
+    fs.copyFileSync(path.join(HOME, 'topics/demo/media/cell-drawing.png'), path.join(HOME, 'cell-two.png')); learn('image', 'demo', path.join(HOME, 'cell-two.png'), '--author', 'Tests', '--license', 'CC0');
+    const other = formPost(`:::question\nWhere?\n![B](media:cell-two.png)\n[answer: point]\n:::`, '--corrects', id, '--note', 'n');
+    assert(other.status === 0 && !entry().formKey && /regions of .* are dropped/.test(other.stderr), other.stderr);
+    assert(formPost(text, '--corrects', id, '--note', 'n', '--key', JSON.stringify(REGIONS)).status === 0 && entry().formKey, 'regions again');
+    const choice = formPost(':::question\nWhich?\n- [ ] one\n- [ ] two\n:::', '--corrects', id, '--note', 'n', '--key', 'b');
+    assert(choice.status === 0 && !entry().formKey && entry().answerKey.join() === 'b' && /the key is b\) two/.test(learn('pending', 'demo')), choice.stderr + learn('pending', 'demo'));
+    assert(formPost(text, '--corrects', id, '--note', 'n').status === 0 && !entry().answerKey, 'back to a form: the choice key goes');
     learn('question', 'withdraw', id, '--topic', 'demo', '--note', 'test');
   });
   await test('[answer: point]: a click marks the place, a reload keeps it, Send sends it; the tutor reads which region, the browser never gets the regions or that reading; shown on the picture and in the learner\'s message', async () => {
@@ -2634,7 +2649,7 @@ async function main() {
     assert(/rubric: regions: "the nucleus zone" \(x 0.23/.test(learn('pending', 'demo')), 'pending prints the regions for the tutor');
     // over the picture exactly, live, the box in one line without the picture; nothing to send yet
     await page.waitFor(`document.querySelector('${L}.pt-live') && document.querySelector('${M} .media-fig img').naturalWidth === 600`);
-    const over = await page.waitFor(`(() => { const a = document.querySelector('${L}').getBoundingClientRect(), b = document.querySelector('${M} .media-fig img').getBoundingClientRect(); return b.width > 200 && ['x', 'y', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1.5); })()`);
+    const over = await page.waitFor(`(() => { const a = document.querySelector('${L}').getBoundingClientRect(), i = document.querySelector('${M} .media-fig img'), r = i.getBoundingClientRect(), p = parseFloat(getComputedStyle(i).paddingLeft), b = { x: r.x + p, y: r.y + p, width: r.width - 2 * p, height: r.height - 2 * p }; return p > 0 && r.width > 200 && ['x', 'y', 'width', 'height'].every(k => Math.abs(a[k] - b[k]) < 1.5); })()`);
     assert(over && await page.eval(`document.querySelector('${M} .af-go .choice-send').disabled && !document.querySelector('#composer .box-q') && document.querySelector('#composer .box-q1').innerText.trim() === 'Click the part that holds the DNA.'`), 'the box: ' + await page.eval(`document.querySelector('#composer').innerText`));
     await clickAt(L, .35, .45);
     assert(await page.eval(`/35% from the left, 45% from the top/.test(document.querySelector('${M} .af-go').innerText) && document.querySelector('${L} .pt-pin') && /Send answer/.test(document.querySelector('#composer .send-btn').innerText) && !document.querySelector('.lightbox')`), 'marked');
@@ -2741,7 +2756,69 @@ async function main() {
       await formTap(`${M2} .af-go .choice-send`);
       const a2 = await until(() => journal().find(e => e.role === 'user' && e.replyTo === q2.id), 'the answer from the phone');
       assert(a2.text === '$$p = m v$$', a2.text);
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === a2.id), 'the reply', 30000);   // (else it lands in the next test's journal)
     } finally { await page.size(1400, 900); await sleep(300); }
+  });
+  await test('answer forms and the words in the box: a reload leaves the box on its question, words written for another question are asked about before they go along; a correction keeps the typing, and drops a mark made on another picture', async () => {
+    cellImage(); await tutorOnDemo();
+    const post = (text, ...a) => { const r = formPost(text, '--expect', 'e', ...a); assert(r.status === 0, r.stderr); return journal().at(-1).id; };
+    // two questions open: the lesson's, and a review question
+    learn('track', 'demo', 'open', 'one', 'two');
+    const A = post(':::question\nWhat is mass?\n:::', '--track', 'a'), B = post(':::question\nWrite a square.\n[answer: math]\n:::', '--track', 'b', '--now');
+    try {
+      await page.eval(`localStorage.removeItem('learn:threadsView')`);   // (both threads in one conversation, the default)
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      const I = `[id="m-${B}"] .am-in`, on = () => page.eval(`document.querySelector('.pending-q')?.dataset.id`), pick = id => page.eval(`document.querySelector('.q-pick[data-q="${id}"]').click()`);
+      await page.eval(`document.querySelector('.held-note .btn')?.click()`);
+      await page.waitFor(`document.querySelector('${I}') && document.querySelector('.q-pick[data-q="${A}"]')`);
+      await formTap(I); await page.type('x^2/2'); await sleep(100);
+      await pick(A); await sleep(500);
+      assert(await on() === A, 'the timer of the typing took the box back');
+      await page.click('#answerBox'); await page.type('words about mass'); await sleep(200);
+      await page.eval('location.reload()'); await sleep(800);
+      await page.waitFor(`document.querySelector('[id="m-${B}"] .am-show .mfrac')`, { timeout: 10000 }); await sleep(300);
+      assert(await on() === A && await page.eval(`document.querySelector('#answerBox').value`) === 'words about mass', 'after a reload the box is on ' + await on());
+      // now to the equation: its Send asks about the words, and sends it alone
+      await pick(B); await sleep(200);
+      const n = journal().length;
+      await formTap(`[id="m-${B}"] .af-go .choice-send`);
+      await page.waitFor(`document.querySelector('#composer .choice-ask .ca-alone')`);
+      assert(journal().length === n, 'sent without asking'); await page.shot('form-words');
+      await page.click('#composer .choice-ask .ca-alone');
+      const b = await until(() => journal().find(e => e.role === 'user' && e.replyTo === B), 'the equation');
+      assert(b.text === '$$\\frac{x^{2}}{2}$$', b.text);
+      await page.waitFor(`document.querySelector('#answerBox').value === 'words about mass' && document.querySelector('.pending-q')?.dataset.id === '${A}'`);
+      await until(() => fakeLog().find(l => l.event === 'replied' && l.id === b.id), 'the reply', 30000);
+      await page.eval(`(() => { const t = document.querySelector('#answerBox'); t.value = ''; t.dispatchEvent(new Event('input')); })()`);
+    } finally { for (const id of [A, B]) spawnSync(process.execPath, [BIN, 'question', 'withdraw', id, '--topic', 'demo', '--note', 'test'], { env: ENV }); learn('track', 'demo', 'close'); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); }
+    // a correction arrives while they type
+    await page.nav(`${BASE}/#/demo/learn`, 900);
+    const C = post(':::question\nWrite it.\n[answer: math]\n:::');
+    await page.waitFor(`document.querySelector('[id="m-${C}"] .am-in')`);
+    await formTap(`[id="m-${C}"] .am-in`); await page.type('a+b'); await page.eval(`document.activeElement.setSelectionRange(1, 1)`);
+    formPost(':::question\nWrite it here.\n[answer: math]\n:::', '--corrects', C, '--note', 'n');
+    await page.waitFor(`/Write it here/.test(document.querySelector('[id="m-${C}"]').innerText)`); await sleep(200);
+    await page.type('c');
+    assert(await page.eval(`document.activeElement.value`) === 'ac+b', 'the typing after a correction: ' + await page.eval(`document.activeElement.className + ' ' + document.querySelector('[id="m-${C}"] .am-in').value`));
+    learn('question', 'withdraw', C, '--topic', 'demo', '--note', 'test');
+    // a mark, and then another picture under it
+    const D = post(`${PICTURE}\n\n:::question\nWhere?\n[answer: point]\n:::\n\n![Below](media:cell-drawing.png?w=200)`), L = `[id="m-${D}"] .pt-live`;
+    await page.waitFor(`document.querySelector('${L}')`); await clickAt(L, .3, .4);
+    assert(await page.eval(`!!document.querySelector('${L} .pt-pin')`), 'marked');
+    formPost(`![A cell, larger](media:cell-drawing.png?w=500)\n\n:::question\nWhere?\n[answer: point]\n:::`, '--corrects', D, '--note', 'n');
+    await page.waitFor(`/A cell, larger/.test(document.querySelector('[id="m-${D}"]').innerText)`); await sleep(200);
+    assert(await page.eval(`!!document.querySelector('${L} .pt-pin')`), 'the same picture, larger: the mark stays');
+    formPost(`![Two](media:cell-two.png)\n\n:::question\nWhere?\n[answer: point]\n:::`, '--corrects', D, '--note', 'n');
+    await page.waitFor(`/Two/.test(document.querySelector('[id="m-${D}"]').innerText)`); await sleep(200);
+    assert(await page.eval(`!!document.querySelector('${L}') && !document.querySelector('${L} .pt-pin')`), 'the mark of the other picture is still there');
+    learn('question', 'withdraw', D, '--topic', 'demo', '--note', 'test');
+    // a drawing with no picture in it says so
+    const E = post('```viz js\nel.append(Object.assign(document.createElement("div"), { textContent: "only words" }))\n```\n\n:::question\nWhere?\n[answer: point]\n:::');
+    await page.waitFor(`/can’t be marked/.test(document.querySelector('[id="m-${E}"] .af-go')?.innerText)`);
+    learn('question', 'withdraw', E, '--topic', 'demo', '--note', 'test');
+    // the comma of a decimal, a bare %, a factorial
+    const T = await page.eval(`import('/js/answer-math.js').then(m => ['\\\\frac{1}{2} = 50% of it', '5!=120', 'x!=3'].map(m.texOf).concat(m.decimals('3,5/2 + 1.5', s => s, true), m.decimals('3,5', s => s, false)))`);
+    assert(T[0] === '\\frac{1}{2} = 50\\% of it' && /^5 ! ?= 120$/.test(T[1]) && T[2] === 'x \\ne 3' && T[3] === '3{,}5/2 + 1.5' && T[4] === '3,5', JSON.stringify(T));
   });
   await test('answer forms in a read-only copy: the mark stands on the picture, nothing to write, the regions are not in it', async () => {
     const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'learn-forms-')), 'copy');
@@ -11488,7 +11565,7 @@ async function main() {
     for (const [ref, want] of [['O', 'H₂O'], ['CCO', 'C₂H₆O'], ['[NH4+]', 'NH₄⁺'], ['O=S(=O)([O-])[O-]', 'SO₄²⁻'], ['[Na+].[Cl-]', 'Na⁺, Cl⁻'], ['2[H][H].O=O>>2O', '2 H₂ + O₂ → 2 H₂O'], ['CC(=O)[OH:1]?1=acid&lone', 'C₂H₄O₂'], ['*OCCO*', 'C₂H₄O₂R₂']])
       assert(says(ref) === want, `${ref}: ${says(ref)}`);
     for (const [ref, want] of [['[NH4]', /E .*N has at most 3.*\[NH4\+\]/], ['H2O', /E .*a formula, not SMILES/], ['CC(=O', /E .*round brackets/], ['C1CC', /E .*ring closure/], ['C(C)(C)(C)(C)C', /E .*C has at most 4/], ['ethanol', /E .*not SMILES/],
-      ['', /E no molecule/], ['CCO?foo', /E "foo" is not one of/], ['CCO?1=x', /E .*no atom is numbered 1/], ['[H][H].O=O>>O', /W not balanced: O 2 → 1/], ['[OH]', /W .*unpaired electron/]]) assert(want.test(says(ref)), `${ref}: ${says(ref)}`);
+      ['', /E no molecule/], ['CCO?foo', /E "foo" is not one of/], ['CCO?1=x', /E .*no atom is numbered 1/], ['[H][H].O=O>>O', /W not balanced: O 2 → 1/], ['[OH]', /W .*unpaired electron/], ['0O', /E a 0 in front/]]) assert(want.test(says(ref)), `${ref}: ${says(ref)}`);
     const atoms = s => C.species(O, s).atoms.map(a => `${a.el}${a.lone}${a.d > 0 ? '+' : a.d < 0 ? '-' : ''}`).join(' ');
     assert(atoms('O') === 'O2-' && atoms('N') === 'N1-' && atoms('C') === 'C0' && atoms('[NH4+]') === 'N0' && atoms('[Cl-]') === 'Cl4' && atoms('CC(=O)O') === 'C0 C0+ O2- O2-', 'lone pairs and δ: ' + ['O', 'N', 'C', '[NH4+]', '[Cl-]', 'CC(=O)O'].map(atoms).join(' / '));
     // the angles between the bonds of the atom that has most of them, smallest and largest
@@ -11506,6 +11583,7 @@ async function main() {
     let r = chemPost('Look:\n\n![Methane?](mol:C(C)(C)(C)(C)C)');
     assert(r.status === 1 && /error: link mol:C\(C\)\(C\)\(C\)\(C\)C: .*C has at most 4/.test(r.stderr), 'five bonds: ' + r.stderr);
     r = chemPost('![Broken](mol:CC(=O)'); assert(r.status === 1 && /round brackets don't pair up/.test(r.stderr), 'brackets: ' + r.stderr);
+    r = chemPost('$\\href{https://example.com}{x}$ costs \\$5) and ($x$).'); assert(r.status === 1 && /\\href is not drawn here/.test(r.stderr) && !/error: formula 5/.test(r.stderr), 'a command the page refuses, an escaped dollar: ' + r.stderr);
     r = chemPost('[Ethanol](mol:CCO)'); assert(r.status === 1 && /written as a link/.test(r.stderr), 'a link: ' + r.stderr);
     r = chemPost('The rate is $\\frac{1}$ here, and $\\ce{NH4+$ too.'); assert(r.status === 1 && /error: formula \\frac\{1\}/.test(r.stderr) && /error: formula \\ce\{NH4\+/.test(r.stderr), 'formulas: ' + r.stderr);
     assert(journal().length === before, 'a refused message was posted');
@@ -11521,7 +11599,7 @@ async function main() {
   });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
     const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',
-      '![Acetic acid, $\\ce{CH3COOH}$: {{the carboxyl group|carb}} & more](mol:C[C:1](=[O:1])[OH:1]?1=carb)', '![Water](mol:O?3d&lone&delta)', '![Cis](mol:F/C=C\\F.C[N+](C)(C)C?skeletal)', '![Burning](mol:2[H][H].O=O>>2O?lone)'].join('\n\n'));
+      '![Acetic acid, $\\ce{CH3COOH}$: {{the carboxyl group|carb}} & more](mol:C[C:1](=[O:1])[OH:1]?1=carb)', '![Water, [H2O] <b>](mol:O?3d=1&lone&delta)', '![Cis](mol:F/C=C\\F.C[N+](C)(C)C?skeletal)', '![Burning](mol:2[H][H].O=O>>2O?lone)'].join('\n\n'));
     assert(r.status === 0, r.stderr);
     const id = /posted message (\S+)/.exec(r.stdout)[1], M = `document.getElementById('m-${id}')`;
     await page.nav(`${BASE}/#/demo/learn`, 1000);
