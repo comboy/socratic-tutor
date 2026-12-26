@@ -5425,6 +5425,38 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('not landing: post says when the learner keeps asking about an open question and says they do not get it (#299), again only when they say so again; not for curiosity, another skill, or a reply that asks something new; signals and the snapshot list it', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-stuck-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '', LEARN_HANDOFF_MESSAGES: '1' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}), G = require(${JSON.stringify(path.join(CODE, 'app', 'signals.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const append = es => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', ${JSON.stringify(es)})))`));
+    const said = /^not landing: /m;
+    const ask = text => append([{ role: 'user', kind: 'ask', text }])[0].id;
+    const post = (text, ...a) => { const r = run(['post', '--topic', 'cells', ...a], text); assert(r.status === 0, r.stderr); return { out: r.stdout, id: (r.stdout.match(/posted message (\S+)/) || [])[1] }; };
+    const reply = (text, skill = '1.1', more = 'An explanation.') => post(more, '--reply-to', ask(text), '--skill', skill);
+    const box = ':::question\nWhy does the gate stay shut?\n:::';
+    try {
+      const q = post('The gate.\n\n' + box, '--skill', '1.1', '--expect', 'x').id;
+      // curiosity: as many asks as you like, and one doubt among them
+      for (const x of ['how fast does it open?', 'is it the same one in plants?', 'who found it?', "I don't get the second picture"]) assert(!said.test(reply(x).out), 'curious: ' + x);
+      // (the words of the passage they ask about are not theirs)
+      assert(!said.test(reply("> I still don't understand it, said the first keeper\n\nwho was that?").out), 'a quote');
+      assert(!said.test(reply("still not clear to me what a mill does", '1.2').out), 'about another skill');
+      // the second time they say it: said, naming the question and where they said it
+      let p = reply("still not grasping why it's shut");
+      assert(new RegExp(`^not landing: 6 asks about what ${q.replace('.', '\\.')} turns on .*come at it another way.*question withdraw ${q.replace('.', '\\.')}`, 'm').test(p.out), p.out);
+      assert(!said.test(reply('and in winter?').out), 'said again without a new sign');
+      assert(!said.test(reply('zero intuition why, sorry', '1.1', 'Smaller step.\n\n' + box.replace('Why does', 'Which way does')).out), 'the reply asks something new: the course has changed');
+      const sig = run(['signals', 'cells', '--days', '1']).stdout;
+      assert(sig.includes(`stuck on the open question ${q}: 6 asks`), sig);
+      const snap = node(`console.log(G.snapshotLines(Date.now() - 86400e3).join('\\n'))`);
+      assert(snap.includes(`still not getting it, to ${q} (6 asks)`), snap);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('the hand-over files behind the lesson (#298): resume and the hand-over steps say in one line which question "Resume here" calls open though it was answered, and that log.md has no entry for a long stretch; nothing when they are current', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-behind-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });

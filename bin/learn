@@ -1378,6 +1378,9 @@ function postNudges(topic, text, msg, question) {
   // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
   const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });
   if (ng) out.push(`no grade: ${ng.ungraded.length} of the last ${ng.of} questions the learner answered here (${ng.hours} h) closed without a grade (${ng.ungraded.join(', ')}), each a round trip that taught nothing new. Before they answer this box: which fact does its answer turn on, and was it given in this lesson or before? If not, give it above the box: \`bin/learn post --corrects ${id} --note "…"\` (docs/method.md, "Ask only for what can be deduced").`);
+  // the learner asking again and again about what an open question is on (app/signals.js stuckNudge, #299)
+  const st = require('../app/signals').stuckNudge(topic, msg, { J });
+  if (st) out.push(`not landing: ${st.asks.length} asks about what ${st.q} turns on while it stands open, and they say they don't get it in ${st.said.join(', ')}. Explaining it the same way again, or pointing back at that question, will likely miss too: find the step they lack in those messages and come at it another way (a smaller case, numbers, a picture, the assumption they object to). If ${st.q} can't be answered without it, \`bin/learn question withdraw ${st.q} --note "…"\` and ask about that step.`);
   // a thread left with nothing to answer (#279): the learner switches to it after sending and finds
   // it dead ("why the second thread seems dead?", 2 days with nothing open in b). Said on every post
   // while it lasts, about the other thread, and about this one when this message asks nothing.

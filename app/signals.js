@@ -114,6 +114,71 @@ function ungradedNudge(slug, msg, { J } = {}) {
   return { ungraded: un.map(x => x.id), of: last.length, hours: NUDGE.hours };
 }
 
+// The learner coming back to the idea an open question is about, instead of answering it: they ask,
+// the tutor explains and points back at the question, and they ask again. One course had seven such
+// asks on one question over two days (#299) while each reply explained the same way, a little longer.
+// Asking a lot is not the sign: this learner's curiosity makes runs as long ("does the liver ever
+// store it too?"). What separates them, read over every run in five topics' journals: a stuck learner
+// says so, more than once ("still not grasping it", "zero intuition why"). So: STUCK.asks or more
+// asks on a skill of the question while it stands open in its thread, STUCK.said of them saying it.
+// Wider than MISS: "I don't get T" alone may be one passing remark; inside such a run it counts.
+// (English only, like MISS: in another language it stays quiet.)
+const NOT_THERE = new RegExp([
+  String.raw`\bstill (?:do(?:n['’]?t| not)|can(?:['’]?t|not)|not|unclear|confus\w+|lost|evades?|lack|no)\b`,
+  String.raw`\b(?:do(?:n['’]?t| not)|did(?:n['’]?t| not)|can(?:['’]?t|not)) (?:\w+ ){0,2}(?:understand|get|grasp|follow|see (?:how|why|what))\b`,
+  String.raw`\bnot (?:\w+ )?(?:grasping|understand\w*|getting|clear)\b`,
+  String.raw`\b(?:zero|no|lack|lacking) (?:\w+ )?(?:intuition|understanding|idea why|idea how)\b`,
+  String.raw`\bcounter-?int(?:ui|ei)tive\b`, String.raw`\b(?:did(?:n['’]?t| not)|not) land\b`,
+  String.raw`\bgot lost\b`, String.raw`\bi['’]?m (?:lost|confused)\b`, String.raw`\bevades me\b`,
+].join('|'), 'i');
+const STUCK = { asks: 3, said: 2 };
+const ownWords = e => String(e.text || '').split('\n').filter(l => !/^\s*>/.test(l)).join('\n');
+// The run on question q as `reply`, a tutor message answering a learner's ask, finds it (J up to and
+// with the reply), or null when the reply isn't about it. -> { q, asks: [ids], said: [ids], now: this ask says it }
+function runOn(J, q, reply, meta) {
+  const about = r => (r.skills?.length && q.skills?.length ? r.skills.some(s => q.skills.includes(s)) : S.trackOf(r) === S.trackOf(q));
+  if (!about(reply)) return null;
+  const replies = new Map();
+  for (const e of J) if (e.role === 'tutor' && e.kind === 'message' && e.replyTo && !replies.has(e.replyTo)) replies.set(e.replyTo, e);
+  const asks = J.slice(J.findIndex(e => e.id === q.id) + 1).filter(e => e.role === 'user' && e.kind === 'ask' && !e.imported && !meta.has(e.id) && replies.has(e.id) && about(replies.get(e.id)));
+  const said = asks.filter(e => NOT_THERE.test(ownWords(e)));
+  return { q: q.id, asks: asks.map(e => e.id), said: said.map(e => e.id), now: said.some(e => e.id === reply.replyTo) };
+}
+// What `post` says under a reply to an ask: once when the run reaches STUCK, then only when they say
+// again that it hasn't landed. Quiet when the reply asks a new question in that thread (the open one
+// is replaced: the tutor has already changed course).
+// Measured on the real journals (2026-12-26, the ones its words were read from, so expect a little
+// worse): 6 of 1401 tutor messages, 6 of 333 replies to an ask, on 3 questions in five topics.
+// -> { q, asks, said } or null
+function stuckNudge(slug, msg, { J } = {}) {
+  if (!msg?.replyTo || msg.queue || msg.meta) return null;
+  J = J || S.readJournal(slug);
+  const i = J.findIndex(e => e.id === msg.id), upto = i >= 0 ? J.slice(0, i + 1) : [...J, msg];
+  if (!upto.some(e => e.id === msg.replyTo && e.role === 'user' && e.kind === 'ask')) return null;
+  const meta = S.metaIds(upto), before = upto.slice(0, -1);
+  if (meta.has(msg.id) || meta.has(msg.replyTo)) return null;
+  for (const t of ['a', 'b']) {
+    if (msg.question && S.trackOf(msg) === t) continue;
+    const q = S.pendingQuestion(before, t, meta), r = q && runOn(upto, q, msg, meta);
+    if (!r || r.asks.length < STUCK.asks || r.said.length < STUCK.said) continue;
+    const first = r.asks.length === STUCK.asks || (r.now && r.said.length === STUCK.said);
+    if (first || r.now) return { q: r.q, asks: r.asks, said: r.said };
+  }
+  return null;
+}
+// The questions a run got stuck on, as the last nudge about each had it: for `signals` and the snapshot
+// -> [{ q, asks, said }] for asks since `since`
+function stuckRuns(slug, { since = 0, J } = {}) {
+  J = J || S.readJournal(slug);
+  const out = new Map();
+  for (const m of J) {
+    if (m.role !== 'tutor' || m.kind !== 'message' || !m.replyTo || m.imported || !(Date.parse(m.ts) >= since)) continue;
+    const r = stuckNudge(slug, m, { J });
+    if (r) out.set(r.q, r);
+  }
+  return [...out.values()];
+}
+
 // The lesson entries of a topic since `since` (ms): learner messages that read like a miss, with the
 // tutor message each one answers; the tutor's reply lengths; the waits. -> {...} (counts and rows)
 function topicSignals(slug, since = 0) {
@@ -139,6 +204,7 @@ function topicSignals(slug, since = 0) {
     waits: { n: waits.length, median: median(waits.map(r => r.s)), p75: p75(waits.map(r => r.s)), feltMedian: median(felt), hidden: waits.length - felt.length },
     handoffs: after.filter(e => e.kind === 'session' && e.handoff).length,
     closed: closedQuestions(slug, { J, since }).map(x => ({ id: x.id, graded: x.graded })),
+    stuck: stuckRuns(slug, { J, since }),
     misses,
   };
 }
@@ -155,6 +221,7 @@ function snapshotLines(since = 0) {
     if (x.handoffs) parts.push(`${x.handoffs} tutor handoff(s)`);
     const un = x.closed.filter(q => !q.graded);
     if (x.closed.length) parts.push(`${un.length} of ${x.closed.length} answered question(s) closed without a grade${un.length ? ` (${un.slice(0, 8).map(q => q.id).join(', ')}${un.length > 8 ? ', …' : ''})` : ''}`);
+    if (x.stuck.length) parts.push(`the learner kept coming back, still not getting it, to ${x.stuck.map(s => `${s.q} (${s.asks.length} asks)`).join(', ')}`);
     parts.push(x.misses.length ? `${x.misses.length} learner message(s) read like a miss (${x.misses.slice(0, 8).map(m => m.id).join(', ')}${x.misses.length > 8 ? ', …' : ''}): \`bin/learn signals ${slug} --since ${S.localDate(new Date(since))}\`` : 'no learner message reads like a miss');
     out.push(`- ${slug}: ${parts.join('; ')}`);
   }
@@ -181,9 +248,10 @@ function cli(argv, { flags, topicOf }) {
     console.log(`${t} since ${new Date(since).toISOString().slice(0, 16).replace('T', ' ')}: ${x.learner} learner messages, ${x.replies} tutor replies (median ${x.words.median ?? '-'} words, p75 ${x.words.p75 ?? '-'}, ${x.words.over400} over 400; drawings folded to a line${x.words.foldedReplies ? `; folded parts not counted: ${x.words.folded} words in ${x.words.foldedReplies} replies` : ''})`);
     const un = x.closed.filter(q => !q.graded);
     if (x.closed.length) console.log(`  ${un.length} of ${x.closed.length} answered questions closed without a grade${un.length ? `: ${un.map(q => q.id).join(', ')}` : ''}`);
+    for (const s of x.stuck) console.log(`  stuck on the open question ${s.q}: ${s.asks.length} asks about it (${s.asks.join(', ')}), saying it hasn't landed in ${s.said.join(', ')}`);
     if (!x.misses.length) { console.log('  no learner message reads like a miss'); continue; }
     for (const m of x.misses) console.log(`  ${m.id}  "${m.line}"${m.to ? `\n      answers ${m.to.id} (${m.to.words} words${m.to.question ? ', with a question box' : ''})` : ''}`);
   }
 }
 
-module.exports = { topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge };
+module.exports = { topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge, stuckNudge, stuckRuns };
