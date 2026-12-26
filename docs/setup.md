@@ -44,7 +44,8 @@ list; the others are named there with what is missing, and "Check again" looks o
 that tutor until another is chosen, also over `--agent`. The change comes once the tutor is between
 replies, or with the first message in a course that isn't being taught just then, and takes about a
 minute. A chosen tutor that can't start, or shows no life for five minutes, is replaced by the one before
-it, and the thread and the menu say why. A `bin/learn` started before this existed (2026-12-26) keeps its one agent
+it, and the thread and the menu say why. That one only stands in: the course stays with its own tutor,
+which "Fresh tutor" or choosing it again tries once more. A `bin/learn` started before this existed (2026-12-26) keeps its one agent
 until it is quit and started again; the menu says that too.
 
 Without a choice: `bin/learn --agent codex` (optionally `--model <id>`) runs the

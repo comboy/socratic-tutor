@@ -63,9 +63,10 @@ const PORT = await freePort();
 const SPARE = {};
 for (const n of [150, 151, 152, 200, 201, 202, 203, 204, 205, 206, 207, ...Array.from({ length: 20 }, (_, i) => 333 + i)]) SPARE[n] = await freePort();
 const BASE = `http://localhost:${PORT}`;
-// (LEARN_HOST: a server started with --host hands it to everything it starts, a background job
-// running the tests included; the tests' own server is on loopback)
-delete process.env.LEARN_HOST;
+// (a background job running the tests has the learner's own LEARN_*: LEARN_HOME the real data, LEARN_HOST an
+// address other machines reach, LEARN_SESSION… None of it holds here: the tests' own home and port, on loopback)
+for (const k of Object.keys(process.env)) if (k.startsWith('LEARN_')) delete process.env[k];
+Object.assign(process.env, { LEARN_HOME: HOME, LEARN_PORT: PORT });
 // The code checkout `bin/learn update` and the System page look at (app/update.js): a throwaway
 // clone of a throwaway bare repo, never this checkout and its real remote (no test fetches anything).
 // gitRepo(dir) -> { g(...args), commit(subject, files) } with a fixed identity and branch main.
@@ -90,7 +91,6 @@ const CODE_REPOS = codeRepos(UPD);
 const ENV = { ...process.env, LEARN_HOME: HOME, LEARN_NO_GIT: '1', LEARN_PORT: PORT, LEARN_CLAUDE: path.join(CODE, 'test', 'fake-tutor.mjs'),
   CLAUDE_CONFIG_DIR: path.join(HOME, 'claude'), LEARN_HANDOFF_TOKENS: '150000', FAKE_TOKENS_PER_TURN: '30000', LEARN_UPDATE_REPO: CODE_REPOS.code.dir, LEARN_FRESH_QUIET_MS: '1500',
   LEARN_PARENT_PID: String(process.pid) };   // (the launcher and every server stop when this run is gone, even killed outright)
-delete ENV.LEARN_UPDATE;
 // stderr is captured (it is in the error when the command fails): a refusal a test expects must not read as a failure
 const learn = (...a) => execFileSync(process.execPath, [BIN, ...a], { env: ENV, encoding: 'utf8', stdio: ['pipe', 'pipe', 'pipe'] });
 const api = async (p, body) => {
@@ -2944,6 +2944,11 @@ async function main() {
       same(q({ model: 'opus' }, `const s = (o) => ({ agent: 'claude', model: 'opus', pick: 'claude|opus', why: 'config', ...o }), m = (o, t) => Tu.mismatch(s(o), t)?.key || null;
         return [m({}, 'old'), m({}, 'gem'), m({}, 'mine'), m({}, 'new'), m({ pick: undefined }, 'gem'), m({ instead: { key: 'agy|gem-high' } }, 'gem'), m({ pick: 'claude|sonnet', model: 'sonnet' }, 'old')]`),
         [null, 'agy|gem-high', 'codex|gpt-x', null, null, null, null], 'when `wait` hands a first message on');
+      // what a session leaves in the journal is enough to start the same one again: the model asked for, not the one it says it ran;
+      // a stand-in's messages, and those from outside a tutor's session, don't make the course theirs
+      J('asked', { ...said('claude', 'claude-opus-5-5'), asked: 'opus' }); J('plain', { ...said('codex', 'gpt-of-today'), asked: '' });
+      J('stood', said('agy', 'gem-high'), { ...said('claude', 'x'), standIn: true }, said());
+      same(q({ model: 'sonnet' }, `return [...['asked', 'plain', 'stood'].map(t => k(t)), k('new', { running: { agent: 'claude', model: 'opus', why: 'config' } })]`), ['claude|opus last', 'codex| last', 'agy|gem-high last', 'claude|sonnet config'], 'who taught last');
       // a file edited by hand, or by anything else: only a preset's name and something that can only be a model
       const bad = q({}, `const fs = require('fs'), f = Tu.choicePath('mine'), w = o => { fs.writeFileSync(f, JSON.stringify(o)); return Tu.readChoice('mine'); };
         return [w({ agent: { cmd: 'sh' } }), w({ agent: 'constructor' }), w({ agent: 'codex', model: '--dangerously-bypass' })?.model, ['-x', 'a b', 'a\\nb', '', 'x'.repeat(99), 'opus[1m]', 'a/b:c'].map(Tu.validModel)]`);
@@ -3053,8 +3058,9 @@ async function main() {
       await page.nav(`${base}/#/demo/system/status`, 1200);
       if (await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 200);
       await page.waitFor(`document.getElementById('sysTutor')`, { timeout: 10000 });
-      await page.click('#sysTutor', 300);
-      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 5000 });
+      // (the page redraws itself every few seconds: on a busy machine a click can fall on a button just replaced)
+      await until(async () => { if (await page.eval(`!!document.querySelector('.tutor-pop')`)) return true; await page.eval(`document.getElementById('sysTutor')?.click()`); return false; }, 'the menu opened from the System page', 20000);
+      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 20000 });
       await page.shot('tutor-system');
 
       // ---- the next plain `bin/learn`, no choice: at once the one who taught the course they were last in
@@ -3073,6 +3079,79 @@ async function main() {
     } finally {
       await gone().catch(() => L.kill('SIGKILL'));
       await page.nav(`${BASE}/#/demo/learn`, 900);
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
+  // The ways a switch went wrong in review (2026-12-26), one after the other on one launcher
+  await test('a tutor that is slow with its first reply is left to it; one that fails late, or is signed out, has a stand-in that does not become the course\'s tutor; a choice taken back holds', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-switch2-')), at = f => path.join(home, f), FAKE = path.join(CODE, 'test', 'fake-tutor.mjs');
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), at('topics'), { recursive: true });
+    for (const d of ['state', 'bin']) fs.mkdirSync(at(d));
+    fs.writeFileSync(at('config.json'), JSON.stringify({ redeliverSeconds: 100000, tutorPermissionMode: { agy: 'full' } }));
+    // gem-late: gives up after two seconds (settled by then), until it is "fixed": then only its first reply takes long
+    fs.writeFileSync(at('bin/agy'), `#!/bin/sh\ncase "$1" in\n--version) [ -f "${home}/slow" ] && sleep 3; echo 8.8; exit;;\nlogin) [ ! -f "${home}/signed-out" ]; exit;;\nmodels) printf 'gem-high\\tHigh\\ngem-late\\tLate\\n'; exit;;\nesac
+[ "$3" = gem-late ] && { [ -f "${home}/fixed" ] || { sleep 2; exit 1; }; export FAKE_FIRST_REPLY_MS=6000; }\nexec "${process.execPath}" "${FAKE}" "$@"\n`, { mode: 0o755 });
+    const port = await freePort(), env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port, CLAUDE_CONFIG_DIR: at('claude'), LEARN_AGY: at('bin/agy'), HOME: home, LEARN_SWITCH_MS: '4000', LEARN_AGENT_SETTLED_MS: '1000', LEARN_FRESH_QUIET_MS: '2500' };
+    const call = async (p, body) => { const r = await fetch(`http://localhost:${port}${p}`, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+    const sess = () => { try { return JSON.parse(fs.readFileSync(at('state/session.json'), 'utf8')); } catch { return {}; } };
+    const J = slug => { const d = at(`topics/${slug}/journal`); return fs.existsSync(d) ? fs.readdirSync(d).sort().flatMap(f => fs.readFileSync(path.join(d, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))) : []; };
+    const starts = () => fs.readFileSync(at('state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.args).length;
+    const ready = (what, f = () => true) => until(async () => (await call('/api/status').catch(() => ({}))).phase === 'listening' && f(), what, 60000);
+    const ask = async (topic, text) => { const m = await call('/api/send', { topic, kind: 'ask', text }); return until(() => J(topic).find(e => e.role === 'tutor' && e.replyTo === m.id), `the reply to "${text}"`, 60000); };
+    const choose = (topic, agent, model) => call('/api/tutor', { topic, agent, model });
+    // demo was last taught by agy, which is signed out now
+    const said = role => ({ ts: new Date().toISOString(), role, kind: role === 'user' ? 'ask' : 'message', text: 'before', ...(role === 'tutor' ? { agent: 'agy', model: 'gem-high' } : {}) });
+    execFileSync(process.execPath, ['-e', `require('./app/store').appendJournal('demo', ${JSON.stringify([said('user'), said('tutor')])})`], { env, cwd: CODE });
+    fs.writeFileSync(at('signed-out'), '');
+    const log = fs.openSync(at('launcher.log'), 'a');
+    const L = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open'], { env, stdio: ['ignore', log, log] });
+    try {
+      await ready('a stand-in');
+      assert(sess().agent === 'claude' && sess().instead?.key === 'agy|gem-high' && sess().topic === null, 'claude stands in: ' + JSON.stringify(sess()));
+      // a notice of the phone, left in the queue, does not bind a tutor that has no course to that course
+      execFileSync(process.execPath, ['-e', `require('./app/store').enqueue(require('./app/session').phoneOpenEntry('cells'))`], { env, cwd: CODE });
+      await until(() => !fs.readdirSync(at('state/inbox')).length, 'the notice gone');
+      assert(sess().topic === null && !J('cells').some(e => e.kind === 'session'), 'the notice took up a course: ' + JSON.stringify(sess()));
+      assert((await ask('demo', 'hello')).standIn === true, 'said on its messages');
+      const t = await call('/api/tutors?topic=demo');
+      assert(t.pick.agent === 'agy' && t.pick.why === 'last' && t.instead && !t.pick.later, 'the course is still agy\'s: ' + JSON.stringify([t.pick, t.instead]));
+      fs.rmSync(at('signed-out'));
+      // fails after it "settled", without a word
+      await ready('between replies');
+      await call('/api/tutors/check', { topic: 'demo' });
+      await until(async () => { const r = await call('/api/tutors?topic=demo'); return !r.checking && r.agents.find(a => a.name === 'agy')?.ready; }, 'agy ready', 30000);
+      await choose('demo', 'agy', 'gem-late');
+      await ready('a stand-in again', () => sess().instead?.key === 'agy|gem-late');
+      assert(L.exitCode == null && /before it got to the lesson \(exit 1\)/.test(sess().instead.why), 'the launcher goes on: ' + JSON.stringify(sess()));
+      // chosen for another course once it is fixed: tried again. Its message is there already (its `wait` is over at once) and its reply takes longer than LEARN_SWITCH_MS
+      fs.writeFileSync(at('fixed'), '');
+      assert((await choose('cells', 'agy', 'gem-late')).mode === 'later', 'for the other course');
+      const n = starts(), slow = await ask('cells', 'take your time');
+      assert(slow.agent === 'agy' && starts() === n + 1 && !sess().instead, 'left to finish: ' + JSON.stringify([slow.agent, starts() - n, sess()]));
+      // chosen and taken back while the other is being looked at: the old one is stopped, the new one not there yet
+      await choose('cells', 'claude', null);
+      await ready('claude in cells', () => sess().agent === 'claude' && sess().topic === 'cells');
+      fs.writeFileSync(at('slow'), '');
+      const old = sess().claudePid, alive = p => { try { process.kill(p, 0); return true; } catch { return false; } };
+      await choose('cells', 'agy', 'gem-high');
+      await until(() => !alive(old) && !fs.existsSync(at('state/handoff.json')), 'the old one stopped', 30000);
+      assert((await choose('cells', 'claude', null)).mode === 'switching', 'taken back in between');
+      fs.rmSync(at('slow'));
+      await ready('claude again', () => sess().claudePid !== old && sess().agent === 'claude');
+      assert((await ask('cells', 'who is it?')).agent === 'claude', 'as chosen last');
+      // taken back before the switch: the same session goes on
+      await ready('between replies again');
+      const id = sess().id;
+      assert((await choose('cells', 'agy', 'gem-high')).mode === 'switching' && (await choose('cells', 'claude', null)).mode === 'same', 'chosen and taken back');
+      await sleep(4000);
+      assert(sess().id === id && !fs.existsSync(at('state/handoff.json')) && (await ask('cells', 'still you?')).agent === 'claude' && sess().id === id, 'no restart for it: ' + JSON.stringify(sess()));
+      // (and it is still being watched: a fresh tutor works)
+      await ready('listening'); await call('/api/handoff', { topic: 'cells' });
+      await ready('a fresh one', () => sess().id !== id);
+    } catch (e) {
+      throw new Error(e.message + '\nlauncher: ' + fs.readFileSync(at('launcher.log'), 'utf8').slice(-1200));
+    } finally {
+      L.kill('SIGTERM'); await until(() => L.exitCode != null || L.signalCode != null, 'its launcher gone', 20000).catch(() => L.kill('SIGKILL'));
       fs.rmSync(home, { recursive: true, force: true });
     }
   });

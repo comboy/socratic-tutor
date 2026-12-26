@@ -382,7 +382,11 @@ function author(sessionId = process.env.LEARN_SESSION) {
   if (!sess || sess.id !== sessionId) return null;
   const A = sessionAgent(sess);
   let model = null; try { model = A.modelOf ? A.modelOf(sess) : sess.model || null; } catch {}
-  return { agent: A.name, ...(model ? { model } : {}) };
+  return { agent: A.name, ...(model ? { model } : {}),
+    // for who teaches the course next (app/tutors.js lastUsed): the model it was started with ('': the agent's
+    // own default), which is what starts the same one again, unless that was only config.json's; and whether it
+    // only stands in for the course's own tutor, which could not start
+    ...(sess.why && sess.why !== 'config' ? { asked: sess.model || '' } : {}), ...(sess.instead ? { standIn: true } : {}) };
 }
 function agentEnv(extra = {}, A = agent()) {
   const env = { ...process.env, ...A.env(), ...extra };

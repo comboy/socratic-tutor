@@ -769,8 +769,9 @@ commands.wait = async () => {
       let drop = seen.has(`${m.topic}/${m.id}`);
       if (!drop && m.redelivered) try { drop = !T.stillUnanswered(m); } catch {}
       // the app opened on the phone (session.js isPhoneOpen): news for now and for this topic only
-      // (another topic's would read as a topic switch below)
-      if (!drop && T.isPhoneOpen(m)) { const cur = T.readSession(); drop = !(Date.now() - Date.parse(m.ts) < 15 * 60e3) || !!(cur?.topic && m.topic !== cur.topic); }
+      // (another topic's would read as a topic switch below; and a tutor with no topic yet must not take one up
+      // from it, with no look at who teaches there: one left in the queue by a tutor that ended)
+      if (!drop && T.isPhoneOpen(m)) { const cur = T.readSession(); drop = !(Date.now() - Date.parse(m.ts) < 15 * 60e3) || !!(cur && m.topic !== cur.topic); }
       if (drop) { try { fs.unlinkSync(dst); } catch {} continue; }
       seen.add(`${m.topic}/${m.id}`); m._held = { src, dst }; held.push(m._held); got.push(m);
     }
@@ -848,7 +849,7 @@ commands.wait = async () => {
   // A session with no topic yet, and a message for a course that another tutor teaches (app/tutors.js):
   // the message goes back unread and that tutor takes over. Nothing was printed of it, nothing was
   // answered, and this session had nothing to save.
-  const firstTopic = mineSess && !mineSess.topic ? msgs.find(m => !T.isPhoneOpen(m) && m.topic)?.topic : null;
+  const firstTopic = mineSess && !mineSess.topic ? msgs.find(m => m.topic)?.topic : null;
   const should = firstTopic && T.launcherAlive(mineSess) ? extra(() => require('../app/tutors').mismatch(mineSess, firstTopic)) : null;
   if (should) {
     putBack();
@@ -965,9 +966,11 @@ commands.wait = async () => {
   const instr = extra(() => T.instructionsChanged(mine));
   if (instr != null) out(`── INSTRUCTIONS CHANGED ── The learner just edited their instructions to every tutor (the "In my own words" section of the profile). They override everything derived; follow them from this reply on:\n${instr ? instr.replace(/^/gm, '  ') : '  (now empty)'}\n`);
   if (mineSess && !mineSess.topic && msgs[0]?.topic) {
-    T.writeSession({ ...mineSess, topic: msgs[0].topic });
+    // (still a stand-in only if it is this course's own tutor that could not start)
+    const standsIn = mineSess.instead && extra(() => require('../app/tutors').pick(msgs[0].topic, { flags: mineSess.flags }).key) === mineSess.instead.key;
+    T.writeSession({ ...mineSess, topic: msgs[0].topic, instead: standsIn ? mineSess.instead : undefined });
     const at = new Date(Date.parse(msgs[0].ts || new Date().toISOString()) - 1).toISOString();
-    S.appendJournal(msgs[0].topic, [{ role: 'system', kind: 'session', text: mineSess.instead && extra(() => require('../app/tutors').pick(msgs[0].topic, { flags: mineSess.flags }).key) === mineSess.instead.key ? T.insteadText(mineSess.instead) : 'Session started', ts: at }]);
+    S.appendJournal(msgs[0].topic, [{ role: 'system', kind: 'session', text: standsIn ? T.insteadText(mineSess.instead) : 'Session started', ts: at }]);
     out(`(first message for topic ${msgs[0].topic}: run \`bin/learn resume ${msgs[0].topic}\` before replying${msgs.some(m => m.kind === 'start') ? '; START = new topic, follow docs/bootstrap.md' : ''})`);
   }
   if (other) {

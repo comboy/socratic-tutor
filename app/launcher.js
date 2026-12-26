@@ -81,34 +81,34 @@ function withExtra(args, extra, prompt) {
   return [...args.slice(0, at), ...extra, ...args.slice(at)];
 }
 
-// without the --model typed after `bin/learn --`: a model chosen in the app comes before it
-function withoutModel(extra) {
-  const at = extra.findIndex(a => a === '--model' || a === '-m');
-  return at < 0 ? extra : withoutModel([...extra.slice(0, at), ...extra.slice(at + 2)]);
-}
+// without the --model typed after `bin/learn --` (as two words or `--model=x`): a model chosen in the app comes before it
+const isModel = a => /^(--model|-m)(=|$)/.test(a);
+const withoutModel = extra => extra.filter((a, i) => !isModel(a) && !(i && /^(--model|-m)$/.test(extra[i - 1])));
 
-// Resolves with { exit: code } when the agent exits on its own, { handoff } when one is requested,
+// run.next() resolves with { exit: code } when the agent exits on its own, { handoff } when one is requested,
 // or { stuck } when it has shown no life `stuckMs` after its start and `giveUp()` agrees (asked once).
-// run.listened: whether its `bin/learn wait` was ever seen.
-function runOnce(cmd, args, env, { id, stuckMs, giveUp }) {
+// Called again, it goes on watching the same agent (a handoff that was withdrawn).
+function runOnce(cmd, args, env, { stuckMs, giveUp }) {
   const child = spawn(cmd, args, { stdio: 'inherit', cwd: S.CODE, env }), t0 = Date.now();
-  const run = { child, listened: false };
-  let asked = false;
-  run.done = new Promise(resolve => {
+  let asked = false, failed = null;
+  child.on('error', e => { failed = e; });
+  const next = () => new Promise(resolve => {
     let timer = null, watcher = null;
-    const finish = v => { clearInterval(timer); try { watcher?.close(); } catch {} resolve(v); };
+    const finish = v => { clearInterval(timer); try { watcher?.close(); } catch {} child.off('exit', ended); resolve(v); };
+    // a tutor may exit right after asking for a handoff: that's still a handoff
+    const ended = (code, signal) => { const h = T.readHandoff(); finish(h ? { handoff: h } : { exit: code ?? 0, signal }); };
     const check = () => {
       const h = T.readHandoff(); if (h) return finish({ handoff: h, child });
-      if (!run.listened) run.listened = T.listeners().some(l => l.session === id);
-      if (!run.listened && !asked && Date.now() - t0 > stuckMs) { asked = true; if (giveUp()) finish({ stuck: true }); }
+      if (!asked && Date.now() - t0 > stuckMs) { asked = true; if (giveUp()) finish({ stuck: true }); }
     };
     try { watcher = fs.watch(S.STATE, (_e, f) => { if (f === 'handoff.json') setTimeout(check, 50); }); } catch {}
     timer = setInterval(check, 1000);
-    // a tutor may exit right after asking for a handoff: that's still a handoff
-    child.on('exit', (code, signal) => { const h = T.readHandoff(); finish(h ? { handoff: h } : { exit: code ?? 0, signal }); });
-    child.on('error', e => finish({ error: e }));
+    if (failed) return finish({ error: failed });
+    if (child.exitCode != null || child.signalCode != null) return ended(child.exitCode, child.signalCode);
+    child.on('exit', ended);
+    child.once('error', e => finish({ error: e }));
   });
-  return run;
+  return { child, next };
 }
 
 async function stop(child) {
@@ -119,6 +119,36 @@ async function stop(child) {
   child.kill('SIGKILL');
   await exited;
 }
+
+// "Fresh tutor" (idle), or another tutor chosen: wait until the tutor is between replies, so no reply or
+// bookkeeping of its is cut: listening again, and (when its activity can be read) quiet for 20 s with its
+// transcript's last line its own (not a tool's result it is still answering: writing a term
+// page is one silent block of up to a minute), or quiet for 90 s whatever the last line. A
+// tutor re-arms `wait` right after posting and does its bookkeeping after that. At most three
+// minutes: a tutor that never gets there is stuck. A message it picks up meanwhile is
+// answered by it, or requeued after. (The 2026-12-10 review: 20 s of quiet alone cut term pages.)
+// -> the handoff as it stands then, or null when it was only for a choice and the choice is this
+// tutor again (`same(course)`): nothing to replace.
+async function betweenReplies(h, run, id, same) {
+  const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
+  let fresh = h.by === 'learner', again = fresh || h.by === 'choice';
+  for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null && run.child.signalCode == null;) {
+    // A "Restart now" meanwhile (the popover, the watchdog, a direct POST: handoff.json rewritten
+    // with force) ends the wait: it was ignored until the three minutes were up (review, #241).
+    const now = T.readHandoff();
+    if (now) h = now;   // (the latest request says which course)
+    if (h.by === 'learner') fresh = true;
+    again ||= fresh || h.by === 'choice';
+    if (h.force || !h.idle) break;   // (not idle: the tutor itself asked, for a topic switch)
+    if (!fresh && h.by === 'choice' && same(h.topic)) return null;
+    const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
+    if (quiet && T.listeners().some(l => l.session === id)) break;
+    await sleep(500);
+  }
+  return { ...h, again };
+}
+// the course a session is on: `wait` writes it down when the first message comes
+const topicNow = id => { const s = T.readSession(); return s?.id === id && S.listTopics().includes(s.topic) ? s.topic : null; };
 
 // How the agent's end is read. Quitting it in its terminal (its own exit command, Ctrl+C) ends
 // `bin/learn` and the server it started, as always. Killed by a signal nobody here sends to end it
@@ -210,7 +240,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
   const prev = T.readSession();
   let kind = null, prevTokens = null, quick = false;
   let last = null;            // the pick whose tutor last got going (listened) in this run
-  const bad = new Map();      // pick.key -> why that one didn't start, until the learner asks again
+  const bad = new Map();      // pick.key -> { why, at }: that one didn't start. Until the learner asks again, or chooses it again (for any course)
   // someone else to teach when `want` can't: who taught until now, else who would without any choice
   // (an agent named on the command line that fails at the start is not replaced: the person is at the terminal)
   const other = want => {
@@ -223,16 +253,19 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     }
     return null;
   };
+  // what the learner chose for the course, as one word to compare
+  const chosen = () => { const c = topic && Tu.readChoice(topic); return c ? `${c.agent}|${c.model || ''}` : null; };
   for (;;) {
     // The agent and its model, decided again for every fresh tutor: the course's own choice, then
     // --agent / --model, config.json, who taught it last (app/tutors.js). A choice that can't start
     // must not leave the learner without a tutor: another one takes the course, and the page says why.
     let who, instead = null;
+    const choice = chosen();
     try {
-      const want = who = Tu.pick(topic || guess, { flags, running: last && { agent: last.name, model: last.model } });
+      const want = who = Tu.pick(topic || guess, { flags, running: last && { agent: last.name, model: last.model, why: last.why } });
       // (looked at when the agent changes; one that has been running, or that `bin/learn` checked at its start, is not)
       const known = last ? last.name === want.name : ['config', 'flag'].includes(want.why);
-      const why = bad.get(want.key) || (known ? null : Tu.problem(want.agent));
+      const failed = bad.get(want.key), why = (failed && !(Date.parse(want.at) > failed.at) ? failed : null) || (known ? null : Tu.problem(want.agent));
       const sub = why && other(want);
       if (sub) { who = sub; instead = { key: want.key, agent: want.name, model: want.model, label: Tu.named(want), why: why.why, fix: why.fix || '', by: Tu.named(sub) }; }
     } catch (e) { console.error('learn: ' + e.message); return shutdown(1); }
@@ -241,7 +274,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     if (!kind) kind = resume && A.sessions && (!prev?.agent || prev.agent === A.name) ? 'resume' : 'fresh';
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
     const extra = A.name !== baseName ? [] : who.why === 'choice' ? withoutModel(claudeArgs) : claudeArgs;
-    const model = extra.includes('--model') || extra.includes('-m') ? null : who.model;
+    const model = extra.some(isModel) ? null : who.model;
     // env: what the agent's environment adds (a CLI whose commands may not inherit it sets it its own way: app/agent.js, codexEnv)
     const env = { LEARN_SESSION: id };
     const prompt = prompts(kind, topic, url, prevTokens, { quick, A });
@@ -253,22 +286,38 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     const startedAt = Date.now();
     // (one that has posted is alive, whether its `wait` was seen or not)
     const posted = () => S.listTopics().some(t => S.journalFiles(t).slice(-1).some(f => S.readJournalFile(t, f).some(e => e.role === 'tutor' && Date.parse(e.ts) > startedAt)));
-    const run = runOnce(A.cmd(), args, agentEnv(env, A), { id, stuckMs: STUCK_MS(), giveUp: () => who.key !== last?.key && !posted() && !!other(who) });
+    const going = () => T.hasListened(id) || posted();   // it got to the lesson
+    const run = runOnce(A.cmd(), args, agentEnv(env, A), { stuckMs: STUCK_MS(), giveUp: () => who.key !== last?.key && !going() && !!other(who) });
     current = run.child;
     T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), ...(quick ? { quick: true } : {}),
       pick: who.key, why: who.why, flags, ...(instead ? { instead } : {}) });   // (for `wait` and the app: app/tutors.js mismatch)
-    const r = await run.done;
-    if (run.listened) last = who;
+    // Chosen while this one was being got ready (seconds: the agents are looked at): the app compared
+    // the choice with the session before, so it is this side that sees it.
+    if (chosen() !== choice && !T.readHandoff()) T.requestHandoff({ reason: 'the learner chose another tutor', topic, force: true, by: 'choice' });   // (at once: it has only just started)
+    const same = t => { try { return Tu.pick(topicNow(id) || t, { flags, running: { agent: who.name, model: who.model, why: who.why } }).key === who.key; } catch { return false; } };
+    let r;
+    for (;;) {
+      r = await run.next();
+      if (!r.handoff?.idle) break;
+      const asked = r.handoff;
+      r.handoff = await betweenReplies(asked, run, id, same);
+      if (r.handoff) break;
+      T.clearHandoff();   // (they went back to the tutor they had: it just goes on)
+      if (!same(asked.topic)) T.requestHandoff(asked);   // (and changed their mind again in between)
+    }
+    const began = going();
+    if (began) last = who;
     const settled = Date.now() - startedAt >= SETTLED_MS();
     // It never got going, and someone else can teach: they take over instead of the app closing.
-    // (An agent that ends itself with 0 in its first seconds was quit, unless it had just been switched to
-    // and never listened: some CLIs end like that on a model they don't know.)
+    // (What counts is whether it got to the lesson, not for how long it tried: a login or a quota can take a
+    // minute to fail. One that ends itself with 0 was quit, unless it had just been switched to and never
+    // listened: some CLIs end like that on a model they don't know.)
     const died = !stopping && !r.handoff && (r.error ? (r.error.code === 'ENOENT' ? 'not installed' : r.error.message)
       : r.stuck ? 'it started but never got to the lesson (its terminal may be waiting for an answer)'
-      : !settled && (CRASH_SIGNALS.has(r.signal) || (r.exit && !QUIT_CODES.has(r.exit)) || (!r.signal && !r.exit && last && last.key !== who.key && !run.listened))
-        ? `it stopped right after starting (${r.signal || 'exit ' + r.exit})` : null);
+      : (!settled || !began) && (CRASH_SIGNALS.has(r.signal) || (r.exit && !QUIT_CODES.has(r.exit))) || (!began && !r.signal && !r.exit && last && last.key !== who.key)
+        ? `it stopped ${settled ? 'before it got to the lesson' : 'right after starting'} (${r.signal || 'exit ' + r.exit})` : null);
     if (died && other(who)) {
-      bad.set(who.key, { why: died });
+      bad.set(who.key, { why: died, at: Date.now() });
       console.error(`\nlearn: ${Tu.named(who)} could not start: ${died}. Another tutor takes over.`);
       if (r.error) run.child = null;
       r.handoff = { reason: `${Tu.named(who)} could not start`, force: true };
@@ -306,25 +355,7 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     }
 
     // ---- handoff: let the tutor's last tool call return, stop it, start a fresh one
-    let h = { ...r.handoff, again: r.handoff.by === 'learner' };
-    // "Fresh tutor" (idle): wait until the tutor is between replies, so no reply or bookkeeping of
-    // its is cut: listening again, and (when its activity can be read) quiet for 20 s with its
-    // transcript's last line its own (not a tool's result it is still answering: writing a term
-    // page is one silent block of up to a minute), or quiet for 90 s whatever the last line. A
-    // tutor re-arms `wait` right after posting and does its bookkeeping after that. At most three
-    // minutes: a tutor that never gets there is stuck. A message it picks up meanwhile is
-    // answered by it, or requeued below. (The 2026-12-10 review: 20 s of quiet alone cut term pages.)
-    const quietMs = Number(process.env.LEARN_FRESH_QUIET_MS) || 20e3;
-    // A "Restart now" meanwhile (the popover, the watchdog, a direct POST: handoff.json rewritten
-    // with force) ends the wait: it was ignored until the three minutes were up (review, #241).
-    if (h.idle) for (const until = Date.now() + 180e3; Date.now() < until && run.child.exitCode == null && run.child.signalCode == null;) {
-      const now = T.readHandoff();
-      if (now) h = { ...now, again: h.again || now.by === 'learner' };   // (the latest request says which course)
-      if (now && (now.force || !now.idle)) break;   // (not idle: the tutor itself asked, for a topic switch)
-      const quiet = (() => { const t = T.lastActivity(id); if (t == null) return true; const s = Date.now() - t; return s > quietMs * 4.5 || (s > quietMs && T.answering(id) !== true); })();
-      if (quiet && T.listeners().some(l => l.session === id)) break;
-      await sleep(500);
-    }
+    const h = { ...r.handoff, again: r.handoff.again || ['learner', 'choice'].includes(r.handoff.by) };
     prevTokens = T.contextTokens(id)?.tokens || null;
     // stopped without being asked to write its notes: the next tutor is told (prompts above), and `resume` shows what came after them
     quick = !!(h.force || h.idle);
@@ -332,7 +363,8 @@ Common causes: not logged in (run \`${A.cmd()}\` once), or the permission mode i
     if (run.child) await stop(run.child);   // (null: it was never there)
     T.killListeners();
     if (h.again) bad.clear();   // (they asked for a fresh tutor, or chose one: worth another try)
-    if (h.topic && S.listTopics().includes(h.topic)) topic = h.topic;
+    // (else the course this session took up: a crash names none)
+    topic = h.topic && S.listTopics().includes(h.topic) ? h.topic : topicNow(id) || topic;
     // every topic: a batch can hold messages for two (a topic switch answers neither)
     const lost = S.listTopics().flatMap(t => T.requeueUnanswered(t));
     T.clearHandoff();

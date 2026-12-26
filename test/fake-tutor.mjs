@@ -18,6 +18,7 @@
 //   - FAKE-NOREPLY: no reply, back to listening (a message handled without a lesson post, or one
 //     whose `wait` output never reached the tutor); answered when `wait` delivers it again.
 //     FAKE-NEVER: never answered, however often it comes
+//   - FAKE_FIRST_REPLY_MS: that long over its first message (a tutor reading its guides)
 //   - writes a fake Claude transcript with growing token usage, so the context meter and the
 //     automatic handoff can be tested (CLAUDE_CONFIG_DIR must point somewhere disposable)
 //   - when `wait` prints a HANDOFF block: replies if needed, then runs `bin/learn handoff`;
@@ -133,6 +134,7 @@ async function main() {
     const msgs = parse(out);
     if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER|GRADED BY THE APP|I DON'T KNOW|WHAT THAT COMES TO/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files, of the "?" lines and of a pick the app graded
     const handoff = /── HANDOFF ──/.test(out);
+    if (msgs.length && process.env.FAKE_FIRST_REPLY_MS) { await new Promise(r => setTimeout(r, Number(process.env.FAKE_FIRST_REPLY_MS))); delete process.env.FAKE_FIRST_REPLY_MS; }
     const sw = out.match(/── TOPIC SWITCH ──.*?handoff --topic (\S+)/s);
     if (sw) { log({ event: 'topic-switch', to: sw[1] }); run(['handoff', '--topic', sw[1], '--reason', 'topic switch']); await hang(); }
     // A command that refuses (post, track) is logged and the next message answered: thrown, it

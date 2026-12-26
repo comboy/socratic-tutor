@@ -5,9 +5,11 @@
 //                          agent, model, pick, why, flags, instead }   (the last four: who was picked and why, app/tutors.js;
 //                        instead: the one that should teach and couldn't start, { key, agent, model, label, why, fix, by })
 //   state/handoff.json   a request to replace the tutor with a fresh session:
-//                        { at, reason, topic, force | idle, by }   (written by `bin/learn handoff` or the UI;
+//                        { at, reason, topic, force | idle, by }   (written by `bin/learn handoff` or the UI; by: 'learner', 'choice' (another tutor chosen), …;
 //                        idle: once the old tutor is between replies; a force written meanwhile ends that wait)
 //   state/listeners/<pid>  one file per running `bin/learn wait`, containing its session id
+//   state/listened       the id of the last session that ran `bin/learn wait`: that tutor got going. (A `wait` with a
+//                        message queued already is over in milliseconds: nobody looking at listeners/ sees it.)
 //   state/delivered.json what `wait` printed to the tutor and when: { "<topic>/<id>": { at, pid, session, again } }
 //
 // Context size comes from the agent adapter (app/agent.js): the latest usage in the agent transcript.
@@ -20,6 +22,7 @@ const { isSend } = require('../web/js/journal.js');
 const SESSION_FILE = path.join(S.STATE, 'session.json');
 const HANDOFF_FILE = path.join(S.STATE, 'handoff.json');
 const LISTENERS = path.join(S.STATE, 'listeners');
+const LISTENED = path.join(S.STATE, 'listened');
 // Hand off before the context gets long enough to slow the tutor down or trigger auto-compaction.
 // Agents without a context meter hand off after this many tutor messages in one session instead.
 const HANDOFF_TOKENS = Number(process.env.LEARN_HANDOFF_TOKENS || S.config().handoffTokens || 400000);
@@ -76,8 +79,10 @@ function registerListener(sessionId) {
   } catch {}
   const me = path.join(LISTENERS, String(process.pid));
   fs.writeFileSync(me, sessionId || '');
+  if (sessionId) try { fs.writeFileSync(LISTENED, sessionId); } catch {}
   return () => { try { fs.unlinkSync(me); } catch {} };
 }
+const hasListened = id => S.readText(LISTENED, '').trim() === id;
 function killListeners() {
   for (const l of listeners()) { try { process.kill(l.pid, 'SIGTERM'); } catch {} }
 }
@@ -302,7 +307,7 @@ const phoneOpenEntry = topic => ({
 module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive, childPids,
   readSession, writeSession, insteadText, launcherAlive, readHandoff, requestHandoff, clearHandoff,
-  listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
+  listeners, hasListened, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,
   PHONE_OPEN, isPhoneOpen, phoneOpenEntry,
 };

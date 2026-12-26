@@ -68,27 +68,34 @@ function defaultModel(A) {
   return A.name === main && typeof c.model === 'string' && c.model.trim() ? c.model.trim() : null;
 }
 // The last tutor message says who taught last. Not the session dividers: a tutor that was started
-// and never got going taught nothing. (Messages from before they named an agent are Claude's.)
+// and never got going taught nothing. Nor one that only stood in for a tutor that couldn't start: the course
+// goes back to its own. (Messages from before they named an agent are Claude's; a later one without
+// a name came from outside a tutor's session, so one with a name counts first.)
 function lastUsed(slug) {
   if (!slug || !S.listTopics().includes(slug)) return null;
+  let nameless = null;
   for (const f of S.journalFiles(slug).slice(-20).reverse()) {
-    const e = S.readJournalFile(slug, f).findLast(x => x.role === 'tutor' && x.kind === 'message' && !x.imported);
-    if (e) return { agent: e.agent || 'claude', model: validModel(e.model) ? e.model : null, at: e.ts };
+    const said = S.readJournalFile(slug, f).filter(x => x.role === 'tutor' && x.kind === 'message' && !x.imported && !x.standIn), e = said.findLast(x => x.agent);
+    // asked: the model it was started with, where that wasn't config.json's (app/agent.js author); before that was kept, the one it ran
+    if (e) { const m = typeof e.asked === 'string' ? e.asked : e.model; return { agent: e.agent, model: validModel(m) ? m : null, asked: !!e.asked, at: e.ts }; }
+    nameless ||= said.at(-1);
   }
-  return null;
+  return nameless && { agent: 'claude', model: null, asked: false, at: nameless.ts };
 }
-const made = (A, model, why) => ({ agent: A, name: A.name, model: model || null, why, key: `${A.name}|${model || ''}` });
-// flags: { agent, model } of the command line; running: { agent (a name), model } teaching now
+const made = (A, model, why, at = null) => ({ agent: A, name: A.name, model: model || null, why, at, key: `${A.name}|${model || ''}` });
+// flags: { agent, model } of the command line; running: { agent (a name), model, why } teaching now
 function pick(topic, { flags = null, running = null } = {}) {
   const own = topic ? readChoice(topic) : null;
-  if (own) { const A = preset(own.agent); return made(A, own.model || defaultModel(A), 'choice'); }
+  if (own) { const A = preset(own.agent); return made(A, own.model || defaultModel(A), 'choice', own.at); }
   if (flags?.agent || flags?.model) { const A = Ag.agent('tutor', flags.agent || null); return made(A, flags.model || Ag.modelFor('tutor', A), 'flag'); }
   const A = Ag.agent('tutor'), c = S.config(), base = made(A, Ag.modelFor('tutor', A), 'config');
   if (c.tutorAgent || c.agent || c.tutorModel || !topic) return base;
-  const last = lastUsed(topic), who = last || running, L = who && preset(who.agent);
-  // (the default agent keeps the model config.json asks for, an alias that follows its family; what
-  // the journal has is the version it was that day)
-  if (!L || (last && L.name === base.name)) return base;
+  const last = lastUsed(topic);
+  if (!last && running?.why === 'config') return base;   // (the one config.json asks for, as it is now)
+  const who = last || running, L = who && preset(who.agent);
+  // (the default agent keeps the model config.json asks for, an alias that follows its family, unless it
+  // was started with another one: a model of the journal that nobody asked for is the version it was that day)
+  if (!L || (last && L.name === base.name && !last.asked)) return base;
   return made(L, who.model, last ? 'last' : 'running');
 }
 // The tutor a course should have when it isn't the session's: its pick, or null. A session from a
@@ -127,7 +134,7 @@ function probeSync() {
   return Object.keys(Ag.PRESETS).filter(here).map(name => {
     const A = Ag.PRESETS[name], p = problem(A);
     let models = []; if (!p) try { models = A.models(); } catch {}
-    return { name, label: label(name), ready: !p, ...(p || {}), models: models.filter(m => validModel(m.id)).slice(0, 12) };
+    return { name, label: label(name), ready: !p, ...(p || {}), models: models.filter(m => validModel(m.id)) };
   });
 }
 // The look itself runs in a process of its own, one at a time: it waits for up to a dozen CLI
@@ -152,7 +159,7 @@ function probe() {
 }
 // Is a new look due? Ten minutes, or config.json changed (a permission mode decides whether some can run).
 function stale() {
-  const c = cached(); if (!c) return true;
+  const c = cached(); if (!c || c.failed) return true;   // (the server looks once a minute at most)
   let conf = 0; try { conf = fs.statSync(path.join(S.ROOT, 'config.json')).mtimeMs; } catch {}
   return Date.now() - c.at > 600e3 || conf > c.at;
 }
