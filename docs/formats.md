@@ -941,7 +941,9 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   on screen and shown right after their next send, unless its `replyTo` is an `ask` or `action`
   of theirs in its thread, not replied to yet (they wait on it; not a "skip" on a review question). `queueState` in `web/js/journal.js` replays which
   are shown, held or closed, and where each stands in the conversation; `shownOrder` gives the
-  journal in the order the learner saw it). `agent`, `model` (on what a tutor session posts, a
+  journal in the order the learner saw it). `asked` (the model that session was started with, `""` for the agent's
+  default; absent when it was config.json's) and `standIn` (it taught because the course's own tutor could not start) say who
+  teaches the course next (`app/tutors.js`, `lastUsed`). `agent`, `model` (on what a tutor session posts, a
   message and its grade): the CLI and the model that wrote it, `"claude"` / `"claude-opus-5-5"`
   (the model the session's transcript reports, else the one it was started with; `app/agent.js`
   `author`). Shown on the message time's tooltip. Entries from before 2026-12-10 have neither.
