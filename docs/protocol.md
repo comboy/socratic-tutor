@@ -461,6 +461,9 @@ almost nothing. Sessions are replaced *before* the context fills up:
 - A message for another topic than yours ends with `── TOPIC SWITCH ──`: save your notes and run
   `bin/learn handoff --topic <new>`, without replying; the fresh session that takes that topic
   answers it.
+- `── ANOTHER TUTOR TAKES THIS COURSE ──` (only in a session with no topic yet): the learner wrote in a
+  course that another agent or model teaches (they choose one per course in the app). The message
+  went back in the queue unread and that tutor takes over by itself: do nothing, no reply, no `wait`.
 - The learner's "Fresh tutor" button doesn't ask you for anything: the launcher replaces you as
   soon as you are between replies. So what only you know, the plan in your head, survives only where
   you wrote it: keep "Resume here" roughly current when the plan changes, not only at the threshold.

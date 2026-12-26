@@ -37,7 +37,17 @@ only they lack is a `!` line: the tutor still starts, the jobs wait for the fix.
 
 ## Another model as tutor
 
-Codex, Gemini CLI and Google's Antigravity CLI (`agy`) are built in. `bin/learn --agent codex` (optionally `--model <id>`) runs the
+Codex, Gemini CLI and Google's Antigravity CLI (`agy`) are built in. The learner chooses one per course in
+the app: a click on the tutor status (top right), "Tutor of this course". The menu has the agents
+that are ready on this machine (installed, logged in, able to run unattended: the doctor's checks) with the models they
+list; the others are named there with what is missing, and "Check again" looks once more after a fix. The course keeps
+that tutor until another is chosen, also over `--agent`. The change comes once the tutor is between
+replies, or with the first message in a course that isn't being taught just then, and takes about a
+minute. A chosen tutor that can't start, or shows no life for five minutes, is replaced by the one before
+it, and the thread and the menu say why. A `bin/learn` started before this existed (2026-12-26) keeps its one agent
+until it is quit and started again; the menu says that too.
+
+Without a choice: `bin/learn --agent codex` (optionally `--model <id>`) runs the
 tutor on it for this run; `"tutorAgent": "codex"` (and `"tutorModel"`) in `data/config.json`
 keeps it, and takes effect at the next "Fresh tutor". The background jobs ("I'm going away")
 stay on `"agent"` (Claude by default) unless `"jobAgent"` says otherwise, and `"model"` applies

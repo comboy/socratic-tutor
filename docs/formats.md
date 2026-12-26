@@ -23,6 +23,7 @@ never contains any. Layout:
 | `topics/<slug>/tags.json` | extra skill tags for old journal entries | you |
 | `topics/<slug>/wiki-read.json` | `{ "terms/dna.md": "<ISO time>", "glossary.md#<term>": …, … }`: when an editor last read a page (or a glossary card, or `cheatsheet.md`) against the lessons and left it as it was; a card or the sheet read after a correction is no longer flagged for it; `bin/learn wiki` counts "since the page was written" from that time when it is later than the page's own (docs/jobs/wiki.md) | `bin/learn wiki <t> --read <file>…` |
 | `topics/<slug>/starred.json` | `{ "terms": { "<term>": "<ISO time starred>" } }`: the glossary terms the learner starred, words they keep forgetting (#259); the glossaries filter by them, the wiki's main page lists them, `resume` names the newest ten for the tutor to lean reviews on, `term show` says so. A star on an alias means its term; one whose term is gone shows nowhere | the learner, with the star in the UI (`POST /api/star`), never by hand |
+| `topics/<slug>/tutor.json` | `{ "agent": "agy", "model": "<id>" or null, "at": "<ISO time>" }`: the tutor the learner chose for this course in the app (the tutor status, "Tutor of this course"; #292). Written by the server. Only a built-in agent's name and a model id are read from it, never a command or a permission mode; model null: that agent's default. Absent: no choice made (`app/tutors.js` says who teaches then) |
 | `topics/<slug>/media/` | downloaded images + `index.json` (author, licence, source) | `bin/learn image` |
 | `topics/<slug>/uploads/` | files the learner attached to a message (any type: images, PDFs, a CSV, …), named `<date>-<words>.<ext>`; on this computer only: the data repo ignores the folder (`topics/*/uploads/` in its `.gitignore`), so they are in no commit and no pushed backup; one no message names goes when taken out of the box, or a week after it was attached (the server's sweep at start) | the server (`app/uploads.js`), never by hand |
 | `topics/<slug>/visuals/` | drawings and animations prepared ahead: `<name>.js`, the topic's drawing kit `_kit.js`, `STYLE.md`, `requests.md` (the queue), generated `index.json` (`docs/visuals.md`) | the visuals job, you; `bin/learn visuals` |
@@ -737,7 +738,10 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `"gemini"`, `"agy"` (Antigravity CLI), or `{ "cmd": "x", "interactive": ["{prompt}"], "headless": ["exec", "{prompt}"] }`
   for any other (see `app/agent.js`). `tutorAgent` / `jobAgent` set one side, e.g.
   `"tutorAgent": "codex"` to try another model as tutor while the maintenance runs stay on Claude;
-  `bin/learn --agent codex` does it for one run. A fresh tutor reads them again.
+  `bin/learn --agent codex` does it for one run. A fresh tutor reads them again. The learner's choice
+  for a course (`topics/<slug>/tutor.json`) wins over all of these, for the tutor only. Where nothing
+  names an agent (no `agent`, `tutorAgent` or `tutorModel` here, no `--agent`), a course goes on with the one that
+  taught it last; the whole order is at the top of `app/tutors.js`.
 - `model`: the model of the tutor and the background jobs, passed as `--model`, for the sides that
   run the main agent (`agent`; a side on another CLI runs that CLI's own default). An alias
   (`"opus"`, `"sonnet"`) follows the newest of its family; a full id pins one. `tutorModel` /

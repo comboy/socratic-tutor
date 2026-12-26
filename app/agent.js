@@ -7,7 +7,8 @@
 //   { "jobAgent": "…" }          the jobs only
 //   "codex", "gemini" and "agy" are built in (below); { "cmd": "x", "interactive": ["{prompt}"],
 //   "headless": ["exec", "{prompt}"] } runs any other CLI.
-// `bin/learn --agent codex [--model m]` picks the tutor's agent for one run, without editing JSON.
+// `bin/learn --agent codex [--model m]` picks the tutor's agent for one run, without editing JSON,
+// and the learner picks one per course in the app (app/tutors.js, which decides who teaches).
 //
 // Why the tutor has a setting of its own: the learner tries other models as tutors while the
 // maintenance run and its builders, which look after the whole system, stay on Claude (#225).
@@ -92,6 +93,9 @@ const claude = {
   contextTokens,
   lastActivity,
   answering,
+  // models(): the ones offered in the app (app/tutors.js), [{ id, label }], as the CLI itself names
+  // them, never from memory: ids come and go. Claude Code has no list; its aliases follow the newest.
+  models: () => ['opus', 'sonnet', 'haiku', 'fable'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
   // the model a session runs: the one its transcript reports, else the one it was started with
   modelOf: sess => contextTokens(sess?.id)?.model || sess?.model || null,
 };
@@ -109,6 +113,9 @@ const modeOf = (role, name) => {
   return String((m && typeof m === 'object' ? m[name] : m) || 'auto');
 };
 const FULL = /^(full|bypass|bypassPermissions|yolo|danger-full-access)$/i;
+// a CLI's own list of models: the lines of its output that look like one
+const listed = (cmd, args, re) => (require('child_process').spawnSync(cmd, args, { encoding: 'utf8', timeout: 20000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout || '')
+  .split('\n').map(l => l.trim().match(re)).filter(Boolean).map(m => ({ id: m[1], label: m[2] }));
 const readText = f => { try { return fs.readFileSync(f, 'utf8'); } catch { return ''; } };
 
 // Codex (OpenAI's CLI; flags as of codex-cli 0.171). Permissions: by default its workspace-write
@@ -163,6 +170,9 @@ const codex = {
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   bindThread: bindCodexThread,
   contextTokens: codexContext,
+  // the list it keeps for its own model menu, in its order
+  models: () => (JSON.parse(readText(path.join(codexHome(), 'models_cache.json')) || '{}').models || [])
+    .filter(m => m.visibility === 'list').sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map(m => ({ id: m.slug, label: m.display_name || m.slug })),
   // asked for, else the default in its config.toml (a top-level `model = "…"`)
   modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
   // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
@@ -188,6 +198,7 @@ const gemini = {
   headless: ({ prompt, model }) => [...modelArgs(model), '--approval-mode', geminiMode('job'), '--skip-trust', ...dataDirs().flatMap(d => ['--include-directories', d]), '-p', prompt],
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   contextTokens: () => null,
+  models: () => listed(gemini.cmd(), ['--list-models'], /^(\S+) \((.+)\)$/),
   modelOf: sess => { if (sess?.model) return sess.model; try { const m = JSON.parse(readText(path.join(os.homedir(), '.gemini', 'settings.json')) || '{}').model; return (typeof m === 'string' ? m : m?.name) || null; } catch { return null; } },
 };
 
@@ -230,6 +241,7 @@ const agy = {
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined, ...Object.fromEntries(AGY_ENV.map(k => ['ANTIGRAVITY_' + k, undefined])) }),
   bindThread: bindAgyThread,
   contextTokens: agyContext,
+  models: () => listed(agy.cmd(), ['models'], /^(\S+)\t(.+)$/),
   lastActivity: id => { try { return fs.statSync(agyTranscript(id)).mtimeMs; } catch { return null; } },
   answering: agyAnswering,
   modelOf: sess => { const m = agyContext(sess?.id)?.model || sess?.model; if (m) return m; try { return JSON.parse(readText(path.join(agyDir(), 'settings.json')) || '{}').model || null; } catch { return null; } },

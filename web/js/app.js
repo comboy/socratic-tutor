@@ -13,7 +13,7 @@ import { topicTips, termMatcher } from './terms.js';
 import { icon, hydrateIcons } from './icons.js';
 import { openDock, renderDock, setDock, dockStepBack, dropDockSteps, hoverCard, group, showBlock, blockRoot, msgRef, starKeys, linkWords } from './panels.js';
 import { openSearch } from './search.js';
-import { renderStatus, togglePopover } from './tutor.js';
+import { renderStatus, togglePopover, onTutors } from './tutor.js';
 import { toggleAway, onJobs, renderAwayBtn, onJobLog } from './away.js';
 import { renderNewTopic } from './newtopic.js';
 import * as learn from './learn.js';
@@ -143,6 +143,7 @@ function showTopic(t, keepJournal = false) {
     skills: Array.isArray(t.meta.skills) ? t.meta.skills : [], target: Number(t.meta.target) || null });
   document.title = `${t.meta.title} · learn`;
   renderViewCounts();
+  onTutors();
 }
 // The Questions button says how many kept questions are still open (the same number the wiki's
 // main page shows): a plain grey count, not a badge, since nothing here asks for attention.
@@ -238,6 +239,7 @@ async function onEvent(m) {
   else if (m.type === 'setup') { if (m.language !== LANG || (m.audience === 'child') !== (AUDIENCE === 'child')) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
   else if (m.type === 'topics') await topicGone();   // (a topic added or gone; the open one gone: off it)
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
+  else if (m.type === 'tutors') onTutors();
   else if (m.type === 'jobs') onJobs();
   else if (m.type === 'joblog') onJobLog(m);
   else if (m.type === 'needs') loadWaiting();

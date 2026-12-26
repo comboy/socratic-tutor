@@ -115,7 +115,8 @@ commands.help = () => {
                                          command the learner needs (already running? it just opens the browser).
                                          -c continues the last agent session instead of a fresh one
                                          --agent claude|codex|gemini|agy [--model m]: the tutor's agent and model for this run
-                                         (config.json "tutorAgent" / "tutorModel" keep it; the background jobs keep theirs)
+                                         (each course's own tutor is chosen in the app, from the tutor status, and wins;
+                                         config.json "tutorAgent" / "tutorModel" set the default; the background jobs keep theirs)
                                          --host 0.0.0.0 (all addresses) or one IP: reachable from other machines, with an
                                          access token (bin/learn status prints the link; docs/setup.md, "Running on a server")
 bin/learn ask-learner "what changes, your recommendation and why" [--item n] [--options "A|B"]   a decision for the
@@ -323,11 +324,18 @@ commands.start = async () => {
     const open = !f['no-open'] && !(st?.clients > 0) && !ping?.open;
     console.log(`learn is already running (tutor launcher pid ${T.readSession().launcherPid}): ${url}${st?.clients > 0 && !f['no-open'] ? '  (already open in your browser)' : ''}`);
     if (ping?.open) for (const l of require('../app/access').remoteLines(ping.host)) console.log('learn: ' + l);
-    if (f.agent || f.model) console.log(`learn: --agent / --model apply to a tutor this command starts; the running one (${T.readSession()?.agent || '?'}) stays. Stop it (Ctrl+C in its terminal) and run this again.`);
+    if (f.agent || f.model) console.log(`learn: --agent / --model apply to a tutor this command starts; the running one (${T.readSession()?.agent || '?'}) stays. Choose a course's tutor in the app (the tutor status, top right), or stop it (Ctrl+C in its terminal) and run this again.`);
     if (open) C.openBrowser(url);
     return;
   }
-  if (!await require('../app/doctor').ready({ agentName: f.agent || null })) process.exit(1);
+  // Checked: the agent that will start. That is the one of the course they were last in (app/tutors.js);
+  // when it isn't ready the launcher starts the usual one instead, so then that one is checked.
+  let first = f.agent || null;
+  try {
+    const Tu = require('../app/tutors'), p = Tu.pick(f._[0] && S.listTopics().includes(f._[0]) ? f._[0] : Tu.latestCourse(), { flags: { agent: f.agent, model: f.model } });
+    if (!['config', 'flag'].includes(p.why) && !Tu.problem(p.agent)) first = p.name;
+  } catch {}   // (a broken config.json: ready() says so)
+  if (!await require('../app/doctor').ready({ agentName: first })) process.exit(1);
   await require('../app/launcher').start({
     topic: f._[0] || null, resume: !!(f.c || f.continue), open: !f['no-open'], claudeArgs: f['--'] || [], agentName: f.agent || null, modelName: f.model || null,
   });
@@ -817,6 +825,19 @@ commands.wait = async () => {
   // which topic is this session for? A message for another topic means a topic switch.
   const sess = T.readSession();
   const mineSess = sess && (!mine || sess.id === mine) ? sess : null;
+  const extra = fn => { try { return fn(); } catch (e) { return null; } };   // nice to have; never in the way of the text
+  // A session with no topic yet, and a message for a course that another tutor teaches (app/tutors.js):
+  // the message goes back unread and that tutor takes over. Nothing was printed of it, nothing was
+  // answered, and this session had nothing to save.
+  const firstTopic = mineSess && !mineSess.topic ? msgs.find(m => !T.isPhoneOpen(m) && m.topic)?.topic : null;
+  const should = firstTopic && T.launcherAlive(mineSess) ? extra(() => require('../app/tutors').mismatch(mineSess, firstTopic)) : null;
+  if (should) {
+    putBack();
+    T.requestHandoff({ reason: `${firstTopic} is taught by ${should.name}`, topic: firstTopic, by: 'pick' });
+    trace(`put back: ${firstTopic} is taught by ${should.key}, this session is ${mineSess.pick}`);
+    out('── ANOTHER TUTOR TAKES THIS COURSE ── The learner wrote in a course that another agent or model teaches. It takes over in a moment, with the message. Do nothing else: no reply, no `wait`.');
+    return;
+  }
   // Messages can wait in two topics at once (the learner wrote here, then in another topic before
   // the reply; or a handoff requeued an unanswered message of another topic). This session answers
   // its own topic's first and switches after: switching at once, with its own still unanswered,
@@ -826,7 +847,6 @@ commands.wait = async () => {
   const other = own.length ? null : elsewhere.at(-1);
   const after = own.length ? elsewhere.at(-1) : null;
   let handoff = false;
-  const extra = fn => { try { return fn(); } catch (e) { return null; } };   // nice to have; never in the way of the text
   for (const m of own) {
     if (T.isPhoneOpen(m)) {
       // b open: reviews can wait queued there. b closed: opening it now would put a second thread on
@@ -927,7 +947,7 @@ commands.wait = async () => {
   if (mineSess && !mineSess.topic && msgs[0]?.topic) {
     T.writeSession({ ...mineSess, topic: msgs[0].topic });
     const at = new Date(Date.parse(msgs[0].ts || new Date().toISOString()) - 1).toISOString();
-    S.appendJournal(msgs[0].topic, [{ role: 'system', kind: 'session', text: 'Session started', ts: at }]);
+    S.appendJournal(msgs[0].topic, [{ role: 'system', kind: 'session', text: mineSess.instead && extra(() => require('../app/tutors').pick(msgs[0].topic, { flags: mineSess.flags }).key) === mineSess.instead.key ? T.insteadText(mineSess.instead) : 'Session started', ts: at }]);
     out(`(first message for topic ${msgs[0].topic}: run \`bin/learn resume ${msgs[0].topic}\` before replying${msgs.some(m => m.kind === 'start') ? '; START = new topic, follow docs/bootstrap.md' : ''})`);
   }
   if (other) {

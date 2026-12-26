@@ -120,4 +120,4 @@ async function cli() {
   if (bad.length || jobs) process.exitCode = 1;
 }
 
-module.exports = { checks, ready, cli };
+module.exports = { checks, agentChecks, ready, cli };
