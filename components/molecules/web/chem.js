@@ -31,6 +31,7 @@ export function parseRef(ref) {
   }
   if (opts.h && opts.skeletal) problems.push({ why: 'h (every atom) and skeletal are opposites: take one', error: true });
   const sides = text.split('>>').map(side => side.split('.').filter(Boolean).map(s => { const m = s.match(/^(\d*)(.*)$/s); return { smiles: m[2], n: Number(m[1] || 1) }; }));
+  if (sides.some(s => s.some(m => !m.n))) problems.push({ why: 'a 0 in front of a molecule: how many is 1 or more', error: true });
   if (sides.length > 2 || sides.some(s => !s.length)) problems.push({ why: sides.length > 2 ? 'more than one >>' : text ? 'a side of the reaction is empty' : 'no molecule: write its SMILES, e.g. mol:CCO', error: true });
   return { sides, opts, keys, problems };
 }
@@ -84,7 +85,7 @@ export function species(OCL, smiles) {
     else if (t.odd && !METALS.has(t.el)) problems.push({ why: `${name} is left with an unpaired electron: right for a radical (NO, •OH); otherwise a hydrogen, a charge or a bond is missing`, error: false });
   }
   // (the library counts the rest: S, P, Cl… and rings whose alternating double bonds can't be placed)
-  if (!problems.length) try { mol.validate(); } catch (e) { if (/valence exceeded/.test(e.message)) bad('an atom has more bonds than it can have'); }
+  if (!problems.some(p => p.error)) try { mol.validate(); } catch (e) { if (/valence exceeded/.test(e.message)) bad('an atom has more bonds than it can have'); }
   return { atoms, bonds, problems, mol };
 }
 export const heavy = m => m.atoms.filter(a => a.el !== 'H').length;

@@ -16,15 +16,15 @@ module.exports = {
       if (!/\]\(mol:/.test(String(text || ''))) return [];
       const C = require('./web/chem.js'), out = [], add = (id, why, more) => out.push({ type: 'mol', id, why, error: false, ...more });
       for (const e of H.embedsOf(text, 'mol')) {
-        if (e.broken) { add(e.broken.slice(0, 80), 'the SMILES holds a space, or its round brackets don\'t pair up', { error: true }); continue; }
+        if (e.broken) { add(e.broken.slice(0, 80), 'the SMILES holds a space, or its round brackets don\'t pair up (or the square ones of its caption)', { error: true }); continue; }
         if (!e.image) { add(e.ref, `written as a link: a molecule is an image line, ![caption](mol:${e.ref}), on its own line`, { error: true }); continue; }
-        const r = C.read(lib(), e.ref);
+        const r = C.read(lib(), e.ref), before = out.length;
         for (const p of r.problems) add(e.ref, p.why, { error: p.error });
         if (r.opts['3d'] && !r.problems.some(p => p.error)) for (const m of r.sides.flat()) {
           try { require('./web/shape.js').shape(lib(), m, () => require('./web/vendor/shapes.json')); } catch (err) { add(e.ref, `${m.smiles}: ${err.message}`, { error: true }); }
         }
         if (!e.alone) add(e.ref, 'not on a line of its own: it is drawn as a block, so give it its own line');
-        if (r.text && !r.problems.some(p => p.error)) add(e.ref, `draws ${r.text}`, { note: true });
+        if (r.text && !out.slice(before).some(p => p.error)) add(e.ref, `draws ${r.text}`, { note: true });
       }
       return out;
     };
