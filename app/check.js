@@ -290,7 +290,7 @@ function staleNoteRefs(slug) {
 // called a question open that had been answered hours before, and a topic's log.md stayed at its
 // title through 94 entries. File times say how old progress.md is (`resume`, "Last written"), but not
 // after a clone, nor once another agent has touched the file, and not what in it is wrong.
-// Only a question it names AS open counts ("Open question `2026-12-25.42`", "OPEN a = 12-03.7",
+// Only a question it names AS open counts ("Open question `2026-01-08.12`", "OPEN a = 12-03.7",
 // "**Open questions:** a: 26.21 (…). b: 26.27"): most ids in it are history ("taught in 12-01.11").
 // -> [{ id, answer }] in the order named
 function answeredCalledOpen(slug, { J } = {}) {
