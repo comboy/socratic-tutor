@@ -87,12 +87,17 @@ export function hasPassage(src, words) {
 let nest = '[^()\\s]*';
 for (let i = 0; i < 8; i++) nest = `(?:[^()\\s]|\\(${nest}\\))*`;
 export const EMBED_REF = nest;
+// its caption: anything up to the ] that closes it, brackets in pairs inside it (![Ammonium, [NH4+]](mol:[NH4+]))
+export const EMBED_CAPTION = '(?:[^\\[\\]\\n]|\\[[^\\[\\]\\n]*\\])*|[^\\]\\n]*';
 
 // ---------------------------------------------------------------- maths
+// KaTeX's `trust`: the commands that may reach the page's HTML (the \k keys are made of them). \href, \url,
+// \includegraphics, \htmlStyle are drawn as their source, in red. One list for the page (md.js) and `post` (app/check.js).
+export const trustTex = ctx => ctx.command === '\\htmlData' || ctx.command === '\\htmlClass';
 // The formulas in a text, in the ways the UI reads them (md.js): [{ tex, display, at }]. Code and drawings are left out.
 export function mathSpans(src) {
   const out = [];
-  for (const m of String(src || '').matchAll(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)/g)) {
+  for (const m of String(src || '').matchAll(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)/g)) {
     const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
     if (tex != null) out.push({ tex: tex.trim(), display: m[1] != null || m[2] != null, at: m.index });
   }
@@ -161,7 +166,7 @@ export function unkeyedEquations(src) {
 export function embedsOf(src, scheme) {
   const out = [];
   for (const line of String(src || '').split('\n')) {
-    const found = [...line.matchAll(new RegExp(`(!?)\\[([^\\]\\n]*)\\]\\(${scheme}:(${EMBED_REF})\\)`, 'g'))];
+    const found = [...line.matchAll(new RegExp(`(!?)\\[(${EMBED_CAPTION})\\]\\(${scheme}:(${EMBED_REF})\\)`, 'g'))];
     for (const m of found) out.push({ ref: m[3], caption: m[2], image: !!m[1], alone: !line.replace(m[0], '').trim() });
     if (line.split(`](${scheme}:`).length - 1 > found.length) out.push({ broken: line.trim() });
   }

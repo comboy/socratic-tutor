@@ -25,12 +25,12 @@ import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
 import { FORM_LINE } from './forms.js';
 import { t as tr } from './i18n.js';   // (tr: `t` is a local name in several functions here)
-import { passageOf, keyedCe, EMBED_REF } from './markup.js';
+import { passageOf, keyedCe, EMBED_REF, EMBED_CAPTION, trustTex } from './markup.js';
 
 const KATEX_OPTS = {
   throwOnError: false,
   strict: false,
-  trust: ctx => ctx.command === '\\htmlData' || ctx.command === '\\htmlClass',
+  trust: trustTex,
   macros: { '\\k': '\\htmlData{k=#1}{#2}' },
 };
 
@@ -207,12 +207,14 @@ function embedSpec(href, caption) {
   const [ref, cap] = decodeURIComponentSafe(m[2].replace(/&amp;/g, '&')).split('\u0003');
   return { type: m[1], ref, caption: cap ?? caption };
 }
-const embedSrc = () => `!\\[([^\\]\\n]*)\\]\\((${[...EMBEDS].join('|') || '(?!)'}):(${EMBED_REF})\\)`;
+const embedSrc = () => `!\\[(${EMBED_CAPTION})\\]\\((${[...EMBEDS].join('|') || '(?!)'}):(${EMBED_REF})\\)`;
 const embedRe = () => new RegExp(embedSrc(), 'g');
 // A ref is the component's own language (a molecule's: C(=O)[O-], F/C=C\\F), and its caption may hold
 // a formula: both are put out of reach of markdown and maths, in the address, before those are read.
 const shieldEmbeds = src => (EMBEDS.size ? src.replace(new RegExp('(```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|`[^`\\n]+`)|' + embedSrc(), 'g'),
-  (all, code, cap, scheme, ref) => (code ? all : `![${/[$`]/.test(cap) ? '' : cap}](${scheme}:${encodeURIComponent(ref + '\u0003' + cap).replace(/[()'*]/g, c => '%' + c.charCodeAt(0).toString(16))})`)) : src);
+  (all, code, cap, scheme, ref) => (code ? all : `![${/[$`[]/.test(cap) ? '' : cap}](${scheme}:${encodeURIComponent(ref + '\u0003' + cap).replace(/[()'*]/g, c => '%' + c.charCodeAt(0).toString(16))})`)) : src);
+// markdown's other ways to write code (four spaces in front, two backticks) keep an example as it was written
+const unshield = code => code.replace(/!\[[^\]\n]*\]\(([a-z][a-z0-9-]*):([^()\s]*)%03([^()\s]*)\)/g, (all, scheme, ref, cap) => (EMBEDS.has(scheme) ? `![${decodeURIComponentSafe(cap)}](${scheme}:${decodeURIComponentSafe(ref)})` : all));
 
 // One tilde is "about" here (~30 trillion cells … ~25 trillion of them), never strikethrough: GFM's
 // single-tilde <del> struck out whatever stood between two of them on a line. ~~two~~ still strikes.
@@ -231,8 +233,10 @@ function makeRenderer() {
       vizSpecs.set(id, { type: m[1].toLowerCase(), src: code });
       return `<div class="viz viz-${esc(m[1])}" data-viz="${id}"></div>`;
     }
-    return `<pre><code${lang ? ` class="lang-${esc(lang.split(/\s/)[0])}"` : ''}>${esc(code)}</code></pre>`;
+    return `<pre><code${lang ? ` class="lang-${esc(lang.split(/\s/)[0])}"` : ''}>${esc(unshield(code))}</code></pre>`;
   };
+  // (marked has already escaped a code span's text, and the address in it holds nothing to escape)
+  r.codespan = text => `<code>${/%03/.test(text) ? text.replace(/!\[[^\]\n]*\]\([^()\s]*\)/g, m => esc(unshield(m))) : text}</code>`;
   // marked has already escaped the alt text and title
   r.image = (href, title, text) => {
     const es = embedSpec(href, text || title || '');
@@ -286,7 +290,7 @@ export function md(src, { inline = false, question = false } = {}) {
   const slot = html => `\u0001${slots.push(html) - 1}\u0002`;
   src = shieldEmbeds(src);
   // protect code, extract math + {{links}}
-  src = src.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}|\]\((msg|term|skill|map|wiki|tip|more):((?:[^()\n]|\([^()\n]*\))+)\)/g,
+  src = src.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}|\]\((msg|term|skill|map|wiki|tip|more):((?:[^()\n]|\([^()\n]*\))+)\)/g,
     (all, code, dm, dm2, im, im2, lkText, lkKey, refType, refId) => {
       if (code) return code;
       // internal links may contain spaces ("term:learning rate") and tips parentheses, which markdown link syntax doesn't allow
@@ -337,7 +341,7 @@ export function plain(src, n = 200) {
   const t = String(src || '')
     .replace(/```[\s\S]*?```/g, ` ${tr('[code]')} `)
     .replace(/\$\$[\s\S]*?\$\$/g, ` ${tr('[formula]')} `)
-    .replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/g, '$1')
+    .replace(/(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/g, '$1')
     .replace(/\\ce\{([^{}]*)\}/g, '$1')
     .replace(/\{\{([^|}]+)(\|[^}]*)?\}\}/g, '$1')
     .replace(embedRe(), '$1')

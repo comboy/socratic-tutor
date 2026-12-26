@@ -1333,7 +1333,7 @@ function heldNote(topic, saved) {
 function refuseMath(text, f) {
   const bad = require('../app/check').mathProblems(text);
   for (const p of bad) console.error(`error: formula ${p.tex.length > 120 ? p.tex.slice(0, 119) + '…' : p.tex}: ${p.why}`);
-  if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; a dollar sign that is money: write \\$).');
+  if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; dollar signs that are money: write each as \\$).');
 }
 function postNudges(topic, text, msg, question) {
   const C = require('../app/check'), out = [], id = msg?.id || '<id>';
