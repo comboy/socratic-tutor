@@ -404,6 +404,10 @@ commands.resume = () => {
   if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
   if (meta.skills?.length && lastUser && nothingWaits(J)) out.push(nothingLine(lastUser));
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
+  // the rest of what they wrote when they made the topic; a long answer is cut (every start reads this), the START message has it whole
+  const theirs = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 500 ? t.slice(0, 499) + `… (whole: ${S.shown(path.join(dir, 'topic.json'))})` : t; };
+  if (meta.why) out.push(`What for, how deep (learner's words): ${theirs(meta.why)}`);
+  if (meta.know) out.push(`What they said they knew when they began${meta.created ? ` (${meta.created})` : ''}: ${theirs(meta.know)}`);
   if (S.learnerBrief()) out.push(S.learnerBrief());
   const notes = S.readNotes(slug);
   sec(...putRightSection(notes, meta));
@@ -430,7 +434,10 @@ commands.resume = () => {
   let rhBehind = 0, rhAt = 0;
   try { rhAt = fs.statSync(path.join(dir, 'progress.md')).mtimeMs; } catch {}
   if (rhAt) rhBehind = J.filter(e => ['message', 'answer', 'ask', 'action', 'start', 'meta', 'grade'].includes(e.kind) && !e.imported && (!appTalk.has(e.id) || S.noteOnly(e)) && Date.parse(e.ts) > rhAt).length;
-  const behindNote = rhBehind ? `\n\n⚠ Last written ${new Date(rhAt).toISOString().slice(0, 16).replace('T', ' ')} UTC (${ago(Date.now() - rhAt)}); ${rhBehind} lesson entr${rhBehind > 1 ? 'ies' : 'y'} came after it, the last ${Math.min(Math.max(rhBehind, 6), RH_BEHIND)} under "Last … journal entries" below (\`bin/learn recent ${Math.min(rhBehind + 10, 60)}\` for more). Read them as part of this, and bring it up to date once you have replied to what is waiting.` : '';
+  // (and what in it is wrong, and a log nobody wrote in: app/check.js handoverBehind, #298)
+  let stood = null; try { stood = require('../app/check').handoverBehind(slug, { J }); } catch {}
+  const behindNote = (rhBehind ? `\n\n⚠ Last written ${new Date(rhAt).toISOString().slice(0, 16).replace('T', ' ')} UTC (${ago(Date.now() - rhAt)}); ${rhBehind} lesson entr${rhBehind > 1 ? 'ies' : 'y'} came after it, the last ${Math.min(Math.max(rhBehind, 6), RH_BEHIND)} under "Last … journal entries" below (\`bin/learn recent ${Math.min(rhBehind + 10, 60)}\` for more). Read them as part of this, and bring it up to date once you have replied to what is waiting.` : '') +
+    (stood ? `\n\n⚠ Behind the lesson: ${stood}` : '');
   sec('Resume here (progress.md)', rhText + behindNote + (rhLong ? `\n\n⚠ ${rhLong}` : '') + (stale.length ? `\n\n⚠ Possibly stale: it mentions note${stale.length > 1 ? 's' : ''} already closed (notes.json is current; rewrite "Resume here"):\n` +
     stale.map(r => `  ${r.id} closed ${r.closed || '?'}${r.outcome ? ': ' + r.outcome.slice(0, 120) : ''}  (line ${r.line})`).join('\n') : ''));
 
@@ -965,7 +972,7 @@ commands.wait = async () => {
   }
   if (other) {
     out(`── TOPIC SWITCH ── The learner is now in topic "${other.topic}"${other.kind === 'start' ? ' (a NEW topic)' : ''}; this session is for "${mineSess.topic}". Don't reply. Instead:
-  1. Update "Resume here" in ${mineSess.topic}'s progress.md if anything changed, and \`bin/learn commit "…"\`.
+  1. Update "Resume here" in ${mineSess.topic}'s progress.md if anything changed, and \`bin/learn commit "…"\`.${behindStep(mineSess.topic)}
   2. Run \`bin/learn handoff --topic ${other.topic} --reason "topic switch"\`. A fresh tutor picks up ${other.topic} with these messages queued for it.`);
     return;
   }
@@ -982,14 +989,15 @@ commands.wait = async () => {
   for (const x of extra(() => qTopic ? unvisited(S.readJournal(qTopic), new Set(own.map(m => m.id))) : []) || []) out(x);
   const ctx = extra(() => mine && T.contextTokens(mine));
   const turns = !ctx && mineSess ? S.readJournal(mineSess.topic || msgs[0].topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.ts > mineSess.startedAt).length : 0;
+  const hTopic = mineSess?.topic || msgs[0]?.topic;
   if (after) out(`── TOPIC SWITCH AFTER REPLY ── The learner also wrote in topic "${after.topic}"${after.kind === 'start' ? ' (a NEW topic)' : ''} (${elsewhere.map(m => m.id).join(', ')}; not shown here). ${picked.length ? 'Reply to the above first. ' : ''}Then, instead of re-arming wait:
-  1. Update "Resume here" in ${mineSess.topic}'s progress.md, and \`bin/learn commit "…"\`.
+  1. Update "Resume here" in ${mineSess.topic}'s progress.md, and \`bin/learn commit "…"\`.${behindStep(mineSess.topic)}
   2. Run \`bin/learn handoff --topic ${after.topic} --reason "topic switch"\`. A fresh tutor picks up ${after.topic} with those messages queued for it.`);
-  else if (handoff) out(HANDOFF_STEPS('The learner asked for a fresh tutor.'));
+  else if (handoff) out(HANDOFF_STEPS('The learner asked for a fresh tutor.', hTopic));
   else if (ctx && ctx.tokens >= ctx.limit)
-    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(ctx.limit / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`));
+    out(HANDOFF_STEPS(`Your context is at ~${Math.round(ctx.tokens / 1000)}k tokens (handoff threshold ${Math.round(ctx.limit / 1000)}k).${picked.length ? ' Reply to the message above first.' : ''}`, hTopic));
   else if (!ctx && turns >= T.HANDOFF_MESSAGES)
-    out(HANDOFF_STEPS(`This session has posted ${turns} messages (handoff after ${T.HANDOFF_MESSAGES} when the context size is unknown).${picked.length ? ' Reply to the message above first.' : ''}`));
+    out(HANDOFF_STEPS(`This session has posted ${turns} messages (handoff after ${T.HANDOFF_MESSAGES} when the context size is unknown).${picked.length ? ' Reply to the message above first.' : ''}`, hTopic));
   else if (!picked.length) out('(no reply: prepare what helps, if anything; then re-run `bin/learn wait` in the background)');
   else {
     const two = msgs.some(m => m.topic && extra(() => S.tracksState(S.readJournal(m.topic)).open));
@@ -1048,9 +1056,11 @@ const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to 
 // while something is prepared (#185).
 const PHONE_HOW = 'Small screen, maybe on the move: reviews (the due ones; one short question at a time, queued in thread b with `post --queue` so the next is there at once) and reading (a wiki page, or a short piece off the main line, nothing later lessons must build on). Short replies, no wide tables or big drawings. Leave the desktop lesson where it is: its open question stays open for the desk. They said they can wait: prepare a batch rather than answer in pieces. docs/method.md "Teaching to the phone".';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
-const HANDOFF_STEPS = why =>`── HANDOFF ── ${why} Then, instead of re-arming wait:
+// what the hand-over files still get wrong, for the tutor about to leave them to the next (one line, or nothing)
+const behindStep = topic => { try { const l = topic && require('../app/check').handoverBehind(topic); return l ? `\n     Now: ${l}` : ''; } catch { return ''; } };
+const HANDOFF_STEPS = (why, topic) =>`── HANDOFF ── ${why} Then, instead of re-arming wait:
   0. Leave them something to do: when your last reply asked nothing and no thread has an open or queued question (\`bin/learn pending\`), post the next question first, unless they said they are stopping. The fresh tutor posts nothing by itself.
-  1. Rewrite progress.md "Resume here" as it stands now: where we are, what you planned next, the learner's current state of mind. Replace what earlier sessions wrote there rather than adding an update on top (history goes in \`bin/learn log\`); keep it under ~4 KB, every tutor start reads it. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.
+  1. Rewrite progress.md "Resume here" as it stands now: where we are, what you planned next, the learner's current state of mind. Replace what earlier sessions wrote there rather than adding an update on top (history goes in \`bin/learn log\`); keep it under ~4 KB, every tutor start reads it. (The pending question and its rubric come from the journal if you posted it with --expect; reviews/holes/parked and the learner's questions from notes.json.) Update skill summaries if you taught something new.${behindStep(topic)}
   2. \`bin/learn commit "…"\` if there are changes.
   3. Run \`bin/learn handoff\`. A fresh tutor session takes over automatically; the learner sees "switching tutor".`;
 
@@ -1368,6 +1378,9 @@ function postNudges(topic, text, msg, question) {
   // recent questions closed without a grade: ahead of the lesson, a named guess, a slip asked about (app/signals.js ungradedNudge)
   const ng = question && require('../app/signals').ungradedNudge(topic, msg, { J });
   if (ng) out.push(`no grade: ${ng.ungraded.length} of the last ${ng.of} questions the learner answered here (${ng.hours} h) closed without a grade (${ng.ungraded.join(', ')}), each a round trip that taught nothing new. Before they answer this box: which fact does its answer turn on, and was it given in this lesson or before? If not, give it above the box: \`bin/learn post --corrects ${id} --note "…"\` (docs/method.md, "Ask only for what can be deduced").`);
+  // the learner asking again and again about what an open question is on (app/signals.js stuckNudge, #299)
+  const st = require('../app/signals').stuckNudge(topic, msg, { J });
+  if (st) out.push(`not landing: ${st.asks.length} asks about what ${st.q} turns on while it stands open, and they say they don't get it in ${st.said.join(', ')}. Explaining it the same way again, or pointing back at that question, will likely miss too: find the step they lack in those messages and come at it another way (a smaller case, numbers, a picture, the assumption they object to). If ${st.q} can't be answered without it, \`bin/learn question withdraw ${st.q} --note "…"\` and ask about that step.`);
   // a thread left with nothing to answer (#279): the learner switches to it after sending and finds
   // it dead ("why the second thread seems dead?", 2 days with nothing open in b). Said on every post
   // while it lasts, about the other thread, and about this one when this message asks nothing.

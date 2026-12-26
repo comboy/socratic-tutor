@@ -252,13 +252,15 @@ const routes = {
     if (goal.length < 3) throw new Error('Say what you want to learn');
     const title = String(b.title || '').trim() || titleFrom(goal);
     const slug = b.slug && /^[a-z0-9][a-z0-9-]*$/.test(b.slug) && !S.listTopics().includes(b.slug) ? b.slug : S.slugify(title);
-    S.createTopic(slug, title, { goal });
+    // all three answers stay in topic.json, as typed: the START message is read by the first tutor only (#296)
+    const why = String(b.why || '').trim(), know = String(b.know || '').trim();
+    S.createTopic(slug, title, { goal, ...(why ? { why } : {}), ...(know ? { know } : {}) });
     primeSeen(slug);
     const lines = [goal];
     // (their own first message: its labels in their language)
     const L = S.uiLanguage() === 'pl' ? ['Po co i jak dokładnie', 'Co już wiem'] : ['What for / how deep', 'What I already know'];
-    if (String(b.why || '').trim()) lines.push('', `**${L[0]}:** ${String(b.why).trim()}`);
-    if (String(b.know || '').trim()) lines.push('', `**${L[1]}:** ${String(b.know).trim()}`);
+    if (why) lines.push('', `**${L[0]}:** ${why}`);
+    if (know) lines.push('', `**${L[1]}:** ${know}`);
     const [saved] = S.appendJournal(slug, [{ role: 'user', kind: 'start', text: lines.join('\n') }]);
     S.enqueue(saved);
     broadcast({ type: 'topics' });

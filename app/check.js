@@ -283,6 +283,59 @@ function staleNoteRefs(slug) {
   return out;
 }
 
+// ---------------------------------------------------------------- the hand-over files vs the lesson
+// Two files go stale without a sound while a session runs for a day or more (#298): "Resume here"
+// called a question open that had been answered hours before, and a topic's log.md stayed at its
+// title through 94 entries. File times say how old progress.md is (`resume`, "Last written"), but not
+// after a clone, nor once another agent has touched the file, and not what in it is wrong.
+// Only a question it names AS open counts ("Open question `2026-12-25.42`", "OPEN a = 12-03.7",
+// "**Open questions:** a: 26.21 (…). b: 26.27"): most ids in it are history ("taught in 12-01.11").
+// -> [{ id, answer }] in the order named
+function answeredCalledOpen(slug, { J } = {}) {
+  const prog = S.readText(path.join(S.topicDir(slug), 'progress.md'), '');
+  if (!/\b(?:open|pending)\b/i.test(prog)) return [];
+  J = J || S.readJournal(slug);
+  const Q = new Map(J.filter(e => e.role === 'tutor' && e.kind === 'message' && e.question).map(e => [e.id, null]));
+  // what closed it: a grade naming it wins over the question the UI attached the answer to
+  const graded = new Map(J.filter(e => e.kind === 'grade' && e.questionId && e.target).map(e => [e.target, e.questionId]));
+  for (const e of J) if (e.role === 'user' && e.kind === 'answer') { const q = graded.get(e.id) || e.replyTo; if (Q.has(q)) Q.set(q, e.id); }
+  const reopened = new Set(['a', 'b'].map(t => S.pendingQuestion(J, t)?.id));
+  const ids = [...Q.keys()].reverse(), skills = new Set();
+  S.walkSkills(S.loadTopicMeta(slug).skills, s => { skills.add(String(s.id)); });
+  const ID = String.raw`[\x60*(]*((?:\d{4}-)?(?:\d\d-)?\d\d\.\d+)(?![\d.]*\d)`, out = [];
+  const add = (short, para) => {
+    if (skills.has(short)) return;   // "open: 10.3" is a skill
+    const id = ids.find(x => x === short || x.endsWith('-' + short));   // the latest of that name
+    // (the same paragraph may go on to say it was answered)
+    if (!id || !Q.get(id) || reopened.has(id) || out.some(o => o.id === id) || new RegExp(`(?<![\\d.])${Q.get(id).slice(8).replace('.', '\\.')}(?!\\d)`).test(para)) return;
+    out.push({ id, answer: Q.get(id) });
+  };
+  for (const para of prog.split(/\n\s*\n|\n(?=\s*[-*+] )/)) {
+    const first = new RegExp(String.raw`\b(?:open|pending)\b(?:\s+(?:lesson\s+)?questions?)?(?:\s+in)?[\s:=*]*(?:(?:thread\s+)?[ab]\b[\s:=*]*)?${ID}`, 'gi');
+    for (const m of para.matchAll(first)) add(m[1], para);
+    if (/\bopen questions?\b/i.test(para)) for (const m of para.matchAll(new RegExp(String.raw`(?<![\w-])(?:thread\s+)?[ab]\s*[:=][\s*]*${ID}`, 'gi'))) add(m[1], para);
+  }
+  return out;
+}
+// The learner's messages on the days after log.md's last entry, when there are enough of them to be
+// history nobody wrote down -> { since (its last date, or null: no entry at all), n } or null.
+// (20: about an evening. The days are the entries' own ids: the log is dated the same way.)
+const LOG_BEHIND = 20;
+function logBehind(slug, { J } = {}) {
+  const since = [...S.readText(path.join(S.topicDir(slug), 'log.md'), '').matchAll(/^#+ .*?(\d{4}-\d\d-\d\d)/gm)].map(m => m[1]).sort().pop() || null;
+  J = J || S.readJournal(slug);
+  const meta = S.metaIds(J), n = J.filter(e => e.role === 'user' && ['answer', 'ask'].includes(e.kind) && !e.imported && !meta.has(e.id) && (!since || e.id.slice(0, 10) > since)).length;
+  return n >= LOG_BEHIND ? { since, n } : null;
+}
+// Both in a line, for `resume` and the hand-over steps; null when neither is behind.
+function handoverBehind(slug, { J } = {}) {
+  J = J || S.readJournal(slug);
+  const open = answeredCalledOpen(slug, { J }), log = logBehind(slug, { J }), out = [];
+  if (open.length) out.push(`"Resume here" calls ${open.slice(0, 3).map(o => `${o.id} open, answered in ${o.answer}`).join('; ')}${open.length > 3 ? ` (+${open.length - 3} more)` : ''}`);
+  if (log) out.push(`log.md has no entry ${log.since ? `since ${log.since}` : 'yet'}, with ${log.n} learner messages ${log.since ? 'after it' : 'in the topic'} (\`bin/learn log "…"\`)`);
+  return out.length ? out.join('. ') + '.' : null;
+}
+
 // ---------------------------------------------------------------- glossary coverage
 // Bold phrases are how a tutor marks a new term, so a bold phrase that names no glossary term or
 // alias is probably a term that was never added. Heuristic: 1–4 words, not a sentence or a label
@@ -1107,4 +1160,4 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
 }
 const cardWarning = (w, box = `the open question box of ${w.id}`) => `the ${w.field ? `${w.field}: line on the ` : ''}card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. ${w.field ? `Hold that line back until they have answered (\`bin/learn term set "${w.term}" --${w.field} ""\` takes it out)` : 'Word the card without them (its definition line in glossary.md)'}, or unlink it there.`;
 
-module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, mathProblems, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, answeredCalledOpen, logBehind, handoverBehind, linkChecker, mathProblems, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

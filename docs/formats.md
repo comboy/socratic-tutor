@@ -8,7 +8,7 @@ never contains any. Layout:
 
 | path (in the data home) | what | who edits |
 |---|---|---|
-| `topics/<slug>/topic.json` | title, goal, target level, focus, nested skill tree with levels, `needs`, `foundations`, `legend` | `bin/learn level/focus/summary/tree/legend`; you for the rest |
+| `topics/<slug>/topic.json` | title, goal (`why`, `know`), target level, focus, nested skill tree with levels, `needs`, `foundations`, `legend` | `bin/learn level/focus/summary/tree/legend`; you for the rest |
 | `topics/<slug>/glossary.md` | every term introduced (format below) | `bin/learn term add`, or by hand |
 | `topics/<slug>/notes.json` | the tutor's model of the learner: reviews, holes, things put off, misconceptions, and the learner's own questions | `bin/learn note` only |
 | `topics/<slug>/progress.md` | "Resume here": the free-form part of the hand-over notes | you |
@@ -419,7 +419,9 @@ have to hold in their head. Use concrete small numbers (d=3 or 4), with labelled
 ```json
 {
   "title": "How LLMs work",
-  "goal": "the learner's own words from the new-topic form",
+  "goal": "the learner's own words from the new-topic form: what they want to learn",
+  "why": "what for and how deep, their words (absent when they left it empty)",
+  "know": "what they said they already knew when they began (likewise)",
   "target": 4,
   "focus": "6.5",
   "skills": [
@@ -591,6 +593,8 @@ structured things live elsewhere (pending question + rubric in the journal, revi
 notes.json, focus and levels in topic.json). It goes stale quietly, because notes change every
 lesson and this file only when someone rewrites it: `check` warns, and `resume` flags under "Resume
 here", when it names a note id that's already closed (a mention that says so, "n9 closed", is fine).
+`resume` and the hand-over steps also say, in one line, when it calls a question open that has been
+answered ("Open question 12-25.42"), and when `log.md` has no entry for 20 or more learner messages.
 Rewrite the stale lines then; the next tutor reads this section first. `log.md` is the session history:
 `bin/learn log "…"` appends a bullet under today's date. Both are on the learner's Notebook ("Tutor's
 notes"): name an open question by its id, never its rubric or the answer it expects (the server

@@ -1,8 +1,8 @@
 # Starting a new topic
 
 The learner creates a topic in the browser ("New topic": what they want to learn, optionally what
-for and what they already know). The server scaffolds `topics/<slug>/` (empty skill tree, the goal
-in `topic.json`) and queues a **START** message with their words. If your session was for
+for and what they already know). The server scaffolds `topics/<slug>/` (empty skill tree, their
+answers in `topic.json`) and queues a **START** message with their words. If your session was for
 another topic, `wait` tells you to hand off; the fresh session for the new topic gets the START
 message and does this. The aim: from their first sentence to a mapped topic and a placed learner
 in a few minutes, without a long questionnaire.
@@ -41,8 +41,9 @@ they're at the browser waiting, and the map can be built in the time they spend 
 
 ## 2. Map the topic (right after the first post)
 
-- **Goal:** the scaffold keeps only the subject they typed. Put what they said it is for into `goal`
-  in topic.json, in their words: every later session reads the goal there, not the START message.
+- **Goal:** topic.json already has the form's three answers in their words (`goal` what they want to
+  learn, `why` what for and how deep, `know` what they already know), and `resume` shows them to every
+  later session. When they tell you more about what it is for, or it changes, put it in `why`.
 - **Title:** if the auto-derived title is clumsy, fix `title` in topic.json (the slug stays: it's
   the folder name the files and commands use).
 - **Skill tree:** 4–10 branches, each with 2–8 concrete leaf skills (a size that has worked), as

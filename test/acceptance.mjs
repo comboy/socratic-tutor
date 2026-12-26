@@ -5425,6 +5425,81 @@ async function main() {
       assert(/- cells: [^\n]*; 2 of 3 answered question\(s\) closed without a grade \(/.test(snap), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('not landing: post says when the learner keeps asking about an open question and says they do not get it (#299), again only when they say so again; not for curiosity, another skill, or a reply that asks something new; signals and the snapshot list it', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-stuck-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '', LEARN_HANDOFF_MESSAGES: '1' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}), G = require(${JSON.stringify(path.join(CODE, 'app', 'signals.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const append = es => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', ${JSON.stringify(es)})))`));
+    const said = /^not landing: /m;
+    const ask = text => append([{ role: 'user', kind: 'ask', text }])[0].id;
+    const post = (text, ...a) => { const r = run(['post', '--topic', 'cells', ...a], text); assert(r.status === 0, r.stderr); return { out: r.stdout, id: (r.stdout.match(/posted message (\S+)/) || [])[1] }; };
+    const reply = (text, skill = '1.1', more = 'An explanation.') => post(more, '--reply-to', ask(text), '--skill', skill);
+    const box = ':::question\nWhy does the gate stay shut?\n:::';
+    try {
+      const q = post('The gate.\n\n' + box, '--skill', '1.1', '--expect', 'x').id;
+      // curiosity: as many asks as you like, and one doubt among them
+      for (const x of ['how fast does it open?', 'is it the same one in plants?', 'who found it?', "I don't get the second picture"]) assert(!said.test(reply(x).out), 'curious: ' + x);
+      // (the words of the passage they ask about are not theirs)
+      assert(!said.test(reply("> I still don't understand it, said the first keeper\n\nwho was that?").out), 'a quote');
+      assert(!said.test(reply("still not clear to me what a mill does", '1.2').out), 'about another skill');
+      // the second time they say it: said, naming the question and where they said it
+      let p = reply("still not grasping why it's shut");
+      assert(new RegExp(`^not landing: 6 asks about what ${q.replace('.', '\\.')} turns on .*come at it another way.*question withdraw ${q.replace('.', '\\.')}`, 'm').test(p.out), p.out);
+      assert(!said.test(reply('and in winter?').out), 'said again without a new sign');
+      assert(!said.test(reply('zero intuition why, sorry', '1.1', 'Smaller step.\n\n' + box.replace('Why does', 'Which way does')).out), 'the reply asks something new: the course has changed');
+      const sig = run(['signals', 'cells', '--days', '1']).stdout;
+      assert(sig.includes(`stuck on the open question ${q}: 6 asks`), sig);
+      const snap = node(`console.log(G.snapshotLines(Date.now() - 86400e3).join('\\n'))`);
+      assert(snap.includes(`still not getting it, to ${q} (6 asks)`), snap);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+  await test('the hand-over files behind the lesson (#298): resume and the hand-over steps say in one line which question "Resume here" calls open though it was answered, and that log.md has no entry for a long stretch; nothing when they are current', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-behind-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    fs.rmSync(path.join(copy, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: 'behind-session', LEARN_HANDOFF_MESSAGES: '1' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}), G = require(${JSON.stringify(path.join(CODE, 'app', 'signals.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const append = es => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', ${JSON.stringify(es)})))`));
+    const progress = text => fs.writeFileSync(path.join(copy, 'topics/cells/progress.md'), `# Cells\n\n## Resume here (read first)\n\n${text}\n`);
+    const line = () => { const r = run(['resume', 'cells']); assert(r.status === 0, r.stderr); return (r.stdout.match(/^⚠ Behind the lesson: .*$/m) || [''])[0]; };
+    try {
+      const q = (n, track) => ({ id: `2026-01-02.${n}`, role: 'tutor', kind: 'message', track, question: true, text: ':::question\nWhich one?\n:::' });
+      const a = (n, to, track) => ({ id: `2026-01-02.${n}`, role: 'user', kind: 'answer', track, replyTo: `2026-01-02.${to}`, text: 'that one' });
+      const J = path.join(copy, 'topics/cells/journal'); fs.mkdirSync(J);
+      const write = es => fs.writeFileSync(path.join(J, '2026-01-02.jsonl'), es.map((e, i) => JSON.stringify({ ts: new Date(Date.parse('2026-01-02T10:00:00Z') + i * 60e3).toISOString(), ...e })).join('\n') + '\n');
+      const es = [{ id: '2026-01-02.1', role: 'tutor', kind: 'tracks', open: true, titles: { a: 'x', b: 'y' } }, q(2, 'a'), q(3, 'b'), a(4, 2, 'a'), q(5, 'a')];
+      write(es);
+      progress('**Open questions:** a: 02.2 (the gate). b: 02.3.\n\nTaught in 2026-01-02.2, the gates open slowly.');
+      assert(/calls 2026-01-02\.2 open, answered in 2026-01-02\.4\.$/.test(line()), 'the first of two: ' + line());
+      progress('- **Thread A:** Open question `2026-01-02.2` (the gate).');
+      assert(/calls 2026-01-02\.2 open/.test(line()), 'by its full id: ' + line());
+      for (const ok of ['Open in a: 02.5. b: 02.3.', 'The gates open slowly; taught in 2026-01-02.2.', 'Open question 02.2: answered since (02.4), graded right.', 'Skill 1.1 opened 02.2.']) { progress(ok); assert(!line(), ok + ' -> ' + line()); }
+      // the log: twenty messages after its last entry, on later days
+      write([...es, ...Array.from({ length: 19 }, (_, i) => a(6 + i, 5, 'a'))]);
+      const log = path.join(copy, 'topics/cells/log.md');
+      fs.writeFileSync(log, '# Cells: session log\n\n### 2026-01-01\n- began\n');
+      assert(/log\.md has no entry since 2026-01-01, with 20 learner messages after it/.test(line()), line());
+      fs.writeFileSync(log, '# Cells: session log\n');
+      progress('**Open question 02.2**');
+      assert(/calls 2026-01-02\.2 open, .*log\.md has no entry yet, with 20 learner messages/.test(line()), 'both in one line: ' + line());
+      // the tutor about to hand over is told the same, in the step that rewrites the file
+      fs.mkdirSync(path.join(copy, 'state'), { recursive: true });
+      const steps = () => {
+        fs.writeFileSync(path.join(copy, 'state/session.json'), JSON.stringify({ id: 'behind-session', topic: 'cells', kind: 'fresh', startedAt: '2026-01-01T00:00:00.000Z', launcherPid: 0 }));
+        node(`S.ensureDir(S.INBOX); S.enqueue(S.appendJournal('cells', [{ role: 'user', kind: 'ask', track: 'a', text: 'one more thing' }])[0])`);
+        const o = run(['wait']); assert(/── HANDOFF ──/.test(o.stdout), o.stdout + o.stderr); return o.stdout;
+      };
+      assert(/^ {5}Now: "Resume here" calls 2026-01-02\.2 open, answered in .*log\.md has no entry yet/m.test(steps()), 'the hand-over steps');
+      assert(run(['log', 'cells', 'the gates']).status === 0); progress('Open in b: 02.3.');
+      assert(!line() && !/^ {5}Now:/m.test(steps()), 'current again: nothing said');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('signals: a learner line reads like a miss when something did not land, not when they think aloud before a right answer, wonder, speak of others, or quote the tutor', async () => {
     const { missLine } = (await import(path.join(CODE, 'app/signals.js'))).default;
     const m = (text, o = {}, e = {}) => missLine({ text, ...e }, o);
@@ -7519,7 +7594,7 @@ async function main() {
     await page.nav(`${BASE}/#/new`, 900);
     await page.waitFor(`document.activeElement?.id === 'ntGoal'`, { timeout: 3000 });
     await page.type('How the immune system recognises viruses');
-    await page.eval(`document.querySelector('#ntKnow').value = 'high-school biology'`);
+    await page.eval(`document.querySelector('#ntKnow').value = 'high-school biology'; document.querySelector('#ntWhy').value = 'to follow the news about vaccines'`);
     await page.shot('new-topic');
     await page.key('Enter', { meta: true });
     await page.waitFor(`location.hash.includes('/learn') && document.querySelector('.msg.kind-start')`, { timeout: 4000 });
@@ -7527,6 +7602,11 @@ async function main() {
     assert(/^immune-system/.test(slug), slug);
     const meta = JSON.parse(fs.readFileSync(path.join(HOME, 'topics', slug, 'topic.json'), 'utf8'));
     assert(meta.goal.includes('immune') && Array.isArray(meta.skills), JSON.stringify(meta));
+    // the form's other two answers are kept too, as typed, and every later session reads them (#296)
+    assert(meta.why === 'to follow the news about vaccines' && meta.know === 'high-school biology', JSON.stringify(meta));
+    const res = learn('resume', slug);
+    assert(/^What for, how deep \(learner's words\): to follow the news about vaccines$/m.test(res) && /^What they said they knew when they began \(\d{4}-\d\d-\d\d\): high-school biology$/m.test(res), res.slice(0, 1500));
+    assert(/recognises viruses: to follow the news about vaccines$/m.test(learn('pill', slug)), 'the pill says what for');
     assert(/^.+: ok/m.test(learn('check', slug)), 'scaffold passes check');
     // the demo-topic tutor sees a TOPIC SWITCH and hands off; a fresh session for the new topic replies
     await until(() => sessions().length > before, 'fresh session', 25000);
