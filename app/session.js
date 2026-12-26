@@ -1,9 +1,11 @@
 // Tutor session bookkeeping, shared by the launcher, the server and `bin/learn wait`.
 //
 //   state/session.json   the current tutor session, written by the launcher:
-//                        { id, launcherPid, claudePid, topic, kind: fresh|resume|handoff, startedAt, prevTokens }
+//                        { id, launcherPid, claudePid, topic, kind: fresh|resume|handoff, startedAt, prevTokens,
+//                          agent, model, pick, why, flags, instead }   (the last four: who was picked and why, app/tutors.js;
+//                        instead: the one that should teach and couldn't start, { key, agent, model, label, why, fix, by })
 //   state/handoff.json   a request to replace the tutor with a fresh session:
-//                        { at, reason, topic, force | idle }   (written by `bin/learn handoff` or the UI;
+//                        { at, reason, topic, force | idle, by }   (written by `bin/learn handoff` or the UI;
 //                        idle: once the old tutor is between replies; a force written meanwhile ends that wait)
 //   state/listeners/<pid>  one file per running `bin/learn wait`, containing its session id
 //   state/delivered.json what `wait` printed to the tutor and when: { "<topic>/<id>": { at, pid, session, again } }
@@ -45,6 +47,8 @@ function childPids(pid = process.pid) {
 
 function readSession() { try { return JSON.parse(fs.readFileSync(SESSION_FILE, 'utf8')); } catch { return null; } }
 function writeSession(s) { S.ensureDir(S.STATE); S.writeJSON(SESSION_FILE, s); }
+// the divider in the thread when another tutor stands in (a pattern in web/i18n: keep them in step)
+const insteadText = x => `${x.label} could not start, ${x.by} teaches meanwhile`;
 function launcherAlive(s = readSession()) { return !!s && alive(s.launcherPid); }
 
 function readHandoff() { try { return JSON.parse(fs.readFileSync(HANDOFF_FILE, 'utf8')); } catch { return null; } }
@@ -297,7 +301,7 @@ const phoneOpenEntry = topic => ({
 
 module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive, childPids,
-  readSession, writeSession, launcherAlive, readHandoff, requestHandoff, clearHandoff,
+  readSession, writeSession, insteadText, launcherAlive, readHandoff, requestHandoff, clearHandoff,
   listeners, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,
   PHONE_OPEN, isPhoneOpen, phoneOpenEntry,

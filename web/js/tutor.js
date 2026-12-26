@@ -48,6 +48,7 @@ let prevPhase = null;
 export function renderStatus() {
   const s = app.status, el = $('#status');
   if (prevPhase === 'handoff' && s.phase !== 'handoff') note = '';
+  if (prevPhase !== s.phase) onTutors();   // (another session may have taken over)
   prevPhase = s.phase;
   const [cls, text] = phaseInfo(s);
   const c = s.context;
@@ -63,13 +64,17 @@ export function renderStatus() {
   if (pop) fillPopover();
 }
 
-let pop = null;
-function closePopover() { pop?.remove(); pop = null; renderStatus(); document.removeEventListener('mousedown', outside, true); }
+let pop = null, popMain = null, popFoot = null, popWho = null;
+export const popoverOpen = () => !!pop;
+function closePopover() { pop?.remove(); pop = null; who = null; picked = null; whoNote = ''; renderStatus(); document.removeEventListener('mousedown', outside, true); }
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#status')) closePopover(); }
 export function togglePopover() {
   if (pop) { closePopover(); return; }
-  pop = h('div', { class: 'popover tutor-pop' });
+  // (three parts: every status event redraws the first and the last, and a menu open in the middle one must not close)
+  popMain = h('div'); popFoot = h('div'); popWho = h('div', { class: 'pop-b tutor-who', id: 'tutorWho', hidden: true });
+  pop = h('div', { class: 'popover tutor-pop' }, popMain, popWho, popFoot);
   document.body.append(pop);
+  loadTutors();
   const r = $('#status').getBoundingClientRect();
   pop.style.top = r.bottom + 6 + 'px';
   pop.style.right = Math.max(8, window.innerWidth - r.right) + 'px';
@@ -96,7 +101,7 @@ function fillPopover() {
   const hl = ['listening', 'thinking', 'offline'].includes(s.phase) ? healthOf(s) : OK;
   // what the restart is for decides which button is the main one: a tutor that doesn't answer never finishes its reply
   const stuck = hl.reasons.some(r => r.level === 'now' && !/^context/.test(r.short));
-  pop.replaceChildren(
+  popMain.replaceChildren(
     h('div', { class: 'pop-h ' + cls + (hl.level !== 'ok' && s.phase === 'listening' ? ' light-' + hl.level : '') }, h('span', { class: 'dot' }), h('b', { text }), h('span', { class: 'spacer' }),
       h('button', { class: 'icon-btn', title: t('Close'), onclick: closePopover }, icon('close'))),
     h('div', { class: 'pop-b' }, h('p', { class: 'pop-desc', text: desc }),
@@ -114,11 +119,89 @@ function fillPopover() {
       app.topic ? h('div', { class: 'pop-hint' }, h('a', { href: `#/${app.topic.slug}/system/instructions`, id: 'instrLink', onclick: () => closePopover() }, t('Your instructions to every tutor')),
         t(': how they should work with you; they override everything the tutors work out themselves. '),
         h('a', { href: `#/${app.topic.slug}/system/status`, id: 'sysLink', onclick: () => closePopover() }, t('System status')), t(': tokens used, reply times, delivery.')) : null,
-      note ? h('div', { class: 'pop-note', text: note }) : null),
-    s.launcher ? h('div', { class: 'pop-f' },
+      note ? h('div', { class: 'pop-note', text: note }) : null));
+  popFoot.replaceChildren(s.launcher ? h('div', { class: 'pop-f' },
       h('button', { class: 'btn' + (hl.level !== 'ok' && !stuck ? ' btn-primary' : ''), disabled: busy, title: t('A new session takes over as soon as the tutor is between replies; what you learned is in the topic’s files'), onclick: () => handoff(false) }, icon('auto'), t('Fresh tutor'), tutorMark()),
       h('span', { class: 'spacer' }),
       // (while a "Fresh tutor" waits for the old one to finish its reply, up to three minutes, a restart can still cut it short)
       h('button', { class: 'btn btn-small' + (stuck ? ' btn-primary' : ' btn-quiet'), id: 'restartNow', disabled: busy && !s.waitingIdle, title: t('For a stuck tutor: restart immediately, even in the middle of a reply. Unanswered messages are sent again.'),
         onclick: () => { if (confirm(t('Restart the tutor right now, even in the middle of a reply?'))) handoff(true); } }, t('Restart now'))) : '');
 }
+
+// ---------- who teaches this course (#292) ----------
+// The choice is per course and stays until another is made (app/tutors.js has who teaches without
+// one, and when a change takes effect). Offered: the agents that are ready on this computer, with
+// the models they list themselves; the others are named with what is missing. Nothing changes on a
+// turn of the menu, only on the button: a switch costs a minute.
+let who = null, picked = null, whoNote = '';   // the server's answer (GET /api/tutors); the menu's value while it differs; what the last choice did
+export function onTutors() {
+  if (!pop) return;
+  if (who && who.topic !== app.topic?.slug) { who = null; picked = null; whoNote = ''; popWho.hidden = true; }   // (another course on screen)
+  loadTutors();
+}
+async function loadTutors(check = false) {
+  if (!app.topic) return;
+  const slug = app.topic.slug;
+  try {
+    const r = check ? await post('/api/tutors/check', { topic: slug }) : await (await fetchT('/api/tutors?topic=' + encodeURIComponent(slug))).json();
+    if (!pop || app.topic?.slug !== slug || !r.agents) return;
+    if (who && JSON.stringify(who) === JSON.stringify(r)) return;   // (nothing new: an open menu stays open)
+    who = r;
+  } catch { return; }   // (a server from before this: the popover is as it was)
+  drawWho();
+}
+async function post(url, body) {
+  const r = await fetchT(url, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) }, 130e3);
+  const j = await r.json().catch(() => ({ error: `HTTP ${r.status}` }));
+  if (!r.ok) throw new Error(j.error);
+  return j;
+}
+const VAL = (agent, model) => `${agent}|${model || ''}`;
+const modelName = (agent, model) => who.agents.find(a => a.name === agent)?.models.find(m => m.id === model)?.label || model;
+const nameOf = x => x.label + (x.model ? ' · ' + modelName(x.agent, x.model) : '');
+async function choose(value) {
+  const [agent, model] = value === 'default' ? [null, null] : [value.slice(0, value.indexOf('|')), value.slice(value.indexOf('|') + 1) || null];
+  try {
+    const r = await post('/api/tutor', { topic: who.topic, agent, model });
+    if (!pop) return;
+    who = r; picked = null;
+    whoNote = r.launcher === 'old' ? ''   // (said in its own words below, for as long as it holds)
+      : { switching: t('{who} takes over as soon as the tutor is between replies. That takes about a minute; messages you send meanwhile wait for it.', { who: nameOf(r.pick) }),
+        later: t('Saved. {who} takes over when you write in this course.', { who: nameOf(r.pick) }),
+        same: t('Saved. {who} is already teaching.', { who: nameOf(r.pick) }) }[r.mode] || t('Saved. {who} teaches this course from the next start of bin/learn.', { who: nameOf(r.pick) });
+  } catch (e) { whoNote = t('Could not switch: {error}', { error: ts(e.message) }); }
+  drawWho();
+}
+function drawWho() {
+  if (!pop || !who) return;
+  popWho.hidden = false;
+  const ready = who.agents.filter(a => a.ready), not = who.agents.filter(a => !a.ready), p = who.pick, i = who.instead;
+  // what the course has now, as a value of the menu: the choice as it was made, else what it comes to
+  const pa = p && who.agents.find(a => a.name === p.agent);
+  const now = who.choice ? VAL(who.choice.agent, who.choice.model) : !p ? '' : p.custom ? 'default' : VAL(p.agent, pa && p.model === pa.default && !pa.models.some(m => m.id === p.model) || p.why === 'config' ? '' : p.model);
+  const val = picked ?? now;
+  const go = h('button', { class: 'btn btn-primary', id: 'tutorUse', hidden: val === now, onclick: () => { go.disabled = true; choose(sel.value); } }, t('Use this tutor'), tutorMark());
+  const opt = (value, text) => h('option', { value, text, selected: value === val });
+  const known = new Set(['default', ...ready.flatMap(a => ['', ...a.models.map(m => m.id)].map(m => VAL(a.name, m)))]);
+  const sel = h('select', { id: 'tutorPick', 'aria-label': t('Tutor of this course'), onchange: () => { picked = sel.value === now ? null : sel.value; whoNote = ''; go.hidden = sel.value === now; } },
+    // (what it has now but isn't on offer: an agent that lost its login, a model no longer listed)
+    p && !known.has(now) ? opt(now, nameOf(p)) : null,
+    p?.custom ? opt('default', t('{who} (config.json)', { who: p.label })) : null,
+    ...ready.map(a => h('optgroup', { label: a.label }, opt(VAL(a.name), a.default ? t('{agent}, its default ({model})', { agent: a.label, model: a.default }) : t('{agent}, its default model', { agent: a.label })),
+      ...a.models.map(m => opt(VAL(a.name, m.id), `${a.label} · ${m.label}`)))));
+  const later = who.launcher === 'ok' && p && !p.isRunning && !i && !whoNote && who.running && app.status.phase !== 'handoff';
+  popWho.replaceChildren(h('div', { class: 'pop-sec' },
+    h('div', { class: 'pop-label' }, h('span', { text: t('Tutor of this course') })),
+    ready.length ? h('div', { class: 'who-row' }, sel, go) : h('div', { class: 'pop-hint', text: who.checking ? t('Looking at which agents are ready on this computer…') : t('Could not find out which agents are ready on this computer.') }),
+    i ? h('div', { class: 'pop-warn', id: 'whoInstead' }, h('b', { text: t('{who} could not start: ', { who: i.label }) }), ts(i.why) + '. ', i.fix ? t('To fix it: {how}. ', { how: ts(i.fix) }) : '',
+      t('{who} teaches meanwhile. “Fresh tutor” tries again.', { who: i.by })) : null,
+    who.launcher === 'old' ? h('div', { class: 'pop-warn', id: 'whoOld' }, t('The bin/learn that is running was started before tutors could be switched here, so it goes on with the same one ({who}). ', { who: nameOf(who.running) }),
+      t('Your choice is kept, and works once bin/learn is restarted: quit it in its terminal and start it again (without --agent and --model, which are no longer needed).')) : null,
+    later ? h('div', { class: 'pop-hint', id: 'whoLater', text: t('{running} is running now. {who} takes over when you write here (about a minute).', { running: nameOf(who.running), who: nameOf(p) }) }) : null,
+    whoNote ? h('div', { class: 'pop-note', id: 'whoNote', text: whoNote }) : null,
+    h('div', { class: 'pop-hint', text: t('Each course keeps its tutor until you choose another. What you learned is in the course’s files, so any tutor goes on from there.') }),
+    not.length ? h('details', { class: 'who-not', open: notOpen, ontoggle: e => { notOpen = e.target.open; } }, h('summary', { text: t('Not ready on this computer: {names}', { names: not.map(a => a.label).join(', ') }) }),
+      ...not.map(a => h('div', {}, h('b', { text: a.label + ': ' }), ts(a.why) + (a.fix ? '. ' : ''), a.fix ? t('To fix it: {how}. ', { how: ts(a.fix) }) : '')),
+      h('button', { class: 'btn btn-small', id: 'whoCheck', disabled: who.checking, onclick: () => loadTutors(true) }, who.checking ? t('Checking…') : t('Check again'))) : null));
+}
+let notOpen = false;

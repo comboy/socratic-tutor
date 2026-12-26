@@ -2735,6 +2735,157 @@ async function main() {
     const bad = spawnSync(process.execPath, [BIN, '--agent', 'nope', '--no-open'], { env: ENV, encoding: 'utf8' });
     assert(bad.status !== 0 && /unknown agent "nope"/.test(bad.stderr), 'bin/learn --agent nope: ' + bad.stderr);
   });
+  // Who teaches a course (#292, app/tutors.js): the order, and what a browser may ask for
+  await test('who teaches a course: its choice, then --agent, then config.json, then who taught it last, then the one running; with no choice and one agent nothing changes; a launcher from before is left alone', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-pick-'));
+    const J = (slug, ...es) => { const d = path.join(home, 'topics', slug, 'journal'); fs.mkdirSync(d, { recursive: true }); fs.writeFileSync(path.join(home, 'topics', slug, 'topic.json'), JSON.stringify({ title: slug, skills: [] }));
+      fs.writeFileSync(path.join(d, '2026-01-05.jsonl'), es.map((e, i) => JSON.stringify({ id: `2026-01-05.${i + 1}`, ts: `2026-01-05T10:0${i}:00.000Z`, topic: slug, text: 'x', ...e }) + '\n').join('')); };
+    const said = (agent, model) => ({ role: 'tutor', kind: 'message', ...(agent ? { agent, model } : {}) });
+    J('old', said()); J('gem', said('claude', 'claude-opus-5-5'), { role: 'user', kind: 'ask' }, said('agy', 'gem-high'), { role: 'system', kind: 'session', agent: 'codex' });
+    J('mine', said('agy', 'gem-high')); J('new');
+    fs.writeFileSync(path.join(home, 'topics/mine/tutor.json'), JSON.stringify({ agent: 'codex', model: 'gpt-x' }));
+    const q = (config, code) => { fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(config)); return JSON.parse(execFileSync(process.execPath, ['-e', `const Tu = require('./app/tutors'); const k = (t, o) => { const p = Tu.pick(t, o); return p.key + ' ' + p.why; }; console.log(JSON.stringify((() => { ${code} })()))`], { env: { ...ENV, LEARN_HOME: home }, cwd: CODE, encoding: 'utf8' })); };
+    const same = (a, b, what) => assert(JSON.stringify(a) === JSON.stringify(b), what + ': ' + JSON.stringify(a));
+    try {
+      same(q({ model: 'opus' }, `return ['old', 'gem', 'mine', 'new', null].map(t => k(t))`), ['claude|opus config', 'agy|gem-high last', 'codex|gpt-x choice', 'claude|opus config', 'claude|opus config'], 'no flags');
+      same(q({ model: 'opus' }, `return ['gem', 'mine', 'new'].map(t => k(t, { flags: { agent: 'gemini', model: 'g' }, running: { agent: 'agy', model: 'z' } }))`), ['gemini|g flag', 'codex|gpt-x choice', 'gemini|g flag'], 'a choice wins over --agent');
+      same(q({ model: 'opus', tutorAgent: 'gemini' }, `return ['gem', 'mine'].map(t => k(t))`), ['gemini| config', 'codex|gpt-x choice'], 'an agent named in config.json wins over who taught last');
+      same(q({}, `return k('new', { running: { agent: 'agy', model: 'z' } })`), 'agy|z running', 'a new course stays with the one running');
+      same(q({ model: 'opus' }, `const s = (o) => ({ agent: 'claude', model: 'opus', pick: 'claude|opus', why: 'config', ...o }), m = (o, t) => Tu.mismatch(s(o), t)?.key || null;
+        return [m({}, 'old'), m({}, 'gem'), m({}, 'mine'), m({}, 'new'), m({ pick: undefined }, 'gem'), m({ instead: { key: 'agy|gem-high' } }, 'gem'), m({ pick: 'claude|sonnet', model: 'sonnet' }, 'old')]`),
+        [null, 'agy|gem-high', 'codex|gpt-x', null, null, null, null], 'when `wait` hands a first message on');
+      // a file edited by hand, or by anything else: only a preset's name and something that can only be a model
+      const bad = q({}, `const fs = require('fs'), f = Tu.choicePath('mine'), w = o => { fs.writeFileSync(f, JSON.stringify(o)); return Tu.readChoice('mine'); };
+        return [w({ agent: { cmd: 'sh' } }), w({ agent: 'constructor' }), w({ agent: 'codex', model: '--dangerously-bypass' })?.model, ['-x', 'a b', 'a\\nb', '', 'x'.repeat(99), 'opus[1m]', 'a/b:c'].map(Tu.validModel)]`);
+      same(bad, [null, null, null, [false, false, false, false, false, true, true]], 'what tutor.json may say');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
+  // The whole way, with its own launcher: stand-ins for claude, agy and codex (gemini not there)
+  await test('choosing the tutor in the app: it takes over between replies and wins over --agent; a message to another tutor\'s course reaches that one unread by the first; one that cannot start leaves the lesson with a tutor and says why', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-switch-')), bin = path.join(home, 'bin');
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(home, 'topics'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true }); fs.mkdirSync(bin); fs.mkdirSync(path.join(home, 'codex'));
+    fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ model: 'opus', redeliverSeconds: 100000, tutorPermissionMode: { agy: 'full', codex: 'full' } }));
+    const FAKE = path.join(CODE, 'test', 'fake-tutor.mjs');
+    const cli = (name, cases) => { const f = path.join(bin, name); fs.writeFileSync(f, `#!/bin/sh\ncase "$1" in\n${cases}\n*) exec "${process.execPath}" "${FAKE}" "$@";;\nesac\n`); fs.chmodSync(f, 0o755); return f; };
+    // agy: signed in, lists its models; asked for gem-bad it dies at once, for gem-mute it sits at a question
+    const agy = cli('agy', `--version) echo 8.8; exit;;\nlogin) exit 0;;\nmodels) printf 'Fetching...\\ngem-high\\tGem (High)\\ngem-bad\\tGem (Bad)\\ngem-mute\\tGem (Mute)\\n-evil\\tEvil\\n'; exit;;\n--no-server) case "$3" in gem-bad) exit 3;; gem-mute) exec sleep 600;; esac; exec "${process.execPath}" "${FAKE}" "$@";;`);
+    const codex = cli('codex', `--version) echo 'codex-cli 9.9'; exit;;\nlogin) echo 'Not logged in'; exit 1;;`);
+    const port = await freePort(), base = `http://localhost:${port}`;
+    const env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), LEARN_AGY: agy, LEARN_CODEX: codex, CODEX_HOME: path.join(home, 'codex'), LEARN_SWITCH_MS: '4000', HOME: home };
+    delete env.LEARN_GEMINI;
+    const call = async (p, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
+    const refused = body => call('/api/tutor', body).then(() => 'accepted', e => e.message);
+    const sess = () => { try { return JSON.parse(fs.readFileSync(path.join(home, 'state/session.json'), 'utf8')); } catch { return {}; } };
+    const J = slug => { const d = path.join(home, 'topics', slug, 'journal'); return fs.existsSync(d) ? fs.readdirSync(d).sort().flatMap(f => fs.readFileSync(path.join(d, f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))) : []; };
+    const starts = () => fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.args);
+    const ready = (what, f = () => true) => until(async () => (await call('/api/status')).phase === 'listening' && f(), what, 60000);
+    const ask = async (topic, text) => { const m = await call('/api/send', { topic, kind: 'ask', text }); return until(() => J(topic).find(e => e.role === 'tutor' && e.replyTo === m.id), `the reply to "${text}"`, 60000); };
+    const log = fs.openSync(path.join(home, 'launcher.log'), 'a');
+    // (started the way the learner had it: the agent on the command line)
+    let L = spawn(process.execPath, [BIN, 'start', 'demo', '--no-open', '--agent', 'claude', '--model', 'sonnet'], { env, stdio: ['ignore', log, log] });
+    const gone = () => { L.kill('SIGTERM'); return until(() => L.exitCode != null || L.signalCode != null, 'its launcher gone', 20000); };
+    try {
+      await until(() => call('/api/ping').catch(() => null), 'its server', 60000);
+      await ready('the first tutor');
+      assert(sess().agent === 'claude' && sess().model === 'sonnet' && sess().pick === 'claude|sonnet', 'as the command line says: ' + JSON.stringify(sess()));
+      const seen = await until(async () => { const r = await call('/api/tutors?topic=demo'); return r.agents.length && !r.checking && r; }, 'which agents are ready', 60000);
+      const by = Object.fromEntries(seen.agents.map(a => [a.name, a]));
+      assert(!by.gemini && by.claude.ready && by.agy.ready && !by.codex.ready && by.codex.why === 'Not logged in' && /codex login/.test(by.codex.fix), 'ready or not, with the reason: ' + JSON.stringify(seen.agents));
+      assert(by.agy.models.map(m => m.id).join() === 'gem-high,gem-bad,gem-mute' && !JSON.stringify(seen).includes(home), 'its models, none that would read as an option, no path of this machine: ' + JSON.stringify(by.agy));
+      // only what is offered
+      for (const [body, re] of [[{ agent: 'codex' }, /not ready/], [{ agent: 'gemini' }, /unknown agent/], [{ agent: { cmd: 'sh' } }, /unknown agent/], [{ agent: 'agy', model: '--dangerously-skip-permissions' }, /unknown model/], [{ agent: 'agy', model: 'other' }, /unknown model/]])
+        assert(re.test(await refused({ topic: 'demo', ...body })), 'refused: ' + JSON.stringify(body));
+      assert(!fs.existsSync(path.join(home, 'topics/demo/tutor.json')), 'a refused choice was written');
+      await ask('demo', 'hello');
+
+      // ---- in the popover, for the course being taught
+      await page.nav(`${base}/#/demo/learn`, 1200);
+      await page.click('#status', 300);
+      await page.waitFor(`document.querySelector('#tutorPick optgroup[label="Antigravity"]')`, { timeout: 10000 });
+      assert(await page.eval(`document.getElementById('tutorPick').value === 'claude|sonnet' && document.getElementById('tutorUse').hidden && /Codex/.test(document.querySelector('.who-not').textContent)`), 'the menu at first');
+      await page.eval(`(() => { const s = document.getElementById('tutorPick'); s.value = 'agy|gem-high'; s.dispatchEvent(new Event('change')); document.querySelector('.who-not').open = true; })()`);
+      await sleep(300);
+      await page.shot('tutor-choice');
+      assert(starts().length === 1, 'a turn of the menu switches nothing');
+      await page.click('#tutorUse', 300);
+      await ready('agy listening', () => sess().agent === 'agy');
+      assert(sess().model === 'gem-high' && sess().why === 'choice' && sess().topic === 'demo', 'the choice wins over --agent: ' + JSON.stringify(sess()));
+      assert(JSON.parse(fs.readFileSync(path.join(home, 'topics/demo/tutor.json'), 'utf8')).model === 'gem-high', 'kept with the course');
+      const r1 = await ask('demo', 'who is it now?');
+      assert(r1.agent === 'agy', 'the reply is by the new one: ' + JSON.stringify([r1.agent, r1.model]));
+
+      // ---- a course without a choice: the switch comes with the message, not with a look at it
+      const n = starts().length;
+      assert((await call('/api/tutors?topic=cells')).pick.isRunning === false && starts().length === n, 'looking at another course');
+      const r2 = await ask('cells', 'and here?');
+      assert(r2.agent === 'claude' && starts().length === n + 1 && sess().topic === 'cells', 'the other course\'s own tutor: ' + JSON.stringify([r2.agent, starts().length - n]));
+
+      // ---- chosen from another course: nothing now
+      const later = await call('/api/tutor', { topic: 'demo', agent: 'claude', model: 'haiku' });
+      await sleep(1500);
+      assert(later.mode === 'later' && starts().length === n + 1, 'no restart for a course that is not being taught: ' + later.mode);
+
+      // ---- one that dies at its start, and one that never says a word
+      for (const [model, why] of [['gem-bad', /exit 3/], ['gem-mute', /never got to the lesson/]]) {
+        const c = await call('/api/tutor', { topic: 'cells', agent: 'agy', model });
+        assert(c.mode === 'switching', model + ': ' + c.mode);
+        await ready(model + ': someone teaches again', () => sess().instead?.key === 'agy|' + model);
+        assert(sess().agent === 'claude' && why.test(sess().instead.why), model + ': ' + JSON.stringify(sess()));
+        assert(J('cells').some(e => e.kind === 'session' && e.text === `Antigravity (${model}) could not start, Claude Code (sonnet) teaches meanwhile`), 'said in the thread: ' + JSON.stringify(J('cells').filter(e => e.kind === 'session').map(e => e.text)));
+        const k = starts().length;
+        assert((await ask('cells', 'still there? ' + model)).agent === 'claude' && starts().length === k, 'and answers, with no further attempt');
+      }
+      await page.nav(`${base}/#/cells/learn`, 1200);
+      // (still open from the other course: it follows)
+      const said = await page.waitFor(`document.querySelector('#whoInstead')?.textContent`, { timeout: 10000 });
+      assert(/Gem|Antigravity/.test(said) && /never got to the lesson/.test(said) && /Claude Code \(sonnet\) teaches meanwhile/.test(said), 'the popover says it: ' + said);
+      await page.shot('tutor-instead');
+
+      // ---- a tutor with no course yet gets a message of another tutor's course: back in the queue, unread
+      const s0 = sess(); fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s0, topic: null, instead: undefined }));
+      const r3 = await ask('demo', 'first words to an idle tutor');
+      assert(r3.agent === 'claude' && sess().model === 'haiku' && sess().id !== s0.id, 'the chosen one answered: ' + JSON.stringify(sess()));
+      const got = fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.event === 'replied' && l.id === r3.replyTo);
+      assert(got.length === 1 && got[0].session === sess().id, 'answered once, by the new session: ' + JSON.stringify(got));
+
+      // ---- a launcher from before this: the page says so, the choice is kept
+      const s1 = sess(); fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s1, pick: undefined }));
+      const k = starts().length;
+      assert((await call('/api/tutor', { topic: 'demo', agent: 'agy', model: 'gem-high' })).mode === 'saved', 'an old launcher');
+      await page.nav(`${base}/#/demo/learn`, 1200);
+      if (!await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 300);
+      assert(/quit it in its terminal and start it again/.test(await page.waitFor(`document.querySelector('#whoOld')?.textContent`, { timeout: 10000 })), 'the page says what to do');
+      await page.shot('tutor-old-launcher');
+      await sleep(1500);
+      assert(starts().length === k, 'and nothing restarts');
+      // the System page leads to the same menu
+      await page.nav(`${base}/#/demo/system/status`, 1200);
+      if (await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 200);
+      await page.waitFor(`document.getElementById('sysTutor')`, { timeout: 10000 });
+      await page.click('#sysTutor', 300);
+      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 5000 });
+      await page.shot('tutor-system');
+
+      // ---- the next plain `bin/learn`, no choice: at once the one who taught the course they were last in
+      await page.nav('about:blank', 200);
+      await gone();
+      fs.rmSync(path.join(home, 'topics/demo/tutor.json'));
+      const day = fs.readdirSync(path.join(home, 'topics/demo/journal')).sort().at(-1);
+      fs.appendFileSync(path.join(home, 'topics/demo/journal', day), JSON.stringify({ id: day.slice(0, 10) + '.900', ts: new Date().toISOString(), role: 'tutor', kind: 'message', topic: 'demo', text: 'by the other one', agent: 'agy', model: 'gem-high' }) + '\n');
+      L = spawn(process.execPath, [BIN, 'start', '--no-open'], { env, stdio: ['ignore', log, log] });
+      await until(() => starts().length > k, 'a tutor again', 60000);
+      await ready('it listens');
+      assert(sess().agent === 'agy' && sess().model === 'gem-high' && sess().why === 'last' && sess().topic === null, 'who starts: ' + JSON.stringify(sess()));
+      assert((await ask('demo', 'back again')).agent === 'agy' && starts().length === k + 1, 'and answers without a switch');
+    } catch (e) {
+      throw new Error(e.message + '\nlauncher: ' + fs.readFileSync(path.join(home, 'launcher.log'), 'utf8').slice(-1200));
+    } finally {
+      await gone().catch(() => L.kill('SIGKILL'));
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      fs.rmSync(home, { recursive: true, force: true });
+    }
+  });
   // A Codex tutor with Claude logged out (needed only by the jobs) was kept from starting (#241)
   await test('setup checks: what only the background jobs\' agent lacks is a warning at a start (the tutor starts), and ! in bin/learn doctor; what the tutor\'s agent lacks still stops it', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-doctor-')), bin = path.join(home, 'bin');

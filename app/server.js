@@ -11,6 +11,7 @@ const A = require('./access');
 const Y = require('./sysstats');
 const U = require('./update');
 const F = require('./uploads');
+const Tu = require('./tutors');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -186,6 +187,37 @@ function readBody(req) {
     let b = ''; req.on('data', c => { b += c; if (b.length > 5e6) req.destroy(); });
     req.on('end', () => { try { resolve(b ? JSON.parse(b) : {}); } catch (e) { reject(e); } });
   });
+}
+
+// A fresh session in place of the running one. -> 'now' | 'fresh' (once it is between replies)
+function freshTutor(topic, force, reason) {
+  // (a restart already asked for "now" stays that: a later "Fresh tutor" doesn't turn it into a wait)
+  const now = force || status.phase === 'offline' || status.phase === 'starting' || !!T.readHandoff()?.force;
+  T.requestHandoff({ reason, topic: S.listTopics().includes(topic) ? topic : undefined, by: 'learner', ...(now ? { force: true } : { idle: true }) });
+  computeStatus(true);
+  return now ? 'now' : 'fresh';
+}
+// Which agents are ready takes a dozen commands to find out: one look at a time, and none sooner
+// than a minute after the last (`gapMs`), however many pages ask.
+let lookedAt = 0;
+function lookAtTutors(gapMs = 60e3) {
+  if (Tu.probing() || Date.now() - lookedAt < gapMs) return;
+  Tu.probe().then(() => { lookedAt = Date.now(); broadcast({ type: 'tutors' }); });
+}
+function tutorsPayload(topic) {
+  const sess = T.readSession(), live = T.launcherAlive(sess), slug = S.listTopics().includes(topic) ? topic : null;
+  const out = { topic: slug, checking: Tu.probing(), checkedAt: Tu.cached()?.at || null, failed: !!Tu.cached()?.failed, agents: Tu.offered(),
+    // old: a launcher started before the app could switch tutors (it wrote no `pick`): it starts the same one until it is restarted
+    launcher: !live ? 'none' : sess.pick ? 'ok' : 'old',
+    running: live ? { agent: sess.agent, label: Tu.label(sess.agent), model: sess.model || null, topic: sess.topic || null } : null, pick: null, choice: null, instead: null };
+  if (!slug) return out;
+  try {
+    const p = Tu.pick(slug, { flags: live ? sess.flags : null, running: live ? sess : null });
+    out.choice = Tu.readChoice(slug);
+    out.pick = { agent: p.name, label: Tu.label(p.name), model: p.model, why: p.why, custom: !Tu.preset(p.name), isRunning: live && (sess.pick || `${sess.agent}|${sess.model || ''}`) === p.key };
+    if (live && sess.instead?.key === p.key) out.instead = sess.instead;
+  } catch (e) { out.error = e.message; }
+  return out;
 }
 
 const sentByCid = new Map();   // client id -> saved entry (recent sends)
@@ -433,11 +465,39 @@ const routes = {
   'POST /api/handoff': async (req) => {
     const b = await readBody(req);
     if (!T.launcherAlive()) throw new Error('The tutor was not started with bin/learn, so it cannot be replaced from here. Run bin/learn in a terminal.');
-    // (a restart already asked for "now" stays that: a later "Fresh tutor" doesn't turn it into a wait)
-    const now = b.force || status.phase === 'offline' || status.phase === 'starting' || !!T.readHandoff()?.force;
-    T.requestHandoff({ reason: 'requested by the learner', topic: S.listTopics().includes(b.topic) ? b.topic : undefined, ...(now ? { force: true } : { idle: true }) });
-    computeStatus(true);
-    return { mode: now ? 'now' : 'fresh' };
+    return { mode: freshTutor(b.topic, !!b.force, 'requested by the learner') };
+  },
+  // Who teaches this course, and who could (app/tutors.js). Answers at once with what the last look
+  // at the agents found; a new look, when one is due, runs beside it and is announced when done.
+  'GET /api/tutors': (_req, url) => {
+    if (Tu.stale()) lookAtTutors();
+    return tutorsPayload(url.searchParams.get('topic'));
+  },
+  'POST /api/tutors/check': async (req) => { const b = await readBody(req); lookAtTutors(5e3); return tutorsPayload(b.topic); },
+  // The learner's choice for a course: kept in its folder. It takes effect as soon as the tutor is
+  // between replies when that tutor is on this course (or on none), else with the next message here.
+  'POST /api/tutor': async (req) => {
+    const b = await readBody(req);
+    if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
+    if (b.agent != null) {
+      if (!Tu.cached()?.agents) await Tu.probe();
+      const a = Tu.offered().find(x => x.name === b.agent);
+      if (!a) throw new Error('unknown agent');
+      if (!a.ready) throw Object.assign(new Error(`${a.label} is not ready on this computer: ${a.why}`), { status: 409 });
+      if (b.model != null && !(Tu.validModel(b.model) && a.models.some(m => m.id === b.model))) throw new Error('unknown model');
+    }
+    const c = Tu.writeChoice(b.topic, b.agent ?? null, b.model ?? null);
+    log(`tutor of ${b.topic}: ${c ? `${c.agent}${c.model ? ' ' + c.model : ''}, chosen by the learner` : 'no choice any more'}`);
+    try { S.commitData(`Tutor of ${b.topic}: ${c ? [c.agent, c.model].filter(Boolean).join(' ') : 'no choice'}`, [Tu.choicePath(b.topic)]); } catch (e) { log('tutor choice commit: ' + e.message); }
+    const sess = T.readSession();
+    let mode = 'saved';   // no launcher, or one from before this could be switched: its next start reads it
+    if (T.launcherAlive(sess) && sess.pick) {
+      const p = Tu.pick(b.topic, { flags: sess.flags, running: sess });
+      mode = p.key === sess.pick ? 'same' : sess.topic && sess.topic !== b.topic ? 'later' : 'switching';
+      if (mode === 'switching') freshTutor(b.topic, false, 'the learner chose another tutor');
+    }
+    broadcast({ type: 'tutors' });
+    return { mode, ...tutorsPayload(b.topic) };
   },
   'POST /api/append': async (req) => {
     const b = await readBody(req);

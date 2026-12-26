@@ -195,8 +195,10 @@ agent follows to get a machine ready.
 The tutor and the background jobs are CLI agents. Claude Code is the default; Codex, Gemini
 CLI and Antigravity (`agy`) are built in, and any other agent that can run shell commands works through its command line
 in `data/config.json` (see `docs/formats.md`, "config.json", and `app/agent.js`). The tutor can
-run on one while the jobs stay on another (`"tutorAgent"`, or `bin/learn --agent codex` for one
-run; `docs/setup.md`, "Another model as tutor"), and each tutor message records which agent and
+run on one while the jobs stay on another, and each course can have its own: the learner chooses it
+from the tutor status, and a course without a choice goes on with whoever taught it last. One tutor
+runs at a time, so writing in a course that another one teaches replaces the session, as a topic
+switch always did (`app/tutors.js`; `docs/setup.md`, "Another model as tutor"). Each tutor message records which agent and
 model wrote it. All instructions the tutor needs are in
 `AGENTS.md` and `docs/`, not in any agent-specific place.
 

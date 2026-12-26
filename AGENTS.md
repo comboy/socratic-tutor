@@ -67,7 +67,7 @@ Code and personal data are kept apart so the code can be shared:
 - `bin/learn`: the CLI (start, serve, demo, test, away, and the tutor's commands; `bin/learn help`).
 - `app/`: Node server, storage (`store.js`; the feedback queue, the decisions for the learner and
   what only they can fix, `checklists.js`), launcher and handoff (`launcher.js`, `session.js`),
-  agent adapter (`agent.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
+  agent adapter (`agent.js`), who teaches which course and which agents are ready (`tutors.js`), background jobs (`jobs.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
   files the learner attaches to a message (`uploads.js`), the reading list's archive, so a book

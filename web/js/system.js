@@ -24,7 +24,7 @@ import { app, go, hrefTo, getJSON, postJSON, fetchT, THEMES, getTheme, setTheme,
 import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
-import { healthOf, handoff, LIGHT } from './tutor.js';
+import { healthOf, handoff, LIGHT, togglePopover, popoverOpen } from './tutor.js';
 import { SHORTCUTS } from './keys.js';
 import { prefsChanged } from './learn.js';
 
@@ -315,9 +315,10 @@ function tutorPanel(d) {
     // (s.runs: an agent other than Claude reports nothing; the model it was given, or its own config's default)
     if (c?.model || s.asked || s.runs) rows.push(kv(t('Model'), [
       h('span', { id: 'sysModel', class: s.modelDiffers ? 'sys-bad' : null, text: c?.model || s.runs || t('not reported yet') }),
-      h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? t(' · config.json asks for “{model}”: this session runs another model. A fresh tutor starts with the one asked for.', { model: s.asked }) : t(' · as asked (“{model}”)', { model: s.asked }))
-        : tu.agent === 'claude' ? t(' · Claude Code’s default (set "model" in config.json to choose)') : t(' · the agent’s own default (set "tutorModel" in config.json to choose)') }),
-      h('span', { class: 'muted', text: t(' · agent {agent}', { agent: tu.agent }) })]));
+      h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? t(' · “{model}” was asked for: this session runs another model. A fresh tutor starts with the one asked for.', { model: s.asked }) : t(' · as asked (“{model}”)', { model: s.asked }))
+        : tu.agent === 'claude' ? t(' · Claude Code’s default') : t(' · the agent’s own default') }),
+      h('span', { class: 'muted', text: t(' · agent {agent}', { agent: tu.agent }) }),
+      app.topic ? h('button', { class: 'btn btn-small', id: 'sysTutor', title: t('Which agent and model teaches this course'), onclick: () => { if (!popoverOpen()) togglePopover(); } }, t('Change…')) : null]));
     if (s.guideChangedAt) rows.push(kv(t('Teaching guide'), t('changed {when}, after this session started: it still follows the older text. A fresh tutor reads the new one.', { when: when(s.guideChangedAt) })));
   }
   const threshold = c || tu.meter
