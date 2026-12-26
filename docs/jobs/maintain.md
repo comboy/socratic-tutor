@@ -138,7 +138,9 @@ is what lets you judge the whole; reading everything yourself spends it.
   arriving a day later.
   Have another company's model read it as well: `bin/learn second-opinion brief.md area.diff --agent
   agy` (the learner's idea, #294: like two people, models see each other's weak spots). It only
-  reads and answers. They were wary of several models committing here, so what it says is a list of
+  reads and answers. The first time (2026-12-26, a
+  2,700-line change) a Claude reviewer read it too: Gemini found 12 real defects that one had not, and
+  made 14 claims that were wrong, so check each before acting. They were wary of several models committing here, so what it says is a list of
   leads to check in the code, and one agent stays responsible for the changes. Split a large diff
   by area and ask about the parts at the same time (2026-12-26: 230 KB at once ran past nine
   minutes). The same goes for lessons: the fact-check pays most when the model that checks isn't
