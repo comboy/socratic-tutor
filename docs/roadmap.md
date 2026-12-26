@@ -29,9 +29,11 @@ worth keeping, roughly in order of how soon they'd pay off.
 - **Papers / sources library** per topic (`library.md`: title, authors, year, link, which skills,
   one-line takeaway), with `[text](ref:key)` citations and a wiki tab. Useful from research-level
   topics on.
-- **Exercise types** beyond free text, options, a place on a picture and an equation
-  (`docs/subject-tools.md`): "order these steps", code exercises checked by running them,
-  drag-to-label diagrams.
+- **More answer forms** (`web/js/answer.js`; `docs/subject-tools.md` has the tools per subject). An
+  equation and a place on a picture are there (#292). What fits the same hook, when a course asks
+  for it: drawing a molecule (OpenChemLib's own editor is in the file `components/molecules`
+  carries, untried), putting steps in order, labelling a drawing, code checked by running it.
+  Also open: a picture can't be enlarged while it waits for a mark, which histology would need.
 - **Viz library growth:** components built for one topic (e.g. a pathway stepper for biology)
   promoted to `web/viz/` with a README entry, so later topics reuse them.
 - **A scene in a narrow column.** A prepared visual's SVG scales with the column (viewBox, width
