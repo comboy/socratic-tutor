@@ -2778,8 +2778,12 @@ async function main() {
       await page.eval('location.reload()'); await sleep(800);
       await page.waitFor(`document.querySelector('[id="m-${B}"] .am-show .mfrac')`, { timeout: 10000 }); await sleep(300);
       assert(await on() === A && await page.eval(`document.querySelector('#answerBox').value`) === 'words about mass', 'after a reload the box is on ' + await on());
-      // now to the equation: its Send asks about the words, and sends it alone
-      await pick(B); await sleep(200);
+      // taken back: the box goes back to the question its words are for
+      await pick(B); await sleep(200); await formTap(`[id="m-${B}"] .af-clear`); await sleep(200);
+      assert(await on() === A && await page.eval(`document.querySelector('#answerBox').value`) === 'words about mass', 'taken back, the box stands on ' + await on());
+      // the equation again: its Send asks about the words, and sends it alone
+      await formTap(I); await page.type('x^2/2'); await sleep(500);
+      assert(await on() === B, 'typing in the form brings the box to it');
       const n = journal().length;
       await formTap(`[id="m-${B}"] .af-go .choice-send`);
       await page.waitFor(`document.querySelector('#composer .choice-ask .ca-alone')`);
@@ -2817,8 +2821,8 @@ async function main() {
     await page.waitFor(`/can’t be marked/.test(document.querySelector('[id="m-${E}"] .af-go')?.innerText)`);
     learn('question', 'withdraw', E, '--topic', 'demo', '--note', 'test');
     // the comma of a decimal, a bare %, a factorial
-    const T = await page.eval(`import('/js/answer-math.js').then(m => ['\\\\frac{1}{2} = 50% of it', '5!=120', 'x!=3'].map(m.texOf).concat(m.decimals('3,5/2 + 1.5', s => s, true), m.decimals('3,5', s => s, false)))`);
-    assert(T[0] === '\\frac{1}{2} = 50\\% of it' && /^5 ! ?= 120$/.test(T[1]) && T[2] === 'x \\ne 3' && T[3] === '3{,}5/2 + 1.5' && T[4] === '3,5', JSON.stringify(T));
+    const T = await page.eval(`import('/js/answer-math.js').then(m => ['\\\\frac{1}{2} = 50% of it', '5!=120', 'x!=3'].map(m.texOf).concat(m.decimals('3,5/2 + 1.5', s => s, true), m.decimals('3,5', s => s, false), m.texOf('x^2!=4'), m.decimals('[[1,2],[3,4]]', s => s, true)))`);
+    assert(T[0] === '\\frac{1}{2} = 50\\% of it' && /^5 ! ?= 120$/.test(T[1]) && T[2] === 'x \\ne 3' && T[3] === '3{,}5/2 + 1.5' && T[4] === '3,5' && T[5] === 'x^{2} \\ne 4' && T[6] === '[[1,2],[3,4]]', JSON.stringify(T));
   });
   await test('answer forms in a read-only copy: the mark stands on the picture, nothing to write, the regions are not in it', async () => {
     const out = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'learn-forms-')), 'copy');

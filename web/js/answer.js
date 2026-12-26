@@ -69,7 +69,7 @@ export function formedAnswer(q) {
 }
 
 // Draw the state of every form under root. on: { live(qid), sent(qid) -> the answer entry | null,
-// question(qid), changed(qid): made or taken back, so the box answers this question; redraw(qid): only
+// question(qid), changed(qid): made or taken back, so the box answers this question; cleared(qid): taken back; redraw(qid): only
 // what the box says of it, if it shows it; send(qid) }. Called often (every arrival): a form whose state is the
 // same is left alone, with the focus and the caret in it.
 export function wireForms(root, on) {
@@ -93,7 +93,7 @@ export function wireForms(root, on) {
       change(v, { later = false } = {}) {
         if (v == null) delete drafts[qid]; else drafts[qid] = { type: f.type, value: v, about: aboutOf(q) };
         st.last = JSON.stringify(v ?? null); save(); st.row();
-        clearTimeout(st.wait); on.changed(qid, { later });
+        clearTimeout(st.wait); if (v == null) on.cleared(qid); else on.changed(qid, { later });
         if (later) st.wait = setTimeout(() => on.redraw(qid), 250);
       },
       // what the box says about the draft is drawn again (a form that needed a moment to load)

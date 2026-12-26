@@ -38,7 +38,7 @@ registerViz('mol', (el, spec, ctx) => {
   const ref = String(spec?.ref || ''), caption = String(spec?.caption || ''), box = h('div', { class: 'mol-box' });
   el.append(box);
   // (words, formulas and links; a < in it is a sign, not HTML)
-  if (caption) el.append(ctx.md(caption.replace(/(\$[^$\n]+\$|`[^`\n]+`)|</g, (_, keep) => keep || '&lt;'), 'viz-caption'));
+  if (caption) el.append(ctx.md(caption.replace(/((?<!\\)\$[^$\n]+\$|\\\(.*?\\\)|\\\[.*?\\\]|`[^`\n]+`)|</g, (_, keep) => keep || '&lt;'), 'viz-caption'));
   const three = !!parseRef(ref).opts['3d'];
   const go = () => {
     try { draw(box, ref, ctx); ctx.mountAll(el); }

@@ -21,7 +21,8 @@ const SIGNS = { '√': 'sqrt ', '×': ' xx ', '÷': '-:', '·': '*', '−': '-',
 // a dot for the parser, which keeps a number whole, and with its comma again in what comes out.
 const COMMA = /,/.test((1.5).toLocaleString(LOCALE));
 export function decimals(s, parse, comma = COMMA) {
-  if (!comma) return parse(s);
+  // (in brackets [1,2] and braces {1,2} a comma parts a list, a matrix)
+  if (!comma || /[[{]/.test(s) && !s.includes('\\')) return parse(s);
   const nums = [];
   s = s.replace(/\d+[.,]\d+/g, n => { nums.push(n.includes(',')); return n.replace(',', '.'); });
   const out = parse(s), found = String(out).match(/\d+\.\d+/g) || [];
@@ -30,8 +31,8 @@ export function decimals(s, parse, comma = COMMA) {
   return out.replace(/\d+\.\d+/g, n => (nums[i++] ? n.replace('.', '{,}') : n));
 }
 function plainly(s) {
-  // 5!=120 is a factorial, x!=3 is "not equal"
-  s = s.replace(/(\d)!=/g, '$1! =');
+  // 5!=120 is a factorial; x!=3 and x^2!=4 are "not equal"
+  s = s.replace(/(?<![\w.^])(\d+)!=/g, '$1! =');
   s = s.replace(/[^\x00-\x7f]/g, c => SIGNS[c] ?? c);
   const D = '((?:Delta|delta) ?[A-Za-z](?:_\\w)?)';
   return s.replace(new RegExp(D + '\\s*/', 'g'), '($1)/').replace(new RegExp('/\\s*' + D, 'g'), '/($1)').replace(/([A-Za-z0-9]+)!\s*\//g, '($1!)/');

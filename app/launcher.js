@@ -254,7 +254,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     return null;
   };
   // what the learner chose for the course, as one word to compare
-  const chosen = () => { const c = topic && Tu.readChoice(topic); return c ? `${c.agent}|${c.model || ''}` : null; };
+  const chosen = () => { const on = topic || guess, c = on && Tu.readChoice(on); return c ? `${c.agent}|${c.model || ''}` : null; };
   for (;;) {
     // The agent and its model, decided again for every fresh tutor: the course's own choice, then
     // --agent / --model, config.json, who taught it last (app/tutors.js). A choice that can't start
@@ -287,6 +287,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     // (one that has posted is alive, whether its `wait` was seen or not)
     const posted = () => S.listTopics().some(t => S.journalFiles(t).slice(-1).some(f => S.readJournalFile(t, f).some(e => e.role === 'tutor' && Date.parse(e.ts) > startedAt)));
     const going = () => T.hasListened(id) || posted();   // it got to the lesson
+    T.clearListened();
     const run = runOnce(A.cmd(), args, agentEnv(env, A), { stuckMs: STUCK_MS(), giveUp: () => who.key !== last?.key && !going() && !!other(who) });
     current = run.child;
     T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), ...(quick ? { quick: true } : {}),
@@ -302,11 +303,12 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
       const asked = r.handoff;
       r.handoff = await betweenReplies(asked, run, id, same);
       if (r.handoff) break;
+      if (T.readHandoff() && T.readHandoff().by !== 'choice') continue;   // (another request came in that moment: it counts)
       T.clearHandoff();   // (they went back to the tutor they had: it just goes on)
       if (!same(asked.topic)) T.requestHandoff(asked);   // (and changed their mind again in between)
     }
     const began = going();
-    if (began) last = who;
+    if (began) { last = who; bad.delete(who.key); }   // (it works again: a stand-in for others, and no longer replaced itself)
     const settled = Date.now() - startedAt >= SETTLED_MS();
     // It never got going, and someone else can teach: they take over instead of the app closing.
     // (What counts is whether it got to the lesson, not for how long it tried: a login or a quota can take a

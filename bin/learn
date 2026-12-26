@@ -1480,7 +1480,8 @@ async function postCorrection(f, key = null, formRaw = null) {
   const formKey = target.meta ? null : checkForm(text, formRaw, die);
   // another picture file: the old regions name places on a picture that is gone
   const oldPic = S.FORMS.pictureOf(S.FORMS.pointTarget(target.text)), newPic = S.FORMS.pictureOf(S.FORMS.pointTarget(text)), file = p => (/^[a-z]+:[^\n]*$/.test(p || '') ? p.split('?')[0] : null);
-  const dropKey = !!target.formKey && !formKey && !!file(oldPic) && !!file(newPic) && file(oldPic) !== file(newPic);
+  // (a drawing's code changed is the same drawing mended; a file in place of a drawing is another picture)
+  const dropKey = !!target.formKey && !formKey && !!oldPic && !!newPic && file(oldPic) !== file(newPic);
   if (question) {
     const oldKey = S.FORMS.formOf(text) ? null : target.answerKey;   // (its options replaced by an answer form: their key goes with them)
     const probs = S.CHOICE.choiceProblems(text, key || oldKey || null).filter(p => !/more than one option list/.test(p));

@@ -258,6 +258,12 @@ const FORM_ON = { live: qid => pickable(qid), sent: qid => { const a = choiceAns
   // (the box goes to another question only by the learner's own act: a form that finished loading took it
   // there after a reload, with the words written for the question it was on)
   changed(qid, { later = false } = {}) { if (!pickable(qid)) return; if (curPending()?.id !== qid) pickQuestion(qid, false); else if (!later) drawComposer(true); },
+  // (taken back: it never brings the box here, and a box it had brought goes back to the question its words were written for)
+  cleared(qid) {
+    if (curPending()?.id !== qid) return;
+    const wrote = store.get(wordsKey(), null), words = composer?.querySelector('textarea#answerBox')?.value.trim();
+    if (words && wrote && wrote !== qid && pickable(wrote)) pickQuestion(wrote, false); else drawComposer(true);
+  },
   redraw(qid) { if (curPending()?.id === qid) drawComposer(true); }, send: qid => sendChoice(qid) };
 const unpick = qid => { dropForm(qid); picks.delete(qid); idks.delete(qid); unsures.delete(qid); };
 // (a phone: a press on Send and its neighbours leaves the focus in the answer box, as the box's
@@ -1661,7 +1667,7 @@ function drawComposer(keepFocus) {
       const sp = splitToTutor(text), words = p ? !!(sp.answer || sp.asks.length) : !!sp.answer;
       if (words && !how && pend && !wd && pickable(pend.id) && choiceOf(pend.text)) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
       const wrote = store.get(wordsKey(), null);
-      if (words && !how && p?.form && !wd && wrote && wrote !== pend.id) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
+      if (words && !how && p?.form && !wd && wrote != null && wrote !== pend.id) { choiceAsking = { key, q: pend.id, text }; drawComposer(true); return; }
       choiceAsking = null;
       // the equation or mark alone: the words stay, and the box goes back to the question they are for
       if (how === 'alone') {

@@ -82,6 +82,7 @@ function registerListener(sessionId) {
   if (sessionId) try { fs.writeFileSync(LISTENED, sessionId); } catch {}
   return () => { try { fs.unlinkSync(me); } catch {} };
 }
+const clearListened = () => { try { fs.unlinkSync(LISTENED); } catch {} };   // (before a start: a session continued with -c keeps its id)
 const hasListened = id => S.readText(LISTENED, '').trim() === id;
 function killListeners() {
   for (const l of listeners()) { try { process.kill(l.pid, 'SIGTERM'); } catch {} }
@@ -307,7 +308,7 @@ const phoneOpenEntry = topic => ({
 module.exports = {
   SESSION_FILE, HANDOFF_FILE, HANDOFF_TOKENS, HANDOFF_MESSAGES, FRESH_TUTOR, alive, childPids,
   readSession, writeSession, insteadText, launcherAlive, readHandoff, requestHandoff, clearHandoff,
-  listeners, hasListened, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
+  listeners, hasListened, clearListened, registerListener, killListeners, markInstructionsSeen, instructionsChanged, markNewsSeen, newsSince, contextTokens, lastActivity, answering, requeueUnanswered, recoverLost,
   noteDelivered, pendingDeliveries, stillUnanswered, unanswered, redeliverMs: graceMs, isFreshTutorAction,
   PHONE_OPEN, isPhoneOpen, phoneOpenEntry,
 };

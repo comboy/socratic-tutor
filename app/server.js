@@ -194,6 +194,7 @@ function readBody(req) {
 function freshTutor(topic, force, reason, by = 'learner') {
   // (a restart already asked for "now" stays that: a later "Fresh tutor" doesn't turn it into a wait)
   const now = force || status.phase === 'offline' || status.phase === 'starting' || !!T.readHandoff()?.force;
+  if (by === 'choice' && T.readHandoff()?.by === 'learner') by = 'learner';   // (a fresh one was asked for: taking the choice back doesn't undo that)
   T.requestHandoff({ reason, topic: S.listTopics().includes(topic) ? topic : undefined, by, ...(now ? { force: true } : { idle: true }) });
   computeStatus(true);
   return now ? 'now' : 'fresh';
