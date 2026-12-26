@@ -1,0 +1,42 @@
+/* Molecules in a message (components/molecules/). Colours from the app's variables, so both themes
+   work; an element's letter wears the usual chemists' colour, mixed with the text's so it stays readable. */
+.viz-mol { width: fit-content; max-width: 100%; min-width: min(220px, 100%); box-sizing: border-box; }
+.mol-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 14px; }
+.mol-loading { min-height: 110px; }
+.mol-species { display: inline-flex; align-items: center; gap: 5px; max-width: 100%; min-width: 0; }
+.mol-svg { display: block; max-width: 100%; height: auto; flex: 0 1 auto; min-width: 0; font-family: var(--sans); }
+.mol-svg text { user-select: none; pointer-events: none; }
+.mol-op { font-size: 20px; color: var(--muted); }
+.mol-arrow { font-size: 26px; }
+.mol-n { font-size: 18px; color: var(--fg-strong); }
+.mol-hint { text-align: center; font-size: 11.5px; color: var(--faint); }
+.mol-bond { stroke: var(--fg); stroke-width: 1.6px; stroke-linecap: round; pointer-events: none; }
+.mol-hash { stroke-width: 1.3px; stroke-linecap: butt; }
+.mol-wedge { fill: var(--fg); pointer-events: none; }
+.mol-dot { fill: var(--fg-strong); pointer-events: none; }
+.mol-el { fill: color-mix(in oklab, var(--el, var(--fg)) 72%, var(--fg-strong)); font-weight: 600; }
+.mol-sub { fill: var(--fg); }
+.mol-charge { fill: var(--fg-strong); font-weight: 700; }
+.mol-delta { fill: var(--fg-strong); font-weight: 600; font-style: italic; }
+.mol-O, .mol-ball-O { --el: #e5483d; } .mol-N, .mol-ball-N { --el: #4b74ea; } .mol-S, .mol-ball-S { --el: #c9a21a; }
+.mol-F, .mol-Cl, .mol-ball-F, .mol-ball-Cl { --el: #35a34a; } .mol-Br, .mol-ball-Br { --el: #a8472c; } .mol-I, .mol-ball-I { --el: #8d44b8; }
+.mol-P, .mol-ball-P { --el: #e08420; } .mol-Na, .mol-K, .mol-Li, .mol-Mg, .mol-Ca { --el: #8a6fd8; }
+.mol-R { font-style: italic; }
+/* what a key names: a tint behind its atoms, stronger while it is pointed at */
+.mol-halo { fill: var(--kc, var(--accent)); stroke: var(--kc, var(--accent)); stroke-linecap: round; opacity: .27; }
+.mol-halo circle { stroke: none; }
+.viz .mol-halo.hl, .viz .mol-halo.pin { opacity: .6; }
+/* in space */
+.mol-3d { cursor: grab; touch-action: pan-y; outline: none; border-radius: 6px; }
+.mol-3d:active { cursor: grabbing; }
+.mol-3d:focus-visible { box-shadow: 0 0 0 1.5px var(--accent-line); }
+.mol-stick-edge { stroke: #55595f; stroke-linecap: round; } .mol-stick { stroke: #b4b8bf; stroke-linecap: round; }
+.mol-ball > circle { fill: var(--el, #7d828b); stroke: color-mix(in srgb, var(--el, #7d828b) 60%, #000); stroke-width: 1px; }
+.mol-ball-C { --el: #62676f; } .mol-ball-H { --el: #e9eaec; } .mol-ball-H > circle { stroke: #8b9099; }
+.mol-ball[data-k] > circle { stroke: var(--kc, var(--accent)); stroke-width: 3px; }
+.viz .mol-ball.hl > circle, .viz .mol-ball.pin > circle { stroke-width: 6px; }
+.mol-shine { fill: #fff; opacity: .28; pointer-events: none; }
+.mol-mark { paint-order: stroke; stroke: var(--bg); stroke-width: 3px; }
+.mol-ball > text { fill: #fff; font-weight: 650; } .mol-ball-H > text, .mol-ball-S > text { fill: #22252a; }
+.mol-lobe ellipse { fill: color-mix(in srgb, var(--accent) 30%, transparent); stroke: var(--accent); stroke-width: 1px; }
+@media print { .mol-hint { display: none; } }

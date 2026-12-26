@@ -85,7 +85,8 @@ Code and personal data are kept apart so the code can be shared:
   (its server side, its browser side, its README), reaching the app only through `app/host.js` and
   `web/js/host.js`, so a folder can move to a repo of its own (`components/README.md`; the
   learner's decision 13 on #256). Today `components/body/`: the body in 3D from BodyParts3D, the
-  Notebook's Body tab, its views and `![…](body:…)` in lessons. What a course makes with a
+  Notebook's Body tab, its views and `![…](body:…)` in lessons; and `components/molecules/`:
+  molecules drawn from SMILES, `![…](mol:CCO)` in lessons. What a course makes with a
   component stays in the topic's folder in `data/`, its downloads in `data/cache/`.
 - `CHANGELOG.md`: what changed in the app, a week at a time, in plain words for the people using it
   (shown in the app, System → What's new); the maintenance run adds to it.
