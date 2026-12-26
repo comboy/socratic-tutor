@@ -41,6 +41,8 @@ they're at the browser waiting, and the map can be built in the time they spend 
 
 ## 2. Map the topic (right after the first post)
 
+- **Goal:** the scaffold keeps only the subject they typed. Put what they said it is for into `goal`
+  in topic.json, in their words: every later session reads the goal there, not the START message.
 - **Title:** if the auto-derived title is clumsy, fix `title` in topic.json (the slug stays: it's
   the folder name the files and commands use).
 - **Skill tree:** 4–10 branches, each with 2–8 concrete leaf skills (a size that has worked), as
@@ -76,6 +78,6 @@ For a broad topic (many branches, most at 0-1), propose doing it in rounds: ever
 first, then deeper (`bin/learn round to 2`; docs/protocol.md, "Rounds").
 Ask whether to start there or somewhere else. Set the focus (`bin/learn focus`), write "Resume
 here" in progress.md, add what you learned about them to `data/learner/knowledge.md` (and to
-`profile.md` if they told you how they like to learn), commit. Then start teaching
-(`docs/method.md`), and give b its next job: a practice line or a sibling skill (the topic has
+`profile.md` if they told you how they like to learn), a line in `bin/learn log`,
+commit. Then start teaching (`docs/method.md`), and give b its next job: a practice line or a sibling skill (the topic has
 nothing to review yet), retitled with `bin/learn track open` (the same command updates the titles).
