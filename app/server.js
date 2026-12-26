@@ -12,6 +12,7 @@ const Y = require('./sysstats');
 const U = require('./update');
 const F = require('./uploads');
 const Tu = require('./tutors');
+const Ag = require('./agent');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -190,10 +191,10 @@ function readBody(req) {
 }
 
 // A fresh session in place of the running one. -> 'now' | 'fresh' (once it is between replies)
-function freshTutor(topic, force, reason) {
+function freshTutor(topic, force, reason, by = 'learner') {
   // (a restart already asked for "now" stays that: a later "Fresh tutor" doesn't turn it into a wait)
   const now = force || status.phase === 'offline' || status.phase === 'starting' || !!T.readHandoff()?.force;
-  T.requestHandoff({ reason, topic: S.listTopics().includes(topic) ? topic : undefined, by: 'learner', ...(now ? { force: true } : { idle: true }) });
+  T.requestHandoff({ reason, topic: S.listTopics().includes(topic) ? topic : undefined, by, ...(now ? { force: true } : { idle: true }) });
   computeStatus(true);
   return now ? 'now' : 'fresh';
 }
@@ -207,14 +208,20 @@ function lookAtTutors(gapMs = 60e3) {
 function tutorsPayload(topic) {
   const sess = T.readSession(), live = T.launcherAlive(sess), slug = S.listTopics().includes(topic) ? topic : null;
   const out = { topic: slug, checking: Tu.probing(), checkedAt: Tu.cached()?.at || null, failed: !!Tu.cached()?.failed, agents: Tu.offered(),
+    custom: null,
     // old: a launcher started before the app could switch tutors (it wrote no `pick`): it starts the same one until it is restarted
     launcher: !live ? 'none' : sess.pick ? 'ok' : 'old',
     running: live ? { agent: sess.agent, label: Tu.label(sess.agent), model: sess.model || null, topic: sess.topic || null } : null, pick: null, choice: null, instead: null };
   if (!slug) return out;
   try {
+    // (a command of one's own in config.json: on offer too, as "no choice")
+    const A = Ag.agent('tutor'); if (A.custom) out.custom = Tu.label(A.name);
     const p = Tu.pick(slug, { flags: live ? sess.flags : null, running: live ? sess : null });
     out.choice = Tu.readChoice(slug);
     out.pick = { agent: p.name, label: Tu.label(p.name), model: p.model, why: p.why, custom: !Tu.preset(p.name), isRunning: live && (sess.pick || `${sess.agent}|${sess.model || ''}`) === p.key };
+    // a message here brings it: from another course by the topic switch, to a tutor with none by `wait` (not after an
+    // edit of config.json, which waits for the next fresh tutor)
+    out.pick.later = !!(live && sess.pick && !out.pick.isRunning && (sess.topic ? sess.topic !== slug : Tu.mismatch(sess, slug)));
     if (live && sess.instead?.key === p.key) out.instead = sess.instead;
   } catch (e) { out.error = e.message; }
   return out;
@@ -500,9 +507,11 @@ const routes = {
     const sess = T.readSession();
     let mode = 'saved';   // no launcher, or one from before this could be switched: its next start reads it
     if (T.launcherAlive(sess) && sess.pick) {
-      const p = Tu.pick(b.topic, { flags: sess.flags, running: sess });
-      mode = p.key === sess.pick ? 'same' : sess.topic && sess.topic !== b.topic ? 'later' : 'switching';
-      if (mode === 'switching') freshTutor(b.topic, false, 'the learner chose another tutor');
+      let p = null; try { p = Tu.pick(b.topic, { flags: sess.flags, running: sess }); } catch (e) { log('tutor choice: ' + e.message); }   // (a broken config.json; the choice is kept)
+      // between: the session's agent was stopped and the next is being got ready. The launcher looks at the choice again then.
+      const between = !T.alive(sess.claudePid);
+      mode = !p ? 'saved' : sess.topic && sess.topic !== b.topic ? (p.key === sess.pick ? 'same' : 'later') : between ? 'switching' : p.key === sess.pick ? 'same' : 'switching';
+      if (mode === 'switching' && !between) freshTutor(b.topic, false, 'the learner chose another tutor', 'choice');
     }
     broadcast({ type: 'tutors' });
     return { mode, ...tutorsPayload(b.topic) };

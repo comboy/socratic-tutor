@@ -440,6 +440,7 @@ export default {
     ['^no such upload: (.*)$', 'nie ma takiego pliku: $1'],
     ['^(.+) could not start, (.+) teaches meanwhile$', 'Nie udało się uruchomić: $1. Na razie uczy $2'],
     ['^it stopped right after starting \\((.+)\\)$', 'zakończył się zaraz po uruchomieniu ($1)'],
+    ['^it stopped before it got to the lesson \\((.+)\\)$', 'zakończył się, zanim doszedł do lekcji ($1)'],
     ['^(.+) is not ready on this computer: (.*)$', '$1 nie jest gotowy na tym komputerze: $2'],
     ['^can.t start on this machine: (.*)$', 'nie może się tu uruchomić: $1'],
     ['^not available on this machine, so it would stop to ask at every command: (.*)$', 'niedostępny na tym komputerze, więc pytałby o zgodę przy każdym poleceniu: $1'],
