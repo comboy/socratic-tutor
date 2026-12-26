@@ -56,6 +56,8 @@ function insert(ta, plain, latex) {
 
 registerAnswerForm('math', {
   text: asText,
+  // (sent before the parser is here, a plain x^2/3 would arrive, and stay, as code)
+  ready: v => (parser || eqs(v).every(l => l.includes('\\')) ? null : load()),
   hint: v => (v == null ? t('Type it plainly: x^2/3, sqrt(x+1), alpha >= 2 pi. LaTeX works too.') : ''),
   mount(el, { live, value, change, send, redraw }) {
     if (!live) return null;   // (sent: the equation stands in their message, drawn)
@@ -73,7 +75,7 @@ registerAnswerForm('math', {
     el.append(show, ta, h('div', { class: 'am-keys', role: 'group', 'aria-label': t('Put in a sign') }, ...KEYS().map(([tex, plain, latex, name]) =>
       h('button', { type: 'button', class: 'btn am-key', title: name, 'aria-label': name, html: renderMath(tex, false), onmousedown: ev => ev.preventDefault(), onclick: () => insert(ta, plain, latex) }))));
     draw();
-    if (!parser) load().then(() => { if (el.isConnected || ta.value) { draw(); if (ta.value.trim()) redraw(); } });
+    if (!parser) load().then(() => { if (!ta.isConnected) return; draw(); if (ta.value.trim()) redraw(); });
     return { sync(v) { if (document.activeElement !== ta || !v) { ta.value = v || ''; draw(); } } };
   },
 });
