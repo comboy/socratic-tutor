@@ -6,8 +6,8 @@
 // models commit to the app, which could end in styles working against each other. So the second
 // model only reads and answers: one agent stays responsible for what is changed.
 //
-// It gets copies of the files named, in an empty folder of its own, and no way to run commands or
-// to write, whatever permission mode config.json gives that agent as a tutor: letting it run
+// It gets copies of the files named, in an empty folder of its own, and no way to change anything
+// (Codex may still run commands that only read, anywhere on the disk; agy and Claude can't run any), whatever permission mode config.json gives that agent as a tutor: letting it run
 // commands was the person's decision for lessons, not for this. The files go to that model's
 // company: name only what may go there.
 'use strict';
