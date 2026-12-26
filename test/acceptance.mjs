@@ -11558,6 +11558,8 @@ async function main() {
   });
 
   section('Chemistry');
+  // (the phone's tests leave a second thread open: these post to the one there is)
+  if (!opt.section || inSection()) try { learn('track', '--topic', 'demo', 'close'); } catch {}
   const chemPost = (text, ...more) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...more], { env: ENV, input: text, encoding: 'utf8' });
   await test('Molecules: SMILES read into atoms, lone pairs, partial charges and shapes; what is no molecule is said, with why (#292)', async () => {
     const W = path.join(CODE, 'components', 'molecules', 'web'), C = require(path.join(W, 'chem.js')), O = require(path.join(W, 'vendor', 'openchemlib.js')), SH = require(path.join(W, 'shape.js'));
