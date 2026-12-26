@@ -5,6 +5,20 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **Pick who teaches each course.** Click the tutor's status: "Tutor of this course" lists the agents
+  that are ready on your machine, with their models. A course without a choice goes on with whoever
+  taught it last. If the one you picked can't start, another takes over and the page says why.
+  (Restart `bin/learn` once for this to work.)
+- **Answers that aren't text.** A question can now ask you to write an equation, typed plainly or in
+  LaTeX and drawn as you type, or to click a place on a picture. The text box is always there too.
+- **Chemistry is drawn properly.** Lessons can show molecules (flat, with charges or lone pairs, or in
+  3D to turn around) and proper reaction equations.
+- **Symbols in equations.** The tutor is warned when two different symbols light up together, or when
+  an equation's symbols can't be hovered at all.
+- **The tutor notices when it isn't landing.** If you keep coming back to the same question saying it
+  still doesn't make sense, it's told to change the explanation instead of pointing at the exercise.
+- **A new course remembers why you wanted it:** what you typed about the purpose and what you already
+  know stays with the course.
 - **A printed cheat sheet is shorter:** the small print under each drawing stays folded on paper
   (a drawing printed alone still has it).
 - **Names taken apart, kept on the card.** A glossary term can now show what the parts of its name

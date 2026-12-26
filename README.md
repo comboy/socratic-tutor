@@ -19,7 +19,8 @@ cd socratic-tutor
 bin/learn
 ```
 
-You need Node 22+ and [Claude Code](https://claude.com/claude-code), installed and logged in.
+You need Node 22+ and one coding agent, installed and logged in: [Claude Code](https://claude.com/claude-code)
+is the default, others work too ([below](#which-model-teaches)).
 No npm install, no build. If something's missing, `bin/learn` says what. If you don't feel like
 sorting it out yourself, open your coding agent in this folder and tell it: *read docs/setup.md
 and get this running*.
@@ -41,10 +42,25 @@ misunderstandings, tidy the wiki as it grows, and work through the feedback you 
 frontier coding agent sitting in your terminal, so it might as well make the tool fit how you
 learn.
 
+## Which model teaches
+
+Claude Code, Codex, Gemini CLI and Google's Antigravity (`agy`) are built in, and any other agent
+that can run shell commands can be plugged in from the config. Click the tutor's status in the app
+to pick the agent and model for a course, from the ones that are ready on your machine; each course
+remembers who taught it. From the terminal: `bin/learn --agent codex` or
+`bin/learn --agent agy --model gemini-4-neon-high`.
+
+Models differ as teachers and in what they'll talk about, so it's worth trying a couple on your
+subject. Every message records which model wrote it. The background work stays with one agent
+(Claude unless you change it), and it can ask another model for a second opinion on its changes.
+[docs/setup.md](docs/setup.md) has what each one needs.
+
 ## Good to know
 
-- The agents run in Claude Code's auto mode: no permission prompts (nobody's watching the
-  terminal), and Claude Code blocks the risky stuff. It all runs on your own Claude subscription.
+- Nobody's watching the terminal, so the agents run without permission prompts. Claude Code's auto
+  mode still blocks the risky stuff. Others have their own sandboxes, which don't start on every
+  machine; running one without its sandbox is something you have to switch on yourself. It all runs
+  on your own subscriptions.
 - The background jobs commit their app changes to your clone. Your learning data stays in `data/`.
 - It speaks English or Polish: you pick on the first screen, before your first topic.
 - Built and used on macOS. Linux should be fine.
@@ -53,5 +69,6 @@ learn.
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Do whatever you want with it. The teaching method comes from Jane
+MIT, see [LICENSE](LICENSE). Do whatever you want with it (the few libraries it carries keep their own
+licences, next to them). The teaching method comes from Jane
 Street's MIT-licensed skill, so their notice is in there too.
