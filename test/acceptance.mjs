@@ -3058,8 +3058,9 @@ async function main() {
       await page.nav(`${base}/#/demo/system/status`, 1200);
       if (await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 200);
       await page.waitFor(`document.getElementById('sysTutor')`, { timeout: 10000 });
-      await page.click('#sysTutor', 300);
-      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 5000 });
+      // (the page redraws itself every few seconds: on a busy machine a click can fall on a button just replaced)
+      await until(async () => { if (await page.eval(`!!document.querySelector('.tutor-pop')`)) return true; await page.eval(`document.getElementById('sysTutor')?.click()`); return false; }, 'the menu opened from the System page', 20000);
+      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 20000 });
       await page.shot('tutor-system');
 
       // ---- the next plain `bin/learn`, no choice: at once the one who taught the course they were last in
