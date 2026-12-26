@@ -1,0 +1,37 @@
+// answer.js and the answer forms (answer-math.js, answer-point.js): an equation, a place on a picture
+export default {
+  'Send this as your answer, with what is in the answer box beside it': 'Wyślij to jako odpowiedź, razem z tym, co jest w polu odpowiedzi',
+  'Take it back': 'Cofnij',
+  'Your answer:': 'Twoja odpowiedź:',
+  'Words here go with your answer above, or just send.': 'Tekst wpisany tutaj pójdzie razem z odpowiedzią powyżej; możesz też po prostu wysłać.',
+  'Answer in the question above, or in words here.': 'Odpowiedz w pytaniu powyżej albo słowami tutaj.',
+  'Answer above, or in words here': 'Odpowiedz powyżej albo słowami tutaj',
+
+  'Fraction': 'Ułamek',
+  'Power': 'Potęga',
+  'Index, below the line': 'Indeks dolny',
+  'Square root': 'Pierwiastek',
+  'Times': 'Razy',
+  'Plus or minus': 'Plus minus',
+  'At most': 'Mniejsze lub równe',
+  'At least': 'Większe lub równe',
+  'Not equal': 'Nie równa się',
+  'Arrow': 'Strzałka',
+  'Infinity': 'Nieskończoność',
+  'Integral': 'Całka',
+  'Sum': 'Suma',
+  'Type it plainly: x^2/3, sqrt(x+1), alpha >= 2 pi. LaTeX works too.': 'Pisz zwyczajnie: x^2/3, sqrt(x+1), alpha >= 2 pi. LaTeX też działa.',
+  'Your equation, one per line': 'Twoje równanie, każde w osobnej linii',
+  'Your equation appears here as you type': 'Tu pojawi się równanie, gdy zaczniesz pisać',
+  'Put in a sign': 'Wstaw znak',
+
+  'Your mark: {x}% from the left, {y}% from the top': 'Twój znacznik: {x}% od lewej, {y}% od góry',
+  'My mark on the picture: {x}% from the left, {y}% from the top': 'Mój znacznik na rysunku: {x}% od lewej, {y}% od góry',
+  'Tap the place on the picture, then Send.': 'Dotknij miejsca na rysunku, potem Wyślij.',
+  'Click the place on the picture, then Send.': 'Kliknij miejsce na rysunku, potem Wyślij.',
+  'The picture: click the place you mean. From the keyboard: Enter puts a mark in the middle, the arrow keys move it (Shift: small steps).': 'Rysunek: kliknij miejsce, o które chodzi. Z klawiatury: Enter stawia znacznik na środku, strzałki go przesuwają (Shift: małe kroki).',
+
+  'Answers given on a picture or as an equation': 'Odpowiedzi na rysunku albo jako równanie',
+  'Move your mark on the picture (Enter puts one; Shift: small steps)': 'Przesuń znacznik na rysunku (Enter go stawia; Shift: małe kroki)',
+  'Send the equation you are typing': 'Wyślij wpisywane równanie',
+};

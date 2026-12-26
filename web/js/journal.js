@@ -213,6 +213,7 @@ export function applyCorrections(J) {
     if (typeof c.question === 'boolean') t.question = c.question;
     if (c.expect) t.expect = c.expect;
     if (Array.isArray(c.answerKey)) t.answerKey = c.answerKey;   // (a choice question's key, post --corrects --key)
+    if (c.formKey) t.formKey = c.formKey;   // (an answer form's: forms.js)
     if (c.unseen) t.fixed = [...(t.fixed || []), c.id];
     else t.corrected = { ids: [...ids, c.id], ts: c.ts, note: c.note || '' };
   }

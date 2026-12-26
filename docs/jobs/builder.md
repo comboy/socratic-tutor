@@ -30,7 +30,8 @@ re-reads it (12-02's #92, #118, #125).
    answered or promised something there (`bin/learn recent --topic <t>` around it).
 2. Before changing an area, read the code around it and the docs for it: `AGENTS.md`,
    `docs/design.md` for anything visual (the UI's principles, with reasons), `docs/formats.md`
-   for data files. The app stays dependency-free so anyone can run it.
+   for data files, `docs/subject-tools.md` for what a subject could use (editors, notation, ways to
+   answer). The app stays dependency-free so anyone can run it.
 3. After each change, `bin/learn test` (add or adjust a test for what you built) and, for visual
    changes, look at the screenshots in `test/out/` (Read shows PNGs). Then commit to the code
    repo, one item (or one part of an item) per commit.

@@ -192,6 +192,8 @@ them against the learner in front of you.
   understand what you mean"; the same idea asked as a concrete comparison or case worked at once.
   After a miss, narrow towards something concrete (a specific case to predict, or 2–3 options with
   "why") rather than rewording the abstraction.
+- **An answer can also be a place or an equation**: `[answer: point]` on a picture, `[answer: math]`
+  (`docs/formats.md`), when that shows what they know better than a sentence would.
 - **A choice question is for telling apart, not for producing.** Options are recognition: they
   check whether the learner can tell the right picture from its near misses, and they can be
   answered with a tap, on a phone, and graded at once with `post --key` (`docs/protocol.md`). That

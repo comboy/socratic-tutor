@@ -105,6 +105,34 @@ option's) is graded `skipped`, the right options shown, and `wait` says when the
 make it `wrong` (a cold review of something taught). `web/js/choice.js` has the parsing, the
 verdict and the checks `post` makes.
 
+An answer in another form: a question can ask for something other than words or options, with one
+line of its own at the end of the block. The box below stays, and words alone answer it as ever.
+
+    :::question
+    Click the part of the cell that holds its DNA.
+
+    ![A cell](media:cell.png)
+
+    [answer: point]
+    :::
+
+- `[answer: point]`: a click (a tap, or the arrow keys) on the last picture or drawing above the line, in
+  the question or else in the message: `![…](media:…)`, `![…](visual:…)`, any `viz` block (not
+  `body:`, whose picture is on a page of its own). Name the places with `--key`, as JSON or `@file.json`:
+  `[{"name": "nucleus", "x": 0.23, "y": 0.27, "w": 0.24, "h": 0.36}, {"name": "membrane", "points":
+  [[0.1, 0.2], …]}]`, in fractions of the picture as shown, from its top left (with a `crop`, of the
+  cropped part). `wait` then says which one the mark is in, or the nearest and how far off; without a
+  key, the coordinates. In a drawing with keyed parts (`data-k`) it says the key too. The regions and
+  that reading never reach the browser, but the picture's caption, file name and a drawing's own code
+  do, so none of those should name the answer.
+- `[answer: math]`: an equation per line, drawn as they type, written plainly (`x^2/3`, `sqrt(x+1)`,
+  `alpha >= 2 pi`) or in LaTeX. It arrives as LaTeX between `$$`.
+
+Give `--expect` as for any question: you grade the answer. One form per question, and not with options
+(`post` refuses what can't work). The answer's `text` says it in words or LaTeX, with `form:
+{type, value}` beside it, from which the conversation draws it as they gave it. More forms, and what
+exists for which subject: `docs/subject-tools.md`.
+
 `details` is collapsed by default. Use it for deeper dives the learner can open. `aside` is a
 book's [i] box: something fun or interesting that is off the main line (where a name comes from,
 a bit of history, a surprising number), drawn smaller and dimmed so it reads as optional and the
@@ -841,7 +869,9 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
 One JSON object per line, appended by `bin/learn` and the server, never edited (ids are
 `<date>.<n>`). Common fields: `id`, `ts`, `topic`, `role` (`user`/`tutor`/`system`), `kind`:
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
-  `toTutor`, `choice`, `idk`, `unsure`, `via`, `stay`). `stay: true` (an answer, two threads): sent
+  `toTutor`, `choice`, `idk`, `unsure`, `form`, `formRead`, `via`, `stay`). `form: {type, value}`: an
+  answer given in another form (above, `web/js/forms.js`); `formRead`: what it comes to by the
+  question's `formKey`, for the tutor, never sent to a browser. `stay: true` (an answer, two threads): sent
   with "Stay here" on at the desk: the learner waits in that thread for its reply, which the other
   thread's question does not hold back
   (`journal.js queueState`, #232). `choice` (an answer): the letters the learner picked in a choice question
@@ -880,7 +910,8 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
   only such lines (and `>` lines) is saved as an `ask` without `replyTo`: it answers nothing.
 - `message` (the tutor; `text`, `skills`, `question`, `expect`, `answerKey`, `replyTo`, `track`;
   `answerKey`: a choice question's right letters (`post --key`), for the tutor and the server only,
-  never sent to a browser, like `expect`; `queue: true`
+  never sent to a browser, like `expect`; `formKey`: the same for an answer form (the regions of
+  `[answer: point]`); `queue: true`
   for a review question prepared ahead: held by the app and shown to the learner one at a time,
   after the entry that closed the one before; `hold: true` (on a message and its grade, put by
   `post` while two threads are open, not with `--now`): held while the learner has a question open

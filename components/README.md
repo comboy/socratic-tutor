@@ -59,6 +59,9 @@ All optional:
 - `markup(slug) -> text => [{ type, id, why, error }]`: its markup in a message or page, checked by
   `post` (an error refuses the message, a warning is printed) and `bin/learn check`.
 
+- `answerForms: { name: { what, clean, read, … } }`: the server's half of a way to answer a question,
+  `[answer: <name>]` in its block (`web/js/forms.js` says what each part does; only `what` is needed).
+
 ### Browser hooks (`web/index.js`)
 
 It runs when the UI loads, before anything is drawn (`web/js/components.js` imports each one on its
@@ -73,6 +76,8 @@ what it puts in the app:
 - Markup in messages: `![caption](<scheme>:<ref>)` on its own line, drawn by the component.
   `registerEmbed('<scheme>')` claims the scheme, `registerViz('<scheme>', (el, { ref, caption }, ctx) => …)`
   draws it, like any visualization (`web/viz/README.md`), wherever messages are drawn.
+- A way to answer: `registerAnswerForm('<name>', { mount, text, … })` draws it in the open question and
+  turns it into the text that is sent (`web/js/answer.js`).
 
 ## The components
 
