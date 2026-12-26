@@ -191,7 +191,26 @@ that tells such things is marked with `bin/learn private <id>…` (a tag entry, 
 shared view leaves those messages out).
 
 **Math (KaTeX)**: `$inline$` and `$$display$$`. Use `\k{key}{tex}` to tag a part of a
-formula with a highlight key, e.g. `$$\k{s}{s_j} = \k{q}{q}\cdot \k{k}{k_j}$$`.
+formula with a highlight key, e.g. `$$\k{s}{s_j} = \k{q}{q}\cdot \k{k}{k_j}$$`. One key, one thing:
+two symbols on the same key light up together and read as equal (`post` names such a pair, and an
+equation with no key at all: the learner expects to hover every symbol). A formula KaTeX can't read
+is refused.
+
+**Chemistry in formulas** (mhchem): `$\ce{2H2 + O2 -> 2H2O}$`, typed as you would say it: charges
+`\ce{NH4+}`, `\ce{SO4^2-}`; states `\ce{Na+(aq)}`; arrows `->`, `<=>`, `->[heat]`; gas `^` and
+precipitate `v` with a space before; isotopes `\ce{^{14}_{6}C}`; units `\pu{5 kJ/mol}`. Keys work inside:
+`$$\ce{\k{acid}{NH4+} + H2O <=> \k{base}{NH3} + H3O+}$$`.
+
+**Molecules**: `![Ethanol](mol:CCO)`, on its own line, draws the SMILES after `mol:`. Up to four atoms
+besides hydrogen every atom is shown, above that the skeleton. Several side by side with `.`, a reaction
+with `>>`, a number for how many: `mol:2[H][H].O=O>>2O`. `*` is R. After `?`, joined by `&`:
+- `h` every atom, `skeletal` the skeleton; `lone` lone pairs; `delta` δ+ and δ− on polar bonds
+- `3d` balls and sticks to turn, in its real shape (up to 40 atoms); with `lone`, the pairs too: `mol:O?3d&lone`
+- `1=acid` ties the atoms numbered 1 in the SMILES to a key: `![Acetic acid](mol:C[C:1](=[O:1])[OH:1]?1=acid)`
+  tints that group and lights it with `{{the carboxyl group|acid}}` in the text.
+
+`post` refuses SMILES that is no molecule (and an atom with too many bonds), warns when a reaction
+doesn't balance, and prints the formula of what it draws: check it is the one you meant. More: `components/molecules/README.md`.
 
 **Linked highlighting (the core trick)**: every element tagged with a key lights up
 whenever the learner hovers any other element with the same key in the same message.

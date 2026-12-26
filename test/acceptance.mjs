@@ -11400,6 +11400,78 @@ async function main() {
     assert(LY.makeLymphDucts({ ...L, aorta: null }) === null && LY.makeLymphDucts({ ...L, vertebrae: new Map([...V].filter(([k]) => k !== 'T4')) }) === null, 'a duct without its landmarks');
   });
 
+  section('Chemistry');
+  const chemPost = (text, ...more) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', ...more], { env: ENV, input: text, encoding: 'utf8' });
+  await test('Molecules: SMILES read into atoms, lone pairs, partial charges and shapes; what is no molecule is said, with why (#292)', async () => {
+    const W = path.join(CODE, 'components', 'molecules', 'web'), C = require(path.join(W, 'chem.js')), O = require(path.join(W, 'vendor', 'openchemlib.js')), SH = require(path.join(W, 'shape.js'));
+    const says = ref => { const r = C.read(O, ref); return [r.text, ...r.problems.map(p => (p.error ? 'E ' : 'W ') + p.why)].join(' | '); };
+    for (const [ref, want] of [['O', 'H₂O'], ['CCO', 'C₂H₆O'], ['[NH4+]', 'NH₄⁺'], ['O=S(=O)([O-])[O-]', 'SO₄²⁻'], ['[Na+].[Cl-]', 'Na⁺, Cl⁻'], ['2[H][H].O=O>>2O', '2 H₂ + O₂ → 2 H₂O'], ['CC(=O)[OH:1]?1=acid&lone', 'C₂H₄O₂'], ['*OCCO*', 'C₂H₄O₂R₂']])
+      assert(says(ref) === want, `${ref}: ${says(ref)}`);
+    for (const [ref, want] of [['[NH4]', /E .*N has at most 3.*\[NH4\+\]/], ['H2O', /E .*a formula, not SMILES/], ['CC(=O', /E .*round brackets/], ['C1CC', /E .*ring closure/], ['C(C)(C)(C)(C)C', /E .*C has at most 4/], ['ethanol', /E .*not SMILES/],
+      ['', /E no molecule/], ['CCO?foo', /E "foo" is not one of/], ['CCO?1=x', /E .*no atom is numbered 1/], ['[H][H].O=O>>O', /W not balanced: O 2 → 1/], ['[OH]', /W .*unpaired electron/]]) assert(want.test(says(ref)), `${ref}: ${says(ref)}`);
+    const atoms = s => C.species(O, s).atoms.map(a => `${a.el}${a.lone}${a.d > 0 ? '+' : a.d < 0 ? '-' : ''}`).join(' ');
+    assert(atoms('O') === 'O2-' && atoms('N') === 'N1-' && atoms('C') === 'C0' && atoms('[NH4+]') === 'N0' && atoms('[Cl-]') === 'Cl4' && atoms('CC(=O)O') === 'C0 C0+ O2- O2-', 'lone pairs and δ: ' + ['O', 'N', 'C', '[NH4+]', '[Cl-]', 'CC(=O)O'].map(atoms).join(' / '));
+    // the angles between the bonds of the atom that has most of them, smallest and largest
+    const angles = s => {
+      const g = SH.shape(O, { ...C.species(O, s), smiles: s }, () => require(path.join(W, 'vendor', 'shapes.json'))), near = g.atoms.map((_, i) => g.bonds.filter(b => b.a === i || b.b === i).map(b => (b.a === i ? b.b : b.a)));
+      const c = near.reduce((m, n, i) => (n.length > near[m].length ? i : m), 0), v = near[c].map(i => g.atoms[i].at.map((x, k) => x - g.atoms[c].at[k])), out = [];
+      v.forEach((a, i) => v.slice(i + 1).forEach(b => out.push(Math.acos(Math.max(-1, a.reduce((t, x, k) => t + x * b[k], 0) / Math.hypot(...a) / Math.hypot(...b))) * 180 / Math.PI)));
+      return [Math.min(...out), Math.max(...out)].map(Math.round);
+    };
+    for (const [s, lo, hi] of [['O', 104, 104], ['N', 106, 106], ['C', 109, 110], ['O=C=O', 179, 180], ['FB(F)F', 120, 120], ['O=S(=O)=O', 120, 120], ['FS(F)(F)(F)(F)F', 90, 180], ['F[Xe](F)(F)F', 90, 180]]) { const [a, b] = angles(s); assert(Math.abs(a - lo) <= 2 && Math.abs(b - hi) <= 2, `${s}: ${a}–${b}°`); }
+    let why = ''; try { angles('OB(O)O'); } catch (e) { why = e.message; } assert(/would be a guess/.test(why), 'a shape made up: ' + why);
+  });
+  await test('post: a molecule that is none, or a formula KaTeX cannot read, is refused; the formula it draws is said; one key on two symbols and an equation with none are named (#292)', async () => {
+    const before = journal().length;
+    let r = chemPost('Look:\n\n![Methane?](mol:C(C)(C)(C)(C)C)');
+    assert(r.status === 1 && /error: link mol:C\(C\)\(C\)\(C\)\(C\)C: .*C has at most 4/.test(r.stderr), 'five bonds: ' + r.stderr);
+    r = chemPost('![Broken](mol:CC(=O)'); assert(r.status === 1 && /round brackets don't pair up/.test(r.stderr), 'brackets: ' + r.stderr);
+    r = chemPost('[Ethanol](mol:CCO)'); assert(r.status === 1 && /written as a link/.test(r.stderr), 'a link: ' + r.stderr);
+    r = chemPost('The rate is $\\frac{1}$ here, and $\\ce{NH4+$ too.'); assert(r.status === 1 && /error: formula \\frac\{1\}/.test(r.stderr) && /error: formula \\ce\{NH4\+/.test(r.stderr), 'formulas: ' + r.stderr);
+    assert(journal().length === before, 'a refused message was posted');
+    r = chemPost('In code it is only an example: `![x](mol:C(C)` and `$\\frac{1}$`. It costs \\$5 or \\$6.\n\n![Ethanol](mol:CCO)');
+    assert(r.status === 0 && /note: mol:CCO: draws C₂H₆O/.test(r.stderr) && !/error|warning: link/.test(r.stderr), 'a good one: ' + r.stderr);
+    r = chemPost('$$\\k{coul}{B} \\neq \\k{coul}{E_{\\text{pot}}}$$ with {{the pull|coul}}.');
+    assert(r.status === 0 && /key: \\k\{coul\} is on two different symbols, B and E_\{\\text\{pot\}\}/.test(r.stdout), 'the clash: ' + r.stdout);
+    // the same symbol in two states, with a unit, as a word, or as what it equals: no clash; keyed: not plain
+    r = chemPost('$$\\k{e}{E_{\\text{pot}}} = \\k{e}{\\vec{E}_1} + \\k{e}{E\\,\\text{J}} + \\k{e}{\\text{energy}} + \\k{e}{\\tfrac12 m v^2}$$ and $\\k{a}{\\ce{HCl}}$, $\\k{a}{\\ce{H3O+}}$.');
+    assert(r.status === 0 && !/^\s*(key|plain equation):/m.test(r.stdout), 'false alarm: ' + r.stdout);
+    r = chemPost('$$F = m a$$'); assert(/plain equation: F = m a has no symbol with a colour/.test(r.stdout), 'plain: ' + r.stdout);
+    r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ and $x = y$.'); assert(!/plain equation/.test(r.stdout), 'a reaction or an inline one: ' + r.stdout);
+  });
+  await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
+    const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',
+      '![Acetic acid, $\\ce{CH3COOH}$: {{the carboxyl group|carb}} & more](mol:C[C:1](=[O:1])[OH:1]?1=carb)', '![Water](mol:O?3d&lone&delta)', '![Cis](mol:F/C=C\\F.C[N+](C)(C)C?skeletal)', '![Burning](mol:2[H][H].O=O>>2O?lone)'].join('\n\n'));
+    assert(r.status === 0, r.stderr);
+    const id = /posted message (\S+)/.exec(r.stdout)[1], M = `document.getElementById('m-${id}')`;
+    await page.nav(`${BASE}/#/demo/learn`, 1000);
+    await page.waitFor(`${M}?.querySelectorAll('.mol-svg').length === 7 && !window.__vizLoading`, { timeout: 20000 });
+    const s = JSON.parse(await page.eval(`(() => { const m = ${M}, q = x => [...m.querySelectorAll(x)]; return JSON.stringify({
+      keys: q('.katex [data-k]').map(e => e.dataset.k), subs: q('.katex-display [data-k="acid"] .vlist').length, bad: q('.katex-error, .math-error, .viz-err-msg').map(e => e.textContent),
+      labels: q('.mol-svg').map(e => e.getAttribute('aria-label')), cap: q('.viz-caption')[0].innerText, capMath: !!q('.viz-caption')[0].querySelector('.katex'), capKey: q('.viz-caption .lk')[0]?.dataset.k,
+      halo: q('.mol-halo').map(e => [e.dataset.k, e.style.getPropertyValue('--kc') !== '', e.querySelectorAll('circle').length]), lobes: q('.mol-3d .mol-lobe').length, deltas: q('.mol-3d .mol-delta').map(e => e.textContent), ops: q('.mol-op').map(e => e.textContent).join('') }); })()`));
+    assert(s.keys.join() === 'acid,base' && s.subs && !s.bad.length, 'the reaction: ' + JSON.stringify(s));
+    assert(s.labels.join() === 'C₂H₄O₂,H₂O,C₂H₂F₂,C₄H₁₂N⁺,H₂,O₂,H₂O' && s.ops === '2+→2', 'the molecules: ' + JSON.stringify(s));
+    assert(s.capMath && s.capKey === 'carb' && /& more/.test(s.cap) && s.halo.length === 1 && s.halo[0][0] === 'carb' && s.halo[0][1] && s.halo[0][2] === 4, 'the caption and the group it names: ' + JSON.stringify(s));
+    assert(s.lobes === 2 && s.deltas.sort().join() === 'δ+,δ+,δ−', 'water in space: ' + JSON.stringify(s));
+    // pointing at the words lights the group
+    await page.eval(`${M}.querySelector('.viz-caption .lk').dispatchEvent(new MouseEvent('mouseover', { bubbles: true }))`);
+    assert(await page.waitFor(`${M}.querySelector('.mol-halo').classList.contains('hl')`, { timeout: 3000 }), 'the group is not lit');
+    await page.eval(`${M}.querySelector('.viz-caption .lk').dispatchEvent(new MouseEvent('mouseout', { bubbles: true }))`);
+    await page.eval(`${M}.querySelector('.mol-3d').scrollIntoView({ block: 'center' })`); await sleep(500);
+    const spot = `(() => { const r = ${M}.querySelector('.mol-3d').getBoundingClientRect(); return JSON.stringify([r.x + r.width / 2, r.y + r.height / 2]); })()`, look = `${M}.querySelector('.mol-3d').innerHTML`;
+    const was = await page.eval(look), [x, y] = JSON.parse(await page.eval(spot));
+    await page.drag(x, y, x + 60, y + 10);
+    assert(await page.eval(look) !== was, 'dragging did not turn it');
+    await page.shot('chemistry');
+    await page.dark(false); await sleep(300); await page.shot('chemistry-light'); await page.dark(true);
+    // a copy without a server carries what they are drawn with
+    const out = path.join(os.tmpdir(), path.basename(HOME) + '-chem-copy');
+    execFileSync(process.execPath, [BIN, 'readonly', out, '--topic', 'demo'], { env: ENV, stdio: 'pipe' });
+    for (const f of ['components/molecules/web/vendor/openchemlib.js', 'components/molecules/web/vendor/shapes.json', 'vendor/katex/mhchem.min.js']) assert(fs.existsSync(path.join(out, f)), 'not in the copy: ' + f);
+    fs.rmSync(out, { recursive: true, force: true });
+  });
+
   if (opt.real) {
     section('Real topics (read-only copy)');
     const realHome = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-real-'));

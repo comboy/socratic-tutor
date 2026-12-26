@@ -13,7 +13,7 @@
 //   topicFiles(dir)       { key: parsed JSON | null }: a topic's component files, for GET /api/topic
 //   check(slug, report)   bin/learn check's problems in them
 //   answerForms()         { name: form }: the ways a question can ask for its answer (web/js/forms.js), the components' with them
-//   markup(slug)          text -> [{ type, id, why, error }]: a component's markup in a message (post, check)
+//   markup(slug)          text -> [{ type, id, why, error, note }]: a component's markup in a message (post, check; note: what it draws, said by post only)
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -22,7 +22,7 @@ const S = require('./store');
 const ROOT = path.join(S.CODE, 'components');
 // One line per component in use (a folder under components/ with a component.js). Explicit, so a
 // half-made folder, or one a branch left behind, changes nothing until it is named here.
-const NAMES = ['body'];
+const NAMES = ['body', 'molecules'];
 
 // A component that fails to load (a folder missing, an error in its code) is left out and said on
 // stderr: every bin/learn command reads this list, and `wait` or `post` must not stop for it.

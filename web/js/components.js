@@ -7,7 +7,7 @@
 // builder is halfway through while the UI reloads itself) is left out and said in the console, and
 // the rest of the app runs: a static import took the whole UI down with it, the lesson included.
 // The server side does the same (app/components.js).
-const NAMES = ['body'];
+const NAMES = ['body', 'molecules'];
 
 export const COMPONENTS = [];
 export const notebookTabs = [];

@@ -1161,14 +1161,15 @@ commands.post = async () => {
   const inTrack = e => !track || S.trackOf(e) === track;
   if (f.meta && S.hasQuestion(text)) die('not posted: a --meta reply can\'t carry a :::question (it would become the lesson\'s pending question). Ask in prose; the learner answers through the feedback box ("Tell the tutor now").');
   if (text) {
-    const probs = require('../app/check').linkChecker(topic)(text);
+    const probs = require('../app/check').linkChecker(topic)(text, { notes: true });
     const errs = probs.filter(p => p.error);
-    for (const p of probs) console.error(`${p.error ? 'error' : 'warning'}: link ${p.type}:${p.id}: ${p.why}`);
+    for (const p of probs) console.error(`${p.error ? 'error' : p.note ? 'note' : 'warning'}: ${p.note ? '' : 'link '}${p.type}:${p.id}: ${p.why}`);
     if (errs.length && !f.force) die('not posted: fix the links above (or pass --force). `bin/learn msgs --skill <id>` lists real message ids.');
     // a drawing that doesn't parse would reach the learner as an error box
     const viz = require('../app/check').vizProblems(text);
     for (const p of viz) console.error(`error: viz ${p.type} (line ${p.line} of the message): ${p.why}`);
     if (viz.length && !f.force) die('not posted: fix the viz block(s) above (or pass --force).');
+    refuseMath(text, f);
     if (question && (text.match(/^:::question\b/gm) || []).length > 1) console.error('warning: more than one :::question block; only one is tracked as pending');
     // a question asked in prose isn't tracked: the answer box doesn't show it and the answer isn't linked to it
     const lastPara = text.replace(/```[\s\S]*?```/g, '').trim().split(/\n\s*\n/).pop() || '';
@@ -1308,6 +1309,12 @@ function heldNote(topic, saved) {
 // each says something in a few posts in a hundred, not in most: a nudge that is always there is
 // not read. What each would have said on the real journals is in its own comment (app/check.js,
 // app/wikireview.js, app/visuals.js).
+// a formula KaTeX can't read would reach the learner as its source, in red (app/check.js mathProblems)
+function refuseMath(text, f) {
+  const bad = require('../app/check').mathProblems(text);
+  for (const p of bad) console.error(`error: formula ${p.tex.length > 120 ? p.tex.slice(0, 119) + '…' : p.tex}: ${p.why}`);
+  if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; a dollar sign that is money: write \\$).');
+}
 function postNudges(topic, text, msg, question) {
   const C = require('../app/check'), out = [], id = msg?.id || '<id>';
   // a question box that points at something outside it (app/check.js questionPointers)
@@ -1318,6 +1325,11 @@ function postNudges(topic, text, msg, question) {
       out.push(`question box: the learner reads it on its own, above the answer box, and it points outside itself: ${ptr.map(p => `"${p.phrase}" (${p.why})`).join('; ')}.\n  The box alone: ${box.length > 400 ? box.slice(0, 399) + '…' : box}\n  Can it be answered from these words? If not, name the thing in the box (or link it: [the table](msg:<id>#table)) and put it right where it stands: \`bin/learn post --corrects ${id} --note "…"\`.`);
     }
   }
+  // colours in formulas (web/js/markup.js): one key on two different symbols lights them up as if they were
+  // one thing (the learner, #292: "mousover on B highlights Epot also"); an equation with none keyed is flat
+  const M = require('../web/js/markup.js'), clash = M.keyClashes(text), flat = M.unkeyedEquations(text);
+  for (const c of clash) out.push(`key: \\k{${c.key}} is on two different symbols, ${c.a} and ${c.b}: hovering one lights up the other, which reads as "these are the same". Give each its own key (a word that names one of them keeps that one's), unless they are one thing written two ways: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  if (flat.length) out.push(`plain equation: ${flat[0].length > 80 ? flat[0].slice(0, 79) + '…' : flat[0]} has no symbol with a colour: the learner expects to hover each symbol and see what it is. \\k{key}{symbol} in it, {{the word|key}} in the text: \`bin/learn post --corrects ${id} --note "…"\`.`);
   // a part of an embedded prepared visual named by a shorthand of one's own ("the X's arrow")
   if (/\]\(visual:/.test(text)) out.push(...require('../app/visuals').partNotes(topic, text, { question, id }));
   if (!msg) return out;
@@ -1424,12 +1436,13 @@ async function postCorrection(f, key = null, formRaw = null) {
   if (flat.length && !f.force) die(`not posted: ${flat.length} line${flat.length > 1 ? 's are' : ' is'} as the reading view prints ${flat.length > 1 ? 'them' : 'it'}, without the hover notes or colour marks the message has ("${flat[0].slice(0, 60)}${flat[0].length > 60 ? '…' : ''}"), so this was copied from \`show\` and the learner would lose them. Start from the source: \`bin/learn show ${id} --raw\` (or --force, if taking them out is the correction).`);
   if (!String(f.note || '').trim()) die('not posted: say what changed with --note "…" (one line the learner sees next to "corrected", so they know whether to re-read: "the arrow pointed the wrong way; nothing else changed")');
   const C = require('../app/check');
-  const probs = C.linkChecker(topic)(text);
-  for (const p of probs) console.error(`${p.error ? 'error' : 'warning'}: link ${p.type}:${p.id}: ${p.why}`);
+  const probs = C.linkChecker(topic)(text, { notes: true });
+  for (const p of probs) console.error(`${p.error ? 'error' : p.note ? 'note' : 'warning'}: ${p.note ? '' : 'link '}${p.type}:${p.id}: ${p.why}`);
   if (probs.some(p => p.error) && !f.force) die('not posted: fix the links above (or pass --force).');
   const viz = C.vizProblems(text);
   for (const p of viz) console.error(`error: viz ${p.type} (line ${p.line} of the message): ${p.why}`);
   if (viz.length && !f.force) die('not posted: fix the viz block(s) above (or pass --force).');
+  refuseMath(text, f);
   const question = !target.meta && S.hasQuestion(text);
   if (target.meta && S.hasQuestion(text)) die('not posted: an app-talk message can\'t carry a :::question');
   if (!!target.question !== question) console.error(`note: ${id} ${question ? 'now has a :::question (it becomes a tracked question, where it stands)' : 'no longer has a :::question (it stops being a tracked question)'}`);

@@ -21,4 +21,6 @@ module.exports = {
   glossary: slug => S.readGlossary(slug),
   readJSON: (file, dflt) => S.readJSON(file, dflt),
   writeJSON: (file, data) => S.writeJSON(file, data),
+  // a component's ![caption](<scheme>:<ref>) lines in a text: [{ ref, caption, image, alone } | { broken }]
+  embedsOf: (text, scheme) => require('../web/js/markup.js').embedsOf(text, scheme),
 };

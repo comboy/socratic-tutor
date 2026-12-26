@@ -253,6 +253,7 @@ Markdown extensions, in brief (details and every `viz` type in `docs/formats.md`
 `![caption](media:file.png)` images downloaded with `bin/learn image` (offline, credited) ·
 `![caption](visual:name?step=2)` a prepared, checked drawing or animation (`bin/learn visuals`; below) ·
 `![caption](body:heart-inside)` a view of the 3D body (a topic with a Body tab: `bin/learn anatomy views` lists them) ·
+`![caption](mol:CCO)` a molecule from its SMILES (`?lone`, `?delta`, `?3d`; reactions with `>>`), `$\ce{2H2 + O2 -> 2H2O}$` chemistry in formulas ·
 ```` ```viz matrix|vector|bars|tokens|flow|plot|steps|residual|figure|skillmap|js ```` blocks (`figure`: a real
 image with focus regions, numbered callouts and arrows; `skillmap`: the skill tree with its live levels) (`post` refuses one that
 doesn't parse; in `viz js`, `el`, `ctx` and `d3` are already in scope).

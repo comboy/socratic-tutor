@@ -7,7 +7,7 @@
 const fs = require('fs');
 const path = require('path');
 const S = require('./store');
-const { passageOf, hasPassage } = require('../web/js/markup.js');
+const { passageOf, hasPassage, mathSpans, keyedCe } = require('../web/js/markup.js');
 
 const LINK = /\]\((msg|term|skill|map|wiki):([^)\n]+)\)/g;
 const WIKI_PAGES = /^(home|cheatsheet|glossary|skills|tree|sessions|notes|you|questions|pages|page\/[a-z0-9-]+|session\/\d{4}-\d{2}-\d{2}|term\/.+|skill\/.+)$/;
@@ -27,7 +27,8 @@ function linkChecker(slug) {
   const media = new Set(Object.keys(S.readMedia(slug)));
   const visuals = new Map(require('./visuals').list(slug).map(v => [v.name, v]));
   const components = require('./components').markup(slug);   // a component's own markup (the body's ![…](body:…))
-  return text => {
+  // (notes: also what a component says it will draw, for post to print)
+  return (text, { notes = false } = {}) => {
     const out = [];
     // a `viz figure` draws a media file: it must be downloaded like a ![…](media:…) image
     for (const m of String(text || '').matchAll(/^ {0,3}(`{3,}|~{3,})[ \t]*viz[ \t]+figure\b[^\n]*\n([\s\S]*?)^ {0,3}\1[ \t]*$/gm)) {
@@ -36,7 +37,7 @@ function linkChecker(slug) {
     }
     // a link written as code (an example in the notes) is not a link
     text = String(text || '').replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, ' ');
-    out.push(...components(text));
+    out.push(...components(text).filter(p => notes || !p.note));
     for (const m of text.matchAll(/!\[[^\]\n]*\]\(media:([^)\s?#]+)[^)\s]*\)/g))
       if (!media.has(m[1])) out.push({ type: 'media', id: m[1], why: 'not in media/ (download it first: bin/learn image)', error: true });
     // a prepared visual: it must exist; one that isn't reviewed yet is said so, not refused
@@ -80,6 +81,26 @@ function linkChecker(slug) {
     }
     return out;
   };
+}
+
+// Formulas KaTeX can't read: the learner would get their source in red. -> [{ tex, why }]
+// Read by the UI's own KaTeX with its chemistry (web/vendor/katex, md.js KATEX_OPTS), run in a context of its own.
+let KATEX = null;
+function mathProblems(text) {
+  const spans = mathSpans(text);
+  if (!spans.length) return [];
+  if (!KATEX) {
+    const vm = require('vm'), box = vm.createContext({});
+    box.self = box;
+    for (const f of ['katex.min.js', 'mhchem.min.js']) vm.runInContext(fs.readFileSync(path.join(S.CODE, 'web', 'vendor', 'katex', f), 'utf8'), box, { filename: f });
+    KATEX = box.katex;
+  }
+  const out = [];
+  for (const { tex, display } of spans) {
+    try { KATEX.renderToString(keyedCe(tex), { displayMode: display, throwOnError: true, strict: false, trust: true, macros: { '\\k': '\\htmlData{k=#1}{#2}' } }); }
+    catch (e) { out.push({ tex, why: String(e.message || e).replace(/^KaTeX parse error: /, '').normalize('NFD').replace(/\u0332/g, '') }); }
+  }
+  return out;
 }
 
 function checkTopic(slug) {
@@ -1086,4 +1107,4 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
 }
 const cardWarning = (w, box = `the open question box of ${w.id}`) => `the ${w.field ? `${w.field}: line on the ` : ''}card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. ${w.field ? `Hold that line back until they have answered (\`bin/learn term set "${w.term}" --${w.field} ""\` takes it out)` : 'Word the card without them (its definition line in glossary.md)'}, or unlink it there.`;
 
-module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, linkChecker, mathProblems, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

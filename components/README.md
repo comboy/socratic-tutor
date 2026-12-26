@@ -57,7 +57,8 @@ All optional:
   (`app.topic.<key>` in the browser; null when the topic has none).
 - `check(slug, { bad, warn })`: problems in its topic files, for `bin/learn check`.
 - `markup(slug) -> text => [{ type, id, why, error }]`: its markup in a message or page, checked by
-  `post` (an error refuses the message, a warning is printed) and `bin/learn check`.
+  `post` (an error refuses the message, a warning is printed) and `bin/learn check`. With `note: true`
+  it is what the drawing will show, which `post` prints for the tutor to check (`app/host.js` `embedsOf` finds the lines).
 
 - `answerForms: { name: { what, clean, read, … } }`: the server's half of a way to answer a question,
   `[answer: <name>]` in its block (`web/js/forms.js` says what each part does; only `what` is needed).
@@ -73,7 +74,8 @@ what it puts in the app:
   a tab of the Notebook at `#/<topic>/notebook/<id>[/<arg>]`, after the tab `after`, for the
   topics `shown` says; `refresh` updates it in place for a change to the topic's file `part` and
   returns true (else the tab is drawn again).
-- Markup in messages: `![caption](<scheme>:<ref>)` on its own line, drawn by the component.
+- Markup in messages: `![caption](<scheme>:<ref>)` on its own line, drawn by the component. The ref
+  arrives as written (no spaces, brackets in pairs: `web/js/markup.js` `EMBED_REF`), and so does the caption (markdown, `ctx.md`).
   `registerEmbed('<scheme>')` claims the scheme, `registerViz('<scheme>', (el, { ref, caption }, ctx) => …)`
   draws it, like any visualization (`web/viz/README.md`), wherever messages are drawn.
 - A way to answer: `registerAnswerForm('<name>', { mount, text, … })` draws it in the open question and
@@ -85,6 +87,8 @@ what it puts in the app:
   one from HuBMAP (CC BY 4.0), each organ saying its source. The Notebook's Body
   tab, named views of it (by system, and per lesson from the topic's `anatomy.json`), and
   `![…](body:<view>)` for a tutor to put a view in a lesson. `body/README.md`.
+- `molecules/`: a molecule or a reaction drawn from a line of text, `![Ethanol](mol:CCO)`: flat or in
+  3D, with lone pairs, partial charges and parts tied to the text. `molecules/README.md`.
 
 The other candidate is `web/viz/`, the visualization components (matrices, plots, the prepared
 visuals' runner): reusable, but woven into how every message is drawn, so it stays in the app for
