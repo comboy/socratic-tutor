@@ -1020,6 +1020,7 @@ function coverUnknown(slug, skillId, nums) {
 
 // ---------- choice questions (web/js/choice.js) ----------
 const CHOICE = require('../web/js/choice.js');
+const FORMS = require('../web/js/forms.js');   // the other ways to answer (a place on a picture, an equation)
 // The picks a browser sent with an answer, checked against the question they answer: letters of
 // its options, one for a single-choice question. -> the letters, sorted, or null (then the answer
 // is stored as typed, without `choice`, and nothing grades it but the tutor)
@@ -1106,7 +1107,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
 
 module.exports = {
   explainedElsewhere,
-  RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, choiceQuestion, CHOICE,
+  RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, choiceQuestion, CHOICE, FORMS,
   LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, sendKey, birthYear,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,

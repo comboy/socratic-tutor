@@ -51,6 +51,10 @@ export const SHORTCUTS = [
     { keys: ['Tab'], what: t('What to search: everything, the messages, what you wrote'), at: [['js/search.js', 'Tab']] },
     { keys: ['Esc'], what: t('Close'), at: [['js/search.js', 'Escape']] },
   ] },
+  { group: t('Answers given on a picture or as an equation'), items: [
+    { keys: ['→', '←', '↑', '↓'], what: t('Move your mark on the picture (Enter puts one; Shift: small steps)') },
+    { keys: ['Mod+Enter'], what: t('Send the equation you are typing') },
+  ] },
   { group: t('Drawings'), note: t('click the drawing first'), items: [
     { keys: ['→', '←'], what: t('Next step, step back'), at: [['viz/core.js', 'ArrowRight'], ['viz/core.js', 'ArrowLeft'], ['viz/residual.js', 'ArrowRight'], ['viz/residual.js', 'ArrowLeft'], ['viz/scene.js', 'ArrowRight'], ['viz/scene.js', 'ArrowLeft']] },
     { keys: ['Space'], what: t('Play or go on (a prepared visual)'), at: [['viz/scene.js', ' ']] },

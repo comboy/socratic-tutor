@@ -6,10 +6,11 @@
 import shell from './pl/shell.js';
 import app from './pl/app.js';
 import learn from './pl/learn.js';
+import answer from './pl/answer.js';
 import panels from './pl/panels.js';
 import wiki from './pl/wiki.js';
 import system from './pl/system.js';
 
 // (a component's words are in its own folder, components/<name>/web/i18n/, added by it: i18n.js addWords)
-const parts = [shell, app, learn, panels, wiki, system];
+const parts = [shell, app, learn, answer, panels, wiki, system];
 export default { ...Object.assign({}, ...parts), __patterns: parts.flatMap(p => p.__patterns || []) };

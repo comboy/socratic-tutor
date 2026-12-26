@@ -15,7 +15,7 @@ const READING = require('./readinglist');
 // whole. The tutor reads rubrics from the journal and its commands, never from here.
 const TUTOR_TEXT = new Set(['text', 'newText', 'progress', 'log', 'line']);
 const forBrowser = body => JSON.stringify(body, function (k, v) {
-  if (k === 'expect' || k === 'answerKey') return undefined;   // (answerKey: a choice question's key, post --key; web/js/choice.js)
+  if (k === 'expect' || k === 'answerKey' || k === 'formKey' || k === 'formRead') return undefined;   // (answerKey: a choice question's key, post --key; web/js/choice.js. formKey, formRead: an answer form's key, and what an answer comes to by it; web/js/forms.js)
   return typeof v === 'string' && TUTOR_TEXT.has(k) && this.role !== 'user' ? S.hideRubrics(v) : v;
 });
 

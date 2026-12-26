@@ -14,3 +14,5 @@ export { RO } from './readonly.js';           // a read-only copy (bin/learn rea
 // drawn by registerViz(<scheme>, (el, { ref, caption }, ctx) => …) wherever messages and pages are drawn
 export { registerEmbed } from './md.js';
 export { register as registerViz } from '../viz/index.js';
+// a way of its own to answer a question, [answer: <type>] in its block (answer.js; its other half: `answerForms` in component.js)
+export { registerAnswerForm } from './answer.js';

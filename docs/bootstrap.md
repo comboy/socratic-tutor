@@ -53,6 +53,8 @@ they're at the browser waiting, and the map can be built in the time they spend 
   map: how the subject works, as boxes and arrows, fog until covered) and the cheat sheet
   skeleton. Run `bin/learn check` afterwards.
 - `bin/learn commit "New topic: …"`.
+- Does this subject have a way of its own to be shown or answered (equations, a place on a picture,
+  notation, running code)? What the app has and what could be added: `docs/subject-tools.md`.
 
 ## 3. Diagnostic: 3–5 questions
 

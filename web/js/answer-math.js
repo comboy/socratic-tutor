@@ -1,0 +1,79 @@
+// [answer: math]: an equation written in the question and drawn as it is typed. Typed plainly, for
+// someone who has never seen LaTeX: x^2/3, sqrt(x+1), alpha >= 2 pi r (AsciiMath, vendor/asciimath2tex,
+// loaded when the first such question is drawn), with buttons for what is hard to type. A line
+// with a backslash in it is LaTeX, as it is. One line per equation, so the steps of a working fit.
+// It reaches the tutor as LaTeX between $$, which the conversation draws like any formula.
+// Why not a structured editor (MathLive): docs/subject-tools.md.
+/* global katex */
+import { h, isSendKey } from './util.js';
+import { t, SEND_KEY } from './i18n.js';
+import { renderMath, esc } from './md.js';
+import { registerAnswerForm } from './answer.js';
+
+let parser = null, loading = null;
+const load = () => (loading ||= import('../vendor/asciimath2tex/asciimath2tex.js').then(m => { parser = new m.default(); }).catch(e => { loading = null; console.error('asciimath2tex:', e); }));
+
+// What people write that AsciiMath reads another way: signs a phone's or a Polish keyboard types,
+// Δv/Δt (it takes one letter each side of the stroke), n!/k!
+const SIGNS = { '√': 'sqrt ', '×': ' xx ', '÷': '-:', '·': '*', '−': '-', '–': '-', '≤': '<=', '≥': '>=', '≠': '!=', '±': '+-', '→': '->', '⇒': '=>', '∞': 'oo', '∫': 'int ', '∑': 'sum ', '²': '^2', '³': '^3', '°': '^circ', '≈': '~~',
+  α: 'alpha ', β: 'beta ', γ: 'gamma ', δ: 'delta ', ε: 'epsilon ', θ: 'theta ', λ: 'lambda ', μ: 'mu ', π: 'pi ', ρ: 'rho ', σ: 'sigma ', τ: 'tau ', φ: 'phi ', ω: 'omega ', Δ: 'Delta ', Σ: 'Sigma ', Ω: 'Omega ' };
+function plainly(s) {
+  s = s.replace(/[^\x00-\x7f]/g, c => SIGNS[c] ?? c);
+  const D = '((?:Delta|delta) ?[A-Za-z](?:_\\w)?)';
+  return s.replace(new RegExp(D + '\\s*/', 'g'), '($1)/').replace(new RegExp('/\\s*' + D, 'g'), '/($1)').replace(/([A-Za-z0-9]+)!\s*\//g, '($1!)/');
+}
+// a line as typed -> LaTeX, or null when it can't be drawn (yet)
+export function texOf(line) {
+  const s = String(line).replace(/\$/g, '').trim();
+  if (!s) return null;
+  let tex;
+  try { tex = s.includes('\\') ? s : parser && parser.parse(plainly(s)); katex.renderToString(tex, { strict: false }); } catch { return null; }
+  return tex || null;
+}
+const eqs = v => String(v || '').split('\n').filter(l => l.trim());
+// (a line that can't be drawn goes as it was typed)
+const asText = v => eqs(v).map(l => { const x = texOf(l); return x ? `$$${x}$$` : '`' + l.trim().replace(/`/g, "'") + '`'; }).join('\n\n');
+
+// [what the button shows (LaTeX), typed plainly, in LaTeX, its name]. ■: the selected text; the caret goes to □
+const KEYS = () => [
+  ['\\frac{a}{b}', '(■)/(□)', '\\frac{■}{□}', t('Fraction')], ['x^{n}', '^(□)', '^{□}', t('Power')], ['x_{n}', '_(□)', '_{□}', t('Index, below the line')],
+  ['\\sqrt{x}', 'sqrt(■□)', '\\sqrt{■□}', t('Square root')], ['\\times', ' xx ', '\\times ', t('Times')], ['\\pm', ' +- ', '\\pm ', t('Plus or minus')],
+  ['\\le', ' <= ', '\\le ', t('At most')], ['\\ge', ' >= ', '\\ge ', t('At least')], ['\\ne', ' != ', '\\ne ', t('Not equal')], ['\\to', ' -> ', '\\to ', t('Arrow')],
+  ['\\pi', 'pi ', '\\pi ', 'pi'], ['\\theta', 'theta ', '\\theta ', 'theta'], ['\\Delta', 'Delta ', '\\Delta ', 'Delta'], ['\\infty', 'oo ', '\\infty ', t('Infinity')],
+  ['\\int', 'int_(□)^() ', '\\int_{□}^{} ', t('Integral')], ['\\sum', 'sum_(□)^() ', '\\sum_{□}^{} ', t('Sum')],
+];
+function insert(ta, plain, latex) {
+  const a = ta.selectionStart, b = ta.selectionEnd, sel = ta.value.slice(a, b);
+  let s = ta.value.includes('\\') ? latex : plain, at;
+  if (s.includes('■') && !sel) { at = s.indexOf('■'); s = s.replace('■', '').replace('□', ''); }
+  else { s = s.replace('■', () => sel); at = s.includes('□') ? s.indexOf('□') : s.length; s = s.replace('□', ''); if (sel && !plain.includes('■')) { s = sel + s; at += sel.length; } }
+  ta.focus();
+  let done = false;
+  try { done = document.execCommand('insertText', false, s); } catch {}   // (so undo takes it back)
+  if (!done) { ta.setRangeText(s, a, b, 'end'); ta.dispatchEvent(new Event('input', { bubbles: true })); }
+  ta.setSelectionRange(a + at, a + at);
+}
+
+registerAnswerForm('math', {
+  text: asText,
+  hint: v => (v == null ? t('Type it plainly: x^2/3, sqrt(x+1), alpha >= 2 pi. LaTeX works too.') : ''),
+  mount(el, { live, value, change, send, redraw }) {
+    if (!live) return null;   // (sent: the equation stands in their message, drawn)
+    const show = h('div', { class: 'am-show', 'aria-live': 'polite' });
+    const ta = h('textarea', { class: 'input am-in', rows: 1, spellcheck: 'false', autocapitalize: 'off', autocomplete: 'off', 'aria-label': t('Your equation, one per line') });
+    ta.setAttribute('autocorrect', 'off');
+    ta.value = value || '';
+    const draw = () => {
+      const L = eqs(ta.value);
+      show.innerHTML = L.length ? L.map(l => { const x = texOf(l); return x ? renderMath(x, true) : `<div class="am-raw">${esc(l)}</div>`; }).join('') : `<span class="am-empty">${esc(t('Your equation appears here as you type'))}</span>`;
+      ta.rows = Math.min(6, Math.max(1, ta.value.split('\n').length));
+    };
+    ta.addEventListener('input', () => { draw(); change(ta.value.trim() ? ta.value : null, { later: true }); });
+    ta.addEventListener('keydown', ev => { if (!isSendKey(ev)) return; ev.preventDefault(); ev.stopPropagation(); if (SEND_KEY) send(); });
+    el.append(show, ta, h('div', { class: 'am-keys', role: 'group', 'aria-label': t('Put in a sign') }, ...KEYS().map(([tex, plain, latex, name]) =>
+      h('button', { type: 'button', class: 'btn am-key', title: name, 'aria-label': name, html: renderMath(tex, false), onmousedown: ev => ev.preventDefault(), onclick: () => insert(ta, plain, latex) }))));
+    draw();
+    if (!parser) load().then(() => { if (el.isConnected || ta.value) { draw(); if (ta.value.trim()) redraw(); } });
+    return { sync(v) { if (document.activeElement !== ta || !v) { ta.value = v || ''; draw(); } } };
+  },
+});

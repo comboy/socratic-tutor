@@ -1,0 +1,44 @@
+/* Answer forms (js/answer.js): an equation typed in the question, a place clicked on its picture.
+   The row with Send is the choice cards' own (.choice-go). */
+.answer-form:not(.live) { display: none; }
+.answer-form { margin: 10px 0 2px; }
+.af-go { margin-top: 8px; }
+.pending-q .answer-form.live .choice-hint { color: var(--fg); }
+
+/* ---- [answer: math] */
+.am-show { min-height: 3em; display: flex; flex-direction: column; justify-content: center; padding: 8px 12px; background: var(--card); border: 1px solid var(--accent-line); border-bottom: 0; border-radius: 10px 10px 0 0; overflow-x: auto; }
+.am-show .katex-display { margin: .3em 0; }
+.am-empty { color: var(--muted); font-size: 13px; text-align: center; }
+.am-raw { color: var(--muted); font-family: ui-monospace, monospace; font-size: 13px; text-align: center; }
+.answer-form .am-in { display: block; width: 100%; box-sizing: border-box; min-height: 0; border-radius: 0 0 10px 10px; border: 1px solid var(--accent-line); background: var(--card); color: var(--fg); padding: 9px 12px; font: 15px/1.5 ui-monospace, monospace; resize: none; }
+.answer-form .am-in:focus { outline: 2px solid var(--answer); outline-offset: -1px; }
+.am-keys { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.am-key { min-width: 38px; height: 36px; padding: 0 8px; justify-content: center; font-size: 13px; }
+html.phone .am-key { flex: 1 0 40px; height: 44px; }
+html.phone .answer-form .am-in { font-size: 16px; }   /* (smaller, a phone zooms the page into the box) */
+
+/* ---- [answer: point] */
+.pt-host { position: relative; }
+.pt-wrap { display: inline-block; max-width: 100%; }
+.pt-layer { position: absolute; display: block; margin: 0; padding: 0; border: 0; background: none; border-radius: 4px; z-index: 3; }
+.pt-layer[hidden] { display: none; }
+.pt-layer:not(.pt-live) { pointer-events: none; }   /* (answered: the picture opens full size on a click again) */
+.pt-live { cursor: crosshair; box-shadow: 0 0 0 2px var(--accent-line); }
+.pt-live:hover { box-shadow: 0 0 0 2px var(--answer); }
+.pt-live:focus-visible { outline: 3px solid var(--answer); outline-offset: 2px; }
+/* the mark: a ring that leaves the place itself in sight, readable on a light and a dark picture alike */
+.pt-pin { position: absolute; width: 26px; height: 26px; margin: -13px 0 0 -13px; box-sizing: border-box; border-radius: 50%; border: 3px solid #1f63c9; box-shadow: 0 0 0 2px #fff, inset 0 0 0 2px #fff; touch-action: none; pointer-events: none; }
+.pt-pin::after { content: ""; position: absolute; left: 50%; top: 50%; width: 4px; height: 4px; margin: -2px 0 0 -2px; border-radius: 50%; background: #1f63c9; box-shadow: 0 0 0 1.5px #fff; }
+.pt-live .pt-pin { pointer-events: auto; cursor: grab; }
+.af-echo { max-width: 300px; margin-bottom: 4px; }
+.af-echo .media-fig, .af-echo .viz { margin: 0; }
+.af-echo .media-cap, .af-echo .fig-list { display: none; }
+
+.quote-chip .form-chip { font-size: 13px; font-weight: 500; overflow: hidden; }
+.form-chip p, .form-chip .katex-display { display: inline-block; margin: 0 6px 0 0; }
+
+@media print {
+  .answer-form { display: none; }
+  .pt-pin { print-color-adjust: exact; -webkit-print-color-adjust: exact; }
+  .pt-live { box-shadow: none; }
+}

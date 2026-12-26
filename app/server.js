@@ -349,6 +349,12 @@ const routes = {
     if (J && Array.isArray(b.choice)) { const p = S.choicePicks(J, e.replyTo, b.choice); if (p) e.choice = p; else log(`send ${b.topic}: picks ${JSON.stringify(b.choice).slice(0, 60)} name no options of ${e.replyTo}; kept as text only`); }
     else if (J && b.idk === true && S.choiceQuestion(J, e.replyTo)) e.idk = true;
     if (e.choice && b.unsure === true) e.unsure = true;
+    // an answer in another form than words (web/js/forms.js: a place on a picture, an equation): the text
+    // says it, `form` lets the conversation draw it again, `formRead` is what it comes to, for the tutor only
+    if (e.kind === 'answer' && e.replyTo && b.form) {
+      const q = S.findEntry(e.replyTo, b.topic), f = q?.role === 'tutor' ? require('../web/js/forms.js').formAnswer(q, b.form, require('./components').answerForms()) : null;
+      if (f) { e.form = f.form; if (f.read) e.formRead = f.read; } else log(`send ${b.topic}: the form does not fit question ${e.replyTo}; kept as text only`);
+    }
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     // an answer sent with "Stay here" on at the desk (learn.js doSend): the other thread's question does not hold its reply back (journal.js queueState, #232)
     if (b.stay === true && e.kind === 'answer' && e.track) e.stay = true;

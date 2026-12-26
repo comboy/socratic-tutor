@@ -23,6 +23,7 @@
 import { commonsName } from './commons.js';
 import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
+import { FORM_LINE } from './forms.js';
 import { t as tr } from './i18n.js';   // (tr: `t` is a local name in several functions here)
 import { passageOf } from './markup.js';
 
@@ -82,6 +83,10 @@ function containers(src, { question = false } = {}) {
       for (let k = i; k < lines.length; k++) { const t = TASK.exec(lines[k]); if (!t) break; run.push({ mark: t[1], text: t[2] }); }
       if (run.length >= 2) { out.push('', choiceHtml(run, multi), ''); choiceDone = true; i += run.length - 1; continue; }
     }
+    // [answer: point]: the place of the question's answer form (forms.js), empty here and drawn in the
+    // conversation while the question is open (answer.js): the wiki, a print and the side panel show the question
+    const form = (question || stack.includes('question')) && FORM_LINE.exec(line);
+    if (form) { out.push('', `<div class="answer-form" data-form="${form[1]}" data-arg="${esc(form[2] || '')}"></div>`, ''); continue; }
     const open = line.match(/^:::\s*([a-z]+)\s*(.*)$/);
     if (open && CONTAINERS.has(open[1])) {
       const type = open[1], title = open[2].trim();
@@ -328,6 +333,7 @@ export function plain(src, n = 200) {
     .replace(/\{\{([^|}]+)(\|[^}]*)?\}\}/g, '$1')
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))+\)/g, '$1')
     .replace(/^:::.*$/gm, '')
+    .replace(new RegExp(FORM_LINE.source, 'gm'), '')
     .replace(/^ {0,3}[-*+] \[[ xX]\][ \t]+/gm, '· ')   // (a choice question's options)
     .replace(/[*_#>`|]/g, '')
     .replace(/\s+/g, ' ').trim();

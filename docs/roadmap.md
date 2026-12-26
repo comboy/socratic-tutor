@@ -29,8 +29,9 @@ worth keeping, roughly in order of how soon they'd pay off.
 - **Papers / sources library** per topic (`library.md`: title, authors, year, link, which skills,
   one-line takeaway), with `[text](ref:key)` citations and a wiki tab. Useful from research-level
   topics on.
-- **Exercise types** beyond free text: multiple choice with explanations, "order these steps",
-  code exercises checked by running them, drag-to-label diagrams.
+- **Exercise types** beyond free text, options, a place on a picture and an equation
+  (`docs/subject-tools.md`): "order these steps", code exercises checked by running them,
+  drag-to-label diagrams.
 - **Viz library growth:** components built for one topic (e.g. a pathway stepper for biology)
   promoted to `web/viz/` with a README entry, so later topics reuse them.
 - **A scene in a narrow column.** A prepared visual's SVG scales with the column (viewBox, width

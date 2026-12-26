@@ -12,6 +12,7 @@
 //   help()                their lines for `bin/learn help`
 //   topicFiles(dir)       { key: parsed JSON | null }: a topic's component files, for GET /api/topic
 //   check(slug, report)   bin/learn check's problems in them
+//   answerForms()         { name: form }: the ways a question can ask for its answer (web/js/forms.js), the components' with them
 //   markup(slug)          text -> [{ type, id, why, error }]: a component's markup in a message (post, check)
 'use strict';
 const fs = require('fs');
@@ -51,6 +52,9 @@ function commands() {
   for (const c of all()) Object.assign(out, c.commands || {});
   return out;
 }
+function answerForms() {
+  return Object.assign({}, ...all().map(c => c.answerForms || {}), require('../web/js/forms.js').FORMS);
+}
 const PAD = ' '.repeat(41);
 function help() {
   return all().filter(c => c.help?.length).map(c => c.help.map((l, i) => (i ? PAD : '') + l).join('\n')).join('\n');
@@ -70,4 +74,4 @@ function markup(slug) {
   return text => fns.flatMap(fn => fn(text) || []);
 }
 
-module.exports = { NAMES, all, webDirs, webFile, route, commands, help, topicFiles, check, markup };
+module.exports = { NAMES, all, webDirs, webFile, route, commands, help, topicFiles, check, markup, answerForms };

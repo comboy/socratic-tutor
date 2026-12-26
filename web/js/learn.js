@@ -14,6 +14,10 @@ import { handoff } from './tutor.js';
 import { attachComplete, findTerm } from './complete.js';
 import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf, choiceText } from './choice.js';
+import { withoutForm } from './forms.js';
+import { answerForm, wireForms, loadForms, formDrafts, dropForm, formedAnswer, echoForm } from './answer.js';   // the other ways to answer
+import './answer-math.js';
+import './answer-point.js';
 import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
 import { RO } from './readonly.js';
 import { refreshSkillmaps } from '../viz/skillmap.js';
@@ -213,6 +217,7 @@ const unsures = new Set(); // questions whose pick is marked "not sure"
 let picksOf = null;   // the topic the three above hold
 const picksKey = slug => `picks:${slug}`;
 function loadPicks() {
+  loadForms(app.topic?.slug);
   if (picksOf === app.topic?.slug) return;
   picksOf = app.topic?.slug || null;
   picks.clear(); idks.clear(); unsures.clear();
@@ -233,6 +238,7 @@ function savePicks() {
 // a question still open somewhere (either thread, the review queue), not answered by a pick
 const stillOpen = qid => { const d = app.d; return !d.withdrawn?.has(qid) && !choiceAnswer(qid) && (d.pending?.id === qid || [d.pendingBy?.a, d.pendingBy?.b].some(q => q?.id === qid) || (d.queue || []).some(q => q.id === qid)); };
 function prunePicks() {
+  for (const qid of formDrafts()) if (!stillOpen(qid)) dropForm(qid);
   const gone = [...new Set([...picks.keys(), ...idks, ...unsures])].filter(qid => !stillOpen(qid));
   for (const qid of gone) unpick(qid);
   if (gone.length) savePicks();
@@ -241,12 +247,16 @@ function prunePicks() {
 // the learner's last answer by picking (or "I don't know"), per question (null: none)
 function choiceAnswer(qid) {
   const d = app.d;
-  if (!d._choiceAns) { d._choiceAns = new Map(); for (const e of app.topic.journal) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && (Array.isArray(e.choice) || e.idk)) d._choiceAns.set(e.replyTo, e); }
+  if (!d._choiceAns) { d._choiceAns = new Map(); for (const e of app.topic.journal) if (e.role === 'user' && e.kind === 'answer' && e.replyTo && (Array.isArray(e.choice) || e.idk || e.form)) d._choiceAns.set(e.replyTo, e); }
   return d._choiceAns.get(qid) || null;
 }
 // the open question a pick goes to: one the box can answer now, not withdrawn, not answered by a pick
 const pickable = qid => !RO && boxQs().some(q => q.id === qid) && !app.d.withdrawn?.has(qid) && !choiceAnswer(qid);
-const unpick = qid => { picks.delete(qid); idks.delete(qid); unsures.delete(qid); };
+// (a question whose answer is made in its message, picked or in another form: the box says it in one line)
+const madeAbove = q => !!choiceOf(q.text) || !!answerForm(q);
+const FORM_ON = { live: qid => pickable(qid), sent: qid => { const a = choiceAnswer(qid); return a?.form ? a : null; }, question: qid => app.d.byId.get(qid),
+  changed(qid) { if (!pickable(qid)) return; if (curPending()?.id !== qid) pickQuestion(qid, false); else drawComposer(true); }, send: qid => sendChoice(qid) };
+const unpick = qid => { dropForm(qid); picks.delete(qid); idks.delete(qid); unsures.delete(qid); };
 // (a phone: a press on Send and its neighbours leaves the focus in the answer box, as the box's
 // Send does, so the keyboard doesn't drop and move the button away between the press and the click)
 const keepKeys = { onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); }, onpointerdown: ev => { if (phoneLayout()) ev.preventDefault(); } };
@@ -255,6 +265,7 @@ const keepKeys = { onmousedown: ev => { if (phoneLayout()) ev.preventDefault(); 
 // (boxQ: root is the question above the answer box, for that question)
 function wireChoices(root, boxQ = null) {
   loadPicks();
+  if (!boxQ) wireForms(root, FORM_ON);
   for (const el of root ? root.querySelectorAll('.choices') : []) {
     const art = el.closest('article.msg'), boxq = boxQ || el.closest('.box-q')?.dataset.q || null;
     const qid = boxq || art?.dataset.id;
@@ -339,6 +350,8 @@ function pickedAnswer(qid) {
   loadPicks();
   const q = app.d.byId.get(qid);
   if (!q) return null;
+  const made = formedAnswer(q);
+  if (made) return made;
   if (idks.has(qid)) return { text: t('I don’t know'), extra: { idk: true }, label: t('I don’t know') };
   const mine = picks.get(qid), c = mine?.length ? choiceOf(q.text) : null;
   if (!c) return null;
@@ -900,6 +913,7 @@ export function messageNode(e, opts = {}) {
     renderInto(body, own ? src.split('\n').map((l, i) => (own.askLines[i] ? `\n${l}\n` : l)).join('\n') : src, { scope: false, skills: e._meta ? null : e._skills });
     if (own) for (const p of body.querySelectorAll(':scope > p')) if (/^\?(?![?!])/.test(p.textContent)) p.classList.add('own-q');
     keepFolds(body, e.id);
+    if (!tutor && e.form) echoForm(body, e, app.d.byId.get(e.replyTo));
   }
   if (e.files?.length) art.append(filesNode(e, app.topic.slug));
   if (e.toTutor && !tutor) art.append(toTutorSlip(e, !note));
@@ -1192,7 +1206,7 @@ export function onEntries(fresh) {
   }
 }
 // the learner is writing: the input has the focus and text in it
-function isWriting() { const a = document.activeElement; return !!a && a.tagName === 'TEXTAREA' && !!composer?.contains(a) && !!a.value.trim(); }
+function isWriting() { const a = document.activeElement; return !!a && a.tagName === 'TEXTAREA' && (!!composer?.contains(a) || !!a.closest('.answer-form')) && !!a.value.trim(); }
 function redrawEntry(id) {
   const n = thread.querySelector(`[id="m-${CSS.escape(id)}"]`), e = app.d.byId.get(id);
   if (!n || !e) return null;
@@ -1402,7 +1416,9 @@ function boxHint(pend, one) {
     t('> a line that starts with > is a note to the tutor, not part of your question')];
   // a pick waits to be sent: the box is for its why
   const p = pend && pickedAnswer(pend.id);
+  if (p?.form) return [t('Words here go with your answer above, or just send.')];
   if (p) return [t('A line of why here goes with your pick ({pick}), or just send.', { pick: p.label }), t('To write your own answer instead, take the pick back (× above)')];
+  if (pend && answerForm(pend)) return [t('Answer in the question above, or in words here.'), t('> a line that starts with > is a note to the tutor, not part of your answer')];
   if (pend && choiceOf(pend.text)) return [pickable(pend.id) ? t('Pick an option above. Words written here, a remark or your own answer: Send asks which.') : t('Your answer to the question above.'),
     t('> a line that starts with > is a note to the tutor, not part of your answer')];
   if (!one) return [pend ? t('Type your answer. Thinking out loud is fine.') : t('No open question right now. You can still reply to the tutor here.'), t('> a line that starts with > is a note to the tutor, not part of your answer')];
@@ -1415,6 +1431,7 @@ function boxHint(pend, one) {
 function phoneHint(pend, one) {
   if (mode === 'ask') return one ? t('Your question about these words') : t('Your question · > a note to the tutor');
   if (pend && pickedAnswer(pend.id)) return t('A line of why, or just send');
+  if (pend && answerForm(pend)) return t('Answer above, or in words here');
   if (pend && choiceOf(pend.text)) return pickable(pend.id) ? t('Pick above, or write here') : t('Your answer · > a note to the tutor');
   if (!one) return pend ? t('Your answer · > a note to the tutor') : t('Write to the tutor · > a note');
   return pend ? t('Your answer · ? a question · > a note') : t('To the tutor · ? a question · > a note');
@@ -1467,7 +1484,7 @@ let drawnPhone = phoneLayout();
 new MutationObserver(() => { if (phoneLayout() !== drawnPhone) { drawnPhone = phoneLayout(); if (app.topic && app.view === 'learn' && curPending()) drawComposer(true); } })
   .observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
 // The words of a choice question without its options, on one line (n: at most so many characters)
-const choiceStem = (q, n) => plain((questionText(q.text) || q.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), n);
+const choiceStem = (q, n) => plain((answerForm(q) ? withoutForm(questionText(q.text)).replace(/^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm, '').replace(/!\[[^\]\n]*\]\([^)\n]*\)/g, '') : questionText(q.text) || q.text).split('\n').filter(l => !/^ {0,3}[-*+] \[[ xX]\]/.test(l)).join('\n'), n);
 function drawComposer(keepFocus) {
   if (!composer) return;
   if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
@@ -1548,7 +1565,7 @@ function drawComposer(keepFocus) {
     subEl.textContent = mode === 'ask' ? (pend && !wd ? t('the question stays open') : '') : wd ? t('goes to the withdrawn question')
       : k === 'ask' ? (pend ? t('the tutor answers it; the question stays open') : t('the tutor answers it')) : k === 'note' ? (pend ? t('the question stays open') : '')
         : pend ? t('closes the question; the tutor grades it') : '';
-    sendLabel.textContent = mode === 'ask' || k === 'ask' ? t('Ask ') : pk ? (pk.extra.idk ? t('Send: I don’t know ') : t('Send {pick} ', { pick: pk.label })) : pend && k === 'answer' ? t('Send answer ') : t('Send ');
+    sendLabel.textContent = mode === 'ask' || k === 'ask' ? t('Ask ') : pk ? (pk.form ? t('Send answer ') : pk.extra.idk ? t('Send: I don’t know ') : t('Send {pick} ', { pick: pk.label })) : pend && k === 'answer' ? t('Send answer ') : t('Send ');
     sendLabel.parentNode?.classList.toggle('btn-ask', mode === 'ask' || k === 'ask');
     sendLabel.parentNode?.classList.toggle('btn-primary', mode !== 'ask' && k !== 'ask');
   };
@@ -1599,7 +1616,7 @@ function drawComposer(keepFocus) {
   // took half a 900 px window, the conversation left 370 px (#242, decision 11). So the box says the
   // question in one line (at the desk; the phone's header is enough there), "Go to question" brings
   // the cards into view, and "Your pick" says what Send sends.
-  const choiceQ = !!(pend && mode === 'answer' && choiceOf(pend.text));
+  const choiceQ = !!(pend && mode === 'answer' && madeAbove(pend));
   const qBody = pend && mode === 'answer' && !qCollapsed && !choiceQ ? rich(qtext || plain(pend.text, 400), 'hl-scope', { question: true, skills: pend._skills }) : null;
   const qInThread = pend && thread?.querySelector(`[id="m-${CSS.escape(pend.id)}"] .callout-question > .callout-body`);
   if (qBody) { markParts(qBody); wireChoices(qBody, pend.id); }
@@ -1711,8 +1728,8 @@ function drawComposer(keepFocus) {
         mg ? h('span', { class: 'thread-mark t-' + trackOf(pend), title: t('Thread {t}', { t: trackOf(pend).toUpperCase() }), text: trackOf(pend).toUpperCase() }) : null, h('span', { text: t('in the conversation') })),
       qBody) : null,
     // the pick that goes with this answer, and the way to take it back (to write one's own instead)
-    picked ? h('div', { class: 'quote-chip pick-chip' }, h('span', { class: 'muted small', text: t('Your pick:') }), h('span', { class: 'quote-text', text: plain(picked.text.replace(/\n\n/g, ' · '), 160) }),
-      h('button', { class: 'icon-btn', id: 'pickClear', title: t('Take the pick back (to write your own answer instead)'), onclick: () => { unpick(pend.id); choicesChanged(); } }, icon('close'))) : null,
+    picked ? h('div', { class: 'quote-chip pick-chip' }, h('span', { class: 'muted small', text: picked.form ? t('Your answer:') : t('Your pick:') }), picked.form ? h('span', { class: 'quote-text form-chip md', html: picked.html }) : h('span', { class: 'quote-text', text: plain(picked.text.replace(/\n\n/g, ' · '), 160) }),
+      h('button', { class: 'icon-btn', id: 'pickClear', title: picked.form ? t('Take it back') : t('Take the pick back (to write your own answer instead)'), onclick: () => { unpick(pend.id); choicesChanged(); } }, icon('close'))) : null,
     mode === 'ask' && quote ? h('div', { class: 'quote-chip' }, h('span', { class: 'muted small', text: t('About {id}:', { id: shortId(quote.id) }) }), h('span', { class: 'quote-text', text: t('“{text}”', { text: plain(quote.text, 140) }) }),
       qt ? h('button', { type: 'button', class: 'btn btn-tiny quote-to', id: 'quoteTo', title: t('Your question goes to thread {t}. Click to ask it in thread {o} instead', { t: qt.toUpperCase(), o: otherTrack(qt).toUpperCase() }),
         onclick: () => { quote.track = otherTrack(qt); drawTrackBar(); drawComposer(true); } }, t('goes to thread'), h('span', { class: 'thread-mark t-' + qt, text: qt.toUpperCase() })) : null,

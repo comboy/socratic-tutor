@@ -262,7 +262,7 @@ What keeps a message from getting lost, and where to look when one seems to:
 - `app/`: Node server, storage, launcher, agent adapter, background jobs, topic checker. No
   dependencies. `web/`: the UI as plain ES modules; `web/viz/` holds visualization components.
   What the UI and the CLI both need (reading the journal, terms, markup, choice questions, the
-  Kept count: `journal.js`, `terms.js`, `markup.js`, `choice.js`, `kept.js` and others) lives in
+  Kept count: `journal.js`, `terms.js`, `markup.js`, `choice.js`, `forms.js`, `kept.js` and others) lives in
   `web/js/`, touches no DOM, and is `require`d by `app/`, so it is written once: a helper both
   sides need goes there.
 - `components/<name>/`: reusable pieces (the 3D body today), each with its own server side, browser
