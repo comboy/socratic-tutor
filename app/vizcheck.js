@@ -23,7 +23,7 @@ const FENCE = /^ {0,3}(`{3,}|~{3,})[ \t]*viz[ \t]+([A-Za-z0-9_-]+)[^\n]*\n([\s\S
 // The page: the app's own styles and renderer around one message, nothing else.
 const PAGE = `<!doctype html><html><head><meta charset="utf-8">
 <link rel="stylesheet" href="/vendor/katex/katex.min.css"><link rel="stylesheet" href="/app.css"><link rel="stylesheet" href="/tree.css">
-<script src="/vendor/d3.min.js"></script><script src="/vendor/marked.min.js"></script><script src="/vendor/katex/katex.min.js"></script>
+<script src="/vendor/d3.min.js"></script><script src="/vendor/marked.min.js"></script><script src="/vendor/katex/katex.min.js"></script><script src="/vendor/katex/mhchem.min.js"></script>
 <style>html, body { height: auto; overflow: visible; } body { display: block; } .thread { margin: 0; }</style></head>
 <body><div class="thread"><article class="msg msg-tutor kind-message hl-scope"><div class="md msg-body" id="body"></div></article></div>
 <script type="module">

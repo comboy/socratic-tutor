@@ -1,5 +1,5 @@
 // Markdown rendering with the workspace extensions:
-//   $math$ / $$math$$ (KaTeX, with \k{key}{tex} highlight keys)
+//   $math$ / $$math$$ (KaTeX, with \k{key}{tex} highlight keys; \ce{…} chemistry: its mhchem extension, vendor/katex/mhchem.min.js)
 //   {{text|key}} linked-highlight spans
 //   :::question / :::note / :::recap / :::insight / :::warn / :::details Title  containers
 //   :::aside  a fun or interesting fact off the main line, drawn small and dimmed (a book's [i] box)
@@ -24,7 +24,7 @@ import { commonsName } from './commons.js';
 import { asset } from './readonly.js';
 import { TASK, MULTI, MAX_OPTIONS } from './choice.js';
 import { t as tr } from './i18n.js';   // (tr: `t` is a local name in several functions here)
-import { passageOf } from './markup.js';
+import { passageOf, keyedCe, EMBED_REF } from './markup.js';
 
 const KATEX_OPTS = {
   throwOnError: false,
@@ -34,7 +34,7 @@ const KATEX_OPTS = {
 };
 
 export function renderMath(tex, display) {
-  try { return katex.renderToString(tex, { ...KATEX_OPTS, displayMode: display }); }
+  try { return katex.renderToString(keyedCe(tex), { ...KATEX_OPTS, displayMode: display }); }
   catch (e) { return `<code class="math-error">${esc(tex)}</code>`; }
 }
 
@@ -198,9 +198,16 @@ const EMBEDS = new Set();
 export function registerEmbed(scheme) { if (/^[a-z][a-z0-9-]*$/.test(scheme) && !['media', 'visual', 'http', 'https', 'data'].includes(scheme)) EMBEDS.add(scheme); }
 function embedSpec(href, caption) {
   const m = String(href || '').match(/^([a-z][a-z0-9-]*):(.*)$/);
-  return m && EMBEDS.has(m[1]) ? { type: m[1], ref: m[2].replace(/&amp;/g, '&'), caption } : null;
+  if (!m || !EMBEDS.has(m[1])) return null;
+  const [ref, cap] = decodeURIComponentSafe(m[2].replace(/&amp;/g, '&')).split('\u0003');
+  return { type: m[1], ref, caption: cap ?? caption };
 }
-const embedRe = () => new RegExp(`!\\[([^\\]\\n]*)\\]\\((${[...EMBEDS].join('|') || '(?!)'}):[^)\\s]*\\)`, 'g');
+const embedSrc = () => `!\\[([^\\]\\n]*)\\]\\((${[...EMBEDS].join('|') || '(?!)'}):(${EMBED_REF})\\)`;
+const embedRe = () => new RegExp(embedSrc(), 'g');
+// A ref is the component's own language (a molecule's: C(=O)[O-], F/C=C\\F), and its caption may hold
+// a formula: both are put out of reach of markdown and maths, in the address, before those are read.
+const shieldEmbeds = src => (EMBEDS.size ? src.replace(new RegExp('(```[\\s\\S]*?```|~~~[\\s\\S]*?~~~|`[^`\\n]+`)|' + embedSrc(), 'g'),
+  (all, code, cap, scheme, ref) => (code ? all : `![${/[$`]/.test(cap) ? '' : cap}](${scheme}:${encodeURIComponent(ref + '\u0003' + cap).replace(/[()'*]/g, c => '%' + c.charCodeAt(0).toString(16))})`)) : src);
 
 // One tilde is "about" here (~30 trillion cells … ~25 trillion of them), never strikethrough: GFM's
 // single-tilde <del> struck out whatever stood between two of them on a line. ~~two~~ still strikes.
@@ -272,6 +279,7 @@ export function md(src, { inline = false, question = false } = {}) {
   src = String(src || '');
   const slots = [];
   const slot = html => `\u0001${slots.push(html) - 1}\u0002`;
+  src = shieldEmbeds(src);
   // protect code, extract math + {{links}}
   src = src.replace(/(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}|\]\((msg|term|skill|map|wiki|tip|more):((?:[^()\n]|\([^()\n]*\))+)\)/g,
     (all, code, dm, dm2, im, im2, lkText, lkKey, refType, refId) => {
@@ -325,7 +333,9 @@ export function plain(src, n = 200) {
     .replace(/```[\s\S]*?```/g, ` ${tr('[code]')} `)
     .replace(/\$\$[\s\S]*?\$\$/g, ` ${tr('[formula]')} `)
     .replace(/\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)/g, '$1')
+    .replace(/\\ce\{([^{}]*)\}/g, '$1')
     .replace(/\{\{([^|}]+)(\|[^}]*)?\}\}/g, '$1')
+    .replace(embedRe(), '$1')
     .replace(/!?\[([^\]]*)\]\((?:[^()]|\([^()]*\))+\)/g, '$1')
     .replace(/^:::.*$/gm, '')
     .replace(/^ {0,3}[-*+] \[[ xX]\][ \t]+/gm, '· ')   // (a choice question's options)

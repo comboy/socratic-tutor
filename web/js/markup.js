@@ -80,3 +80,90 @@ export function hasPassage(src, words) {
   const k = passageKey(words);
   return !!k && sourcePlaces(src).some(p => p.includes(k));
 }
+
+// ---------------------------------------------------------------- embeds
+// What follows `](<scheme>:` in ![caption](<scheme>:<ref>), up to the bracket that closes it: a ref
+// may hold brackets of its own, in pairs (a molecule's: mol:CC(=O)O), but no space. Eight deep.
+let nest = '[^()\\s]*';
+for (let i = 0; i < 8; i++) nest = `(?:[^()\\s]|\\(${nest}\\))*`;
+export const EMBED_REF = nest;
+
+// ---------------------------------------------------------------- maths
+// The formulas in a text, in the ways the UI reads them (md.js): [{ tex, display, at }]. Code and drawings are left out.
+export function mathSpans(src) {
+  const out = [];
+  for (const m of String(src || '').matchAll(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`|\$\$([\s\S]+?)\$\$|\\\[([\s\S]+?)\\\]|\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)/g)) {
+    const tex = m[1] ?? m[2] ?? m[3] ?? m[4];
+    if (tex != null) out.push({ tex: tex.trim(), display: m[1] != null || m[2] != null, at: m.index });
+  }
+  return out;
+}
+// the end of the {…} group that opens at s[i], or -1
+function groupEnd(s, i) {
+  if (s[i] !== '{') return -1;
+  for (let d = 0, j = i; j < s.length; j++) {
+    if (s[j] === '\\') j++;
+    else if (s[j] === '{') d++;
+    else if (s[j] === '}' && --d === 0) return j;
+  }
+  return -1;
+}
+// fn over every \name{…}{…} (n groups) of a formula, outermost first: its return value stands in its place
+function eachCommand(tex, name, n, fn) {
+  let out = '', i = 0;
+  for (;;) {
+    const at = tex.indexOf('\\' + name + '{', i);
+    if (at < 0) return out + tex.slice(i);
+    const args = []; let j = at + name.length + 1;
+    while (args.length < n) { const e = groupEnd(tex, j); if (e < 0) return out + tex.slice(i); args.push(tex.slice(j + 1, e)); j = e + 1; }
+    out += tex.slice(i, at) + fn(...args); i = j;
+  }
+}
+// A key inside a chemical formula: \ce{\k{acid}{NH4+} + H2O}. mhchem hands \k's text on as plain maths
+// ("NH4+" with the 4 on the line), so what is keyed is given a \ce of its own.
+export const keyedCe = tex => (/\\ce\{/.test(tex) && /\\k\{/.test(tex)
+  ? eachCommand(tex, 'ce', 1, body => `\\ce{${eachCommand(body, 'k', 2, (k, x) => `\\k{${k}}{${/^\s*\\ce\{/.test(x) ? x : `\\ce{${x}}`}}`)}}`) : tex);
+// the keyed parts of a formula: [{ key, tex }], nested ones too
+export function keyedParts(tex) {
+  const out = [];
+  eachCommand(tex, 'k', 2, (key, x) => { out.push({ key: key.trim(), tex: x.trim() }, ...keyedParts(x)); return ''; });
+  return out;
+}
+// The letter a symbol is written with, or null when the tex is more than one symbol (a product, a
+// number, a word, a chemical formula). Its state doesn't count: subscripts, a hat, a unit (E_{pot}, \vec{E}, E' are E).
+export function symbolOf(tex) {
+  let s = String(tex).replace(/\\(?:mathbf|mathrm|mathit|mathcal|mathbb|boldsymbol|bm|vec|hat|bar|tilde|dot|ddot|overline|underline)\b/g, '')
+    .replace(/\\(?:text|unit|pu)\{[^{}]*\}/g, '')
+    .replace(/\\(?:left|right|[,;:!> ])/g, '');
+  for (;;) { const m = /[_^]\s*/.exec(s); if (!m) break; const i = m.index + m[0].length, e = s[i] === '{' ? groupEnd(s, i) : s[i] === '\\' ? i + /^\\[a-zA-Z]*/.exec(s.slice(i))[0].length - 1 : i; if (e < 0) break; s = s.slice(0, m.index) + s.slice(e + 1); }
+  s = s.replace(/[{}\s'~]|\|/g, '');
+  return /^(?:\\Delta)?(?:[A-Za-z]|\\[A-Za-z]+)$/.test(s) && !/^\\(?:cdot|times|frac|sqrt|sum|int|to|approx|infty|ce|k|text|pm)$/.test(s) ? s.replace(/^\\Delta(?=.)/, '') : null;
+}
+// Keys that two different symbols share: hovering one lights the other, which says they are the same
+// thing (B and E_{pot} on one key, in an equation that says they differ). -> [{ key, a, b }]
+export function keyClashes(src) {
+  const by = new Map(), out = [];
+  for (const m of mathSpans(src)) for (const { key, tex } of keyedParts(m.tex)) for (const k of key.split(/\s+/).filter(Boolean)) {
+    const s = symbolOf(tex); if (!s) continue;
+    if (!by.has(k)) by.set(k, new Map());
+    if (!by.get(k).has(s)) by.get(k).set(s, tex);
+  }
+  for (const [key, m] of by) if (m.size > 1) { const [a, b] = [...m.values()]; out.push({ key, a, b }); }
+  return out;
+}
+// Display equations of two or more symbols with not one of them keyed: [tex]. (No \ce: reactions.)
+export function unkeyedEquations(src) {
+  return mathSpans(src).filter(m => m.display && /=/.test(m.tex) && !/\\(?:k|ce)\{/.test(m.tex)
+    && new Set(m.tex.replace(/\\(?:text|mathrm|operatorname|pu)\{[^{}]*\}|\\[A-Za-z]+/g, ' ').match(/[A-Za-z]/g) || []).size >= 2).map(m => m.tex);
+}
+// The embeds of one component in a text: [{ ref, caption, image, alone }] (image: written with the !;
+// alone: on a line of its own), and { broken: the line } for one whose brackets don't pair up or that holds a space.
+export function embedsOf(src, scheme) {
+  const out = [];
+  for (const line of String(src || '').split('\n')) {
+    const found = [...line.matchAll(new RegExp(`(!?)\\[([^\\]\\n]*)\\]\\(${scheme}:(${EMBED_REF})\\)`, 'g'))];
+    for (const m of found) out.push({ ref: m[3], caption: m[2], image: !!m[1], alone: !line.replace(m[0], '').trim() });
+    if (line.split(`](${scheme}:`).length - 1 > found.length) out.push({ broken: line.trim() });
+  }
+  return out;
+}
