@@ -9293,7 +9293,7 @@ async function main() {
     const t0 = Date.now();
     const hung = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', loop], { env: { ...ENV, LEARN_VIZ_DEADLINE: '6' }, encoding: 'utf8', timeout: 60000 });
     assert(hung.status === 1 && /gave up after 6 s/.test(hung.stderr + hung.stdout) && Date.now() - t0 < 30000, `a hanging drawing ends the check with a message (${Date.now() - t0} ms, status ${hung.status}): ` + hung.stdout + hung.stderr);
-    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && !/first try|fresh Chrome/.test(hung.stderr + hung.stdout), 'a drawing that loops from its start is the drawing\'s, not drawn again: ' + hung.stderr);
+    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && /It hung the same way twice, in two Chromes: the drawing's doing/.test(hung.stderr), 'a drawing that loops from its start is the drawing\'s, said after a second try: ' + hung.stderr);
     // Chrome itself dying (killed under load) is not the drawing's fault: drawn again once in a fresh Chrome, and said;
     // twice in a row is an error that names both
     const goodFile = path.join(HOME, 'good-drawing.md');
@@ -9312,14 +9312,37 @@ async function main() {
     fs.writeFileSync(lateFile, 'A prepared visual.\n\n![](visual:ball-crosses?step=2)\n');
     const late = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', lateFile, '--narrow', '0'], { env: { ...ENV, LEARN_VIZ_TEST_SLOW: '16000', LEARN_VIZ_LOAD: '60' }, encoding: 'utf8', timeout: 240000 });
     assert(late.status === 0 && /nothing measurable is wrong/.test(late.stdout) && /in the picture: [1-9]\d* labels/.test(late.stdout) && !/finished loading/.test(late.stdout), `a late visual is waited for (status ${late.status}, signal ${late.signal}): ` + late.stdout + late.stderr);
-    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
-    // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
+    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, twice, so it is the
+    // drawing's; seen by the hang limit long before the deadline
     const later = path.join(HOME, 'later-loop-drawing.md');
     fs.writeFileSync(later, '```viz js\nel.textContent = "first frame";\nconst t = setInterval(() => { if (window.__done) { clearInterval(t); setTimeout(() => { for (;;) {} }, 400); } }, 50);\n```\n');
     const t1 = Date.now();
-    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_DEADLINE: '25' }, encoding: 'utf8', timeout: 120000 });
+    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_STALL: '8' }, encoding: 'utf8', timeout: 120000 });
     const lo = looped.stdout + looped.stderr;
-    assert(looped.status === 1 && /stopped answering while Chrome itself still answered/.test(lo) && !/first try|fresh Chrome/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's, not retried (${Date.now() - t1} ms): ` + lo);
+    assert(looped.status === 1 && /gave up after 8 s without a sign of life[^\n]*stopped answering while Chrome itself still answered/.test(lo) && /It hung the same way twice/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's (${Date.now() - t1} ms): ` + lo);
+  });
+  await test('viz-check: a Chrome that hangs is stopped with all it started, by its own pids, and the drawing done again once in a fresh one (#303)', async () => {
+    const good = path.join(HOME, 'hang-good.md'), log = path.join(HOME, 'fake-chrome.log'), fake = path.join(HOME, 'fake-chrome.sh');
+    fs.writeFileSync(good, '```viz js\nd3.select(el).append("svg").attr("viewBox", "0 0 300 80").attr("width", 300).append("text").attr("x", 20).attr("y", 40).attr("font-size", 16).attr("fill", "currentColor").text("fine");\n```\n');
+    // a Chrome that never gets going: deaf to SIGTERM, burning CPU, with a child of its own; HANGS times, then the real one
+    fs.writeFileSync(fake, '#!/bin/bash\nn=$(grep -c self "$FAKE_LOG" 2>/dev/null)\nif [ "${n:-0}" -ge "$HANGS" ]; then exec "$REAL_CHROME" "$@"; fi\ntrap "" TERM\necho "self $$" >> "$FAKE_LOG"\nsleep 300 &\necho "child $!" >> "$FAKE_LOG"\nwhile :; do :; done\n', { mode: 0o755 });
+    const alive = pid => { try { process.kill(pid, 0); return !/^\S+ \(.*\) Z/.test(fs.existsSync(`/proc/${pid}/stat`) ? fs.readFileSync(`/proc/${pid}/stat`, 'utf8') : ''); } catch { return false; } };
+    // one that isn't the check's own, with the same name and command: it must be left alone
+    const other = spawn('sleep', ['300'], { stdio: 'ignore' });
+    const go = (hangs, extra = {}) => { fs.rmSync(log, { force: true }); const t = Date.now(); const r = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', good], { env: { ...ENV, CHROME: fake, REAL_CHROME: chromePath(), FAKE_LOG: log, HANGS: String(hangs), LEARN_VIZ_STALL: '8', ...extra }, encoding: 'utf8', timeout: 120000 });
+      return { ...r, ms: Date.now() - t, pids: fs.existsSync(log) ? [...fs.readFileSync(log, 'utf8').matchAll(/\d+/g)].map(m => Number(m[0])) : [] }; };
+    try {
+      const once = go(1);
+      assert(once.status === 0 && once.pids.length === 2 && /\(headless Chrome failed on the first try \(viz-check gave up after 8 s without a sign of life[^\n]*drawn again in a fresh Chrome\)/.test(once.stdout) && /nothing measurable is wrong/.test(once.stdout), `a hung start is replaced once (${once.ms} ms): ` + once.stdout + once.stderr);
+      assert(!once.pids.some(alive), 'left running: ' + once.pids.filter(alive));
+      const twice = go(9);
+      assert(twice.status === 1 && twice.pids.length === 4 && twice.ms < 60000 && /gave up after 8 s without a sign of life/.test(twice.stderr) && /a first try had failed in Chrome too/.test(twice.stderr), `twice is an error, in bounded time (${twice.ms} ms): ` + twice.stdout + twice.stderr);
+      assert(!twice.pids.some(alive), 'left running: ' + twice.pids.filter(alive));
+      // one that freezes with the drawing on the page (stopped: alive, deaf, answering nothing)
+      const froze = go(0, { LEARN_VIZ_TEST_STOP: '1' });
+      assert(froze.status === 0 && /first try \(viz-check gave up after 8 s without a sign of life[^\n]*Chrome answered nothing/.test(froze.stdout + froze.stderr) && /nothing measurable is wrong/.test(froze.stdout), `a frozen Chrome is replaced (${froze.ms} ms): ` + froze.stdout + froze.stderr);
+      assert(alive(other.pid), 'a process that is not the check\'s own was stopped');
+    } finally { other.kill(); }
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
     // (how a run ended goes with what it printed: one failed once with nothing on stdout, and nothing said whether it was killed, #177)

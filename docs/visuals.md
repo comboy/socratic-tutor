@@ -346,7 +346,9 @@ about 36 s) the check stops with an error naming the visual and the frame ("hit 
 while drawing #3 of 6: visual x, step 2: …"): set-up that heavy would also freeze the learner's
 page, so make it lighter (`LEARN_VIZ_LOAD=30` only for a busy machine). An error that says
 headless Chrome went away or could not load the page is Chrome's failure, not the visual's: run
-the check again.
+the check again. A check in which nothing moves for 45 s has hung: its own Chrome is stopped (never
+another one) and it is drawn once more, and the report says so; hung twice while Chrome still
+answers, it is the drawing: a loop that never ends.
 
 Then **look at the frames** (Read shows PNGs): the machine can't tell whether step 3 shows what
 its caption says.
