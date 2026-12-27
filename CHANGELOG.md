@@ -5,6 +5,14 @@ history has the details.
 
 ## 21–27 December 2026
 
+- **What you've typed follows you to another computer.** Unsent text (answers, questions, feedback, a new
+  course) is kept by the app as well as the browser: open it on another machine and it's there, with the
+  question it answers. If the two machines hold different text, one is in the box and the other is offered
+  above it; neither is lost.
+- **The buttons that ask the tutor look like it.** They sit in one violet frame, "Asks the tutor", beside
+  Send; the buttons that only change the page are outside it.
+- **Shorter replies when you're still reading.** Say so, and the tutor is told to keep the next one to
+  the step you're on.
 - **Pick who teaches each course.** Click the tutor's status: "Tutor of this course" lists the agents
   that are ready on your machine, with their models. A course without a choice goes on with whoever
   taught it last. If the one you picked can't start, another takes over and the page says why.

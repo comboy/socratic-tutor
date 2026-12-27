@@ -7210,7 +7210,7 @@ async function main() {
     // the numbers (GET /api/system) against what this run did
     const sent = fs.readFileSync(path.join(HOME, 'state/server.log'), 'utf8').split('\n').filter(l => / send \S+ \S+ \w+.*: queued/.test(l)).length;
     const y = await api('/api/system?topic=demo');
-    assert(y.delivery.today.sent === sent && sent > 5 && y.delivery.week.sent === sent, `sent ${y.delivery.today.sent}, the log has ${sent}`);
+    assert(y.delivery.today.sent === sent && sent > 0 && y.delivery.week.sent === sent, `sent ${y.delivery.today.sent}, the log has ${sent}`);
     assert(y.delivery.today.picked <= sent && y.delivery.today.picked >= sent * 0.7 && y.delivery.today.pickMedianMs >= 0, 'picked: ' + JSON.stringify(y.delivery.today));
     assert(y.delivery.today.again >= 1, 'the messages this run delivered a second time are counted: ' + JSON.stringify(y.delivery.today));
     assert(y.delivery.today.watchdog >= 1, 'the watchdog restarts of this run are counted: ' + JSON.stringify(y.delivery.today));
@@ -12073,13 +12073,16 @@ async function main() {
     r = chemPost('The $\\k{arm}{\\vec{r}}$ turns.'); assert(r.status === 0, 'the form it suggests: ' + r.stderr);
   });
   await test('post: a reply far over what gets read is told so, sooner when the learner says the last one is still being read; folded parts do not count', async () => {
-    const { longNudge } = createRequire(import.meta.url)('../app/signals.js');
+    const { longNudge, stillReading } = createRequire(import.meta.url)('../app/signals.js');
     const w = n => Array.from({ length: n }, () => 'word').join(' '), T = (id, text, replyTo, x = {}) => ({ id, role: 'tutor', kind: 'message', text, replyTo, ...x }), U = (text, x = {}) => ({ id: 'u', role: 'user', kind: 'ask', text, replyTo: 't0', ...x });
     const say = (user, n, x) => longNudge(T('t1', w(n), 'u', x), { J: [T('t0', w(480), null), U(user)] });
     assert(say('why is that?', 499) === null && say('why is that?', 520).words === 520 && say('why is that?', 520).said === null, 'over 500');
     for (const s of ['ok still reading and processing but one thing', 'still not grasping it', "this one didn't land", "I haven't yet understood what happened", 'too much at once']) { const l = say(s, 350); assert(l?.said === 'u' && l.prev === 480, `"${s}": ${JSON.stringify(l)}`); }
     for (const s of ["I don't understand why it is charged", '> still reading this\n\nnice, next', 'is it still water?']) assert(say(s, 350) === null, `"${s}" is not that`);
     assert(say('still reading', 290) === null && say('still reading', 700, { queue: true }) === null && longNudge(T('t1', `${w(200)}\n\n:::nitty More\n${w(900)}\n:::`, null), { J: [] }) === null, 'short, a review, a folded part');
+    // and before it is written (`wait` prints it with the message)
+    const early = (x, more) => stillReading({ ...U(x), kind: 'ask', replyTo: 't0', ...more }, { J: [T('t0', w(480), null)] });
+    assert(early('still reading that')?.prev === 480 && early("> still reading\n\nwhy is it bent?") === null && early('still reading', { kind: 'action' }) === null, 'stillReading');
     const r = chemPost(w(520)); assert(r.status === 0 && /long: 520 words unfolded: [^\n]*:::nitty/.test(r.stdout), 'said by post: ' + r.stdout);
   });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {

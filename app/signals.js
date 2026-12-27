@@ -285,4 +285,12 @@ function longNudge(msg, { J = [] } = {}) {
   return { words: n, said, prev: before ? words(before.text) : null };
 }
 
-module.exports = { longNudge, topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge, stuckNudge, stuckRuns };
+// The same, before the reply is written: `wait` says it with the message, since `post` can only say it
+// once the long reply is on their screen. -> { said: id, prev: words of the reply they are still on } or null
+function stillReading(e, { J = [] } = {}) {
+  if (!e || !['ask', 'answer'].includes(e.kind) || e.meta || !UNREAD.test(ownWords(e))) return null;
+  const before = J.find(x => x.id === e.replyTo && x.role === 'tutor' && x.kind === 'message');
+  return { said: e.id, prev: before ? words(before.text) : null };
+}
+
+module.exports = { longNudge, stillReading, topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge, stuckNudge, stuckRuns };
