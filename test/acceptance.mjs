@@ -4705,7 +4705,7 @@ async function main() {
     try {
       await page.nav(`${BASE}/#/demo/notebook/reading`, 1200);
       assert(await page.waitFor(`/No reading list yet/.test(document.querySelector('.view-body')?.innerText || '')`, { timeout: 4000 }), 'empty state');
-      const today = new Date().toISOString().slice(0, 10);
+      const today = new Date().toLocaleDateString("sv-SE");   // (the day here, as the app writes it: UTC is still on yesterday after midnight)
       fs.writeFileSync(f, ['# Reading', '', 'Picked for a synthetic learner.', '', '## Beyond your topics', '- **A Made-up Atlas**, A. Writer (2001) · added 2020-01-01', '', '  Why you: an old entry.', '',
         '## How LLMs work (demo)', `- **Invented Machines**, B. Author (2019) · added ${today}`, '', '  Why you: it deepens the attention chapter.', ''].join('\n'));
       const v = await page.waitFor(`(() => { const md = document.querySelector('.reading-md'); if (!md) return null;
