@@ -189,7 +189,16 @@ export const GROUPS = [
   { name: 'Brain', ids: ['cerebrum', 'cerebellum'] },
   { name: 'Lymph nodes', ids: ['lymph-nodes-neck', 'lymph-nodes-axillary', 'lymph-nodes-chest', 'lymph-nodes-abdomen', 'lymph-nodes-pelvis'] },
 ];
-const groupOf = ids => GROUPS.find(g => g.ids.length === ids.length && g.ids.every(id => ids.includes(id))) || null;
+// organ and system ids -> their names, a whole group by its own ("Kidneys, Ureters", not "Left kidney, Right kidney, …")
+export function namesOf(ids) {
+  const left = [...new Set(ids)], out = [];
+  while (left.length) {
+    const g = GROUPS.find(g => g.ids.includes(left[0]) && g.ids.every(id => left.includes(id)));   // (the larger groups are listed first)
+    out.push(g ? g.name : (organById(left[0]) || SYSTEMS.find(s => s.id === left[0])).name);
+    for (const id of g ? g.ids : [left[0]]) left.splice(left.indexOf(id), 1);
+  }
+  return out;
+}
 
 export const organById = id => ORGANS.find(o => o.id === id) || null;
 const norm = s => String(s || '').trim().toLowerCase();
@@ -339,9 +348,9 @@ export function viewsOf(links) {
 // organs (and systems) by their ids with commas -> what a view of where they are shows, or null when one is neither
 const LANDMARKS = ['skull', 'rib-cage', 'spine', 'pelvis'];
 function placeOf(ref) {
-  const items = idList(ref), { ids, unknown } = expand(items);
+  const items = [...new Set(idList(ref))], { ids, unknown } = expand(items);
   if (!ids.length || unknown.length) return null;
-  const names = groupOf(items) ? [groupOf(items).name] : items.map(id => (organById(id) || SYSTEMS.find(s => s.id === id)).name);
+  const names = namesOf(items);
   const core = ids.filter(id => !organById(id).wide);
   return { name: names.join(', '), names, show: [...new Set(ids.flatMap(id => organById(id).systems || [organById(id).system]))], faint: LANDMARKS, hl: ids, frame: core.length ? core : ids };
 }

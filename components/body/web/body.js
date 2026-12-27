@@ -269,7 +269,8 @@ function draw(box, model, initialView = null) {
     if (V?.organ) for (const o of organs) if (!inView(o) && !o.context && !o.wide && [...V.hl].some(id => touch(inModel.get(id)?.box, inModel.get(o.id).box))) V.faint.add(o.id);
     viewBar.hidden = !ref;
     // (the other sex's organs a view shows, the prostate in a female body, are not missing from it)
-    const missing = V ? [...V.show, ...V.faint].filter(id => !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
+    // (where a part is: the part itself; what this body lacks of its pale surroundings is no loss to it)
+    const missing = V ? (V.organ ? [...V.hl] : [...V.show, ...V.faint]).filter(id => !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
     viewBar.replaceChildren(...(!ref ? [] : [
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
         icon(V.anim ? 'pulse' : 'eye'), h('b', { class: 'body-viewbar-name', text: V.name ? viewName(V) : t('A view from the lesson') }),
@@ -391,11 +392,15 @@ function draw(box, model, initialView = null) {
     const q = h('input', { class: 'input body-find-q', type: 'search', placeholder: t('Find a part of the body…'), 'aria-label': t('Find a part of the body'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
       role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', 'aria-controls': listId });
     const pop = h('div', { class: 'body-find-pop', id: listId, role: 'listbox', 'aria-label': t('Parts found'), hidden: true });
-    const close = () => { pop.hidden = true; on = -1; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
+    // it closes when something else is pressed or focused, not when the field merely loses focus: a phone's
+    // keyboard put away to see the results does that, as does pressing the list's own scrollbar
+    const outside = e => { if (!root.contains(e.target)) close(); };
+    const close = () => { document.removeEventListener('pointerdown', outside, true); pop.hidden = true; on = -1; q.setAttribute('aria-expanded', 'false'); q.removeAttribute('aria-activedescendant'); };
     const mark = i => {
       on = rows.length ? (i + rows.length) % rows.length : -1;
       rows.forEach((r, k) => { r.el.classList.toggle('on', k === on); r.el.setAttribute('aria-selected', String(k === on)); });
       if (on >= 0) { q.setAttribute('aria-activedescendant', rows[on].el.id); rows[on].el.scrollIntoView({ block: 'nearest' }); }
+      else q.removeAttribute('aria-activedescendant');
     };
     const pick = r => {
       q.value = ''; close(); q.blur();   // (a phone puts its keyboard away, off the picture)
@@ -405,8 +410,7 @@ function draw(box, model, initialView = null) {
     const row = ({ place: p, via, inside }) => {
       const there = p.ids.some(id => inModel.has(id)), other = there ? null : onlyIn(p.ids), c = p.ids.some(id => cov[id]?.covered);
       const note = !there && !other ? t('not in the built model') : other === 'female' ? t('on the female body') : other === 'male' ? t('on the male body') : p.system ? t('the whole system') : c ? '' : t('not in your lessons yet');
-      const r = { p, el: h('div', { class: 'body-find-row', role: 'option', id: `${listId}-${rows.length}`, 'data-place': p.ref, 'aria-selected': 'false',
-        onmousedown: e => e.preventDefault(), onclick: () => pick(r) },
+      const r = { p, el: h('div', { class: 'body-find-row', role: 'option', id: `${listId}-${rows.length}`, 'data-place': p.ref, 'aria-selected': 'false', onclick: () => pick(r) },
       h('span', { class: 'body-sw small', style: { background: colorOf(organById(p.ids[0])) } }), h('span', { class: 'body-find-name', text: p.name }),
       via ? h('span', { class: 'body-find-via', text: inside ? t('{name}: found here', { name: via }) : via }) : null, h('span', { class: 'spacer' }), note ? h('span', { class: 'body-find-note', text: note }) : null) };
       rows.push(r);
@@ -422,12 +426,14 @@ function draw(box, model, initialView = null) {
         r.miss && r.hits.length ? say(t('Also found:')) : null,
         ...r.hits.map(row),
         !r.miss && !r.hits.length ? say(t('Nothing called “{name}” in this model. “Everything”, beside this box, lists all it has.', { name: q.value.trim() })) : null].filter(Boolean));
+      document.addEventListener('pointerdown', outside, true);
       pop.hidden = false; q.setAttribute('aria-expanded', 'true');
       mark(0);
     };
     q.addEventListener('input', draw);
     q.addEventListener('focus', () => { if (q.value.trim()) draw(); });
-    q.addEventListener('blur', close);
+    q.addEventListener('blur', e => { if (e.relatedTarget && !root.contains(e.relatedTarget)) close(); });
+    pop.addEventListener('mousedown', e => e.preventDefault());   // (the field keeps the focus)
     q.addEventListener('keydown', e => {
       if (e.isComposing) return;
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { if (pop.hidden) draw(); else mark(on + (e.key === 'ArrowDown' ? 1 : -1)); e.preventDefault(); }
@@ -435,7 +441,8 @@ function draw(box, model, initialView = null) {
       // (first the list, then what was typed, then out of the box)
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!pop.hidden) close(); else if (q.value) q.value = ''; else q.blur(); }
     });
-    return h('div', { class: 'body-find' }, icon('search'), q, pop);
+    const root = h('div', { class: 'body-find' }, icon('search'), q, pop);
+    return root;
   }
   // (a phone: the picture is under the box and the bars, some of it off the screen)
   const toPicture = () => { if (document.documentElement.classList.contains('phone') && viewBar.isConnected) viewBar.scrollIntoView({ block: 'start' }); };

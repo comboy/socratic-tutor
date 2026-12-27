@@ -11447,7 +11447,17 @@ async function main() {
       await page.key('Escape'); assert(await page.eval(`document.querySelector('.body-find-q').value`) === '', 'Esc again empties the box');
       f = await find('nerka'); await page.click('.body-find-row'); await sleep(400);
       assert(await page.eval(`location.hash`) === '#/body/notebook/body/kidney-left%2Ckidney-right' && /Kidneys/.test(await page.eval(`document.querySelector('.body-viewbar').innerText`)), 'both kidneys, by the glossary\'s native name, clicked');
-      f = await find('knee joint'); assert(!f.rows.length && /Nothing called “knee joint”/.test(f.text), 'not there: ' + f.text);
+      // (what this body lacks of the surroundings, the bladder, is not something the kidneys miss; the part shown before is gone with its card)
+      const after = await page.eval(`({ bar: document.querySelector('.body-viewbar').innerText, card: !document.querySelector('.body-card').hidden, on: [...document.querySelectorAll('.body-organ:not(.fog)')].map(b => b.dataset.organ) })`);
+      assert(!/not in this model/.test(after.bar) && !after.card && after.on.filter(x => x !== 'skin').sort().join() === 'kidney-left,kidney-right', 'the kidneys, after the diaphragm: ' + JSON.stringify(after));
+      // the list outlives the field's focus (a phone's keyboard put away) and a press on itself; a press elsewhere closes it
+      await find('eye'); await page.eval(`document.activeElement.blur()`);
+      const openNow = () => page.eval(`!document.querySelector('.body-find-pop').hidden`);
+      assert(await openNow(), 'the results went with the keyboard');
+      await page.click('.body-find-q'); await page.click('.body-find-say');
+      assert(await openNow() && await page.eval(`document.activeElement.classList.contains('body-find-q')`), 'a press on the list\'s own line closed it');
+      await page.click('.body-viewbar-name'); assert(!await openNow(), 'a press elsewhere left the list open');
+      f = await find('knee joint'); assert(!f.rows.length && !(await page.eval(`document.querySelector('.body-find-q').hasAttribute('aria-activedescendant')`)) && /Nothing called “knee joint”/.test(f.text), 'not there: ' + f.text);
       f = await find('eye'); assert(/“eye” is not a part of this model/.test(f.text) && f.rows.join() === 'optic-nerves', 'the nearest: ' + JSON.stringify(f));
       // ---- "Show on the body" on a term's page and card, and on a wiki page about a part
       fs.mkdirSync(path.join(tdir, 'pages'), { recursive: true });
@@ -11844,7 +11854,12 @@ async function main() {
       await page.key('Enter');
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male' && document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent === 'Stomach'`, { timeout: 8000 });
       await page.eval(`document.querySelector('[data-act="leave-view"]').click()`);
-      await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
+      // (a link to it opens his too, though she was picked before: the pick holds for the visit, a link is a new one)
+      await page.nav(`${B}/#/body/wiki`, 800);
+      await page.eval(`localStorage.setItem(Object.keys(localStorage).find(k => /bodyWhich/.test(k)), JSON.stringify('female'))`);
+      await page.nav(`${B}/#/body/notebook/body/stomach`, 1200);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male' && /Stomach/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.eval(`localStorage.setItem(Object.keys(localStorage).find(k => /bodyWhich/.test(k)), JSON.stringify('male'))`);
       // a view about her (a lesson's body:uterus) opens on her body, for once; the learner's switch still wins
       await page.nav(`${B}/#/body/notebook/body/uterus`, 1500);
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && /Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
@@ -11908,10 +11923,20 @@ async function main() {
     assert(!s('').hits.length && !s('qqqq').hits.length && !s('qqqq').miss, 'nothing');
     const title = t => F.placeOfTitle(t, all)?.ref;
     assert(title('The kidneys: filter everything') === 'kidney-left,kidney-right' && title('The gut and the liver: from food to fuel') === 'gut' && title('Fat in the blood') === undefined, 'titles');
-    // every place opens a view; a name several organs share is a group with a name of its own; Polish has them
+    for (const [t, ref] of Object.entries({ 'Thyroid hormones': 'thyroid', 'Stomach and digestion': 'stomach', 'How the heart drives circulation': 'left-atrium,right-atrium,ventricles', 'The heart: atria and ventricles': 'left-atrium,right-atrium,ventricles',
+      'Atria and ventricles of the heart': 'left-atrium,right-atrium,ventricles', 'The kidneys and the ureters': 'kidney-left,kidney-right,ureters' })) assert(title(t) === ref, `the title "${t}": ${title(t)}`);
+    assert(C.resolveView('kidney-left,kidney-right,ureters', null).view.names.join() === 'Kidneys,Ureters', 'a group among others by its name');
+    // a term linked to organs that are no group: them, by their names, in the search as in its link; a group's English name in a Polish UI
+    const g2 = [{ term: 'gallstone', short: 'x' }, { term: 'mitral side', short: 'x' }], l2 = { terms: { liver: ['gallstone'], gallbladder: ['gallstone'], 'left-atrium': ['mitral side'], ventricles: ['mitral side'] } };
+    const a2 = F.places(g2, l2), hit2 = F.search(a2, 'gallstone', g2).hits[0];
+    assert(hit2.place.name === 'Liver, Gallbladder and bile ducts' && hit2.via === 'gallstone', 'gallstone: ' + JSON.stringify([hit2.place.name, hit2.via]));
+    assert(F.search(a2, 'mitral side', g2).hits[0].place.ref === 'left-atrium,ventricles' && F.placeOfTerm(g2[1], g2, l2).ref === 'left-atrium,ventricles', 'part of a group is not the whole of it');
+    // every place opens a view; the groups have Polish names
     const pl = (await import('file://' + path.join(CODE, 'components', 'body', 'web', 'i18n', 'pl.js'))).default;
-    const bad = all.filter(p => !C.resolveView(p.ref, null).view?.show.length || (p.ids.length > 1 && !p.system && !C.GROUPS.some(g => g.ids.join() === p.ref))).map(p => p.ref);
-    assert(!bad.length, 'places with no view, or no group: ' + bad);
+    const bad = all.filter(p => !C.resolveView(p.ref, null).view?.show.length ).map(p => p.ref);
+    assert(!bad.length, 'places with no view: ' + bad);
+    const inPl = F.places([], null, n => pl[n] || n);
+    assert(F.search(inPl, 'whole large intestine').hits[0]?.place.ref === 'caecum,sigmoid-colon,large-intestine', 'a group by its English name in a Polish UI');
     assert(C.GROUPS.every(g => pl[g.name]), 'groups with no Polish name: ' + C.GROUPS.filter(g => !pl[g.name]).map(g => g.name));
     assert(C.resolveView('kidney-left,nowhere', null).problems[0]?.error, 'a list with an organ that is none');
   });

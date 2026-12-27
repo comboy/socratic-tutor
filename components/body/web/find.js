@@ -6,7 +6,7 @@
 // Everything is worked out from what already decides which organs are covered: the catalogue's names,
 // the topic's glossary (terms, aliases, native names) and its anatomy.json `terms`, so a new term is
 // found, and links to the body, with nothing kept by hand.
-import { ORGANS, SYSTEMS, GROUPS, coverage, organById } from './anatomy.js';
+import { ORGANS, SYSTEMS, GROUPS, coverage, organById, namesOf } from './anatomy.js';
 
 // what else a system is called (in a search, and in a wiki page's title: "The immune system: …")
 const SYSTEM_NAMES = {
@@ -67,30 +67,31 @@ export function termOrgans(glossary, links) {
 }
 // ids -> the ref of the view that shows where they are (anatomy.js resolveView)
 export const refOf = ids => ids.join(',');
+const nameOf = (ids, tr) => namesOf(ids).map(n => tr(n)).join(', ');
 
 // everything that can be found: [{ ids, ref, name, system?, forms: [{ text, f, inside }] }]; tr: the interface's language
 export function places(glossary, links, tr = s => s) {
   const at = new Map();
-  const place = (ids, name) => { const k = refOf(ids); if (!at.has(k)) at.set(k, { ids, ref: k, name, forms: [] }); return at.get(k); };
+  // (organs that share a word and are no group are called by their own names: the word found is said beside them)
+  const place = ids => { const k = refOf(ids); if (!at.has(k)) at.set(k, { ids, ref: k, name: nameOf(ids, tr), forms: [] }); return at.get(k); };
   const add = (p, text, inside = false) => { const f = fold(text); if (f && !p.forms.some(x => x.f === f)) p.forms.push({ text: String(text), f, inside }); };
-  for (const g of GROUPS) add(place(g.ids, tr(g.name)), tr(g.name));
-  for (const o of ORGANS) { const p = place([o.id], tr(o.name)); add(p, tr(o.name)); add(p, o.name); }
+  for (const g of GROUPS) { const p = place(g.ids); add(p, tr(g.name)); add(p, g.name); }
+  for (const o of ORGANS) { const p = place([o.id]); add(p, tr(o.name)); add(p, o.name); }
   for (const s of SYSTEMS) {
     if (!SYSTEM_NAMES[s.id]) continue;
     const p = { ids: ORGANS.filter(o => (o.systems || [o.system]).includes(s.id)).map(o => o.id), ref: s.id, name: tr(s.name), system: true, forms: [] };
     for (const n of [tr(s.name), s.name, ...SYSTEM_NAMES[s.id]]) add(p, n);
     at.set('system ' + s.id, p);
   }
-  // a name several organs have means all of them: the group that holds them
+  // a name several organs have means all of them
   const shared = keys => {
     const m = new Map();
     for (const o of ORGANS) for (const k of keys) for (const n of o[k] || []) m.set(n, [...new Set([...(m.get(n) || []), o.id])]);
     return m;
   };
-  const holder = ids => (ids.length < 2 ? ids : at.has(refOf(ids)) ? ids : GROUPS.find(g => ids.every(id => g.ids.includes(id)))?.ids || ids);
-  for (const [n, ids] of shared(['names', 'pl'])) add(place(holder(ids), n), n);
-  for (const [n, ids] of shared(['also'])) add(place(holder(ids), n), n, true);
-  for (const [e, { ids, inside }] of termOrgans(glossary, links)) { const p = place(holder(byOrder(ids)), e.term); for (const f of formsOf(e)) add(p, f, inside); }
+  for (const [n, ids] of shared(['names', 'pl'])) add(place(ids), n);
+  for (const [n, ids] of shared(['also'])) add(place(ids), n, true);
+  for (const [e, { ids, inside }] of termOrgans(glossary, links)) { const p = place(byOrder(ids)); for (const f of formsOf(e)) add(p, f, inside); }
   return [...at.values()];
 }
 
@@ -184,13 +185,18 @@ function named(all, text, { inside = false } = {}) {
 export function placeOfTerm(entry, glossary, links, tr = s => s) {
   const at = termOrgans(glossary, links).get(entry);
   if (!at) return null;
-  const ids = byOrder(at.ids), g = GROUPS.find(g => refOf(g.ids) === refOf(ids));
-  return { ref: refOf(ids), ids, inside: at.inside, name: g ? tr(g.name) : ids.map(id => tr(organById(id).name)).join(', ') };
+  const ids = byOrder(at.ids);
+  return { ref: refOf(ids), ids, inside: at.inside, name: nameOf(ids, tr) };
 }
-// … and a wiki page, by what its title names ("The kidneys: filter everything …"): systems, and organs outside them
+// … and a wiki page, by what its title names ("The kidneys: filter everything …"): systems and organs. Of
+// two where one holds the other, the one named first ("Stomach and digestion": the stomach; "The gut
+// and the liver": the gut), but a group for its parts ("The heart: atria and ventricles", in either order)
 export function placeOfTitle(title, all) {
-  const found = named(all, title), systems = found.filter(p => p.system);
-  const rest = found.filter(p => !p.system && !systems.some(s => p.ids.every(id => s.ids.includes(id))));
-  const parts = [...systems, ...rest];
+  const within = (a, b) => a.ids.every(id => b.ids.includes(id));
+  let parts = [];
+  for (const p of named(all, title)) {
+    if (parts.some(q => within(p, q) || (p.system && within(q, p)))) continue;
+    parts = [...parts.filter(q => !within(q, p)), p];
+  }
   return parts.length ? { ref: parts.map(p => p.ref).join(','), ids: parts.flatMap(p => p.ids), name: parts.map(p => p.name).join(', ') } : null;
 }
