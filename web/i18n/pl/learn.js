@@ -184,6 +184,8 @@ export default {
   'Forgot the word? Find a glossary term by part of its name or by what it does, and put it in your text  (Ctrl+Space)':
     'Nie pamiętasz słowa? Znajdź pojęcie w słowniczku po kawałku nazwy albo po tym, do czego służy, i wstaw je do tekstu  (Ctrl+Space)',
   'Find term': 'Znajdź pojęcie',
+  'Asks the tutor': 'Do nauczyciela',
+  'Each of these sends a message to the tutor as you press it; what you wrote in the box stays there': 'Każdy z tych przycisków od razu wysyła wiadomość do nauczyciela; to, co jest napisane w polu, zostaje',
   'Sending…': 'Wysyłanie…',
   'Ask ': 'Zapytaj ',
   'Closes the question; the tutor grades it  ': 'Zamyka pytanie; nauczyciel oceni odpowiedź  ',

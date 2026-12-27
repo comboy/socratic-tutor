@@ -1764,7 +1764,12 @@ function drawComposer(keepFocus) {
     att.tray,
   ].filter(Boolean);
   const foot = h('div', { class: 'box-f' },
-      h('div', { class: 'quick' }, ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3], onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' })),
+      h('div', { class: 'quick' },
+        // each sends its message to the tutor as it is pressed (#302): one spark and a frame for the
+        // seven of them; what is outside the frame (Two threads, Find term) sends nothing by itself
+        h('div', { class: 'quick-ask', role: 'group', 'aria-label': t('Sends a message to the tutor') },
+          h('span', { class: 'quick-cap', title: t('Each of these sends a message to the tutor as you press it; what you wrote in the box stays there') }, tutorMark(), h('span', { class: 'cap-l', text: t('Asks the tutor') })),
+          ...QUICK.map(q => q ? h('button', { class: 'btn btn-small', title: q[3] + ' · ' + t('Sends a message to the tutor'), onclick: () => quickAction(q[1]) }, icon(q[2]), h('span', { class: 'lbl', text: q[0] })) : h('span', { class: 'sep' }))),
         // one thread open: the second one is a click away (and what it is for, in the panel)
         tk ? null : h('button', { class: 'btn btn-small btn-exp', id: 'twoThreadsBtn', onclick: ev => toggleTracksPop(ev.currentTarget),
           title: tracksTip() + t(' One thread is open now: click to open the second, or to keep one.') }, icon('threads'), h('span', { class: 'lbl', text: t('Two threads') })),

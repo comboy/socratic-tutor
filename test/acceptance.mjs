@@ -1210,6 +1210,22 @@ async function main() {
   });
 
   section('Talking to the tutor');
+  // the buttons between the box and Send send a message as they are pressed, and say so before (#302)
+  await test('the quick buttons under the box are marked as asking the tutor, at every width; the tools beside them are not', async () => {
+    await page.nav(BASE + '/#/demo/learn', 900);
+    const look = () => page.eval(`(() => { const g = document.querySelector('.box-f .quick-ask'), cap = g.querySelector('.quick-cap'), r = cap.querySelector('.tutor-mark').getBoundingClientRect(), f = document.querySelector('.box-f').getBoundingClientRect(), s = document.querySelector('.send-btn').getBoundingClientRect();
+      return { spark: r.width > 8 && r.left >= f.left, words: cap.querySelector('.cap-l').getBoundingClientRect().width > 0, n: g.querySelectorAll('.btn').length, titles: [...g.querySelectorAll('.btn')].every(b => /Sends a message to the tutor/.test(b.title)),
+        outside: [...document.querySelectorAll('.quick > .btn')].every(b => !/Sends a message/.test(b.title)) && !!document.querySelector('.quick > .find-term'), oneRow: document.querySelector('.quick').offsetHeight < 45, sendIn: s.right <= f.right + 1 && s.left >= g.getBoundingClientRect().right - 1 }; })()`);
+    try {
+      for (const [w, words] of [[2100, true], [1900, false], [1500, true], [1400, false], [700, false]]) {
+        await page.size(w, 900); await sleep(300);
+        const l = await look();
+        assert(l.spark && (l.words || !words) && l.n === 7 && l.titles && l.outside && l.oneRow && l.sendIn, `the quick buttons at ${w}: ` + JSON.stringify(l));
+        await page.shot('quick-buttons-' + w);
+      }
+      await page.size(1400, 900); await page.dark(false); await sleep(200); await page.shot('quick-buttons-light');
+    } finally { await page.dark(true); await page.size(1400, 900); await sleep(200); }
+  });
   await test('answer with ⌘↵: box clears, tutor replies and grades it', async () => {
     await page.click('#answerBox');
     await page.type('my test answer');
