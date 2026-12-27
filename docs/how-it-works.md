@@ -127,7 +127,7 @@ data/learner/           profile.md (how you like to learn), knowledge.md (across
 data/feedback.md        your remarks about the app, worked through by the builder
 data/reports/           what the background jobs did
 data/config.json        optional settings (agent, thresholds)
-data/state/             runtime only (message queue, tutor session, job state); not versioned
+data/state/             runtime only (message queue, tutor session, job state, unsent drafts); not versioned
 ```
 
 The code in this repo contains no personal data, so it can be shared as is, and your data is
@@ -230,6 +230,18 @@ What keeps a message from getting lost, and where to look when one seems to:
   the tabs in view hold one (a hidden tab then doesn't count new replies in its title). And every
   request the learner waits on ends after about 20 s with "The server didn't answer. Too many
   tabs…?" rather than hanging (`fetchT`, `postJSON` in `web/js/app.js`).
+- What is written and not sent is on every machine the learner opens the app from (#304). The
+  browser's own copy (localStorage) comes first, at every key; `web/js/drafts.js` sends it to
+  `state/drafts.json` (`app/drafts.js`, `/api/drafts`) a second after the typing pauses, at once
+  when the page is left, and takes in what others wrote when the page is opened, looked at or told
+  of a change. The server numbers the changes, so no clock matters, and refuses a save made on an
+  older state; the browser then decides (`web/js/draftmerge.js`, one table, tested on its own): the
+  newer text comes in unless the box is being typed in, two different texts both stay (one in the
+  box, one offered over it), and a send clears its draft in the same request, with the sent text
+  remembered, so a machine that slept through it drops those words instead of bringing them back.
+  With the words go the question they answer, the files' names, a quoted passage, picks and
+  equations; not the caret, the box's size, which thread is on screen or the settings. Without the
+  server, drafts are the browser's alone, as they were, and go up later.
 - "Delivering…" shows only while the message is in `state/inbox/` (the status carries the queue),
   and "thinking" ends when the tutor listens again, so neither can stick.
 - A message `wait` takes from the queue is printed to the tutor or goes back in the queue: the

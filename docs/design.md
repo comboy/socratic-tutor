@@ -87,6 +87,11 @@ a minimalist "modern web" page.
   instead of scrolling to it; threads opening or closing redraw in place and keep the focus.
   Only the learner's own acts (sending, a tab, a pick) move things. A new live update that
   touches the input or the scroll position has to pass this test.
+  The same holds between machines (#304, "I often switch machines … sometimes it takes me some time
+  to type it all in"): a draft from another machine fills a box that isn't being typed in, and never
+  takes the place of other words. When there are two texts for one box, the other one is a single
+  line over it with "Put it in the box" (`drafts.js` `keptRows`), as is what a phone's own thread
+  holds: offered, not moved, since its writer may be in the middle of it.
 - **One question at a time.** Review questions the tutor prepares ahead (`post --queue`) are
   held by the app and revealed one by one, each right after the answer to the one before
   (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give

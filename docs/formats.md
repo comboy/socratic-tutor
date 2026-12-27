@@ -36,7 +36,7 @@ never contains any. Layout:
 | `feedback.md` | queue of remarks about the app and process, for the builder job | UI "Change the app" page, `bin/learn feedback`, builder |
 | `reports/*.md` | reports from background jobs (`bin/learn away`) | the jobs |
 | `config.json` | optional settings (below) | the learner |
-| `state/` | runtime only (inbox, session, jobs), gitignored | the app |
+| `state/` | runtime only (inbox, session, jobs, `drafts.json`: what is written and not sent), gitignored | the app |
 
 The data home is versioned apart from the code: its own git repo, normally a real `data/` folder in
 the checkout (a symlink works, but the agent's permissions then prompt on every file). `learner/`

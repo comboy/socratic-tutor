@@ -95,6 +95,10 @@ html.phone .box-q .md { font-size: 15px; }
 html.phone .box-h { min-height: 38px; }
 html.phone .box-h .btn-tiny { height: 30px; }
 html.phone .box-h .hide-composer { width: 38px; height: 32px; }
+html.phone .kept-draft { flex-wrap: wrap; row-gap: 2px; font-size: 14px; padding: 4px 10px; }
+html.phone .kept-draft > .ico { display: none; }
+html.phone .kept-draft .kd-l { flex: 1 1 100%; }
+html.phone .kept-draft .btn, html.phone .kept-draft .icon-btn { height: 34px; }
 /* The desk's row of small buttons (just tell me, an example, I'm lost, skip…) is not on the phone:
    36px buttons without words, a row of them beside the text, were too small for a thumb, and the
    learner can type the same in a line (#219, hb 12-08.152). Send is what is left, big and on the

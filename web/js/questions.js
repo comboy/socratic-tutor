@@ -17,6 +17,7 @@ import { finder, excerpt } from './find.js';
 import { plain } from './md.js';
 import { openSearch } from './search.js';
 import { RO } from './readonly.js';
+import { followBox, joined } from './drafts.js';
 
 const sheet = (...kids) => h('div', { class: 'sheet' }, ...kids);
 const inline = (text, cls = '') => h('span', { class: cls, html: md(String(text), { inline: true }) });
@@ -86,9 +87,10 @@ function kept(el) {
 // ---------- a question of their own, added here (#111): kept on the list at once, as a noted
 // question; not a message, so nothing interrupts the lesson. The tutor is shown it with the next
 // message (`wait`, a low-priority line) and takes it up when the lesson gets there or in a pause.
-let addDraft = '', addSaid = '';
+let addSaid = '';
 function addBox() {
-  const inp = h('input', { class: 'input', type: 'text', id: 'qAdd', maxlength: '2000', value: addDraft,
+  const did = 'draft:question:' + app.topic.slug;   // (kept over a reload and on the learner's other machines: drafts.js)
+  const inp = h('input', { class: 'input', type: 'text', id: 'qAdd', maxlength: '2000', value: store.get(did, ''),
     // (a phone's box holds about 25 letters: the long one was cut at "kept here,"; the band above says the rest)
     placeholder: phoneLayout() ? t('A question of your own…') : t('A question of your own: kept here, for the tutor to take up when the lesson gets there…') });
   const btn = h('button', { class: 'btn btn-small', id: 'qAddBtn', title: t('Keep this question on the list (Enter)') }, icon('ask'), t('Keep it'));
@@ -102,16 +104,16 @@ function addBox() {
       const j = await postJSON('/api/question', { topic: app.topic.slug, text });
       const items = app.topic.notes?.items || (app.topic.notes = { items: [] }).items;
       if (!items.some(n => n.id === j.note.id)) items.push(j.note);
-      addDraft = '';
+      store.set(did, '');
       addSaid = j.again ? t('That one is on the list already.') : t('Kept. The tutor sees it with your next message, and takes it up when the lesson gets there.');
       onTopic();
       document.querySelector(`.q-card[data-id="${j.note.id}"]`)?.classList.add('flash');
     } catch (e) { busy(false); said.textContent = ts(e.message); said.classList.add('error'); inp.focus(); }
   };
-  inp.addEventListener('input', () => { addDraft = inp.value; addSaid = ''; said.textContent = ''; });
+  inp.addEventListener('input', () => { store.set(did, inp.value); addSaid = ''; said.textContent = ''; });
   inp.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); add(); } });
   btn.addEventListener('click', add);
-  return h('div', { class: 'group-b q-add' }, h('div', { class: 'q-add-row' }, inp, btn), said);
+  return h('div', { class: 'group-b q-add' }, followBox(did, { el: () => inp, show: v => { inp.value = v?.text || ''; }, use: v => { inp.value = joined(inp.value, v.text).replace(/\s*\n\s*/g, ' '); inp.dispatchEvent(new Event('input')); } }), h('div', { class: 'q-add-row' }, inp, btn), said);
 }
 
 // ---------- asked along the way: generated, so it has to stay usable at hundreds of rows:

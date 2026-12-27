@@ -43,9 +43,14 @@ export const forBrowser = (e, shiftToo = true) => !!(e.button || e.ctrlKey || e.
 export const phoneWanted = () => matchMedia('(max-width: 600px)').matches || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500);
 export const phoneLayout = () => document.documentElement.classList.contains('phone');
 export const onPhone = () => phoneLayout() && matchMedia('(pointer: coarse)').matches;
+// What this browser remembers. onChange: told the key when a value really changes (drafts.js: the
+// unsent texts among them are kept on the server too).
+let onChange = () => {};
+export const watchStore = fn => { onChange = fn; };
 export const store = {
   get(k, d) { try { const v = localStorage.getItem('learn:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('learn:' + k, JSON.stringify(v)); } catch {} },
+  set(k, v) { try { const s = JSON.stringify(v), was = localStorage.getItem('learn:' + k); localStorage.setItem('learn:' + k, s); if (s !== was) onChange(k); } catch {} },
+  del(k) { try { const was = localStorage.getItem('learn:' + k); localStorage.removeItem('learn:' + k); if (was != null) onChange(k); } catch {} },
 };
 
 // ---------- skills ----------
