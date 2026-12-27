@@ -156,10 +156,55 @@ export function keyClashes(src) {
   for (const [key, m] of by) if (m.size > 1) { const [a, b] = [...m.values()]; out.push({ key, a, b }); }
   return out;
 }
-// Display equations of two or more symbols with not one of them keyed: [tex]. (No \ce: reactions.)
-export function unkeyedEquations(src) {
-  return mathSpans(src).filter(m => m.display && /=/.test(m.tex) && !/\\(?:k|ce)\{/.test(m.tex)
-    && new Set(m.tex.replace(/\\(?:text|mathrm|operatorname|pu)\{[^{}]*\}|\\[A-Za-z]+/g, ' ').match(/[A-Za-z]/g) || []).size >= 2).map(m => m.tex);
+// The letters of a formula that stand for a quantity and wear no key: ['p', 'k_e', '\\lambda'], each as
+// written with its subscript. Left out, since there is nothing to look up on hover: what is keyed,
+// words and units (\text, \mathrm, "5\,kg"), chemistry (\ce, H_2O, Na^+, \delta^+), \pi, Euler's e in a
+// power, a differential's d, indices in a subscript, operators and numbers.
+const GREEK = 'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Theta|Lambda|Xi|Phi|Psi|Omega|hbar|ell';
+const EL = '(?:H|He|Li|Be|B|C|N|O|F|Ne|Na|Mg|Al|Si|P|S|Cl|Ar|K|Ca|Cr|Mn|Fe|Co|Ni|Cu|Zn|Br|Ag|I|Ba|Au|Hg|Pb)';
+const SPECIES = new RegExp(`(?<![A-Za-z\\\\_])((?:${EL}(?:_\\{?\\d+\\}?)?)+)(\\^\\{?\\d*[+-]\\}?)?(?![A-Za-z])`, 'g');
+const UNIT = /(\d\s*(?:\\[,;: ]|~)\s*)(?:[kmcµn]?(?:m|g|s|J|N|W|V|A|Pa|L|l|K|mol|eV|Hz)|°C|kcal|cal|h|min)(?![A-Za-z_])(?:\s*\/\s*(?:[kmc]?(?:m|g|s|L|l|K)|mol)(?![A-Za-z_])(?:\^\{?-?\d\}?)?)?/g;
+export function unkeyedSymbols(tex) {
+  let s = eachCommand(String(tex), 'k', 2, () => ' \u0001 ');
+  for (const c of ['ce', 'pu', 'unit', 'text', 'textbf', 'textit', 'textrm', 'mathrm', 'operatorname', 'begin', 'end', 'tag', 'color']) {
+    // (a word as a subscript stays one: F_\text{press} is another symbol than F; E_{\text{pot}} too)
+    s = eachCommand(s.replace(new RegExp(`_\\s*\\{?\\s*\\\\${c}\\{([^{}]*)\\}\\s*\\}?`, 'g'), (_, w) => `_{${w}}`), c, 1, () => ' ');
+  }
+  s = s.replace(/\\(?:mathbf|mathit|mathcal|mathbb|boldsymbol|bm|vec|hat|bar|tilde|dot|ddot|overline|underline)(?![a-zA-Z])\s*(?:\{([^{}]*)\})?/g, ' $1 ')
+    .replace(SPECIES, (all, f, charge) => (charge || /[a-z]/.test(f) || /^[HNO]_\{?2\}?$/.test(f) || (/_/.test(f) && /[A-Z].*[A-Z]/.test(f)) ? ' ' : all))
+    .replace(UNIT, '$1 ').replace(/\\delta\s*\^\s*\{?[+-]\}?/g, ' ')
+    .replace(/(?<![A-Za-z\\])e\s*\^\s*(?!\{?\d\}?(?![\d.]))/g, ' ^')
+    .replace(/\{\s*d\s*\}(?=\s*\{\s*d)/g, ' ').replace(/(?<![A-Za-z\\])d(?=[a-zA-Z](?![A-Za-z])|\s*\u0001|\s*\\(?:vec|theta|phi|tau|lambda|omega)(?![A-Za-z]))/g, ' ');
+  const out = new Set();
+  const re = new RegExp(`(\\\\Delta\\s*)?(\\\\(?:${GREEK})(?![A-Za-z])|(?<!\\\\[A-Za-z]*)[A-Za-z])|\\\\[A-Za-z]+|_`, 'g');
+  for (let m; (m = re.exec(s));) {
+    if (m[0] === '_' || !m[2]) { if (m[0] === '_') re.lastIndex = subEnd(s, m.index); continue; }   // (a subscript on something else, \sum_{i=1})
+    let sub = '';
+    const u = /^\s*_/.exec(s.slice(re.lastIndex));
+    if (u) { const from = re.lastIndex, end = subEnd(s, from + u[0].length - 1); sub = s.slice(from + u[0].length, end).replace(/[{}\s]/g, ''); re.lastIndex = end; }
+    out.add((m[1] ? '\\Delta ' : '') + m[2] + (sub ? (sub.length > 1 ? `_{${sub}}` : `_${sub}`) : ''));
+  }
+  return [...out];
+}
+// where the subscript that starts with the _ at s[i] ends
+function subEnd(s, i) {
+  let j = i + 1; while (/\s/.test(s[j] || '')) j++;
+  if (s[j] === '{') { const e = groupEnd(s, j); return e < 0 ? s.length : e + 1; }
+  return j + (s[j] === '\\' ? /^\\[a-zA-Z]*/.exec(s.slice(j))[0].length : 1);
+}
+// The formulas of a text that leave the reader a symbol with nothing to hover: [{ tex, symbols }].
+// A formula with a key on some symbols and not on others counts from one bare symbol; one with no key
+// at all from two (a lone r, r^2 or x in a sentence is said by the words around it). In a line of text, a
+// symbol keyed elsewhere in the same message counts as keyed: the coloured one is in sight.
+export function unkeyedFormulas(src) {
+  const spans = mathSpans(src), seen = new Set(), out = [];
+  const keyed = new Set(spans.flatMap(m => keyedParts(m.tex)).flatMap(p => { const all = unkeyedSymbols(p.tex); return all.length === 1 ? all : []; }));
+  for (const { tex, display } of spans) {
+    const symbols = unkeyedSymbols(tex).filter(x => display || !keyed.has(x));
+    if (symbols.length < (/\\k\{/.test(tex) ? 1 : 2) || seen.has(tex)) continue;
+    seen.add(tex); out.push({ tex, symbols });
+  }
+  return out;
 }
 // The embeds of one component in a text: [{ ref, caption, image, alone }] (image: written with the !;
 // alone: on a line of its own), and { broken: the line } for one whose brackets don't pair up or that holds a space.

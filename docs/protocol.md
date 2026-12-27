@@ -241,6 +241,7 @@ yours:
 | `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
 | `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
 | `visual …:` | a prepared visual shown for the first time under a question, busy as embedded, or a part of it named by a shorthand | the same in a drawing of your own (`drawing:` reminds you to look at it) |
+| `key:` · `no key:` | one key on two different symbols; symbols in a formula that show nothing on hover | whether the text says what each symbol is |
 | `term pages:` · `wiki:` | terms this message taught, to write up now; a skill whose pages are 8 lessons behind | |
 | `thread b: nothing …` | a thread with nothing for the learner to answer | |
 | `warning:` on a choice | the keyed option is the longest, or its letter keeps coming back | an option that stands out by being the most careful |

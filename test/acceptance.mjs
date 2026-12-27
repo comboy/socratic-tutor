@@ -11704,9 +11704,17 @@ async function main() {
     assert(r.status === 0 && /key: \\k\{coul\} is on two different symbols, B and E_\{\\text\{pot\}\}/.test(r.stdout), 'the clash: ' + r.stdout);
     // the same symbol in two states, with a unit, as a word, or as what it equals: no clash; keyed: not plain
     r = chemPost('$$\\k{e}{E_{\\text{pot}}} = \\k{e}{\\vec{E}_1} + \\k{e}{E\\,\\text{J}} + \\k{e}{\\text{energy}} + \\k{e}{\\tfrac12 m v^2}$$ and $\\k{a}{\\ce{HCl}}$, $\\k{a}{\\ce{H3O+}}$.');
-    assert(r.status === 0 && !/^\s*(key|plain equation):/m.test(r.stdout), 'false alarm: ' + r.stdout);
-    r = chemPost('$$F = m a$$'); assert(/plain equation: F = m a has no symbol with a colour/.test(r.stdout), 'plain: ' + r.stdout);
-    r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ and $x = y$.'); assert(!/plain equation/.test(r.stdout), 'a reaction or an inline one: ' + r.stdout);
+    assert(r.status === 0 && !/^\s*(key|no key):/m.test(r.stdout), 'false alarm: ' + r.stdout);
+    r = chemPost('$$F = m a$$'); assert(/no key: F = m a \(F, m, a\): the learner hovers/.test(r.stdout), 'plain: ' + r.stdout);
+    // one keyed of several, and formulas in a line of text (#300): the bare symbols are named
+    r = chemPost('So $p = h/\\lambda \\propto 1/\\k{rad}{r}$, then $p^2/2m$ and $k_e Z e^2$.');
+    assert(/no key: p = h\/\\lambda \\propto 1\/\\k\{rad\}\{r\} \(p, h, \\lambda\); p\^2\/2m \(p, m\); k_e Z e\^2 \(k_e, Z, e\): /.test(r.stdout), 'partly keyed, inline: ' + r.stdout);
+    // nothing to look up: units, words, species, numbers, one symbol in passing, a symbol keyed in the same message
+    r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ $H_2O$, $\\text{Na}^+$, $Na^+ + Cl^-$, $\\delta^+$, $5\\,kg$, $10^{-7}\\text{ mol/L}$, $r^2$, $2\\pi r$, $x$; $\\k{e}{E} = \\k{m}{m}\\,\\k{c}{c}^2$ and so $E/m$, $\\frac{d\\k{e}{E}}{d\\k{m}{m}}$.');
+    assert(r.status === 0 && !/no key/.test(r.stdout), 'false alarm: ' + r.stdout + r.stderr);
+    // a correction is told what is still bare in it
+    const id = /posted message (\S+)/.exec(r.stdout)[1], c = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--corrects', id, '--note', 'x'], { env: ENV, input: '$\\k{e}{E} = m c^2$', encoding: 'utf8' });
+    assert(c.status === 0 && /no key: \\k\{e\}\{E\} = m c\^2 \(m, c\)/.test(c.stdout), 'a correction: ' + c.stdout + c.stderr);
   });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
     const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',
