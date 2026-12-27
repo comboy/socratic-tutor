@@ -5,9 +5,11 @@
 //  - Change the app: remarks about the interface or the process, appended to feedback.md for the
 //    builder job (POST /api/feedback). "Tell the tutor now" also sends it to the tutor as META
 //    (POST /api/send kind "meta", which adds the feedback.md item itself). Below: what's still open.
-// Drafts live in localStorage, so a reload, a redraw or a wrong click never loses text.
+// Drafts live in localStorage, so a reload, a redraw or a wrong click never loses text, and follow the
+// learner to their other machines (drafts.js).
 import { h, store, MOD, isSendKey } from './util.js';
 import { app, learner, postJSON, send } from './app.js';
+import { followBox, joined } from './drafts.js';
 import { rich } from './rich.js';
 import { t, ts, CHILD } from './i18n.js';
 
@@ -56,6 +58,10 @@ export async function instructionsTab(body) {
   };
   save.addEventListener('click', doSave);
   onSaveKey(ta, doSave);
+  ta.before(followBox('draft:instructions', { el: () => ta,
+    // (null: saved, or taken back, on another machine: what is saved now)
+    show: async v => { if (!v) { app.learner = null; try { saved = (await learner()).instructions || ''; } catch {} } ta.value = store.get('draft:instructions', null) ?? saved; sync(); },
+    use: v => { ta.value = joined(ta.value, v.text); ta.dispatchEvent(new Event('input')); } }));
   sync();
   ta.focus();
 }
@@ -104,6 +110,7 @@ export function appTab(body) {
       h('span', { class: 'spacer' }), h('span', { class: 'muted small' }, h('kbd', { text: MOD + '↵' }), ' ' + t('saves'))),
     note,
     openList));
+  ta.before(followBox('draft:feedback', { el: () => ta, show: v => { ta.value = v?.text || ''; }, use: v => { ta.value = joined(ta.value, v.text); ta.dispatchEvent(new Event('input')); } }));
   fillOpen(openList);
   ta.focus();
 }

@@ -27,6 +27,7 @@ import * as questions from './questions.js';
 import * as waiting from './waiting.js';
 import { shortcutFor } from './keys.js';
 import { bigBack } from '../viz/big.js';
+import { startDrafts, draftsChanged, pull as pullDrafts } from './drafts.js';
 import { backOver, without } from './back.js';
 
 export const app = {
@@ -243,6 +244,7 @@ async function onEvent(m) {
   else if (m.type === 'jobs') onJobs();
   else if (m.type === 'joblog') onJobLog(m);
   else if (m.type === 'needs') loadWaiting();
+  else if (m.type === 'drafts') draftsChanged(m.seq);
   else if (m.type === 'update') loadUpdate();
   else if (m.type === 'reload-ui') uiChanged(m.file);
   else if (m.type === 'down') { stale = true; app.status = { offline: true }; renderStatus(); VIEWS[app.view]?.onStatus?.(); }
@@ -252,6 +254,7 @@ async function onEvent(m) {
   else if (m.type === 'up') {
     const gap = stale; stale = false;
     loadWaiting(); loadUpdate();
+    if (!document.hidden) pullDrafts();   // (hidden: when it is looked at)
     if (gap) { onEvent({ type: 'topics' }).catch(() => {}); onEvent({ type: 'learner' }); }
     if (!app.topic) return;
     const t = await getJSON('/api/topic/' + app.topic.slug).catch(() => null);
@@ -746,6 +749,7 @@ async function boot() {
   }
   else { setDock(store.get('dockOpen', true)); setLeft(store.get('leftOpen', true)); }
   initResizers();
+  const draftsIn = startDrafts();   // what was written on another machine: in its box before the box is drawn
   app.topics = await getJSON('/api/topics');
   app.status = await getJSON('/api/status');
   // the components (the body): their tabs, words and markup, before anything is drawn (one that
@@ -754,6 +758,7 @@ async function boot() {
   renderStatus();
   if (!/[?&]static\b/.test(location.search) && !RO) connect();   // ?static: no live updates (headless screenshots); a read-only copy has none
 
+  await draftsIn;
   savedPlace();
   await route();
   renderDock();
@@ -767,7 +772,7 @@ async function boot() {
 // ---------------------------------------------------------------- UI code changed
 // Reload into the new code only when it can't disturb the learner: the tab is hidden, or nothing
 // was touched for a while. Otherwise show a Reload button and keep checking. Drafts are in
-// localStorage already; the scroll position survives the reload.
+// localStorage already (and on the server: drafts.js); the scroll position survives the reload.
 let lastInput = Date.now(), reloadPending = false;
 for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
 const IDLE_MS = 90e3;

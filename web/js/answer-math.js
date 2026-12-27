@@ -92,6 +92,7 @@ registerAnswerForm('math', {
       h('button', { type: 'button', class: 'btn am-key', title: name, 'aria-label': name, html: renderMath(tex, false), onmousedown: ev => ev.preventDefault(), onclick: () => insert(ta, plain, latex) }))));
     draw();
     if (!parser) load().then(() => { if (!ta.isConnected) return; draw(); if (ta.value.trim()) redraw(); });
-    return { sync(v) { if (document.activeElement !== ta || !v) { ta.value = v || ''; draw(); } } };
+    // (called only for a change made elsewhere: taken back in the box, or brought in from another machine, drafts.js, which waits for the typing to pause)
+    return { sync(v) { if (ta.value !== (v || '')) { ta.value = v || ''; draw(); } } };
   },
 });

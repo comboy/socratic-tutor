@@ -11,7 +11,8 @@
 // system (2026-12-03: decisions "in the GUI", "NOT a ticket system"); questions asked by the tutor
 // in the lesson waited for days and put app talk into lessons. So the away button carries a count
 // (app.js), clicking it brings them here while something is waiting, and each entry is a click.
-import { h, $, fmtDate, isSendKey } from './util.js';
+import { h, $, fmtDate, isSendKey, store } from './util.js';
+import { followBox, joined } from './drafts.js';
 import { t, ts } from './i18n.js';
 import { icon } from './icons.js';
 import { app, go, postJSON, setWaiting, loadWaiting } from './app.js';
@@ -20,7 +21,9 @@ import { toggleAway } from './away.js';
 
 export const routeAlways = true;
 let root = null, note = '';
-const drafts = new Map();   // decision n -> the line typed for it (kept across redraws: an agent may add one meanwhile)
+// decision n -> the line typed for it: kept across redraws (an agent may add one meanwhile), a reload and machines (drafts.js)
+const wid = n => 'draft:wait:' + n;
+const drafts = { get: n => store.get(wid(n), ''), set: (n, v) => { if (v || drafts.get(n)) store.set(wid(n), v); }, delete: n => store.del(wid(n)) };
 
 export function render(center) {
   root = h('div', { class: 'view-body' });
@@ -39,7 +42,6 @@ function draw() {
   if (!root?.isConnected) return;
   // keep what is being typed, and where: a redraw must not take the line or the caret away
   const act = document.activeElement, focusN = act?.closest?.('.wt-ask')?.dataset.n, caret = act?.selectionStart;
-  for (const i of root.querySelectorAll('.wt-line')) drafts.set(i.closest('.wt-ask').dataset.n, i.value);
   const { asks, needs } = app.waiting;
   const now = asks.open.filter(q => !q.later), later = asks.open.filter(q => q.later);
   const page = h('div', { class: 'wt-page' },
@@ -110,6 +112,8 @@ function askRow(q) {
     rich(q.text, 'wt-text', { terms: false }),
     h('div', { class: 'wt-meta', text: `${from(q.by)} · ${fmtDate(q.date)}${q.later ? t(' · put off until {date}', { date: fmtDate(q.later) }) : ''}` }),
     about,
+    followBox(wid(key), { el: () => line, show: v => { line.value = v?.text || ''; if (line.isConnected) grow(line); send.disabled = !line.value.trim(); },
+      use: v => { line.value = joined(line.value, v.text); line.dispatchEvent(new Event('input')); } }),
     h('div', { class: 'wt-say' }, line, send),
     h('div', { class: 'wt-acts' + (q.options?.length ? ' wt-picks' : '') },
       ...choices,

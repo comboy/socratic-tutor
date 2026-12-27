@@ -4,6 +4,7 @@
 import { h, $, store, MOD, isSendKey } from './util.js';
 import { icon, tutorMark } from './icons.js';
 import { app, refreshTopics, fetchT } from './app.js';
+import { followBox, joined } from './drafts.js';
 import { t, ts, LANG, LANGUAGES, CHILD, SETUP } from './i18n.js';
 
 const EXAMPLES = ['How the immune system tells friend from foe', 'Linear algebra, enough for machine learning papers',
@@ -70,6 +71,9 @@ export function renderNewTopic(center, goal0 = '') {
       h('div', { class: 'group-b' }, first ? h('p', { class: 'nt-intro', text: CHILD ? t('Here you can find out how anything works. Write what you are curious about, and the tutor will explain it and talk it through with you.') : t('A tutor that teaches you anything, up to research level: it explains, checks your understanding, and keeps a map of what you know. Everything stays in files on this computer.') }) : null,
         form, status)),
     h('div', { class: 'group nt-card' }, h('div', { class: 'group-h' }, icon('bulb'), t('What happens next')), h('div', { class: 'group-b' }, steps))))));
+  // (what was typed here on another machine: drafts.js)
+  form.prepend(followBox('draft:newtopic', { el: () => goal, show: v => { goal.value = v?.goal || ''; why.value = v?.why || ''; know.value = v?.know || ''; },
+    use: v => { goal.value = joined(goal.value, v.goal); why.value = joined(why.value, v.why); know.value = joined(know.value, v.know); save(); } }));
   requestAnimationFrame(() => goal.focus());
 }
 

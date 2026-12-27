@@ -13,6 +13,7 @@ const U = require('./update');
 const F = require('./uploads');
 const Tu = require('./tutors');
 const Ag = require('./agent');
+const D = require('./drafts');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -402,6 +403,9 @@ const routes = {
     if (b.stay === true && e.kind === 'answer' && e.track) e.stay = true;
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
+    // its draft goes, on every machine (app/drafts.js); a failure there is not the message's
+    try { if (D.sent({ topic: b.topic, text, from: b.draft, answered: e.kind === 'answer' ? e.replyTo : null })) broadcast({ type: 'drafts' }); }
+    catch (err) { log(`send ${b.topic} ${saved.id}: its draft was not cleared: ${err.message}`); }
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
     // message is queued, so the tutor's `wait` already says so
     let graded = null;
@@ -420,6 +424,14 @@ const routes = {
       catch (err) { console.error('feedback.md:', err.message); }
     }
     return saved;
+  },
+  // What is written and not sent, for the learner's other machines (app/drafts.js). Every open page
+  // is told something changed, not what: it asks when it is looked at (web/js/drafts.js).
+  'GET /api/drafts': (_req, url) => D.list(Number(url.searchParams.get('since')) || 0),
+  'POST /api/drafts': async (req) => {
+    const { changed, ...r } = D.save(await readBody(req));
+    if (changed) broadcast({ type: 'drafts', seq: r.seq });
+    return r;
   },
   // Feedback box (UI / process): appended to <data>/feedback.md for the builder job; not journaled,
   // not queued for the tutor. (With "Tell the tutor now" ticked the UI sends kind "meta" above instead: both.)

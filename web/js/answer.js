@@ -29,11 +29,13 @@ export function registerAnswerForm(type, form) { forms.set(type, form); }
 // the question's form, when there is one here that can draw it (else the text box alone answers it)
 export const answerForm = q => { const f = q && formOf(q.text); return f && forms.has(f.type) ? { ...f, F: forms.get(f.type) } : null; };
 
-// ---- what is made and not sent, per topic, in localStorage as the text drafts are
+// ---- what is made and not sent, per topic, in localStorage as the text drafts are (and with them on the server: drafts.js)
 let slug = null, drafts = {};
 const keyOf = s => `forms:${s}`;
 export function loadForms(s) { if (s !== slug) { slug = s || null; drafts = slug ? store.get(keyOf(slug), {}) || {} : {}; } }
-function save() { if (!slug) return; if (Object.keys(drafts).length) store.set(keyOf(slug), drafts); else try { localStorage.removeItem('learn:' + keyOf(slug)); } catch {} }
+function save() { if (!slug) return; if (Object.keys(drafts).length) store.set(keyOf(slug), drafts); else store.del(keyOf(slug)); }
+// (brought in from another machine: read again)
+export function reloadForms() { const s = slug; slug = null; loadForms(s); }
 export const formDrafts = () => Object.keys(drafts);
 export function dropForm(qid) { if (!(qid in drafts)) return; delete drafts[qid]; save(); }
 const aboutOf = q => answerForm(q)?.F.about?.(q) ?? undefined;

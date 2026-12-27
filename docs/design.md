@@ -40,8 +40,12 @@ a minimalist "modern web" page.
   leave it (`learn.js` `tutorButton`, the way to make such a button). Not where the press already
   is the decision: the welcome-back and phone bars over the box, a popover about the very thing
   (two threads, the away run). Unmarked: what only puts words in the box (Explain this, Ask about
-  this, Answer this: nothing goes until they send), and the box's own quick buttons (everything
-  in the box goes to the tutor; seven sparks there would be noise).
+  this, Answer this: nothing goes until they send). The box's own quick buttons (Just tell me,
+  Example, Skip…) share one mark: a violet frame around them headed by a spark and "Asks the
+  tutor" (the spark alone when narrow). They were unmarked at first, as "everything in the box goes to the tutor",
+  and the learner read that as the mark missing (#302): these send at once, while the text beside
+  them waits for Send. One frame and not seven sparks, which would be noise; Two threads and Find
+  term, which send nothing by a press, stand outside it.
 - **Colour carries information,** consistently: the mastery scale is red → amber → green → teal
   (`--lv0..5`), answer is blue, ask is violet, verdicts are green/amber/red, map regions are tinted
   (`--r0..5`), highlight keys cycle `--k0..5`. Decorative colour would dilute that meaning, and
@@ -83,6 +87,11 @@ a minimalist "modern web" page.
   instead of scrolling to it; threads opening or closing redraw in place and keep the focus.
   Only the learner's own acts (sending, a tab, a pick) move things. A new live update that
   touches the input or the scroll position has to pass this test.
+  The same holds between machines (#304, "I often switch machines … sometimes it takes me some time
+  to type it all in"): a draft from another machine fills a box that isn't being typed in, and never
+  takes the place of other words. When there are two texts for one box, the other one is a single
+  line over it with "Put it in the box" (`drafts.js` `keptRows`), as is what a phone's own thread
+  holds: offered, not moved, since its writer may be in the middle of it.
 - **One question at a time.** Review questions the tutor prepares ahead (`post --queue`) are
   held by the app and revealed one by one, each right after the answer to the one before
   (`journal.js`, `queueState`). The queue exists so the next question needs no wait, not to give
