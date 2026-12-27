@@ -261,18 +261,24 @@ function cli(argv, { flags, topicOf }) {
 // like a miss after 5% of the replies under 300 words and 18% of those of 300 to 600 (some of that is that
 // harder questions get longer replies).
 // So: over LONG.any words, or over LONG.unread when the message it answers says the last reply hasn't
-// been taken in: 66 of 1442 lesson messages (14 of 33 in that course, 1 of 328 in another). -> { words, said: the learner's message id or null, prev: words of the reply before } or null
+// been taken in: 65 of 1442 lesson messages (14 of 33 in that course, 1 of 328 in another). -> { words, said: the learner's message id or null, prev: words of the reply before } or null
 const LONG = { any: 500, unread: 300 };
 // (that the last reply itself is still being worked through, or explained in vain; not "I don't understand
-// why X", which asks for an explanation and may need a long one: that alone would have been one post in ten)
+// why X", which asks for an explanation and may need a long one: that alone would have been one post in ten.
+// It shapes the reply through `wait`, so a missed one costs less than a false one: the words must be about the
+// learner reading, "I" or a clause of their own ("ok still processing"), since lessons are full of
+// enzymes that did not digest, photons not absorbed and "too much at once" (review, 2026-12-28))
+const SELF = String.raw`(?:^|[.,;:!?()\n–—-]\s*|\b(?:i|i['’]?m|am|im|ok|okay|but|and|so|sorry|yeah|hmm|well)\s+)`;
+const NOT = String.raw`(?:n['’]?t| not)`;
 const UNREAD = new RegExp([
-  String.raw`\bstill (?:\w+ ){0,2}(?:reading|re-?reading|processing|digesting|absorbing|catching up)\b`,
-  String.raw`\b(?:have(?:n['’]?t| not)|did(?:n['’]?t| not)) (?:yet |really |fully |even )*(?:read|digest(?:ed)?|process(?:ed)?|absorb(?:ed)?|understood|finish(?:ed)? reading)\b`,
-  String.raw`\bneed (?:some |more |a bit |a little )*time to (?:read|digest|process|absorb)\b`,
-  String.raw`\bstill (?:not|do(?:n['’]?t| not)|can(?:['’]?t|not)) (?:\w+ )?(?:get(?:ting)?|grasp(?:ing)?|understand(?:ing)?|follow(?:ing)?)\b`,
-  String.raw`\b(?:did(?:n['’]?t| not)|not) land\b`,
-  String.raw`\btoo (?:much|many) (?:\w+ )?(?:at once|to read|text|words|info\w*)\b`, String.raw`\b(?:reply|replies|answers?|messages?|text) (?:is|are|was|were|got) (?:\w+ ){0,2}too long\b`,
-  String.raw`\b(?:shorter|briefer) (?:replies|reply|answers?|messages?)\b`, String.raw`\bwall of text\b`, String.raw`\boverwhelm(?:ed|ing)\b`,
+  SELF + String.raw`(?:just )?still (?:(?:just|slowly) )?(?:reading|re-?reading|processing|digesting|absorbing|catching up)\b(?! (?:about|an?)\b)`,
+  String.raw`\bi (?:still )?have${NOT} (?:yet |really |fully |even |quite )*(?:read|digested|processed|absorbed|finished reading)(?=\s*(?:$|[.,;:!?()\n]|(?:it|this|that|all|everything|yet|your)\b))`,
+  String.raw`\bi have${NOT} (?:yet (?:really |fully |quite )?understood|(?:really |fully |quite )?understood (?:it |this |that )?yet)\b`,
+  String.raw`\bi(?:['’]?ll)? need (?:some |more |a bit |a little |of )*time to (?:read|digest|process|absorb) (?:it|this|that|all|everything|your)\b`,
+  SELF + String.raw`(?:i )?still (?:not|do${NOT}|can(?:['’]?t|not)) (?:really |quite |fully )?(?:get(?:ting)?|grasp(?:ing)?|understand(?:ing)?|follow(?:ing)?)\b`,
+  String.raw`\b(?:this|that|last|previous|your) (?:one |reply |answer |explanation |part )?(?:(?:still|just|really) )?did${NOT} (?:really |quite )?land\b(?! (?:on|in|at)\b)`,
+  String.raw`\btoo (?:much|many) (?:text|words|to read)\b`, String.raw`\b(?:your|the last|that|this) (?:reply|answer|message) (?:is|was|got) (?:\w+ ){0,2}too long\b`,
+  String.raw`\b(?:shorter|briefer) (?:replies|reply|answers)\b`, String.raw`\bwall of text\b`, String.raw`\bi['’]?m (?:\w+ )?overwhelmed\b`,
 ].join('|'), 'i');
 function longNudge(msg, { J = [] } = {}) {
   if (!msg || msg.queue || msg.meta) return null;
