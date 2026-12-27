@@ -159,29 +159,46 @@ export function keyClashes(src) {
 // The letters of a formula that stand for a quantity and wear no key: ['p', 'k_e', '\\lambda'], each as
 // written with its subscript. Left out, since there is nothing to look up on hover: what is keyed,
 // words and units (\text, \mathrm, "5\,kg"), chemistry (\ce, H_2O, Na^+, \delta^+), \pi, Euler's e in a
-// power, a differential's d, indices in a subscript, operators and numbers.
+// power, a differential's d, indices in a subscript, operators and numbers. (What it can't tell and passes
+// over: Mg, Al, Pb as a product of two quantities, read as the element.)
 const GREEK = 'alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|rho|sigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Theta|Lambda|Xi|Phi|Psi|Omega|hbar|ell';
 const EL = '(?:H|He|Li|Be|B|C|N|O|F|Ne|Na|Mg|Al|Si|P|S|Cl|Ar|K|Ca|Cr|Mn|Fe|Co|Ni|Cu|Zn|Br|Ag|I|Ba|Au|Hg|Pb)';
 const SPECIES = new RegExp(`(?<![A-Za-z\\\\_])((?:${EL}(?:_\\{?\\d+\\}?)?)+)(\\^\\{?\\d*[+-]\\}?)?(?![A-Za-z])`, 'g');
-const UNIT = /(\d\s*(?:\\[,;: ]|~)\s*)(?:[kmcµn]?(?:m|g|s|J|N|W|V|A|Pa|L|l|K|mol|eV|Hz)|°C|kcal|cal|h|min)(?![A-Za-z_])(?:\s*\/\s*(?:[kmc]?(?:m|g|s|L|l|K)|mol)(?![A-Za-z_])(?:\^\{?-?\d\}?)?)?/g;
+const U1 = String.raw`(?:(?:(?:\\mu\s*|[pnµcdhkMGT])?(?:mol|Pa|eV|Hz|bar|m|g|s|J|N|W|V|A|L|l|K|T|C|F|\\Omega))|da|°C|kcal|cal|min|h|dB|u)(?![A-Za-z_])(?:\s*\^\s*(?:\{\s*-?\d+\s*\}|\d))?`;
+const UNIT = new RegExp(String.raw`(\d\s*(?:\\[,;: ]|~)\s*)${U1}(?:\s*(?:\/|\\cdot|\\[,;])\s*${U1})*`, 'g');
+const WORD = '(?:text(?:bf|it|rm|sf|tt|normal)?|math(?:rm|sf|tt)|mbox|operatorname\\*?)';
+// a word in a subscript is part of the symbol's name: F_\text{press}, E_{\text{pot}}, F_{\text{net},x}
+function plainSubs(s) {
+  let out = '', i = 0;
+  for (let m, re = /_\s*(?=\{|\\)/g; (m = re.exec(s));) {
+    let at = m.index + m[0].length, end = subEnd(s, m.index);
+    const w = new RegExp(`^\\\\${WORD}\\s*(?=\\{)`).exec(s.slice(at)); if (w) { const e = groupEnd(s, at + w[0].length); if (e > 0) end = e + 1; }
+    out += s.slice(i, m.index) + `_{${s.slice(at, end).replace(new RegExp(`\\\\${WORD}\\s*\\{([^{}]*)\\}`, 'g'), '$1').replace(/^\{([\s\S]*)\}$/, '$1')}}`;
+    i = re.lastIndex = end;
+  }
+  return out + s.slice(i);
+}
 export function unkeyedSymbols(tex) {
   let s = eachCommand(String(tex), 'k', 2, () => ' \u0001 ');
-  for (const c of ['ce', 'pu', 'unit', 'text', 'textbf', 'textit', 'textrm', 'mathrm', 'operatorname', 'begin', 'end', 'tag', 'color']) {
-    // (a word as a subscript stays one: F_\text{press} is another symbol than F; E_{\text{pot}} too)
-    s = eachCommand(s.replace(new RegExp(`_\\s*\\{?\\s*\\\\${c}\\{([^{}]*)\\}\\s*\\}?`, 'g'), (_, w) => `_{${w}}`), c, 1, () => ' ');
-  }
+  // what lays a formula out: line ends with their gap (\\[6pt]), an array's columns, colours, spaces
+  s = s.replace(/\\\\\s*(?:\[\s*-?[\d.]+\s*[a-z]+\s*\])?/g, ' ').replace(/\\begin\{(?:array|subarray|alignedat|alignat\*?)\}\s*(?:\[\w\]\s*)?\{[^{}]*\}/g, ' ')
+    .replace(/\\(?:textcolor|colorbox|color|hspace\*?|class|htmlClass)\s*\{[^{}]*\}/g, ' ').replace(/\\[mh]?(?:kern|skip)\s*-?[\d.]+\s*[a-z]{2}/g, ' ');
+  s = plainSubs(s).replace(/\\operatorname\*/g, '\\operatorname');
+  for (const c of ['ce', 'pu', 'unit', 'text', 'textbf', 'textit', 'textrm', 'textsf', 'texttt', 'textnormal', 'mbox', 'mathrm', 'mathsf', 'mathtt', 'operatorname', 'begin', 'end', 'tag']) s = eachCommand(s, c, 1, () => ' ');
+  const calculus = /\\i*o?int|\\frac\s*\{\s*d[^{}]*\}\s*\{\s*d|(?<![A-Za-z\\])d\s*\S+\s*\/\s*d/.test(s);
   s = s.replace(/\\(?:mathbf|mathit|mathcal|mathbb|boldsymbol|bm|vec|hat|bar|tilde|dot|ddot|overline|underline)(?![a-zA-Z])\s*(?:\{([^{}]*)\})?/g, ' $1 ')
-    .replace(SPECIES, (all, f, charge) => (charge || /[a-z]/.test(f) || /^[HNO]_\{?2\}?$/.test(f) || (/_/.test(f) && /[A-Z].*[A-Z]/.test(f)) ? ' ' : all))
+    .replace(SPECIES, (all, f, charge) => (!/_\{?1\}?(?!\d)/.test(f) && (charge || /[a-z]/.test(f) || /^[HNO]_\{?2\}?$/.test(f) || (/_/.test(f) && /[A-Z].*[A-Z]/.test(f))) ? ' ' : all))
     .replace(UNIT, '$1 ').replace(/\\delta\s*\^\s*\{?[+-]\}?/g, ' ')
-    .replace(/(?<![A-Za-z\\])e\s*\^\s*(?!\{?\d\}?(?![\d.]))/g, ' ^')
-    .replace(/\{\s*d\s*\}(?=\s*\{\s*d)/g, ' ').replace(/(?<![A-Za-z\\])d(?=[a-zA-Z](?![A-Za-z])|\s*\u0001|\s*\\(?:vec|theta|phi|tau|lambda|omega)(?![A-Za-z]))/g, ' ');
+    .replace(/(?<![A-Za-z\\])e\s*\^\s*(?!\{?\d\}?(?![\d.]))/g, ' ^');
+  // (d is a distance or a diameter, unless the formula integrates or differentiates)
+  if (calculus) s = s.replace(/\{\s*d\s*\}(?=\s*\{\s*d)/g, ' ').replace(/(?<![A-Za-z\\])d(?=[a-zA-Z](?![A-Za-z])|\s*\u0001|\s*\\(?:vec|theta|phi|tau|lambda|omega)(?![A-Za-z]))/g, ' ');
   const out = new Set();
   const re = new RegExp(`(\\\\Delta\\s*)?(\\\\(?:${GREEK})(?![A-Za-z])|(?<!\\\\[A-Za-z]*)[A-Za-z])|\\\\[A-Za-z]+|_`, 'g');
   for (let m; (m = re.exec(s));) {
     if (m[0] === '_' || !m[2]) { if (m[0] === '_') re.lastIndex = subEnd(s, m.index); continue; }   // (a subscript on something else, \sum_{i=1})
     let sub = '';
     const u = /^\s*_/.exec(s.slice(re.lastIndex));
-    if (u) { const from = re.lastIndex, end = subEnd(s, from + u[0].length - 1); sub = s.slice(from + u[0].length, end).replace(/[{}\s]/g, ''); re.lastIndex = end; }
+    if (u) { const from = re.lastIndex, end = subEnd(s, from + u[0].length - 1); sub = s.slice(from + u[0].length, end).replace(/[{}\s\u0001]/g, ''); re.lastIndex = end; }
     out.add((m[1] ? '\\Delta ' : '') + m[2] + (sub ? (sub.length > 1 ? `_{${sub}}` : `_${sub}`) : ''));
   }
   return [...out];
