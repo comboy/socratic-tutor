@@ -534,14 +534,18 @@ nobody will look for it, and one that lags gets shown things asked again.
   explanation". So closing a branch means finishing the question that is open on it properly, and
   only then moving on. Not opening the next level and cutting short the current one are different
   things.
-- **A burst of side questions that all lean on one untaught layer is a route signal.** A learner
-  asked five questions in one message about how one everyday thing works; each got a short,
-  honest answer in place, and together they brought in four new named concepts, all resting on a
-  layer of the subject never taught. The reply came back as "I don't understand it properly".
-  Short answers weren't the problem; the missing layer was, delivered piecemeal as five
-  hover-level facts. What settled it: answering each objection in a line, naming the layer they
-  all need, and making it the next chapter. In a broad topic, rounds (`docs/protocol.md`,
-  "Rounds") make the choice of breadth before depth visible to them.
+- **A burst of side questions that all lean on one untaught layer is a route signal**, and so is "I
+  don't even understand X" about something the question took for granted. Short, honest answers in
+  place don't help: five of them once brought in four new concepts, all resting on a layer never
+  taught, and came back as "I don't understand it properly". What settled it: a line per objection,
+  the missing layer named, and that layer made the next chapter. Then check *that layer*, with one
+  small question, before anything is built on it. In another course the tutor went back and taught the
+  layer well, but asked a question two steps above it and answered the follow-ups for four replies,
+  each adding a layer. The learner produced nothing in between, the replies gave the open
+  question's answer away, and they began to wonder whether the subject was for them. When the
+  ground turns out to be missing, close the question that stood on it (`bin/learn question
+  withdraw <id>`). In a broad topic, rounds (`docs/protocol.md`, "Rounds") make the choice of
+  breadth before depth visible to them.
 - **A reply to several of their questions grows from the top down; keep what matters on top.**
   When their messages hold two to four questions each and the reply answers all, then grades,
   then teaches, then asks, replies run to 400–700 words with the new question at the bottom.
