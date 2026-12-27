@@ -224,8 +224,8 @@ on something else. `wait` says when a send of theirs showed a held reply of your
   skill that way).
 
 **What `post` checks.** It refuses what would reach the learner broken: a `msg:` or `skill:` link to
-nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a rubric in the
-text. After the message is out it prints what looks wrong in it. Apart from the glossary and page
+nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a formula or
+a coloured name the page can't draw (`{{$\vec{r}$|arm}}`: write `$\k{arm}{\vec{r}}$`), a rubric in the text. After the message is out it prints what looks wrong in it. Apart from the glossary and page
 reminders each line is rare by design, so read it: `post --corrects` puts it right before they
 answer. They were written because reading the
 advice once at the start didn't bind while writing. Each says what to do; what it can't see is

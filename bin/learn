@@ -1332,10 +1332,14 @@ function heldNote(topic, saved) {
 // each says something in a few posts in a hundred, not in most: a nudge that is always there is
 // not read. What each would have said on the real journals is in its own comment (app/check.js,
 // app/wikireview.js, app/visuals.js).
-// a formula KaTeX can't read would reach the learner as its source, in red (app/check.js mathProblems)
+// a formula KaTeX can't read would reach the learner as its source, in red (app/check.js mathProblems);
+// a coloured name the page can't pair, as its braces (brokenNames, #301)
 function refuseMath(text, f) {
   const bad = require('../app/check').mathProblems(text);
   for (const p of bad) console.error(`error: formula ${p.tex.length > 120 ? p.tex.slice(0, 119) + '…' : p.tex}: ${p.why}`);
+  const names = require('../app/check').brokenNames(text);
+  for (const p of names) console.error(`error: ${p.text.length > 120 ? p.text.slice(0, 119) + '…' : p.text}: ${p.why}; ${p.fix}`);
+  if (names.length && !f.force) die('not posted: fix the coloured name(s) above (or pass --force; an example of the markup goes in `code`).');
   if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; dollar signs that are money: write each as \\$).');
 }
 // colours in formulas (web/js/markup.js): one key on two different symbols lights them up as if they were

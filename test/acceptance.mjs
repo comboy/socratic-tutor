@@ -11716,6 +11716,20 @@ async function main() {
     const id = /posted message (\S+)/.exec(r.stdout)[1], c = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--corrects', id, '--note', 'x'], { env: ENV, input: '$\\k{e}{E} = m c^2$', encoding: 'utf8' });
     assert(c.status === 0 && /no key: \\k\{e\}\{E\} = m c\^2 \(m, c\)/.test(c.stdout), 'a correction: ' + c.stdout + c.stderr);
   });
+  await test('post: a coloured name the page cannot pair ({{$\\vec{r}$|key}}) is refused with the form that works; what is refused is what the renderer breaks on (#301)', async () => {
+    const before = journal().length;
+    const cases = [['{{$\\vec{r}$|arm}}', 1], ['{{the $\\vec{r}$ arm|arm}}', 1], ['{{$\\k{arm}{r}$|arm}}', 1], ['{{[x](term:cell)|arm}}', 1], ['{{[x](more:real | detail)|arm}}', 1], ['{{$|x|$|arm}}', 1], ['{{one\ntwo|arm}}', 1],
+      ['{{$x_1$|arm}}', 0], ['{{**bold**|arm}}', 0], ['{{`code`|arm}}', 0], ['{{the arm|arm}}', 0], ['[{{the arm|arm}}](tip:a note)', 0], ['`{{$\\vec{r}$|arm}}`', 0], ['$\\frac{{a}}{{b}}$', 0]];
+    // the page's own renderer agrees: a good one leaves no braces and no source on the screen, a refused one does (or a dead link)
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+    const drawn = JSON.parse(await page.eval(`import('/js/md.js').then(({ md }) => JSON.stringify(${JSON.stringify(cases.map(c => c[0]))}.map(s => { const d = document.createElement('div'); d.innerHTML = md('So ' + s + ' here.'); d.querySelectorAll('code, .katex').forEach(e => e.remove()); return [d.textContent, !!d.querySelector('.lk a')]; })))`));
+    const { brokenNames } = createRequire(import.meta.url)('../app/check.js');
+    cases.forEach(([s, bad], i) => { const seen = /\{\{|\}\}|\$|\]\(/.test(drawn[i][0]) || drawn[i][1]; assert(seen === !!bad, `${s} on the page: ${JSON.stringify(drawn[i])}`); assert(!!brokenNames(`So ${s} here.`).length === !!bad, `${s} in post: ${JSON.stringify(brokenNames(s))}`); });
+    let r = chemPost('The {{$\\vec{r}$|arm}} turns.');
+    assert(r.status === 1 && r.stderr.includes('error: {{$\\vec{r}$|arm}}: the learner would see its braces; the key goes inside the formula: $\\k{arm}{\\vec{r}}$') && /not posted/.test(r.stderr), 'refused: ' + r.stderr);
+    assert(journal().length === before, 'a refused message was posted');
+    r = chemPost('The $\\k{arm}{\\vec{r}}$ turns.'); assert(r.status === 0, 'the form it suggests: ' + r.stderr);
+  });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
     const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',
       '![Acetic acid, $\\ce{CH3COOH}$: {{the carboxyl group|carb}} & more](mol:C[C:1](=[O:1])[OH:1]?1=carb)', '![Water, [H2O] <b>](mol:O?3d=1&lone&delta)', '![Cis](mol:F/C=C\\F.C[N+](C)(C)C?skeletal)', '![Burning](mol:2[H][H].O=O>>2O?lone)'].join('\n\n'));
