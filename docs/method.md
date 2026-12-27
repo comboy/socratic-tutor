@@ -554,6 +554,8 @@ nobody will look for it, and one that lags gets shown things asked again.
   a heading about something else, came back as "zero understanding"; the one point that settled
   their question, given as a bullet in the third of five sections, was read the other way round.
   In one evening the replies that drew a miss were 470–520 words and the median reply about 240.
+  When they say they are still reading or still don't get it, a longer reply is the wrong way
+  (once it went 484, 720, 662 words, still with questions after each): one step, then wait. `post` says `long:`.
   What they say they don't understand ranks above what they asked first and gets a heading in
   their words. Quoting each of their questions and answering right under it (their own suggestion)
   keeps answers findable, but invites a full section per question: give the room to what they

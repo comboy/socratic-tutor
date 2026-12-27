@@ -1332,11 +1332,26 @@ function heldNote(topic, saved) {
 // each says something in a few posts in a hundred, not in most: a nudge that is always there is
 // not read. What each would have said on the real journals is in its own comment (app/check.js,
 // app/wikireview.js, app/visuals.js).
-// a formula KaTeX can't read would reach the learner as its source, in red (app/check.js mathProblems)
+// a formula KaTeX can't read would reach the learner as its source, in red (app/check.js mathProblems);
+// a coloured name the page can't pair, as its braces (brokenNames, #301)
 function refuseMath(text, f) {
   const bad = require('../app/check').mathProblems(text);
   for (const p of bad) console.error(`error: formula ${p.tex.length > 120 ? p.tex.slice(0, 119) + '…' : p.tex}: ${p.why}`);
+  const names = require('../app/check').brokenNames(text);
+  for (const p of names) console.error(`error: ${p.text.length > 120 ? p.text.slice(0, 119) + '…' : p.text}: ${p.why}; ${p.fix}`);
+  if (names.length && !f.force) die('not posted: fix the coloured name(s) above (or pass --force; an example of the markup goes in `code`).');
   if (bad.length && !f.force) die('not posted: fix the formula(s) above (or pass --force; dollar signs that are money: write each as \\$).');
+}
+// colours in formulas (web/js/markup.js): one key on two different symbols lights them up as if they were
+// one thing (the learner, #292: "mousover on B highlights Epot also"); a symbol with no key shows nothing
+// on hover. That one was said only of display equations with no key at all, and what slipped past it
+// (one symbol keyed of four, p^2/2m in a sentence) the learner had to point out (#300). Measured
+// on five topics' lesson messages as first posted: 33 of 1442, of the 75 with a formula (5 of 33 in the newest course).
+function formulaNudges(text, id) {
+  const M = require('../web/js/markup.js'), out = [], bare = M.unkeyedFormulas(text), short = s => (s.length > 80 ? s.slice(0, 79) + '…' : s).replace(/\s+/g, ' ');
+  for (const c of M.keyClashes(text)) out.push(`key: \\k{${c.key}} is on two different symbols, ${c.a} and ${c.b}: hovering one lights up the other, which reads as "these are the same". Give each its own key (a word that names one of them keeps that one's), unless they are one thing written two ways: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  if (bare.length) out.push(`no key: ${bare.slice(0, 4).map(b => `${short(b.tex)} (${b.symbols.join(', ')})`).join('; ')}${bare.length > 4 ? `; and ${bare.length - 4} more` : ''}: the learner hovers a symbol to see what it is, and the ones in brackets show nothing. \\k{key}{symbol} on each, constants too, and {{the word|key}} where the text says what it is: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  return out;
 }
 function postNudges(topic, text, msg, question) {
   const C = require('../app/check'), out = [], id = msg?.id || '<id>';
@@ -1348,15 +1363,14 @@ function postNudges(topic, text, msg, question) {
       out.push(`question box: the learner reads it on its own, above the answer box, and it points outside itself: ${ptr.map(p => `"${p.phrase}" (${p.why})`).join('; ')}.\n  The box alone: ${box.length > 400 ? box.slice(0, 399) + '…' : box}\n  Can it be answered from these words? If not, name the thing in the box (or link it: [the table](msg:<id>#table)) and put it right where it stands: \`bin/learn post --corrects ${id} --note "…"\`.`);
     }
   }
-  // colours in formulas (web/js/markup.js): one key on two different symbols lights them up as if they were
-  // one thing (the learner, #292: "mousover on B highlights Epot also"); an equation with none keyed is flat
-  const M = require('../web/js/markup.js'), clash = M.keyClashes(text), flat = M.unkeyedEquations(text);
-  for (const c of clash) out.push(`key: \\k{${c.key}} is on two different symbols, ${c.a} and ${c.b}: hovering one lights up the other, which reads as "these are the same". Give each its own key (a word that names one of them keeps that one's), unless they are one thing written two ways: \`bin/learn post --corrects ${id} --note "…"\`.`);
-  if (flat.length) out.push(`plain equation: ${flat[0].length > 80 ? flat[0].slice(0, 79) + '…' : flat[0]} has no symbol with a colour: the learner expects to hover each symbol and see what it is. \\k{key}{symbol} in it, {{the word|key}} in the text: \`bin/learn post --corrects ${id} --note "…"\`.`);
+  out.push(...formulaNudges(text, id));
   // a part of an embedded prepared visual named by a shorthand of one's own ("the X's arrow")
   if (/\]\(visual:/.test(text)) out.push(...require('../app/visuals').partNotes(topic, text, { question, id }));
   if (!msg) return out;
   const J = S.readJournal(topic);
+  // a reply far longer than what gets read, or long right after "still reading the last one" (app/signals.js longNudge)
+  const lg = require('../app/signals').longNudge(msg, { J });
+  if (lg) out.push(`long: ${lg.words} words unfolded${lg.said ? `, and ${lg.said} says the last reply${lg.prev ? ` (${lg.prev} words)` : ''} hasn't been taken in yet: another long one buries the step they are on` : ': replies over 300 words were followed by "I don\'t get it" three times as often as shorter ones'}. Keep ${lg.said ? 'the one step they are stuck on or asked about' : 'what they said they don\'t understand, and the question'}; put the rest in :::nitty (folded, not counted) or leave it for a later message: \`bin/learn post --corrects ${id} --note "shorter: the rest is folded"\`.`);
   // words this lesson keeps using that are no term: listed once, by the message that makes it three
   const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
   if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\` (\`--context\` if they need it to follow, not to learn); a word in passing, leave it.`);
@@ -1519,6 +1533,7 @@ async function postCorrection(f, key = null, formRaw = null) {
     console.log(`wiki: ${old.length === 1 ? 'one text' : old.length + ' texts'} may still say what ${id} said before: ${old.slice(0, 8).map(x => `${W.whereSaid(x)} ("${x.phrases.slice(0, 2).map(clipped).join('", "')}")`).join('; ')}${old.length > 8 ? `; and ${old.length - 8} more` : ''}. If ${old.length === 1 ? 'it repeats' : 'they repeat'} what you corrected, put ${old.length === 1 ? 'it' : 'them'} right too (in a lesson, after re-arming wait; a card is its entry in glossary.md): the learner reads the wiki long after the lesson, and nothing else points there.`);
   }
   vizReminder(text, id);
+  for (const l of formulaNudges(text, id)) console.log(l);
 }
 
 const putRightLine = ({ note: n, closed }, id) => {

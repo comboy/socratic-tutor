@@ -43,10 +43,31 @@ export function reapOrphans() {
   return n;
 }
 
+// Stop a Chrome we started, and everything it started, by their pids. Asked to end first (SIGTERM);
+// one that spins or is stuck doesn't listen (#303: 100% CPU for minutes), so after a second it is
+// killed. Its children are noted beforehand, by parent, since they lose it when it goes: never found by
+// name, so a Chrome that isn't ours is never touched.
+const processes = () => (spawnSync('ps', ['-axo', 'pid=,ppid=,command='], { encoding: 'utf8' }).stdout || '').split('\n').map(l => l.match(/^\s*(\d+)\s+(\d+)\s+(.*)$/)).filter(Boolean).map(m => ({ pid: Number(m[1]), ppid: Number(m[2]), command: m[3] }));
+async function stopChrome(proc) {
+  const gone = () => proc.exitCode != null || proc.signalCode != null;
+  if (process.platform === 'win32') { proc.kill(); return sleep(200); }
+  const kids = [], all = gone() ? [] : processes();
+  for (let of = [proc.pid]; of.length;) { const next = all.filter(p => of.includes(p.ppid)); kids.push(...next); of = next.map(p => p.pid); }
+  if (!gone()) proc.kill();
+  for (let i = 0; i < 20 && !gone(); i++) await sleep(50);
+  if (!gone()) proc.kill('SIGKILL');
+  for (let i = 0; i < 20 && !gone(); i++) await sleep(50);
+  if (!kids.length) return;
+  const left = new Map(processes().map(p => [p.pid, p.command]));
+  for (const k of kids) if (left.get(k.pid) === k.command) try { process.kill(k.pid, 'SIGKILL'); } catch {}
+}
+const dropProfile = dir => { try { fs.rmSync(dir, { recursive: true, force: true, maxRetries: 3, retryDelay: 100 }); } catch {} };
+
 // hosts: names the browser resolves to this machine (MAP name 127.0.0.1): a page served from here
 // under a name that is not localhost is not a secure context, as the app is when reached from
 // another machine over plain http (no Web Locks, among others)
-export async function launch({ headed = false, width = 1400, height = 900, outDir, hosts = [] } = {}) {
+// signal: an AbortSignal that gives up on a start that hangs; what was started is stopped
+export async function launch({ headed = false, width = 1400, height = 900, outDir, hosts = [], signal = null } = {}) {
   const bin = chromePath();
   if (!bin) throw new Error('Chrome not found (set CHROME=/path/to/chrome)');
   if (typeof WebSocket === 'undefined') throw new Error('needs Node 22+ (global WebSocket)');
@@ -70,17 +91,22 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
       '--no-default-browser-check', ...(hosts.length ? [`--host-resolver-rules=${hosts.map(n => `MAP ${n} 127.0.0.1`).join(', ')}`] : []), '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
     proc.on('exit', () => { gone = true; });
     // (up to 30 s: on a machine running several test runs at once, 10 s was not always enough)
-    for (let i = 0; i < 300 && !targets && !gone; i++) {
+    for (const t0 = Date.now(); Date.now() - t0 < 30000 && !targets && !gone && !signal?.aborted;) {
       try { port = port || Number(fs.readFileSync(portFile, 'utf8').split('\n')[0]) || 0; } catch {}
-      if (port) try { const all = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (all.some(t => t.type === 'page')) targets = all; } catch {}
+      if (port) try { const all = await (await fetch(`http://127.0.0.1:${port}/json`, { signal: AbortSignal.timeout(5000) })).json(); if (all.some(t => t.type === 'page')) targets = all; } catch {}
       if (!targets) await sleep(100);
     }
     if (targets) { if (extra.length) console.log('(Chrome could not use its sandbox on this machine: running it with --no-sandbox, for these local test pages only)'); break; }
-    proc.kill(); port = 0;
+    // (one that is still there after that long has hung, which has nothing to do with the sandbox)
+    const hung = !gone;
+    await stopChrome(proc); port = 0;
+    if (hung || signal?.aborted) { dropProfile(profile); throw new Error('Chrome did not start (it hung, and was stopped)'); }
   }
-  if (!targets) { fs.rmSync(profile, { recursive: true, force: true }); throw new Error('Chrome did not start'); }
+  if (!targets) { dropProfile(profile); throw new Error('Chrome did not start'); }
   const ws = new WebSocket(targets.find(t => t.type === 'page').webSocketDebuggerUrl);
-  await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', rej); });
+  try {
+    await new Promise((res, rej) => { ws.addEventListener('open', res); ws.addEventListener('error', () => rej(new Error('Chrome did not take a connection'))); setTimeout(() => rej(new Error('Chrome did not take a connection in 30 s')), 30000).unref(); signal?.addEventListener('abort', () => rej(new Error('Chrome did not start (it hung, and was stopped)'))); });
+  } catch (e) { try { ws.close(); } catch {} await stopChrome(proc); dropProfile(profile); throw e; }
 
   let id = 0;
   const pending = new Map();
@@ -251,7 +277,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     },
     get dead() { return dead; },
     pid: proc.pid,
-    async close() { died('the page was closed'); try { ws.close(); } catch {} proc.kill(); await sleep(200); fs.rmSync(profile, { recursive: true, force: true }); },
+    async close() { died('the page was closed'); try { ws.close(); } catch {} await stopChrome(proc); dropProfile(profile); },
   };
   await page.size(width, height);
   return page;

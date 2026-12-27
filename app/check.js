@@ -105,6 +105,34 @@ function mathProblems(text) {
   return out;
 }
 
+// A coloured name whose braces the page can't pair: {{$\vec{r}$|arm}}. md.js reads the marks in one
+// pass, leftmost first, and {{…|key}} holds no brace and no second bar: with a formula of one brace in
+// it, the learner sees "{{" and "|arm}}" around it (#301). A link or a hover note inside comes out as
+// its source or goes nowhere. (Bold, italics, code and a formula with no brace, $x_1$, are fine inside.)
+// The same pass here, over what is no code: -> [{ text, why, fix }]
+const MARKS = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|(?<!\\)\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?!\d)|\\\(.+?\\\))|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}/g;
+function brokenNames(text) {
+  const out = [], kept = [];
+  const left = String(text || '').replace(MARKS, (all, code, math, words, key) => {
+    if (code) return ' ';
+    if (words != null) {
+      const link = /\[([^\]]*)\]\((?:term|msg|skill|map|wiki|tip|more):/.exec(words);
+      if (link) out.push({ text: all, why: 'a link or hover note inside a coloured name does not work', fix: `put the colour inside the link: [{{${link[1]}|${/^[\w.-]+$/.test(key || '') ? key : 'key'}}}](…)` });
+      else if (/\$|\\\(/.test(words.replace(/\$[^$]+\$/g, '')) || /\$/.test(key || '')) out.push({ text: all, why: 'the formula in it is cut in two', fix: `colour the symbol in the formula: $\\k{${/([\w.-]+)$/.exec(key || '')?.[1] || 'key'}}{…}$` });
+      return ' ';
+    }
+    return `\u0001${kept.push(math) - 1}\u0002`;
+  });
+  const whole = s => s.replace(/\u0001(\d+)\u0002/g, (_, i) => kept[i]);
+  for (const [all, body] of left.matchAll(/\{\{((?:(?!\n\s*\n|\{\{)[\s\S])*?)\}\}/g)) {
+    const [, words, key] = /^([\s\S]*)\|([^|]*)$/.exec(body) || [null, body, 'key'], only = /^\s*\u0001(\d+)\u0002\s*$/.exec(words), k = key.trim() || 'key';
+    const tex = only && kept[only[1]].replace(/^(?:\$\$?|\\[[(])|(?:\$\$?|\\[\])])$/g, '');
+    out.push({ text: whole(all), why: 'the learner would see its braces', fix: only ? /\\k\{/.test(tex) ? `the formula has its own keys, so without the braces around it: $${tex}$` : `the key goes inside the formula: $\\k{${k}}{${tex}}$`
+      : /\u0001/.test(words) ? `colour the words and the symbol apart, on one key: {{the word|${k}}} $\\k{${k}}{symbol}$` : 'a coloured name is {{words|key}} on one line, with no brace or second bar in it' });
+  }
+  return out;
+}
+
 function checkTopic(slug) {
   const problems = [], warnings = [];
   const bad = (where, msg) => problems.push(`${where}: ${msg}`);
@@ -1162,4 +1190,4 @@ function cardGivesAway(slug, { boxes = null, terms = null, J = null, G = null } 
 }
 const cardWarning = (w, box = `the open question box of ${w.id}`) => `the ${w.field ? `${w.field}: line on the ` : ''}card of "${w.term}", linked from ${box}, repeats its rubric's words (${w.words.join(', ')}): the learner sees that card on hover inside the box, so it may give the answer away. ${w.field ? `Hold that line back until they have answered (\`bin/learn term set "${w.term}" --${w.field} ""\` takes it out)` : 'Word the card without them (its definition line in glossary.md)'}, or unlink it there.`;
 
-module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, answeredCalledOpen, logBehind, handoverBehind, linkChecker, mathProblems, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };
+module.exports = { cardGivesAway, cardWarning, checkTopic, staleNoteRefs, answeredCalledOpen, logBehind, handoverBehind, linkChecker, mathProblems, brokenNames, boldPhrases, missingTerms, vizProblems, taughtTerms, shortFormLinks, otherChapterLinks, articleAlias, recurringWords, isCommon, questionPointers, termStatuses, unexplainedUse, mentionedOnly, newNames, boxWords, repeatedQuestion, givesAwayOpen, unplacedTerms, questionGist, skillEvidence, levelBehind, shownLine };

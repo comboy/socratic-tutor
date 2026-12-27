@@ -9293,7 +9293,7 @@ async function main() {
     const t0 = Date.now();
     const hung = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', loop], { env: { ...ENV, LEARN_VIZ_DEADLINE: '6' }, encoding: 'utf8', timeout: 60000 });
     assert(hung.status === 1 && /gave up after 6 s/.test(hung.stderr + hung.stdout) && Date.now() - t0 < 30000, `a hanging drawing ends the check with a message (${Date.now() - t0} ms, status ${hung.status}): ` + hung.stdout + hung.stderr);
-    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && !/first try|fresh Chrome/.test(hung.stderr + hung.stdout), 'a drawing that loops from its start is the drawing\'s, not drawn again: ' + hung.stderr);
+    assert(/the page started drawing and stopped answering before its first frame, while Chrome itself still answered/.test(hung.stderr) && /It hung the same way twice, in two Chromes: the drawing's doing/.test(hung.stderr), 'a drawing that loops from its start is the drawing\'s, said after a second try: ' + hung.stderr);
     // Chrome itself dying (killed under load) is not the drawing's fault: drawn again once in a fresh Chrome, and said;
     // twice in a row is an error that names both
     const goodFile = path.join(HOME, 'good-drawing.md');
@@ -9312,14 +9312,37 @@ async function main() {
     fs.writeFileSync(lateFile, 'A prepared visual.\n\n![](visual:ball-crosses?step=2)\n');
     const late = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', lateFile, '--narrow', '0'], { env: { ...ENV, LEARN_VIZ_TEST_SLOW: '16000', LEARN_VIZ_LOAD: '60' }, encoding: 'utf8', timeout: 240000 });
     assert(late.status === 0 && /nothing measurable is wrong/.test(late.stdout) && /in the picture: [1-9]\d* labels/.test(late.stdout) && !/finished loading/.test(late.stdout), `a late visual is waited for (status ${late.status}, signal ${late.signal}): ` + late.stdout + late.stderr);
-    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, so it is the
-    // drawing's, said once, not drawn again in a fresh Chrome (which only doubled the wait)
+    // a drawing that draws its first frame and then loops: the page is silent while Chrome answers, twice, so it is the
+    // drawing's; seen by the hang limit long before the deadline
     const later = path.join(HOME, 'later-loop-drawing.md');
     fs.writeFileSync(later, '```viz js\nel.textContent = "first frame";\nconst t = setInterval(() => { if (window.__done) { clearInterval(t); setTimeout(() => { for (;;) {} }, 400); } }, 50);\n```\n');
     const t1 = Date.now();
-    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_DEADLINE: '25' }, encoding: 'utf8', timeout: 120000 });
+    const looped = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', later], { env: { ...ENV, LEARN_VIZ_STALL: '8' }, encoding: 'utf8', timeout: 120000 });
     const lo = looped.stdout + looped.stderr;
-    assert(looped.status === 1 && /stopped answering while Chrome itself still answered/.test(lo) && !/first try|fresh Chrome/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's, not retried (${Date.now() - t1} ms): ` + lo);
+    assert(looped.status === 1 && /gave up after 8 s without a sign of life[^\n]*stopped answering while Chrome itself still answered/.test(lo) && /It hung the same way twice/.test(lo) && Date.now() - t1 < 60000, `a drawing that loops after drawing is reported as the drawing's (${Date.now() - t1} ms): ` + lo);
+  });
+  await test('viz-check: a Chrome that hangs is stopped with all it started, by its own pids, and the drawing done again once in a fresh one (#303)', async () => {
+    const good = path.join(HOME, 'hang-good.md'), log = path.join(HOME, 'fake-chrome.log'), fake = path.join(HOME, 'fake-chrome.sh');
+    fs.writeFileSync(good, '```viz js\nd3.select(el).append("svg").attr("viewBox", "0 0 300 80").attr("width", 300).append("text").attr("x", 20).attr("y", 40).attr("font-size", 16).attr("fill", "currentColor").text("fine");\n```\n');
+    // a Chrome that never gets going: deaf to SIGTERM, burning CPU, with a child of its own; HANGS times, then the real one
+    fs.writeFileSync(fake, '#!/bin/bash\nn=$(grep -c self "$FAKE_LOG" 2>/dev/null)\nif [ "${n:-0}" -ge "$HANGS" ]; then exec "$REAL_CHROME" "$@"; fi\ntrap "" TERM\necho "self $$" >> "$FAKE_LOG"\nsleep 300 &\necho "child $!" >> "$FAKE_LOG"\nwhile :; do :; done\n', { mode: 0o755 });
+    const alive = pid => { try { process.kill(pid, 0); return !/^\S+ \(.*\) Z/.test(fs.existsSync(`/proc/${pid}/stat`) ? fs.readFileSync(`/proc/${pid}/stat`, 'utf8') : ''); } catch { return false; } };
+    // one that isn't the check's own, with the same name and command: it must be left alone
+    const other = spawn('sleep', ['300'], { stdio: 'ignore' });
+    const go = (hangs, extra = {}) => { fs.rmSync(log, { force: true }); const t = Date.now(); const r = spawnSync(process.execPath, [BIN, 'viz-check', 'cells', good], { env: { ...ENV, CHROME: fake, REAL_CHROME: chromePath(), FAKE_LOG: log, HANGS: String(hangs), LEARN_VIZ_STALL: '8', ...extra }, encoding: 'utf8', timeout: 120000 });
+      return { ...r, ms: Date.now() - t, pids: fs.existsSync(log) ? [...fs.readFileSync(log, 'utf8').matchAll(/\d+/g)].map(m => Number(m[0])) : [] }; };
+    try {
+      const once = go(1);
+      assert(once.status === 0 && once.pids.length === 2 && /\(headless Chrome failed on the first try \(viz-check gave up after 8 s without a sign of life[^\n]*drawn again in a fresh Chrome\)/.test(once.stdout) && /nothing measurable is wrong/.test(once.stdout), `a hung start is replaced once (${once.ms} ms): ` + once.stdout + once.stderr);
+      assert(!once.pids.some(alive), 'left running: ' + once.pids.filter(alive));
+      const twice = go(9);
+      assert(twice.status === 1 && twice.pids.length === 4 && twice.ms < 60000 && /gave up after 8 s without a sign of life/.test(twice.stderr) && /a first try had failed in Chrome too/.test(twice.stderr), `twice is an error, in bounded time (${twice.ms} ms): ` + twice.stdout + twice.stderr);
+      assert(!twice.pids.some(alive), 'left running: ' + twice.pids.filter(alive));
+      // one that freezes with the drawing on the page (stopped: alive, deaf, answering nothing)
+      const froze = go(0, { LEARN_VIZ_TEST_STOP: '1' });
+      assert(froze.status === 0 && /first try \(viz-check gave up after 8 s without a sign of life[^\n]*Chrome answered nothing/.test(froze.stdout + froze.stderr) && /nothing measurable is wrong/.test(froze.stdout), `a frozen Chrome is replaced (${froze.ms} ms): ` + froze.stdout + froze.stderr);
+      assert(alive(other.pid), 'a process that is not the check\'s own was stopped');
+    } finally { other.kill(); }
   });
   await test('prepared visuals: listed, found, asked for; embedded with one line and stepped through in the UI; post refuses an unknown one; check renders every step; ready needs a fresh check', async () => {
     // (how a run ended goes with what it printed: one failed once with nothing on stdout, and nothing said whether it was killed, #177)
@@ -11681,9 +11704,41 @@ async function main() {
     assert(r.status === 0 && /key: \\k\{coul\} is on two different symbols, B and E_\{\\text\{pot\}\}/.test(r.stdout), 'the clash: ' + r.stdout);
     // the same symbol in two states, with a unit, as a word, or as what it equals: no clash; keyed: not plain
     r = chemPost('$$\\k{e}{E_{\\text{pot}}} = \\k{e}{\\vec{E}_1} + \\k{e}{E\\,\\text{J}} + \\k{e}{\\text{energy}} + \\k{e}{\\tfrac12 m v^2}$$ and $\\k{a}{\\ce{HCl}}$, $\\k{a}{\\ce{H3O+}}$.');
-    assert(r.status === 0 && !/^\s*(key|plain equation):/m.test(r.stdout), 'false alarm: ' + r.stdout);
-    r = chemPost('$$F = m a$$'); assert(/plain equation: F = m a has no symbol with a colour/.test(r.stdout), 'plain: ' + r.stdout);
-    r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ and $x = y$.'); assert(!/plain equation/.test(r.stdout), 'a reaction or an inline one: ' + r.stdout);
+    assert(r.status === 0 && !/^\s*(key|no key):/m.test(r.stdout), 'false alarm: ' + r.stdout);
+    r = chemPost('$$F = m a$$'); assert(/no key: F = m a \(F, m, a\): the learner hovers/.test(r.stdout), 'plain: ' + r.stdout);
+    // one keyed of several, and formulas in a line of text (#300): the bare symbols are named
+    r = chemPost('So $p = h/\\lambda \\propto 1/\\k{rad}{r}$, then $p^2/2m$ and $k_e Z e^2$.');
+    assert(/no key: p = h\/\\lambda \\propto 1\/\\k\{rad\}\{r\} \(p, h, \\lambda\); p\^2\/2m \(p, m\); k_e Z e\^2 \(k_e, Z, e\): /.test(r.stdout), 'partly keyed, inline: ' + r.stdout);
+    // nothing to look up: units, words, species, numbers, one symbol in passing, a symbol keyed in the same message
+    r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ $H_2O$, $\\text{Na}^+$, $Na^+ + Cl^-$, $\\delta^+$, $5\\,kg$, $10^{-7}\\text{ mol/L}$, $r^2$, $2\\pi r$, $x$; $\\k{e}{E} = \\k{m}{m}\\,\\k{c}{c}^2$ and so $E/m$, $\\frac{d\\k{e}{E}}{d\\k{m}{m}}$.');
+    assert(r.status === 0 && !/no key/.test(r.stdout), 'false alarm: ' + r.stdout + r.stderr);
+    // a correction is told what is still bare in it
+    const id = /posted message (\S+)/.exec(r.stdout)[1], c = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--corrects', id, '--note', 'x'], { env: ENV, input: '$\\k{e}{E} = m c^2$', encoding: 'utf8' });
+    assert(c.status === 0 && /no key: \\k\{e\}\{E\} = m c\^2 \(m, c\)/.test(c.stdout), 'a correction: ' + c.stdout + c.stderr);
+  });
+  await test('post: a coloured name the page cannot pair ({{$\\vec{r}$|key}}) is refused with the form that works; what is refused is what the renderer breaks on (#301)', async () => {
+    const before = journal().length;
+    const cases = [['{{$\\vec{r}$|arm}}', 1], ['{{the $\\vec{r}$ arm|arm}}', 1], ['{{$\\k{arm}{r}$|arm}}', 1], ['{{[x](term:cell)|arm}}', 1], ['{{[x](more:real | detail)|arm}}', 1], ['{{$|x|$|arm}}', 1], ['{{one\ntwo|arm}}', 1],
+      ['{{$x_1$|arm}}', 0], ['{{**bold**|arm}}', 0], ['{{`code`|arm}}', 0], ['{{the arm|arm}}', 0], ['[{{the arm|arm}}](tip:a note)', 0], ['`{{$\\vec{r}$|arm}}`', 0], ['$\\frac{{a}}{{b}}$', 0]];
+    // the page's own renderer agrees: a good one leaves no braces and no source on the screen, a refused one does (or a dead link)
+    await page.nav(`${BASE}/#/demo/learn`, 600);
+    const drawn = JSON.parse(await page.eval(`import('/js/md.js').then(({ md }) => JSON.stringify(${JSON.stringify(cases.map(c => c[0]))}.map(s => { const d = document.createElement('div'); d.innerHTML = md('So ' + s + ' here.'); d.querySelectorAll('code, .katex').forEach(e => e.remove()); return [d.textContent, !!d.querySelector('.lk a')]; })))`));
+    const { brokenNames } = createRequire(import.meta.url)('../app/check.js');
+    cases.forEach(([s, bad], i) => { const seen = /\{\{|\}\}|\$|\]\(/.test(drawn[i][0]) || drawn[i][1]; assert(seen === !!bad, `${s} on the page: ${JSON.stringify(drawn[i])}`); assert(!!brokenNames(`So ${s} here.`).length === !!bad, `${s} in post: ${JSON.stringify(brokenNames(s))}`); });
+    let r = chemPost('The {{$\\vec{r}$|arm}} turns.');
+    assert(r.status === 1 && r.stderr.includes('error: {{$\\vec{r}$|arm}}: the learner would see its braces; the key goes inside the formula: $\\k{arm}{\\vec{r}}$') && /not posted/.test(r.stderr), 'refused: ' + r.stderr);
+    assert(journal().length === before, 'a refused message was posted');
+    r = chemPost('The $\\k{arm}{\\vec{r}}$ turns.'); assert(r.status === 0, 'the form it suggests: ' + r.stderr);
+  });
+  await test('post: a reply far over what gets read is told so, sooner when the learner says the last one is still being read; folded parts do not count', async () => {
+    const { longNudge } = createRequire(import.meta.url)('../app/signals.js');
+    const w = n => Array.from({ length: n }, () => 'word').join(' '), T = (id, text, replyTo, x = {}) => ({ id, role: 'tutor', kind: 'message', text, replyTo, ...x }), U = (text, x = {}) => ({ id: 'u', role: 'user', kind: 'ask', text, replyTo: 't0', ...x });
+    const say = (user, n, x) => longNudge(T('t1', w(n), 'u', x), { J: [T('t0', w(480), null), U(user)] });
+    assert(say('why is that?', 499) === null && say('why is that?', 520).words === 520 && say('why is that?', 520).said === null, 'over 500');
+    for (const s of ['ok still reading and processing but one thing', 'still not grasping it', "this one didn't land", "I haven't yet understood what happened", 'too much at once']) { const l = say(s, 350); assert(l?.said === 'u' && l.prev === 480, `"${s}": ${JSON.stringify(l)}`); }
+    for (const s of ["I don't understand why it is charged", '> still reading this\n\nnice, next', 'is it still water?']) assert(say(s, 350) === null, `"${s}" is not that`);
+    assert(say('still reading', 290) === null && say('still reading', 700, { queue: true }) === null && longNudge(T('t1', `${w(200)}\n\n:::nitty More\n${w(900)}\n:::`, null), { J: [] }) === null, 'short, a review, a folded part');
+    const r = chemPost(w(520)); assert(r.status === 0 && /long: 520 words unfolded: [^\n]*:::nitty/.test(r.stdout), 'said by post: ' + r.stdout);
   });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
     const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',

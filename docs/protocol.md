@@ -224,8 +224,8 @@ on something else. `wait` says when a send of theirs showed a held reply of your
   skill that way).
 
 **What `post` checks.** It refuses what would reach the learner broken: a `msg:` or `skill:` link to
-nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a rubric in the
-text. After the message is out it prints what looks wrong in it. Apart from the glossary and page
+nothing (`bin/learn msgs --skill 6.5` lists real ids), a drawing that doesn't parse, a formula or
+a coloured name the page can't draw (`{{$\vec{r}$|arm}}`: write `$\k{arm}{\vec{r}}$`), a rubric in the text. After the message is out it prints what looks wrong in it. Apart from the glossary and page
 reminders each line is rare by design, so read it: `post --corrects` puts it right before they
 answer. They were written because reading the
 advice once at the start didn't bind while writing. Each says what to do; what it can't see is
@@ -241,6 +241,8 @@ yours:
 | `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
 | `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
 | `visual …:` | a prepared visual shown for the first time under a question, busy as embedded, or a part of it named by a shorthand | the same in a drawing of your own (`drawing:` reminds you to look at it) |
+| `key:` · `no key:` | one key on two different symbols; symbols in a formula that show nothing on hover | whether the text says what each symbol is |
+| `long:` | over 500 words unfolded, or over 300 when their message says the last reply isn't taken in yet ("still reading", "still not grasping it") | which part they need: keep that, fold the rest in `:::nitty` or leave it for later |
 | `term pages:` · `wiki:` | terms this message taught, to write up now; a skill whose pages are 8 lessons behind | |
 | `thread b: nothing …` | a thread with nothing for the learner to answer | |
 | `warning:` on a choice | the keyed option is the longest, or its letter keeps coming back | an option that stands out by being the most careful |
