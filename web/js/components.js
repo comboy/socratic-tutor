@@ -11,6 +11,12 @@ const NAMES = ['body', 'molecules'];
 
 export const COMPONENTS = [];
 export const notebookTabs = [];
+// where a component shows what a glossary term ('term', its entry) or a wiki page ('page', { name,
+// title }) is about: [{ args (for go / hrefTo), icon, label, title, inside }], none for most
+// (inside: it shows what the term is in or comes from, not the term's own thing)
+export const placeLinks = (kind, x, topic, RO) => COMPONENTS.map(c => {
+  try { return c.placeLink?.(kind, x, topic, RO); } catch (e) { console.error('a component’s placeLink:', e); return null; }
+}).filter(Boolean);
 export const loaded = Promise.all(NAMES.map(name => import(`../components/${name}/web/index.js`)
   .catch(e => { console.error(`the component ${name} did not load, left out: ${e?.message || e}`); return null; })))
   .then(mods => { for (const m of mods) if (m) { COMPONENTS.push(m); notebookTabs.push(...(m.notebookTabs || [])); } });
