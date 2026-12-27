@@ -8,10 +8,12 @@
 // (seq, one count for all), and a save names the rev it was made on. One made on an older rev is
 // refused with what is there now, and the browser, which has both, decides; nothing is overwritten here.
 //   by, n   the browser that wrote it and its own count: a browser's later save passes over its
-//           earlier one whatever rev it names (the save on leaving a page doesn't wait for the last one)
-//   was     the text a cleared draft had (what was sent): a machine asleep since then can tell the
+//           earlier one whatever rev it names (the save on leaving a page doesn't wait for the last one),
+//           but never over a cleared one: another tab, late, would bring back what was just sent
+//   was     the draft as it was when cleared (what was sent): a machine asleep since then can tell the
 //           words it still holds are those, and drops them instead of bringing them back
-//   kept    [{ k, value }] texts another machine's draft took the place of, until the learner takes or drops them
+//   kept    [{ k, value }] texts another machine's draft took the place of, until the learner
+//           drops them or a draft or a sent message has their words
 //   epoch   made with the file: with another one (state/ was deleted) a browser forgets what it
 //           shared and gives its drafts again, instead of taking "not there" for "sent"
 'use strict';
@@ -57,7 +59,7 @@ function list(since = 0) {
 function save({ client, epoch, saves }) {
   if (typeof client !== 'string' || !/^[\w-]{4,40}$/.test(client)) throw new Error('client required');
   if (!Array.isArray(saves) || saves.length > 200) throw new Error('bad saves');
-  const d = read(), results = {};
+  const d = read(), results = Object.create(null);
   if (epoch !== d.epoch) return { epoch: d.epoch, seq: d.seq, changed: false, results };   // (it asks for the list again)
   const before = d.seq;
   for (const s of saves) {
@@ -66,7 +68,7 @@ function save({ client, epoch, saves }) {
     const had = d.docs[id], cur = had || { rev: 0, by: null, n: 0, value: null };
     const next = { ...cur }, n = Number(s.n) || 0;
     if ('value' in s) {
-      if (Number(s.base) !== cur.rev && !(cur.by === client && n > cur.n)) { results[id] = { conflict: true, doc: pub(had) }; continue; }
+      if (Number(s.base) !== cur.rev && !(cur.value != null && cur.by === client && n > cur.n)) { results[id] = { conflict: true, doc: pub(had) }; continue; }
       const value = M.norm(id, s.value);
       if (JSON.stringify(value)?.length > VALUE_MAX) { results[id] = { error: 'too long to keep here' }; continue; }
       if (value == null && cur.value != null) next.was = cur.value; else if (value != null) delete next.was;
@@ -74,10 +76,11 @@ function save({ client, epoch, saves }) {
     }
     if (s.drop != null) next.kept = (next.kept || []).filter(x => x.k !== s.drop);
     const keep = s.keep == null ? null : M.norm(id, s.keep);
-    if (keep && !M.contains(next.value, keep) && !(next.kept || []).some(x => M.contains(x.value, keep))) {
+    if (keep && !M.contains(next.value, keep) && !(next.value == null && M.wentWith(next.was, keep)) && !(next.kept || []).some(x => M.contains(x.value, keep))) {
       if ((next.kept || []).length >= KEPT_MAX || JSON.stringify(keep).length > VALUE_MAX) { results[id] = { error: 'too many texts put aside' }; continue; }
       next.kept = [...(next.kept || []), { k: d.seq + 1, value: keep }];
     }
+    if (next.kept) next.kept = next.kept.filter(x => !M.contains(next.value, x.value));   // (taken into the draft)
     next.rev = ++d.seq;
     d.docs[id] = next;
     results[id] = { ok: true, doc: pub(next) };
@@ -86,16 +89,16 @@ function save({ client, epoch, saves }) {
   return { epoch: d.epoch, seq: d.seq, changed: d.seq !== before, results };
 }
 // A message went: its draft is cleared here in the same request, so no machine shows it again,
-// whatever becomes of the page that sent it. from: { id, client, n, rev } of the box it was sent from.
+// whatever becomes of the page that sent it. from: { id, client, n, rev, value } of the box it was sent from (value: the draft as it stood).
 // Only that draft: another text, written on another machine meanwhile and not seen here, stays.
 // answered: the question it answered (its pick or form, waiting on any machine, goes too).
-function sent({ topic, text, from, answered }) {
+function sent({ topic, from, answered }) {
   const d = read(), before = d.seq;
-  const clear = (id, by, n, was) => { const cur = d.docs[id]; d.docs[id] = { ...(cur?.kept ? { kept: cur.kept } : {}), rev: ++d.seq, by, n, value: null, ...(was ? { was } : {}) }; };
+  const clear = (id, by, n, was) => { const kept = (d.docs[id]?.kept || []).filter(x => !M.wentWith(was, x.value)); d.docs[id] = { ...(kept.length ? { kept } : {}), rev: ++d.seq, by, n, value: null, ...(was ? { was } : {}) }; };
   if (from && M.kindOf(from.id) === 'box' && M.topicOf(from.id) === topic && typeof from.client === 'string') {
-    const cur = d.docs[from.id];
-    if (!cur || cur.value == null || cur.by === from.client || cur.rev === Number(from.rev) || M.contains({ text }, { text: cur.value.text }))
-      clear(from.id, from.client.slice(0, 40), Number(from.n) || 0, { text: String(text).slice(0, VALUE_MAX), ...(cur?.value?.files ? { files: cur.value.files } : {}) });
+    const cur = d.docs[from.id], was = M.norm(from.id, from.value);
+    if (!cur || cur.value == null || cur.by === from.client || cur.rev === Number(from.rev) || M.wentWith(was, cur.value))
+      clear(from.id, from.client.slice(0, 40), Number(from.n) || 0, was);
   }
   if (answered) for (const id of [`pick:${topic}:${answered}`, `form:${topic}:${answered}`]) if (d.docs[id]?.value != null) clear(id, null, 0);
   if (d.seq !== before) write(d);

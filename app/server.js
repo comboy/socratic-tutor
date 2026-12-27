@@ -404,7 +404,7 @@ const routes = {
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // its draft goes, on every machine (app/drafts.js); a failure there is not the message's
-    try { if (D.sent({ topic: b.topic, text, from: b.draft, answered: e.kind === 'answer' ? e.replyTo : null })) broadcast({ type: 'drafts' }); }
+    try { if (D.sent({ topic: b.topic, from: b.draft, answered: e.kind === 'answer' ? e.replyTo : null })) broadcast({ type: 'drafts' }); }
     catch (err) { log(`send ${b.topic} ${saved.id}: its draft was not cleared: ${err.message}`); }
     // graded at once when the tutor gave the question's key (store.js choiceGrade): before the
     // message is queued, so the tutor's `wait` already says so
