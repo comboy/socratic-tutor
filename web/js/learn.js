@@ -18,7 +18,7 @@ import { withoutForm } from './forms.js';
 import { answerForm, wireForms, loadForms, formDrafts, dropForm, reloadForms, formedAnswer, echoForm, formReady, keepFormFocus } from './answer.js';   // the other ways to answer
 import './answer-math.js';
 import './answer-point.js';
-import { attachBox, clearAttached, moveAttached, filesNode } from './attach.js';
+import { attachBox, clearAttached, moveAttached, filesNode, onAttached } from './attach.js';
 import { RO } from './readonly.js';
 import { onDrafts, sending as draftSending, sendingDone, isMine, keptRows, noteRow, small, putDraft, joined } from './drafts.js';
 import { refreshSkillmaps } from '../viz/skillmap.js';
@@ -58,7 +58,7 @@ function curTrack() {
   const slug = app.topic.slug;
   if (merged()) {
     const q = curPending(); if (q) return trackOf(q);
-    const pin = pinOf(); if (pin?.id === '' && pin.track) return pin.track;
+    const pin = pinOf(null); if (pin?.track && (pin.id === '' || draftAway(null))) return pin.track;
     const l = lastLesson(null); return l ? trackOf(l) : 'a';
   }
   if (!trackNow.has(slug)) trackNow.set(slug, store.get(trackKey(slug), phoneLine() ? 'b' : 'a') === 'b' ? 'b' : 'a');
@@ -128,18 +128,35 @@ const boxQs = () => (merged() ? [...openQs('a'), ...openQs('b')] : openQs());
 // the question it was begun for (docs/design.md, "While the learner is typing").
 // (one thread: the main thread's, as its draft is; one conversation: one for both, as its draft is)
 const pickKey = t => `qpick:${app.topic.slug}:${merged() ? 'm' : t || 'a'}`;
-// (and the question goes with the words to the learner's other machines: draftto, drafts.js; the pin itself is this one's)
+// Once something is written, the question it is for is kept with the words (`draftto:`, which goes
+// with them to the learner's other machines, drafts.js), and that alone is the pin: read every time,
+// so it holds whatever comes first, the draft or its question. The stored pick is for an empty box.
+const filled = key => !!store.get(key, '').trim() || store.get('att:' + key, []).length > 0;
+const draftTo = t => { const key = draftKey('answer', t); return filled(key) ? store.get('draftto:' + key, null) : null; };
 function setPin(t, pin) {
   store.set(pickKey(t), pin);
-  const key = draftKey('answer', t);
-  if (pin && pin.auto !== 'view' && store.get(key, '').trim()) store.set('draftto:' + key, { id: pin.id, track: pin.track || (pin.id && app.d.byId.get(pin.id) ? trackOf(app.d.byId.get(pin.id)) : t || 'a') });
+  const key = draftKey('answer', t), q = pin?.id && app.d.byId.get(pin.id);
+  if (pin && filled(key)) store.set('draftto:' + key, { id: pin.id, track: q ? trackOf(q) : pin.track || t || 'a' });
 }
-const pinOf = t => { const p = store.get(pickKey(t), null); return typeof p === 'string' ? (p ? { id: p } : null) : p; };
+const pinOf = t => {
+  const s = store.get(pickKey(t), null), p = typeof s === 'string' ? (s ? { id: s } : null) : s, to = draftTo(t);
+  return to ? { id: to.id, auto: p?.id === to.id && p.auto === false ? false : true, ...(to.track ? { track: to.track } : {}) } : p;
+};
+// What is written is for a question (or a thread) this box doesn't show: one the page doesn't have
+// yet or holds back, or, in tabs and on a phone, the other thread's. The box then shows none, says
+// so (draftRows), and what is sent goes where it was meant (sendIt). -> { id, track } or null
+function draftAway(t = merged() ? null : curTrack()) {
+  const to = draftTo(t), q = to?.id && app.d.byId.get(to.id);
+  if (!to) return null;
+  if (to.id && (!q || q._held)) return to;
+  if (!t || merged() || to.track !== otherTrack(t)) return null;
+  return !to.id || openQs(to.track).some(x => x.id === to.id) ? to : null;
+}
 const curPending = () => pendingChoice().q;
 // -> { q: the question the box answers or null, pinned: whether a pin decided it }
 function pendingChoice() {
   const m = merged(), t = m ? null : curTrack(), qs = m ? boxQs() : openQs(t);
-  const pin = pinOf(t), draft = () => store.get(draftKey('answer', t), '').trim();
+  const pin = pinOf(t), draft = () => filled(draftKey('answer', t));
   // begun for a question the tutor has withdrawn since: the draft stays with it, marked withdrawn
   // (drawComposer), and goes to it if sent. A half-written answer never moves to another question
   // by itself; the learner can send it there with one click.
@@ -147,6 +164,7 @@ function pendingChoice() {
     const q = app.d.byId.get(pin.id);
     if (q && (!t || trackOf(q) === t)) return { q, pinned: true };
   }
+  if (draftAway(t)) return { q: null, pinned: true };
   if (!app.d.tracks?.open) return { q: qs[0] || null, pinned: false };
   if (pin) {
     const q = qs.find(q => q.id === pin.id);
@@ -621,7 +639,6 @@ export function render(center) {
   if (merged()) { /* (both threads are on screen) */ }
   else if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
   else if (!back && target0 && curTrack() && trackOf(target0) !== curTrack()) setTrack(trackOf(target0));
-  pinTo();
   drawTrackBar();
   drawThread();
   drawComposer();
@@ -1484,14 +1501,13 @@ function pinAnswer(text, pend) {
   const t = curTrack();
   if (mode !== 'answer') return;   // (with one thread the pin only keeps a draft on a question withdrawn meanwhile: curPending)
   const p = pinOf(t);
+  if (text.trim() && draftAway(t)) return;   // (it stays with what it was begun for, until they pick another)
   if (text.trim() && store.get(wordsKey(), null) !== (pend?.id || '')) store.set(wordsKey(), pend?.id || '');
   // (one conversation: a reply begun with no question open remembers its thread; emptied, the box
   // keeps showing the question it showed)
-  if (text.trim()) {
-    if (!p || p.id !== (pend?.id || '')) setPin(t, { id: pend?.id || '', auto: true, ...(merged() && !pend ? { track: t } : {}) });
-    else if (store.get('draftto:' + draftKey('answer', t), null)?.id !== p.id) setPin(t, p.auto === 'view' ? { ...p, auto: true } : p);
-  }
-  else if (p?.auto) store.set(pickKey(t), merged() && p.id ? { id: p.id, auto: 'view' } : null);
+  const track = pend ? trackOf(pend) : (p?.id === '' && p.track) || t || 'a', to = store.get('draftto:' + draftKey('answer', t), null);
+  if (text.trim()) { if (p?.id !== (pend?.id || '') || p.auto === 'view' || to?.id !== p.id || to.track !== track) setPin(t, { id: pend?.id || '', auto: p?.id === (pend?.id || '') && p.auto === false ? false : true, track }); }
+  else if (!filled(draftKey('answer', t))) { store.del('draftto:' + draftKey('answer', t)); if (p?.auto) store.set(pickKey(t), merged() && p.id ? { id: p.id, auto: 'view' } : null); }
 }
 const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
 const draftKey = (m, t = curTrack()) => rawDraftKey(m, merged() ? null : t);
@@ -1700,7 +1716,8 @@ function drawComposer(keepFocus) {
       // a remark: sent as a question of theirs, the question stays open (and the pick, not sent, stays)
       if (how === 'remark') { await doSend('ask', text, withFiles, ta, key); return; }
       if (p) { if (await doSend('answer', text ? `${p.text}\n\n${text}` : p.text, { replyTo: pend.id, ...p.extra, ...withFiles }, ta, key)) { unpick(pend.id); choicesChanged(); } return; }
-      if (text || files.length) await doSend('answer', text, { ...(pend ? { replyTo: pend.id } : {}), ...withFiles }, ta, key);
+      const away = pend ? null : draftAway(), to = pend?.id || away?.id;
+      if (text || files.length) await doSend('answer', text, { ...(to ? { replyTo: to } : {}), ...(away?.track && app.d.tracks?.open ? { track: away.track } : {}), ...withFiles }, ta, key);
       return;
     }
     if (!text && !quote && !files.length) return;
@@ -1725,7 +1742,8 @@ function drawComposer(keepFocus) {
   const unhint = () => { if (composer.querySelector('.send-hint')) { composer.querySelector('.send-hint').remove(); composer.querySelector('.send-btn')?.classList.remove('hinted'); } };
   // (send: what a choice card's Send and the key use; the key alone is turned into the hint, textBox)
   ta._c = { tint, parts, send: sendIt, hint: sendHint,
-    input: () => { store.set(key, ta.value); pin(); fit(); parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); }
+    input: () => { if (store.get(key, '') !== ta.value) { store.set(key, ta.value); pin(); } fit();   // (measured again, refit, is not written in)
+      parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); }
       if (choiceAsking) { choiceAsking = null; composer.querySelector('.choice-ask')?.remove(); } } };
   // "Answer or remark?" (sendIt): the words as they were when Send was pressed, for this question
   const asking = mode === 'answer' && pend && choiceAsking?.key === key && choiceAsking.q === pend.id && choiceAsking.text === ta.value.trim() ? choiceAsking : null;
@@ -1836,13 +1854,6 @@ function drawComposer(keepFocus) {
   }
 }
 // ---------------------------------------------------------------- drafts from another machine (drafts.js, #304)
-// A draft that came in goes to the question it was begun for, where this box can answer that one.
-function pinTo() {
-  const t = curTrack(), key = draftKey('answer', t), to = store.get('draftto:' + key, null);
-  if (!to || !store.get(key, '').trim() || pinOf(t)?.id === to.id) return;
-  if (!to.id) store.set(pickKey(t), { id: '', auto: true, ...(merged() ? { track: to.track || 'a' } : {}) });
-  else if (boxQs().some(q => q.id === to.id) || app.d.withdrawn?.has(to.id)) store.set(pickKey(t), { id: to.id, auto: true });
-}
 // The passage a half-written question is about: back in the box with it, unless that would take an answer half-written here out of sight
 function takeUpQuote() {
   if (quote) return;
@@ -1853,14 +1864,18 @@ function takeUpQuote() {
 }
 onDrafts((id, what) => {
   const m = /^(?:(pick|form)|draft:(?:answer|ask)):([^:]+)/.exec(id);
+  if (m?.[1] && m[2] === app.topic?.slug && what === 'adopted') { reloadForms(); picksOf = null; }   // (read again, whatever view is open)
   if (!m || m[2] !== app.topic?.slug || app.view !== 'learn' || !composer?.isConnected || !thread) return;
-  if (m[1]) { if (what === 'adopted') { reloadForms(); picksOf = null; loadPicks(); wireChoices(thread); } }
+  if (m[1]) { if (what === 'adopted') wireChoices(thread); }
   else if (what === 'adopted') {
-    if (id === draftKey('ask')) { if (quote && !store.get(id, '').trim() && !store.get(quoteKey(), null)) quote = null; else takeUpQuote(); }
-    if (id === draftKey('answer')) { if (store.get(id, '').trim()) pinTo(); else pinAnswer('', curPending()); markPending(); }
+    // (the passage as the draft has it now: another one, another thread for it, or none)
+    if (id === draftKey('ask')) { const q = store.get(quoteKey(), null); if (quote) quote = q && { slug: app.topic.slug, ...q }; else takeUpQuote(); }
+    if (id === draftKey('answer')) { if (!filled(id)) pinAnswer('', curPending()); markPending(); }
   }
   drawTrackBar(); drawComposer(true);
 });
+// a file alone is an answer too: to the question on screen when it was added
+onAttached(key => { if (app.topic && app.view === 'learn' && mode === 'answer' && key === draftKey('answer') && !draftTo(merged() ? null : curTrack())) { const q = curPending(); setPin(curTrack(), { id: q?.id || '', auto: true, track: curTrack() || 'a' }); } });
 // words put at the end of the box as typed input (undo takes them back)
 function addToBox(text) {
   const ta = $('#composer textarea');
@@ -1879,7 +1894,7 @@ function draftRows(key, pend) {
   if (sending) return [];
   const empty = () => !store.get(key, '').trim() && !store.get('att:' + key, []).length;
   const use = v => {
-    if (empty()) { putDraft(key, v); if (mode === 'answer') pinTo(); else if (v.quote && !quote) quote = { slug: app.topic.slug, ...v.quote }; drawComposer(true); return; }
+    if (empty()) { putDraft(key, v); if (mode === 'answer') pinAnswer(v.text, curPending()); else if (v.quote && !quote) quote = { slug: app.topic.slug, ...v.quote }; drawComposer(true); return; }
     const files = store.get('att:' + key, []), more = (v.files || []).filter(f => !files.some(x => x.name === f.name));
     if (more.length) store.set('att:' + key, [...files, ...more]);
     addToBox((v.quote && v.quote.id !== quote?.id ? jotLine(v.quote.text) : '') + v.text);
@@ -1889,22 +1904,27 @@ function draftRows(key, pend) {
   // an answer in another form (an equation, a mark) made there and here
   const f = pend && mode === 'answer' && answerForm(pend), fid = f && `form:${app.topic.slug}:${pend.id}`;
   if (f) rows.push(...keptRows(fid, v => { putDraft(fid, v); reloadForms(); wireChoices(thread); drawComposer(true); }, { label: v => { try { return { html: md(f.F.text(v.value, pend)) }; } catch { return t('an answer'); } }, action: t('Use it instead') }));
-  // begun for a question of the other thread (written where both threads share a box)
-  const to = mode === 'answer' && !merged() && tk && !empty() ? store.get('draftto:' + key, null) : null, o = tk && otherTrack(tk);
-  if (to?.id && openQs(o).some(q => q.id === to.id)) rows.push(noteRow(t('These words were begun for the question in thread {t}.', { t: o.toUpperCase() }), '',
-    small(t('Take them there'), t('Moves the text to that thread’s box and goes there'), () => { moveDraft(key, rawDraftKey('answer', o)); store.set(pickKey(o), { id: to.id, auto: true }); switchTrack(o); })));
+  // begun for a question that isn't in this box (draftAway): said, and sent there all the same
+  const to = mode === 'answer' ? draftAway() : null, o = to?.track;
+  if (to && tk && !merged() && o === otherTrack(tk)) rows.push(noteRow(t('Begun for thread {t}: sent from here, it goes there.', { t: o.toUpperCase() }), '',
+    small(t('Take them there'), t('Moves the text to that thread’s box and goes there'), () => { moveDraft(key, rawDraftKey('answer', o)); switchTrack(o); })));
+  else if (to) rows.push(noteRow(t('Begun for a question that isn’t on this page yet: it goes to that one.'), ''));
   for (const [id, label] of otherBoxes(key, empty())) {
     const x = store.get(id, '').replace(/\s+/g, ' ').trim(), q = store.get('quoted:' + id, null);
     rows.push(noteRow(label, (q ? '“' + plain(q.text, 40) + '”: ' : '') + (x || t('a file')), small(t('Put it here'), t('What is in the box stays; this is added to it'), () => {
-      if (q && !quote && app.d.byId.has(q.id)) { quote = { slug: app.topic.slug, ...q }; drawTrackBar(); drawComposer(true); $('#composer textarea')?.focus(); return; }
-      const asks = id.startsWith('draft:ask:') && mode === 'answer', text = store.get(id, '');
-      moveDraft(id, key, asks ? asAsks(text) : text); pinTo(); drawComposer(true);
+      if (q && !quote && app.d.byId.has(q.id)) {
+        const ask = draftKey('ask');
+        if (id !== ask) moveDraft(id, ask);   // (thread B's own, where both share a box: the question comes with its passage)
+        quote = { slug: app.topic.slug, ...q }; keepQuote();
+        drawTrackBar(); drawComposer(true); $('#composer textarea')?.focus(); return; }
+      const asks = !q && id.startsWith('draft:ask:') && mode === 'answer', text = store.get(id, '');
+      moveDraft(id, key, (q && quote ? jotLine(q.text) : '') + (asks ? asAsks(text) : text)); if (mode === 'answer') pinAnswer(store.get(key, ''), curPending()); drawComposer(true);
     }, 'kd-use')));
   }
   return rows;
 }
 function moveDraft(from, to, text = store.get(from, '')) {
-  const had = store.get(to, '').trim(), target = store.get('draftto:' + from, null);
+  const had = filled(to), target = store.get('draftto:' + from, null);
   store.set(to, joined(store.get(to, ''), text));
   if (!had && target) store.set('draftto:' + to, target);
   moveAttached(from, to); store.set(from, ''); store.del('quoted:' + from);
@@ -2087,7 +2107,7 @@ function refit() { for (const t of composer.querySelectorAll('textarea')) t.disp
 let sending = null, sendError = '';
 async function doSend(kind, text, extra, box, key) {
   if (sending) return false;
-  const tk = extra?.quote ? boxTrack() : curTrack();
+  const tk = extra?.quote ? boxTrack() : extra?.track || curTrack();
   sending = key; sendError = '';
   drawComposer(true);
   expectReply(tk);   // (before the await: the reply may come before the send's own answer does)
@@ -2111,6 +2131,7 @@ async function doSend(kind, text, extra, box, key) {
   if (extra?.quote) { store.del(quoteKey()); quote = null; }
   store.set(key, '');
   clearAttached(key);
+  store.del('draftto:' + key); store.del('wordsfor:' + key);   // (for what was sent; the next words say their own)
   sendingDone(key);
   // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
   // this thread's next question, so the box doesn't go over to the other thread)

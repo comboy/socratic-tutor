@@ -2869,7 +2869,9 @@ async function main() {
 
   await test('drafts: what to do with two versions of one draft (web/js/draftmerge.js), with no clock in it', async () => {
     const { decide, norm, contains } = require('../web/js/draftmerge.js');
-    const v = text => norm(ID, { text }), d = (L, M, R, o = {}) => decide({ id: ID, L: v(L || ''), M: M && { rev: M[0], value: v(M[1]) }, R: { rev: R[0], by: R[2] || 'them', value: v(R[1]), ...(R[3] ? { was: { text: R[3] } } : {}) }, me: 'me', ...o });
+    const v = text => norm(ID, { text }), to = (text, id) => norm(ID, { text, to: { id } });
+    assert(decide({ id: ID, L: to('yes', 'q2'), M: { rev: 3, value: null }, R: { rev: 5, by: 'them', value: null, was: to('yes', 'q1') }, me: 'me' }) !== 'adopt', 'the same word for another question is not what was sent');
+    const d = (L, M, R, o = {}) => decide({ id: ID, L: v(L || ''), M: M && { rev: M[0], value: v(M[1]) }, R: { rev: R[0], by: R[2] || 'them', value: v(R[1]), ...(R[3] ? { was: { text: R[3] } } : {}) }, me: 'me', ...o });
     for (const [want, got, what] of [
       ['none', d('one', [3, 'one'], [3, 'one']), 'nothing changed'],
       ['push', d('one two', [3, 'one'], [3, 'one']), 'written here'],
@@ -2877,14 +2879,19 @@ async function main() {
       ['wait', d('one', [3, 'one'], [4, 'one two'], { typing: true }), 'never under their hands'],
       ['adopt', d('', null, [4, 'one']), 'a new machine'],
       ['keep', d('one three', [3, 'one'], [4, 'one two']), 'both written on: neither is lost'],
-      ['keep', d('mine', null, [4, 'theirs']), 'two drafts from before there was a server copy'],
+      ['offer', d('mine', null, [4, 'theirs']), 'an old draft and a live one: the live one stays, the old is offered'],
+      ['offer', d('mine', null, [0, '']), 'an old draft alone: in no other machine\'s box by itself'],
+      ['adopt', d('one', null, [4, '', 'them', 'one']), 'an old draft that was sent since'],
+      ['keep', d('mine', [0, ''], [4, 'theirs']), 'both begun apart'],
+      ['adopt', d('same words', [0, ''], [4, '', 'me', 'same words']), 'just sent from another tab'],
+      ['rebase', d('', [3, 'one'], [4, 'one two', 'me']), 'emptied here after our own save'],
       ['rebase', d('one two three', [3, 'one'], [4, 'one two']), 'theirs is in ours'],
       ['rebase', d('one two three', [3, 'one'], [5, 'one two', 'me']), 'our own earlier save'],
       ['adopt', d('one', [3, 'one'], [4, '', 'them', 'one two']), 'sent there while this one slept'],
       ['adopt', d('one tw', [3, 'one'], [4, '', 'them', 'one two']), 'the last letters never saved, but sent'],
       ['aside', d('one three', [3, 'one'], [4, '', 'them', 'one two']), 'sent there, other words here'],
       ['flag', d('one three', [3, 'one'], [4, '', 'them', 'one two'], { touched: true }), 'sent there while being changed here'],
-      ['meta', d('another', null, [4, '', 'them', 'one two']), 'a new text after that send (it goes up on that rev)'],
+      ['meta', d('another', [0, ''], [4, '', 'them', 'one two']), 'a new text after that send (it goes up on that rev)'],
       ['adopt', d('one', [3, 'one'], [0, '']), 'cleared so long ago that the server forgot it'],
     ]) assert(got === want, `${what}: ${got}, not ${want}`);
     assert(contains(v('a  b\nc'), v('b c')) && !contains(v('a'), v('b')), 'contains');
@@ -3091,8 +3098,129 @@ async function main() {
       assert(/thread B/.test((await rowsOf(b)).join()), 'it says which question they were for: ' + JSON.stringify([await rowsOf(b), await boxText(b)]));
     } finally {
       for (const id of [A, B]) spawnSync(process.execPath, [BIN, 'question', 'withdraw', id, '--topic', 'demo', '--note', 'test'], { env: ENV });
-      learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
+      learn('track', 'demo', 'close'); await b.size(1300, 850); await cleanSlate(page, b); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
     }
+  });
+  const ownStorage = (p, o) => p.eval(`for (const [k, v] of Object.entries(${JSON.stringify(o)})) localStorage['learn:' + k] = JSON.stringify(v)`);
+  await test('drafts: a machine opened for the first time with an old draft only offers it; the live text, and the saved instructions, stay', async () => {
+    const b = await second();
+    await cleanSlate(page, b);
+    await write(page, 'Written today');
+    await until(() => onServer(ID).value?.text === 'Written today', 'today\'s on the server');
+    await b.nav(BASE + '/api/ping', 100);
+    await b.eval(`for (const k of Object.keys(localStorage)) if (/^learn:(draft|sync)/.test(k)) localStorage.removeItem(k)`);
+    await ownStorage(b, { [ID]: 'Three weeks old', 'draft:instructions': 'Old instructions, never saved', composerH: 320 });
+    await b.nav(BASE + '/#/demo/learn', 1500);
+    await b.waitFor(`document.querySelector('#answerBox').value === 'Written today' && /Three weeks old/.test(document.querySelector('.kept-draft')?.textContent || '')`, { timeout: 12000 });
+    await until(() => onServer('draft:instructions').kept, 'the old instructions offered');
+    assert(onServer('draft:instructions').value == null && onServer(ID).value.text === 'Written today' && await boxText(page) === 'Written today', JSON.stringify(draftFile().docs));
+    await page.waitFor(`/Three weeks old/.test(document.querySelector('.kept-draft')?.textContent || '')`, { timeout: 12000 });
+    // nothing on the server: it stays in its own box (as on a machine alone), in nobody else's; changed there, it is a draft like any other
+    await cleanSlate(page, b); await b.nav(BASE + '/api/ping', 100);
+    await b.eval(`localStorage.removeItem('learn:sync:${ID}')`); await ownStorage(b, { [ID]: 'Old and alone' });
+    await b.nav(BASE + '/#/demo/learn', 1500);
+    await page.waitFor(`/Old and alone/.test(document.querySelector('.kept-draft')?.textContent || '')`, { timeout: 12000 });
+    assert(await boxText(page) === '' && await boxText(b) === 'Old and alone' && !(await rowsOf(b)).length, 'offered here, as it was there: ' + JSON.stringify([await boxText(page), await boxText(b), await rowsOf(b)]));
+    await write(b, ', now changed');
+    await page.waitFor(`document.querySelector('#answerBox').value === 'Old and alone, now changed' && !document.querySelector('.kept-draft')`, { timeout: 12000 });
+    await b.click('.send-btn', 200);
+    await page.waitFor(`document.querySelector('#answerBox').value === '' && !document.querySelector('.kept-draft')`, { timeout: 12000 });
+    await b.eval(`localStorage.removeItem('learn:composerH')`);
+    // sent at once after the update, before anything was shared: gone, and not offered back
+    await cleanSlate(b, page); await b.nav(BASE + '/api/ping', 100);
+    await b.eval(`localStorage.removeItem('learn:sync:${ID}')`); await ownStorage(b, { [ID]: 'Half typed at the update' });
+    await b.nav(BASE + '/#/demo/learn', 0); await b.waitFor(`!!document.querySelector('.send-btn')`);
+    await b.eval(`document.querySelector('.send-btn').click()`);
+    await until(() => journal().some(e => e.text === 'Half typed at the update'), 'sent');
+    await b.waitFor(`document.querySelector('#answerBox').value === ''`); await sleep(2000);
+    assert(onServer(ID).value == null && !onServer(ID).kept?.length && !(await rowsOf(b)).length && !(await rowsOf(page)).length && await boxText(b) === '', 'came back: ' + JSON.stringify(onServer(ID)));
+  });
+
+  await test('drafts: the words come before their question: they wait for it, and go to no other', async () => {
+    const b = await second();
+    await tutorOnDemo(); await cleanSlate(page, b);
+    learn('track', 'demo', 'open', 'one', 'two');
+    const ask = (text, tk) => { spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--expect', 'e', '--track', tk, '--now'], { env: ENV, input: text, encoding: 'utf8' }); return journal().at(-1).id; };
+    const q0 = ask(':::question\nWhat is mass?\n:::', 'a'); let q1;
+    try {
+      for (const p of [page, b]) { await p.eval(`localStorage.removeItem('learn:threadsView')`); await p.nav('about:blank', 50); await p.nav(BASE + '/#/demo/learn', 900); await p.waitFor(`document.querySelector('.pending-q')?.dataset.id === '${q0}'`); }
+      // the second machine's stream misses the new question, its drafts arrive
+      await b.eval(`window._f = window.fetch; window.fetch = (u, o) => /api\\/topic/.test(String(u)) ? new Promise((_, no) => setTimeout(no, 50)) : window._f(u, o); 0`);
+      await b.eval(`(() => { const p = JSON.parse; window._p = p; JSON.parse = (s, r) => { const v = p(s, r); if (v && v.type === 'entries' && !window._late) { (window._missed ||= []).push(s); return { type: 'nothing' }; } return v; }; })()`);
+      q1 = ask(':::question\nWhat is charge?\n:::', 'b');
+      await page.waitFor(`!!document.querySelector('.q-pick[data-q="${q1}"]')`); await page.eval(`document.querySelector('.q-pick[data-q="${q1}"]').click()`);
+      await write(page, 'about charge');
+      await b.waitFor(`document.querySelector('#answerBox').value === 'about charge'`, { timeout: 12000 });
+      assert(await b.eval(`document.querySelector('.pending-q')?.dataset.id || null`) !== q0 && /isn’t on this page yet/.test((await rowsOf(b)).join()), 'it stands on the other question: ' + JSON.stringify(await rowsOf(b)));
+      await b.click('.send-btn', 300);
+      const e = await until(() => journal().find(e => e.role === 'user' && e.text === 'about charge'), 'sent');
+      assert(e.replyTo === q1 && e.track === 'b', 'sent to ' + JSON.stringify(e));
+    } finally {
+      for (const id of [q0, q1].filter(Boolean)) spawnSync(process.execPath, [BIN, 'question', 'withdraw', id, '--topic', 'demo', '--note', 'test'], { env: ENV });
+      learn('track', 'demo', 'close'); await cleanSlate(page, b); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
+    }
+  });
+
+  await test('drafts: another machine\'s file is not taken for sent; a late save from another tab brings nothing back; a hidden tab follows', async () => {
+    const b = await second();
+    await cleanSlate(page, b);
+    const { epoch } = await api('/api/drafts'), put = async (client, x) => (await api('/api/drafts', { client, epoch, saves: [{ id: ID, ...x }] })).results[ID];
+    const file = { name: '2026-01-01-photo.png', type: 'image/png', size: 5 };
+    // a file alone from one machine, a send from another that never saw it
+    await put('machine-b', { base: 0, n: 1, value: { text: '', files: [file] } });
+    await api('/api/send', { topic: 'demo', kind: 'answer', text: 'my answer', draft: { id: ID, client: 'machine-a', n: 1, rev: 0, value: { text: 'my answer' } } });
+    assert(onServer(ID).value?.files?.[0].name === file.name, 'the file went with a message it was not in: ' + JSON.stringify(onServer(ID)));
+    // sent, then the same browser's other tab saves the same words with a later count
+    await api('/api/send', { topic: 'demo', kind: 'answer', text: 'again', draft: { id: ID, client: 'machine-b', n: 2, rev: onServer(ID).rev, value: { text: 'again' } } });
+    assert((await put('machine-b', { base: 0, n: 3, value: { text: 'again' } })).conflict && onServer(ID).value == null, 'a late save over a sent draft');
+    // a hidden tab of the same browser
+    await cleanSlate(page);
+    await write(page, 'part one'); await until(() => onServer(ID).value?.text === 'part one', 'saved');
+    const ids = await page.openTabs(BASE + '/#/demo/learn', 1); await sleep(2000);
+    await page.eval(`(() => { const x = document.querySelector('#answerBox'); x.value = 'part one, part two'; x.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await until(() => onServer(ID).value?.text === 'part one, part two', 'saved from the first');
+    await page.front(); await page.closeTabs(ids); await sleep(300);
+    // (the storage event as another tab gives it, this one hidden)
+    await page.eval(`(() => { Object.defineProperty(document, 'hidden', { value: true, configurable: true }); localStorage['learn:${ID}'] = JSON.stringify('written in the other tab'); dispatchEvent(new StorageEvent('storage', { key: 'learn:sync:${ID}' })); })()`);
+    await page.waitFor(`document.querySelector('#answerBox').value === 'written in the other tab'`, { timeout: 8000 });
+    await page.eval(`delete document.hidden`);
+    // emptied after a save whose answer never came: it goes, its file with it
+    await cleanSlate(page);
+    const me = await page.eval(`JSON.parse(localStorage['learn:sync:client'])`), e2 = (await api('/api/drafts')).epoch;
+    await page.nav(BASE + '/api/ping', 100);
+    await api('/api/drafts', { client: me, epoch: e2, saves: [{ id: ID, base: onServer(ID).rev || 0, n: 9999, value: { text: 'v2', files: [file] } }] });
+    await ownStorage(page, { [ID]: '', ['att:' + ID]: [], ['sync:' + ID]: { rev: 0, by: me, value: { text: 'v1' } }, 'sync:epoch': e2, 'sync:n': 10000 });
+    await page.nav(BASE + '/#/demo/learn', 1200);
+    await until(() => onServer(ID).value == null, 'the emptied box: ' + JSON.stringify(onServer(ID)));
+    assert(await boxText(page) === '' && !await page.eval(`!!document.querySelector('.att-chip')`), 'its file came back');
+  });
+  await test('drafts: a question about a passage written in thread B comes over with its passage; another passage, or none, follows; a plain reply keeps its thread', async () => {
+    await tutorOnDemo(); await cleanSlate(page);
+    learn('track', 'demo', 'open', 'one', 'two');
+    try {
+      await page.eval(`localStorage.removeItem('learn:threadsView')`); await page.nav('about:blank', 50); await page.nav(BASE + '/#/demo/learn', 900);
+      const [m1, m2] = journal().filter(e => e.role === 'tutor' && e.kind === 'message').slice(-2).map(e => e.id), ASK = 'draft:ask:demo';
+      const { epoch } = await api('/api/drafts');
+      const put = async (id, value) => { const r = (await api('/api/drafts', { client: 'the-phone', epoch, saves: [{ id, base: onServer(id).rev || 0, n: 1, value }] })).results[id]; assert(r.ok, JSON.stringify(r)); };
+      await put(ASK + ':b', { text: 'why is that', quote: { id: m1, text: 'first passage' } });
+      await page.waitFor(`/why is that/.test(document.querySelector('.kept-draft')?.textContent || '')`, { timeout: 12000 });
+      await page.eval(`document.querySelector('.kept-draft .kd-use').click()`);
+      await page.waitFor(`document.querySelector('#askBox')?.value === 'why is that' && /first passage/.test(document.querySelector('.quote-chip')?.textContent || '') && !document.querySelector('.kept-draft')`, { timeout: 5000 });
+      await until(() => onServer(ASK).value?.quote?.id === m1 && onServer(ASK + ':b').value == null, 'moved');
+      await sleep(3500);   // (no longer being typed in)
+      await put(ASK, { text: 'why is that', quote: { id: m2, text: 'second passage' } });
+      await page.waitFor(`/second passage/.test(document.querySelector('.quote-chip')?.textContent || '')`, { timeout: 12000 });
+      await put(ASK, null);
+      await page.waitFor(`!document.querySelector('.quote-chip') && document.querySelector('#answerBox')?.value === ''`, { timeout: 12000 });
+      // a plain reply begun for thread B, in a box that stood on thread A
+      await page.eval(`localStorage['learn:qpick:demo:m'] = JSON.stringify({ id: '', auto: false, track: 'a' })`);
+      await put(ID, { text: 'a word on the second', to: { id: '', track: 'b' }, words: '' });
+      await page.waitFor(`document.querySelector('#answerBox')?.value === 'a word on the second'`, { timeout: 12000 });
+      await page.eval(`document.querySelector('.send-btn').click()`);
+      const e = await until(() => journal().find(e => e.text === 'a word on the second'), 'sent');
+      assert(e.track === 'b', 'sent to ' + JSON.stringify(e));
+      assert(!await page.eval(`localStorage['learn:draftto:${ID}'] || localStorage['learn:wordsfor:${ID}'] || null`), 'the next words, or a file alone, would inherit its question');
+    } finally { learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); }
   });
   try { await other?.close(); } catch {}
   section('Handoff');

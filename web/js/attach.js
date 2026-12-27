@@ -52,6 +52,7 @@ function add(key, slug, file) {
       // (the box's files moved to another box meanwhile, moveAttached: this one goes there too)
       let k = key; for (let i = 0; i < 4 && movedTo.has(k); i++) k = movedTo.get(k);
       save(k, [...saved(k), { name: j.name, type: j.type, size: j.size, ...(j.orig ? { orig: j.orig } : {}) }]);
+      attached(k);
       drop(); if (k !== key) redraw(k, slug);
     })
     .catch(e => { item.error = ts(e.message) || t('not uploaded'); item.drop = drop; item.promise = null; redraw(key, slug); });
@@ -145,6 +146,8 @@ document.addEventListener('drop', ev => {
   ev.preventDefault();
   if (current?.tray.isConnected) for (const f of wanted(ev.dataTransfer)) add(current.key, current.slug, f);
 });
+let attached = () => {};
+export function onAttached(fn) { attached = fn; }
 export function clearAttached(key) { save(key, []); going.delete(key); }
 // A box's files go into another box, with its text (learn.js takeOverDrafts: thread B's box when the
 // learner switches to one conversation, an Ask box's into the one box), uploads still on their way too.

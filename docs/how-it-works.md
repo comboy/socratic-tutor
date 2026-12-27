@@ -239,6 +239,9 @@ What keeps a message from getting lost, and where to look when one seems to:
   newer text comes in unless the box is being typed in, two different texts both stay (one in the
   box, one offered over it), and a send clears its draft in the same request, with the sent text
   remembered, so a machine that slept through it drops those words instead of bringing them back.
+  An old draft in a browser that never shared any (its first opening since this exists) is only
+  offered to the others; their boxes and the server's text stay. The words' own question is the
+  one they are sent to, whatever the box shows and even before that question has reached the page.
   With the words go the question they answer, the files' names, a quoted passage, picks and
   equations; not the caret, the box's size, which thread is on screen or the settings. Without the
   server, drafts are the browser's alone, as they were, and go up later.
