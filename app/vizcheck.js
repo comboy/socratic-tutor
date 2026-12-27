@@ -360,8 +360,10 @@ async function checkOnce({ text, topic = null, label = 'check', outDir = null, w
   if (!blocks.length) return { drawings: [], errors: [], dir: null, none: true };
   // (tests: LEARN_VIZ_TEST_HOLD=n: in the first n checks of this process the check page is never served, as a Chrome that never gets going)
   const hold = ++tries.checks <= (Number(process.env.LEARN_VIZ_TEST_HOLD) || 0);
-  const { launch, chromePath } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
+  const { launch, chromePath, reapOrphans } = await import(path.join(S.CODE, 'test', 'lib', 'chrome.mjs'));
   if (!chromePath()) throw new Error('viz-check needs Chrome or Chromium to draw with, and found none (install one, or set CHROME=/path/to/it; `bin/learn doctor` shows where it looks)');
+  // (a check killed outright, by an agent's time limit, could not stop its Chrome: the next one does)
+  if (tries.checks === 1) reapOrphans();
   const meta = topic ? S.loadTopicMeta(topic) : {};
   const data = { text, parts, slug: topic, glossary: topic ? S.readGlossary(topic) : [], legend: Array.isArray(meta.legend) ? meta.legend : [], media: topic ? S.readMedia(topic) : {},
     skills: Array.isArray(meta.skills) ? meta.skills : [], target: Number(meta.target) || null };   // (ctx.skills(): a skill map draws the tree as it stands)

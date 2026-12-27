@@ -9603,6 +9603,28 @@ async function main() {
       // one that freezes with the drawing on the page (stopped: alive, deaf, answering nothing)
       const froze = go(0, { LEARN_VIZ_TEST_STOP: '1' });
       assert(froze.status === 0 && /first try \(viz-check gave up after 8 s without a sign of life[^\n]*Chrome answered nothing/.test(froze.stdout + froze.stderr) && /nothing measurable is wrong/.test(froze.stdout), `a frozen Chrome is replaced (${froze.ms} ms): ` + froze.stdout + froze.stderr);
+      // one that shows its page and then never takes the connection: given up on, nothing left behind, its profile included
+      const half = path.join(HOME, 'half-chrome.mjs');
+      fs.writeFileSync(half, `#!${process.execPath}
+import http from 'node:http'; import fs from 'node:fs'; import { spawn } from 'node:child_process';
+const dir = process.argv.find(a => a.startsWith('--user-data-dir=')).slice(16), kid = spawn('sleep', ['300'], { stdio: 'ignore' });
+fs.appendFileSync(process.env.FAKE_LOG, 'self ' + process.pid + '\\nchild ' + kid.pid + '\\n'); fs.appendFileSync(process.env.FAKE_LOG + '.dirs', dir + '\\n');
+const s = http.createServer((q, r) => r.end(JSON.stringify([{ type: 'page', webSocketDebuggerUrl: 'ws://127.0.0.1:' + s.address().port + '/x' }])));
+s.on('upgrade', (q, sock) => { if (process.env.HANGS === '0') process.exit(1); }); s.listen(0, '127.0.0.1', () => fs.writeFileSync(dir + '/DevToolsActivePort', s.address().port + '\\n'));
+`, { mode: 0o755 });
+      for (const [hangs, what] of [[1, 'no handshake'], [0, 'gone at the handshake, a child left']]) {
+        fs.rmSync(log + '.dirs', { force: true });
+        const h = go(hangs, { CHROME: half, LEARN_VIZ_STALL: '4' }), dirs = fs.readFileSync(log + '.dirs', 'utf8').trim().split('\n');
+        assert(h.status === 1 && h.ms < 40000 && h.pids.length === 4 && dirs.length === 2, `${what} (${h.ms} ms): ` + h.stdout + h.stderr);
+        assert(!h.pids.some(alive) && !dirs.some(d => fs.existsSync(d)), `${what}: left behind ${h.pids.filter(alive)} ${dirs.filter(d => fs.existsSync(d))}`);
+      }
+      // the check itself told to stop: its Chrome, in a group of its own, goes with it
+      fs.rmSync(log, { force: true });
+      const cut = spawn(process.execPath, [BIN, 'viz-check', 'cells', good], { env: { ...ENV, CHROME: fake, REAL_CHROME: chromePath(), FAKE_LOG: log, HANGS: '9' }, stdio: 'ignore' });
+      const pids = await until(() => { const p = fs.existsSync(log) ? [...fs.readFileSync(log, 'utf8').matchAll(/\d+/g)].map(m => Number(m[0])) : []; return p.length === 2 && p; }, 'the fake Chrome');
+      const ended = new Promise(r => cut.on('exit', (c, sig) => r(sig || c))); cut.kill('SIGTERM');
+      assert(await ended === 'SIGTERM', 'the check ends by the signal it was sent: ' + await ended);
+      await until(() => !pids.some(alive), 'its Chrome stopped too');
       assert(alive(other.pid), 'a process that is not the check\'s own was stopped');
     } finally { other.kill(); }
   });
@@ -12079,19 +12101,28 @@ async function main() {
     // nothing to look up: units, words, species, numbers, one symbol in passing, a symbol keyed in the same message
     r = chemPost('$$\\ce{2H2 + O2 -> 2H2O}$$ $H_2O$, $\\text{Na}^+$, $Na^+ + Cl^-$, $\\delta^+$, $5\\,kg$, $10^{-7}\\text{ mol/L}$, $r^2$, $2\\pi r$, $x$; $\\k{e}{E} = \\k{m}{m}\\,\\k{c}{c}^2$ and so $E/m$, $\\frac{d\\k{e}{E}}{d\\k{m}{m}}$.');
     assert(r.status === 0 && !/no key/.test(r.stdout), 'false alarm: ' + r.stdout + r.stderr);
+    // ordinary LaTeX around keyed symbols: an array's columns, a line's gap, colours, spaces, units with prefixes, words in a subscript
+    r = chemPost(['$$\\begin{array}{lcr} \\k{a}{a} & \\k{b}{b} & \\k{c}{c} \\end{array}$$', '$$\\begin{aligned} \\k{a}{a} &= \\k{b}{b} \\\\[6pt] \\k{c}{c} &= \\k{b}{b} \\end{aligned}$$', '$$\\textcolor{blue}{\\k{a}{a}} \\hspace{1em} \\k{b}{b}$$',
+      '$\\k{a}{a} = 5\\,\\mu m$, $\\k{b}{b} = 10\\,MHz$, $5\\,GeV$, $3\\,N\\,m$, $F_{\\text{net},x}$, $\\k{f}{F_{\\text{net},x}}$ and $F_{\\text{net},x}/\\k{a}{a}$, $\\int \\k{a}{a}\\,d\\k{b}{b}$.'].join('\n\n'));
+    assert(r.status === 0 && !/no key/.test(r.stdout), 'layout read as symbols: ' + r.stdout + r.stderr);
+    // and what those would hide is still seen: after a line end, a distance d, two constants side by side, after a nested subscript
+    r = chemPost('$$\\begin{aligned} \\k{a}{a} &= 1 \\\\x &= 2 \\end{aligned}$$ $\\k{w}{W} = d\\,\\k{f}{F}$, $C_1C_2$, $a_{b_\\text{c}} + y$.');
+    assert(/ \(x\); /.test(r.stdout) && /\(d\); C_1C_2 \(C_1, C_2\); [^\n]*\(a_\{b_c\}, y\)/.test(r.stdout), 'missed: ' + r.stdout);
     // a correction is told what is still bare in it
     const id = /posted message (\S+)/.exec(r.stdout)[1], c = spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--corrects', id, '--note', 'x'], { env: ENV, input: '$\\k{e}{E} = m c^2$', encoding: 'utf8' });
     assert(c.status === 0 && /no key: \\k\{e\}\{E\} = m c\^2 \(m, c\)/.test(c.stdout), 'a correction: ' + c.stdout + c.stderr);
   });
   await test('post: a coloured name the page cannot pair ({{$\\vec{r}$|key}}) is refused with the form that works; what is refused is what the renderer breaks on (#301)', async () => {
     const before = journal().length;
-    const cases = [['{{$\\vec{r}$|arm}}', 1], ['{{the $\\vec{r}$ arm|arm}}', 1], ['{{$\\k{arm}{r}$|arm}}', 1], ['{{[x](term:cell)|arm}}', 1], ['{{[x](more:real | detail)|arm}}', 1], ['{{$|x|$|arm}}', 1], ['{{one\ntwo|arm}}', 1],
+    const cases = [['{{$\\vec{r}$|arm}}', 1], ['{{the $\\vec{r}$ arm|arm}}', 1], ['{{$\\k{arm}{r}$|arm}}', 1], ['{{[x](term:cell)|arm}}', 1], ['{{[x](more:real | detail)|arm}}', 1], ['{{$|x|$|arm}}', 1], ['{{one\ntwo|arm}}', 1], ['{{\\(x_1\\)|arm}}', 1, /So \(x_1\) here/], ['{{the norm |x||arm}}', 1, /So the norm  here/],
+      // money, and code that only looks like a formula or a link
+      ['{{the $5 fee|arm}}', 0, /\$5 fee/], ['{{the \\$5 fee|arm}}', 0, /\$5 fee/], ['{{the `$HOME` variable|arm}}', 0, /\$HOME/], ['{{`[x](term:y)`|arm}}', 0],
       ['{{$x_1$|arm}}', 0], ['{{**bold**|arm}}', 0], ['{{`code`|arm}}', 0], ['{{the arm|arm}}', 0], ['[{{the arm|arm}}](tip:a note)', 0], ['`{{$\\vec{r}$|arm}}`', 0], ['$\\frac{{a}}{{b}}$', 0]];
     // the page's own renderer agrees: a good one leaves no braces and no source on the screen, a refused one does (or a dead link)
     await page.nav(`${BASE}/#/demo/learn`, 600);
     const drawn = JSON.parse(await page.eval(`import('/js/md.js').then(({ md }) => JSON.stringify(${JSON.stringify(cases.map(c => c[0]))}.map(s => { const d = document.createElement('div'); d.innerHTML = md('So ' + s + ' here.'); d.querySelectorAll('code, .katex').forEach(e => e.remove()); return [d.textContent, !!d.querySelector('.lk a')]; })))`));
     const { brokenNames } = createRequire(import.meta.url)('../app/check.js');
-    cases.forEach(([s, bad], i) => { const seen = /\{\{|\}\}|\$|\]\(/.test(drawn[i][0]) || drawn[i][1]; assert(seen === !!bad, `${s} on the page: ${JSON.stringify(drawn[i])}`); assert(!!brokenNames(`So ${s} here.`).length === !!bad, `${s} in post: ${JSON.stringify(brokenNames(s))}`); });
+    cases.forEach(([s, bad, shows], i) => { const seen = shows ? !shows.test(drawn[i][0]) === !bad : /\{\{|\}\}|\$|\]\(/.test(drawn[i][0]) || drawn[i][1]; assert(seen === !!bad, `${s} on the page: ${JSON.stringify(drawn[i])}`); assert(!!brokenNames(`So ${s} here.`).length === !!bad, `${s} in post: ${JSON.stringify(brokenNames(s))}`); });
     let r = chemPost('The {{$\\vec{r}$|arm}} turns.');
     assert(r.status === 1 && r.stderr.includes('error: {{$\\vec{r}$|arm}}: the learner would see its braces; the key goes inside the formula: $\\k{arm}{\\vec{r}}$') && /not posted/.test(r.stderr), 'refused: ' + r.stderr);
     assert(journal().length === before, 'a refused message was posted');
@@ -12102,8 +12133,10 @@ async function main() {
     const w = n => Array.from({ length: n }, () => 'word').join(' '), T = (id, text, replyTo, x = {}) => ({ id, role: 'tutor', kind: 'message', text, replyTo, ...x }), U = (text, x = {}) => ({ id: 'u', role: 'user', kind: 'ask', text, replyTo: 't0', ...x });
     const say = (user, n, x) => longNudge(T('t1', w(n), 'u', x), { J: [T('t0', w(480), null), U(user)] });
     assert(say('why is that?', 499) === null && say('why is that?', 520).words === 520 && say('why is that?', 520).said === null, 'over 500');
-    for (const s of ['ok still reading and processing but one thing', 'still not grasping it', "this one didn't land", "I haven't yet understood what happened", 'too much at once']) { const l = say(s, 350); assert(l?.said === 'u' && l.prev === 480, `"${s}": ${JSON.stringify(l)}`); }
-    for (const s of ["I don't understand why it is charged", '> still reading this\n\nnice, next', 'is it still water?']) assert(say(s, 350) === null, `"${s}" is not that`);
+    for (const s of ['ok still reading and processing but one thing', 'still not grasping it', "this one didn't land", "I haven't yet understood what happened", "I haven't read it all, but why?", 'that reply was way too long', "so I still don't get it"]) { const l = say(s, 350); assert(l?.said === 'u' && l.prev === 480, `"${s}": ${JSON.stringify(l)}`); }
+    for (const s of ["I don't understand why it is charged", '> still reading this\n\nnice, next', 'is it still water?',
+      // the lesson's own subject, or another reading of theirs: not about the last reply (it shapes the reply through `wait`)
+      'the atom did not absorb the photon', "the enzyme didn't digest the starch", 'the enzyme is still processing it', 'did not read the question carefully', 'it would release too much at once', 'the probe did not land on the Moon', "that probe didn't land on the Moon", "somehow it didn't land cleanly", 'the immune response is overwhelmed', 'too much information in the genome', "cells still don't get oxygen", "I haven't read about viruses", 'a shorter message is made', 'the message is too long for one ribosome']) assert(say(s, 350) === null, `"${s}" is not that`);
     assert(say('still reading', 290) === null && say('still reading', 700, { queue: true }) === null && longNudge(T('t1', `${w(200)}\n\n:::nitty More\n${w(900)}\n:::`, null), { J: [] }) === null, 'short, a review, a folded part');
     // and before it is written (`wait` prints it with the message)
     const early = (x, more) => stillReading({ ...U(x), kind: 'ask', replyTo: 't0', ...more }, { J: [T('t0', w(480), null)] });

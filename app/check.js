@@ -109,16 +109,19 @@ function mathProblems(text) {
 // pass, leftmost first, and {{…|key}} holds no brace and no second bar: with a formula of one brace in
 // it, the learner sees "{{" and "|arm}}" around it (#301). A link or a hover note inside comes out as
 // its source or goes nowhere. (Bold, italics, code and a formula with no brace, $x_1$, are fine inside.)
-// The same pass here, over what is no code: -> [{ text, why, fix }]
+// The same pass here, over what the page takes for code too (an example in `` `` round single backticks is
+// drawn broken there, so refusing it is right): -> [{ text, why, fix }]
 const MARKS = /(```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]+`)|(\$\$[\s\S]+?\$\$|\\\[[\s\S]+?\\\]|(?<!\\)\$[^\s$](?:[^$\n]*?[^\s$\\])?\$(?!\d)|\\\(.+?\\\))|\{\{([^{}|\n]+?)(?:\|([^{}\n]+?))?\}\}/g;
 function brokenNames(text) {
   const out = [], kept = [];
   const left = String(text || '').replace(MARKS, (all, code, math, words, key) => {
     if (code) return ' ';
     if (words != null) {
-      const link = /\[([^\]]*)\]\((?:term|msg|skill|map|wiki|tip|more):/.exec(words);
+      // (code in it is read as code, and a lone $ is money: both come out as text)
+      const plain = words.replace(/`[^`]+`/g, ' '), link = /\[([^\]]*)\]\((?:term|msg|skill|map|wiki|tip|more):/.exec(plain);
       if (link) out.push({ text: all, why: 'a link or hover note inside a coloured name does not work', fix: `put the colour inside the link: [{{${link[1]}|${/^[\w.-]+$/.test(key || '') ? key : 'key'}}}](…)` });
-      else if (/\$|\\\(/.test(words.replace(/\$[^$]+\$/g, '')) || /\$/.test(key || '')) out.push({ text: all, why: 'the formula in it is cut in two', fix: `colour the symbol in the formula: $\\k{${/([\w.-]+)$/.exec(key || '')?.[1] || 'key'}}{…}$` });
+      else if (/\\\(|\$\$/.test(plain) || (/\|/.test(key || '') && /\$/.test(key))) out.push({ text: all, why: /\\\(/.test(plain) ? 'a \\(…\\) formula in it comes out as plain text' : 'the formula in it is cut in two', fix: `colour the symbol in the formula: $\\k{${/([\w.-]+)$/.exec(key || '')?.[1] || 'key'}}{…}$` });
+      else if (/\|/.test(key || '')) out.push({ text: all, why: `the page ends the words at the first bar: only "${words.trim()}" would show`, fix: 'a coloured name is {{words|key}}, with one bar' });
       return ' ';
     }
     return `\u0001${kept.push(math) - 1}\u0002`;
