@@ -74,6 +74,12 @@ what it puts in the app:
   a tab of the Notebook at `#/<topic>/notebook/<id>[/<arg>]`, after the tab `after`, for the
   topics `shown` says; `refresh` updates it in place for a change to the topic's file `part` and
   returns true (else the tab is drawn again).
+- `placeLink(kind, x, topic, RO) -> { args, icon, label, title, inside } | null`: where the component
+  shows what a glossary term (`kind` `'term'`, `x` its entry) or a wiki page (`'page'`, `{ name, title }`)
+  is about ("Show on the body"). `args` are for `go`; the app draws the link on the term's page, in the
+  side panel and on the hover card, and on the page's bar. `inside`: the term is something in or from
+  what is shown, not that itself (the hover card leaves those out). null in a read-only copy when the
+  place is not in it.
 - Markup in messages: `![caption](<scheme>:<ref>)` on its own line, drawn by the component. The ref
   arrives as written (no spaces, brackets in pairs: `web/js/markup.js` `EMBED_REF`), and so does the caption (markdown, `ctx.md`).
   `registerEmbed('<scheme>')` claims the scheme, `registerViz('<scheme>', (el, { ref, caption }, ctx) => …)`

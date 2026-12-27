@@ -330,7 +330,8 @@ not see-through and an organ drawn faint in front of the subject hides it), `fra
 (`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
 that half cut away to see inside), `body=` (`male|female`: which of the two bodies; without it the
 learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
-body); with no id, `show=` says it all
+body). An organ's id, or several with commas (`body:kidney-left,kidney-right`), shows where it is:
+in colour, with the bones and organs around it see-through. With no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). An animation of the topic's (`anatomy.json`
 `animations`, below) is named the same way, with the step it opens on: `![One heartbeat](body:heart-beat?step=3)`;
 the card says the step, and "Watch it in 3D" opens the tab there with the step buttons. Organ and system ids:

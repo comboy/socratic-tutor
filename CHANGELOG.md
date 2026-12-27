@@ -9,6 +9,9 @@ history has the details.
   that are ready on your machine, with their models. A course without a choice goes on with whoever
   taught it last. If the one you picked can't start, another takes over and the page says why.
   (Restart `bin/learn` once for this to work.)
+- **Find a part of the body.** The 3D body has a search box: type "diaphragm" (or its name in your
+  language, or something inside an organ, like "nephron") and it's shown in place, with everything
+  around it see-through. Glossary terms and wiki pages about a part have "Show on the body".
 - **Answers that aren't text.** A question can now ask you to write an equation, typed plainly or in
   LaTeX and drawn as you type, or to click a place on a picture. The text box is always there too.
 - **Chemistry is drawn properly.** Lessons can show molecules (flat, with charges or lone pairs, or in
