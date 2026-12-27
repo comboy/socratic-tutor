@@ -178,15 +178,31 @@ export const APPROX = {
 // what kind of approximate each is: moved in from another model, drawn here, or the male body's fitted to the female
 export const APPROX_KIND = { lungs: 'moved', 'z-anatomy': 'moved', 'z-anatomy-brain': 'moved', 'spinal-cord': 'drawn', thyroid: 'drawn', parathyroids: 'drawn', 'lymph-ducts': 'drawn', 'lymph-ducts-her': 'drawn', fitted: 'fitted', 'fitted-ribs': 'fitted', 'fitted-arm': 'fitted', 'fitted-foot': 'fitted' };
 
+// What a word means that several organs share ("kidney": both of them), for the search box and for a
+// term's link to the body: the group's name, and its organs, in the catalogue's order.
+export const GROUPS = [
+  { name: 'Heart', ids: ['left-atrium', 'right-atrium', 'ventricles'] },
+  { name: 'Atria', ids: ['left-atrium', 'right-atrium'] },
+  { name: 'Lungs', ids: ['lung-left', 'lung-right'] },
+  { name: 'Whole large intestine', ids: ['caecum', 'sigmoid-colon', 'large-intestine'] },
+  { name: 'Kidneys', ids: ['kidney-left', 'kidney-right'] },
+  { name: 'Brain', ids: ['cerebrum', 'cerebellum'] },
+  { name: 'Lymph nodes', ids: ['lymph-nodes-neck', 'lymph-nodes-axillary', 'lymph-nodes-chest', 'lymph-nodes-abdomen', 'lymph-nodes-pelvis'] },
+];
+const groupOf = ids => GROUPS.find(g => g.ids.length === ids.length && g.ids.every(id => ids.includes(id))) || null;
+
 export const organById = id => ORGANS.find(o => o.id === id) || null;
 const norm = s => String(s || '').trim().toLowerCase();
 
 // The glossary entry that means this name (the term, an alias, then a native name), as terms.js findTerm
-function find(glossary, name) {
-  const n = norm(name);
-  if (!n) return null;
-  return glossary.find(t => norm(t.term) === n || (t.aliases || []).some(a => norm(a) === n))
-    || glossary.find(t => String(t.native || '').split(/[(),;/]+/).some(a => norm(a) === n)) || null;
+// (finder: over the whole catalogue, an index: a glossary of 600 terms is searched for some 500 names)
+function finder(glossary) {
+  const named = new Map(), native = new Map(), put = (m, k, t) => { if (k && !m.has(k)) m.set(k, t); };
+  for (const t of glossary) {
+    for (const a of [t.term, ...(t.aliases || [])]) put(named, norm(a), t);
+    for (const a of String(t.native || '').split(/[(),;/]+/)) put(native, norm(a), t);
+  }
+  return name => { const n = norm(name); return n ? named.get(n) || native.get(n) || null : null; };
 }
 
 // What a topic covers of the body: per organ { covered, terms: [glossary entries that name it],
@@ -194,10 +210,10 @@ function find(glossary, name) {
 //   glossary: parsed entries ({ term, aliases, native }); levelOf(skillId) -> number | null;
 //   links: the topic's anatomy.json (or null)
 export function coverage(glossary, levelOf, links) {
-  const gl = glossary || [], L = links || {}, out = {};
+  const look = finder(glossary || []), L = links || {}, out = {};
   for (const o of ORGANS) {
     // (anatomy.json is written by hand: a link that is not a list counts for nothing, linkProblems says so)
-    const pick = names => [...new Set((Array.isArray(names) ? names : []).map(n => find(gl, n)).filter(Boolean))];
+    const pick = names => [...new Set((Array.isArray(names) ? names : []).map(look).filter(Boolean))];
     const own = pick([...(o.names || []), ...(o.pl || [])]);
     const extra = pick((L.terms || {})[o.id]);
     const related = pick(o.also).filter(e => !own.includes(e) && !extra.includes(e));
@@ -214,7 +230,7 @@ export function coverage(glossary, levelOf, links) {
 // anatomy.json's problems, for `bin/learn anatomy status` and `bin/learn check`: unknown organ ids,
 // terms not in the glossary, skills not in the tree.
 export function linkProblems(links, glossary, skillExists) {
-  const out = [];
+  const out = [], look = finder(glossary || []);
   if (!links) return out;
   if (typeof links !== 'object' || Array.isArray(links)) return ['anatomy.json is not an object'];
   for (const k of Object.keys(links)) if (!['terms', 'skills', 'seen', 'note', 'views', 'animations'].includes(k)) out.push(`unknown key "${k}" (terms, skills, seen, views, animations, note)`);
@@ -226,7 +242,7 @@ export function linkProblems(links, glossary, skillExists) {
       if (!organById(id)) out.push(`${key}: no organ "${id}" (bin/learn anatomy organs lists them)`);
       if (!Array.isArray(list)) { out.push(`${key}.${id} should be a list`); continue; }
       for (const x of list) {
-        if (label === 'term' && !find(glossary || [], x)) out.push(`terms.${id}: "${x}" is not in the glossary`);
+        if (label === 'term' && !look(x)) out.push(`terms.${id}: "${x}" is not in the glossary`);
         if (label === 'skill' && skillExists && !skillExists(String(x))) out.push(`skills.${id}: no skill ${x} in the tree`);
       }
     }
@@ -320,6 +336,15 @@ export function viewsOf(links) {
   const own = Array.isArray(links?.views) ? links.views.filter(v => v && typeof v === 'object' && v.id).map(v => ({ ...v, own: true })) : [];
   return [...own, ...VIEWS, ...systemViews()];
 }
+// organs (and systems) by their ids with commas -> what a view of where they are shows, or null when one is neither
+const LANDMARKS = ['skull', 'rib-cage', 'spine', 'pelvis'];
+function placeOf(ref) {
+  const items = idList(ref), { ids, unknown } = expand(items);
+  if (!ids.length || unknown.length) return null;
+  const names = groupOf(items) ? [groupOf(items).name] : items.map(id => (organById(id) || SYSTEMS.find(s => s.id === id)).name);
+  const core = ids.filter(id => !organById(id).wide);
+  return { name: names.join(', '), names, show: [...new Set(ids.flatMap(id => organById(id).systems || [organById(id).system]))], faint: LANDMARKS, hl: ids, frame: core.length ? core : ids };
+}
 // "heart-inside?hl=mitral-valve&from=left" -> { id, params }
 export function parseRef(ref) {
   const s = String(ref || '').replace(/&amp;/g, '&').trim(), q = s.indexOf('?');
@@ -333,18 +358,17 @@ export const BODIES = ['male', 'female'];
 const angleOk = a => a == null || a === '' || ANGLES.includes(a) || /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(a));
 const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);
 // What a ref shows: { view, problems: [{ why, error }] }, view null when the ref names nothing.
-// The ref: a view's id (the topic's, a ready-made one, a system), or an organ's id (it alone in
-// colour, the rest of its system pale), or nothing with show= (?show=kidneys,spine&from=back),
+// The ref: a view's id (the topic's, a ready-made one, a system), or an organ's id or several with
+// commas (body:kidney-left,kidney-right: where it is, in colour, its system and the bones around it
+// see-through, so a deep one is not behind them: `organ` in the view), or nothing with show= (?show=kidneys,spine&from=back),
 // with any of PARAMS after ? changing the view for this once.
 export function resolveView(ref, links) {
   const { id, params } = parseRef(ref), problems = [];
   const anim = id ? animsOf(links).find(a => a.id === id) : null;
   if (anim) return resolveAnim(anim, params, links);
   let base = id ? viewsOf(links).find(v => v.id === id) : null;
-  if (!base && id && organById(id)) {
-    const o = organById(id);
-    base = { id, name: o.name, show: o.systems || [o.system], hl: [id], frame: [id], organ: true };
-  }
+  const list = !base && id ? placeOf(id) : null;
+  if (list) base = { id, ...list, organ: true };
   if (!base && id) return { view: null, problems: [{ why: `no view or organ "${id}" (bin/learn anatomy views lists them${links?.views?.length ? '' : '; a topic\'s own go in its anatomy.json'})`, error: true }] };
   if (!base && !params.show && !params.hl) return { view: null, problems: [{ why: 'nothing to show: name a view (body:heart-inside) or give show= (body:?show=kidneys,spine&from=back)', error: true }] };
   for (const k of Object.keys(params)) if (!PARAMS.includes(k)) problems.push({ why: `unknown parameter "${k}" (${PARAMS.join(', ')})`, error: false });
@@ -365,7 +389,7 @@ function viewFrom(spec, problems = []) {
   // (no body asked for: the one whose sex the organs it is about have, when they are of one sex only:
   // what it brings forward, else what it shows; body:uterus shows its system pale, the testes too)
   const sexes = new Set((hl.length ? hl : show).map(id => organById(id)?.sex).filter(Boolean));
-  return { id: spec.id || '', name: spec.name || '', note: spec.note || '', skills: idList(spec.skills), own: !!spec.own, system: !!spec.system, organ: !!spec.organ,
+  return { id: spec.id || '', name: spec.name || '', names: spec.names || null, note: spec.note || '', skills: idList(spec.skills), own: !!spec.own, system: !!spec.system, organ: !!spec.organ,
     show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null,
     body: BODIES.includes(body) ? body : null, sex: sexes.size === 1 ? [...sexes][0] : null };
 }

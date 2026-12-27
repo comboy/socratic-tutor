@@ -10990,7 +10990,8 @@ async function main() {
     };
     const parts = [['FJ1', 'left kidney', 'Left kidney', [60, -80, 1030], [50, 40, 110]], ['FJ2', 'right kidney', 'Right kidney', [-60, -80, 1020], [50, 40, 110]],
       ['FJ3', 'stomach', 'Stomach', [40, -150, 1100], [90, 60, 110]], ['FJ4', 'spleen', 'Spleen', [100, -60, 1090], [40, 30, 100]],
-      ['FJ5', 'wall of ventricle', 'Wall of ventricle', [20, -130, 1220], [90, 80, 90]], ['FJ6', 'skin', 'Skin', [0, -100, 800], [420, 260, 1700]], ['FJ7', 'trachea', 'Trachea', [0, -100, 1340], [22, 18, 110]]];
+      ['FJ5', 'wall of ventricle', 'Wall of ventricle', [20, -130, 1220], [90, 80, 90]], ['FJ6', 'skin', 'Skin', [0, -100, 800], [420, 260, 1700]], ['FJ7', 'trachea', 'Trachea', [0, -100, 1340], [22, 18, 110]],
+      ['FJ8', 'diaphragm', 'Diaphragm', [0, -110, 1150], [240, 150, 14]]];
     const list = rows => 'concept id\tname\telement file id\n' + rows.map(r => r.join('\t')).join('\n') + '\n';
     fs.writeFileSync(path.join(src, 'isa_element_parts.txt'), list(parts.flatMap(([fj, c]) => [['FMA0', c, fj], ['FMA1', 'organ', fj]])));
     fs.writeFileSync(path.join(src, 'partof_element_parts.txt'), list([['FMA2', 'heart', 'FJ5']]));
@@ -11159,6 +11160,55 @@ async function main() {
       await page.waitFor(`/Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
       const her = await page.eval(`({ which: !!document.querySelector('.body-which'), note: document.querySelector('.body-viewbar-other')?.textContent || '' })`);
       assert(!her.which && /female body, which is not on this computer: bin\/learn anatomy fetch/.test(her.note), 'a view about the female body on a male-only install: ' + JSON.stringify(her));
+      // ---- the search box (#305): a part by its name, shown where it is, whatever was switched off
+      const find = async text => { await page.click('.body-find-q'); await page.eval(`(() => { const q = document.querySelector('.body-find-q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`); await page.type(text); await sleep(200);
+        return page.eval(`({ open: !document.querySelector('.body-find-pop').hidden, rows: [...document.querySelectorAll('.body-find-row')].map(r => r.dataset.place), on: document.querySelector('.body-find-row.on')?.dataset.place, text: document.querySelector('.body-find-pop').innerText })`); };
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-mode [data-mode="covered"]').click()`);
+      await page.eval(`document.querySelector('[data-system="lungs"] input').click()`); await sleep(300);
+      assert(await page.eval(`JSON.parse(localStorage.getItem(Object.keys(localStorage).find(k => /bodyOff/.test(k)))).includes('lungs')`), 'the lungs switched off');
+      let f = await find('diaphr');
+      assert(f.open && f.rows[0] === 'diaphragm' && f.on === 'diaphragm' && /not in your lessons yet/.test(f.text), 'found: ' + JSON.stringify(f));
+      await page.key('Enter'); await sleep(600);
+      const found = await page.eval(`({ hash: location.hash, bar: document.querySelector('.body-viewbar:not([hidden])')?.innerText || '', card: document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent, on: document.querySelector('.body-organ.on')?.dataset.organ, pop: document.querySelector('.body-find-pop').hidden, off: document.querySelectorAll('.body-organ[data-organ="kidney-left"]:not(.fog)').length })`);
+      assert(found.hash === '#/body/notebook/body/diaphragm' && /Diaphragm/.test(found.bar) && found.card === 'Diaphragm' && found.on === 'diaphragm' && found.pop && !found.off, 'the diaphragm shown: ' + JSON.stringify(found));
+      await sleep(1300);   // (the glow over)
+      assert(await page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), p = new Uint8Array(4 * c.width * c.height); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p); let n = 0; for (let i = 0; i < p.length; i += 4) if (p[i] - p[i + 1] > 40) n++; return n; })()`) > 300, 'the diaphragm is not in its colour behind what is around it');
+      await page.shot('body-find');
+      // the arrows move, Esc closes the list, then empties the box; a name two organs share is both; its own words for what is not there
+      f = await find('kidney');
+      assert(f.rows[0] === 'kidney-left,kidney-right' && f.rows.includes('kidneys'), 'kidney: ' + f.rows);
+      await page.key('ArrowDown'); assert(await page.eval(`document.querySelector('.body-find-row.on').dataset.place`) === f.rows[1], 'arrow down');
+      await page.key('ArrowUp'); await page.key('Escape');
+      assert(await page.eval(`document.querySelector('.body-find-pop').hidden && document.querySelector('.body-find-q').value === 'kidney'`), 'Esc closes the list');
+      await page.key('Escape'); assert(await page.eval(`document.querySelector('.body-find-q').value`) === '', 'Esc again empties the box');
+      f = await find('nerka'); await page.click('.body-find-row'); await sleep(400);
+      assert(await page.eval(`location.hash`) === '#/body/notebook/body/kidney-left%2Ckidney-right' && /Kidneys/.test(await page.eval(`document.querySelector('.body-viewbar').innerText`)), 'both kidneys, by the glossary\'s native name, clicked');
+      f = await find('knee joint'); assert(!f.rows.length && /Nothing called “knee joint”/.test(f.text), 'not there: ' + f.text);
+      f = await find('eye'); assert(/“eye” is not a part of this model/.test(f.text) && f.rows.join() === 'optic-nerves', 'the nearest: ' + JSON.stringify(f));
+      // ---- "Show on the body" on a term's page and card, and on a wiki page about a part
+      fs.mkdirSync(path.join(tdir, 'pages'), { recursive: true });
+      fs.writeFileSync(path.join(tdir, 'pages', 'kidneys.md'), '# The kidneys: filter everything\n\nThe kidney cleans the blood.\n');
+      fs.writeFileSync(path.join(tdir, 'pages', 'water.md'), '# Water: where it goes\n\nIn and out.\n');
+      const links305 = () => page.eval(`[...document.querySelectorAll('.view .place-link')].map(a => a.textContent + ' ' + a.getAttribute('href'))`);
+      await page.nav(`${B}/#/body/wiki/term/kidney`, 1200);
+      assert((await links305()).join() === 'Show on the body #/body/notebook/body/kidney-left%2Ckidney-right', 'the term\'s link: ' + await links305());
+      await page.nav(`${B}/#/body/wiki/term/alveolus`, 1200);
+      assert((await links305()).join() === 'On the body: Lungs #/body/notebook/body/lung-left%2Clung-right', 'a thing inside names its organ: ' + await links305());
+      await page.nav(`${B}/#/body/wiki/page/water`, 1200);
+      assert(!(await links305()).length, 'a page about no part: ' + await links305());
+      await page.nav(`${B}/#/body/wiki/page/kidneys`, 1200);
+      assert((await links305()).join() === 'Show on the body #/body/notebook/body/kidney-left%2Ckidney-right', 'the page\'s link: ' + await links305());
+      await page.hover('.page-md .term', 700);
+      assert(await page.eval(`!!document.querySelector('.hovercard .place-link')`), 'the hover card\'s link');
+      // none where there is no Body tab: a read-only copy, a topic with no anatomy.json
+      assert(await page.eval(`(async () => { const m = await import('/components/body/web/index.js'), g = [{ term: 'kidney' }];
+        return !!m.placeLink('term', g[0], { glossary: g, anatomy: {} }, null) && !m.placeLink('term', g[0], { glossary: g, anatomy: {} }, { made: 1 }) && !m.placeLink('term', g[0], { glossary: g, anatomy: null }, null); })()`), 'a link with no Body tab behind it');
+      await page.eval(`document.querySelector('.view .place-link').click()`);
+      await page.waitFor(`location.hash === '#/body/notebook/body/kidney-left%2Ckidney-right' && /Kidneys/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
+      await page.eval(`document.querySelector('[data-act="leave-view"]').click()`); await sleep(200);
+      await page.eval(`document.querySelector('[data-system="lungs"] input').click()`); await page.eval(`document.querySelector('.body-mode [data-mode="all"]').click()`); await sleep(200);
       // ---- a view in a lesson: ![caption](body:<view>), checked by post, drawn as a card that opens the tab at the view
       const post = (text, ...a) => spawnSync(process.execPath, [BIN, 'post', '--topic', 'body', ...a], { env: benv, input: text, encoding: 'utf8' });
       let pr = post('Look where they sit:\n\n![Where the kidneys sit](body:nowhere)\n');
@@ -11524,6 +11574,15 @@ async function main() {
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female'`, { timeout: 8000 });
       await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male'`, { timeout: 8000 });
+      // a part only the other body has, searched for on hers: said, and shown on his (#305)
+      await page.eval(`document.querySelector('.body-which [data-body="female"]').click()`);
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      await page.click('.body-find-q'); await page.type('stomach'); await sleep(200);
+      assert(/on the male body/.test(await page.eval(`document.querySelector('.body-find-row').innerText`)), 'his stomach, from her body');
+      await page.key('Enter');
+      await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'male' && document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent === 'Stomach'`, { timeout: 8000 });
+      await page.eval(`document.querySelector('[data-act="leave-view"]').click()`);
+      await page.eval(`document.querySelector('.body-which [data-body="male"]').click()`);
       // a view about her (a lesson's body:uterus) opens on her body, for once; the learner's switch still wins
       await page.nav(`${B}/#/body/notebook/body/uterus`, 1500);
       await page.waitFor(`document.querySelector('.body-which .on')?.dataset.body === 'female' && /Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
@@ -11573,6 +11632,27 @@ async function main() {
     assert(za.length === 13 && za.every(zaOk), 'Z-Anatomy organs without approx or Polish: ' + za.filter(o => !zaOk(o)).map(o => o.id));
   });
 
+  // The search box and the links to a part (#305), without a page: components/body/web/find.js
+  await test('Body: a part is found by its names, the glossary\'s and a slip of the fingers, and what the model lacks is said (#305)', async () => {
+    const C = require(path.join(CODE, 'components', 'body', 'web', 'anatomy.js')), F = require(path.join(CODE, 'components', 'body', 'web', 'find.js'));
+    const gl = [{ term: 'diaphragm', native: 'przepona', short: 'A muscle.' }, { term: 'gastric lining', aliases: ['stomach wall'], short: 'x' }, { term: 'neuron', short: 'A cell of the brain and the spinal cord.' }, { term: 'insulin', short: 'x' }];
+    const all = F.places(gl, { terms: { stomach: ['gastric lining'] } }), s = q => F.search(all, q, gl), first = q => s(q).hits[0]?.place.ref;
+    const want = { diaphragm: 'diaphragm', Dia: 'diaphragm', diafragm: 'diaphragm', przepona: 'diaphragm', zoladek: 'stomach', 'gastric lining': 'stomach', 'kidney left': 'kidney-left', kidneys: 'kidney-left,kidney-right', heart: 'left-atrium,right-atrium,ventricles',
+      gut: 'gut', womb: 'uterus', nephron: 'kidney-left,kidney-right', insulin: 'pancreas', 'sciatic nerve': 'spinal-nerves', lungs: 'lung-left,lung-right' };
+    const wrong = Object.entries(want).filter(([q, ref]) => first(q) !== ref).map(([q, ref]) => `${q}: ${first(q)} (expected ${ref})`);
+    assert(!wrong.length, 'found wrongly:\n  ' + wrong.join('\n  '));
+    assert(!s('ear').hits.length && s('ear').miss?.word === 'ear' && s('ear').near.length, '"ear" is not in "heart": ' + JSON.stringify(s('ear').hits.map(x => x.place.ref)));
+    assert(s('neuron').miss?.how === 'text' && s('neuron').near.map(x => x.place.ref).join(' ') === 'cerebrum,cerebellum spinal-cord', 'a term with no part: what its definition names: ' + JSON.stringify(s('neuron')));
+    assert(!s('').hits.length && !s('qqqq').hits.length && !s('qqqq').miss, 'nothing');
+    const title = t => F.placeOfTitle(t, all)?.ref;
+    assert(title('The kidneys: filter everything') === 'kidney-left,kidney-right' && title('The gut and the liver: from food to fuel') === 'gut' && title('Fat in the blood') === undefined, 'titles');
+    // every place opens a view; a name several organs share is a group with a name of its own; Polish has them
+    const pl = (await import('file://' + path.join(CODE, 'components', 'body', 'web', 'i18n', 'pl.js'))).default;
+    const bad = all.filter(p => !C.resolveView(p.ref, null).view?.show.length || (p.ids.length > 1 && !p.system && !C.GROUPS.some(g => g.ids.join() === p.ref))).map(p => p.ref);
+    assert(!bad.length, 'places with no view, or no group: ' + bad);
+    assert(C.GROUPS.every(g => pl[g.name]), 'groups with no Polish name: ' + C.GROUPS.filter(g => !pl[g.name]).map(g => g.name));
+    assert(C.resolveView('kidney-left,nowhere', null).problems[0]?.error, 'a list with an organ that is none');
+  });
   // The parathyroid glands (#264), drawn on the back of the drawn thyroid's lobes: four, two a side, the
   // upper pair at the cricoid's lower border, the lower near the lower poles, each touching its lobe
   await test('Body: four parathyroid glands sit on the back of the thyroid\'s lobes, at the textbook heights (#264)', async () => {

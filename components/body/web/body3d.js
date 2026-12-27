@@ -7,8 +7,10 @@
 // createViewer(canvas, meta, buffer) -> viewer, or null when the browser has no WebGL.
 //   meta: body.json; buffer: body.bin as an ArrayBuffer
 //   viewer.set(id, { mode: 'full' | 'fog' | 'ghost' | 'hidden', color: '#rrggbb' })
+//     over: true: it shows through what is see-through in front of it (a thin nerve or a small gland was lost in the haze)
 //   viewer.select(id | null), viewer.look(name | organ id), viewer.onPick(fn(id, ev)), viewer.onHover(fn(id, x, y))
-//   viewer.angle(yaw, pitch) (radians; 0, 0: from the front), viewer.fitTo(ids)
+//   viewer.angle(yaw, pitch) (radians; 0, 0: from the front), viewer.fitTo(ids, { pad })
+//   viewer.clear(px): the picture's lowest px pixels are under something: the view moved up and out, off them
 //   viewer.cut(side | null, ids): the half on that side ('front', 'back', 'left', 'right', 'top',
 //     'bottom') cut away, through the middle of those organs (all of them when none), to see inside
 //   viewer.scale(id, factor, side): the organ drawn that much bigger or smaller about the middle of its
@@ -127,10 +129,10 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   const eye = () => { const c = Math.cos(cam.pitch); return [cam.target[0] + cam.dist * Math.sin(cam.yaw) * c, cam.target[1] - cam.dist * Math.cos(cam.yaw) * c, cam.target[2] + cam.dist * Math.sin(cam.pitch)]; };
   const size = () => { const r = canvas.getBoundingClientRect(), dpr = Math.min(window.devicePixelRatio || 1, 2); return [Math.max(1, Math.round(r.width * dpr)), Math.max(1, Math.round(r.height * dpr)), r]; };
   // fit the whole body (or a box) in the window
-  function fit(b, keepAngle = true, room = 1) {
+  function fit(b, keepAngle = true, room = 1, pad = 0) {
     const [w, hgt] = size(), aspect = w / hgt;
     const c = [(b[0] + b[3]) / 2, (b[1] + b[4]) / 2, (b[2] + b[5]) / 2];
-    const r = Math.max(30, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2);
+    const r = Math.max(30, Math.hypot(b[3] - b[0], b[4] - b[1], b[5] - b[2]) / 2) + pad;
     const fovx = 2 * Math.atan(Math.tan(cam.fov / 2) * aspect);
     cam.target = c; cam.dist = r / Math.sin(Math.min(cam.fov, fovx) / 2) * 0.92 * (room > 1 && aspect < 1 ? room * 1.3 : room);
     if (!keepAngle) { cam.yaw = 0; cam.pitch = 0.08; }
@@ -189,7 +191,10 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     glass.sort((a, b) => dot(sub(b[0].centre, e), sub(b[0].centre, e)) - dot(sub(a[0].centre, e), sub(a[0].centre, e)));
     gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (const [o, L] of glass) { bind(o); gl.uniform4f(shade.u.uColor, ...L.c, L.a); gl.uniform1f(shade.u.uRim, L.rim); gl.uniform1f(shade.u.uLift, 0); gl.drawElements(gl.TRIANGLES, o.count, o.type, 0); }
-    gl.depthMask(true); gl.disable(gl.BLEND);
+    // what the see-through ones around it are only there to place: drawn again over their haze, most of the way
+    gl.depthFunc(gl.LEQUAL);
+    for (const [o, L] of solid) if (o.over) { bind(o); gl.uniform4f(shade.u.uColor, ...L.c, 0.7); gl.uniform1f(shade.u.uRim, 0); gl.uniform1f(shade.u.uLift, L.lift); gl.drawElements(gl.TRIANGLES, o.count, o.type, 0); }
+    gl.depthFunc(gl.LESS); gl.depthMask(true); gl.disable(gl.BLEND);
     after.forEach(f => f());
     if (glowing) render();
   }
@@ -304,7 +309,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   }
   return {
     organs: organs.map(o => o.id),
-    set(id, { mode, color, solo } = {}) { const o = byId.get(id); if (!o) return; if (mode) o.mode = mode; if (color) o.color = rgb(color); if (solo !== undefined) o.solo = solo; render(); },
+    set(id, { mode, color, solo, over } = {}) { const o = byId.get(id); if (!o) return; if (mode) o.mode = mode; if (color) o.color = rgb(color); if (solo !== undefined) o.solo = solo; if (over !== undefined) o.over = over; render(); },
     scale(id, f, side = null) {
       const o = byId.get(id); if (!o) return;
       o.scale = Number.isFinite(f) && f > 0 ? f : 1;
@@ -322,9 +327,10 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
       else if (byId.has(name)) fit(byId.get(name).box, true, 1.8);   // (with room around it: where it is matters as much as what)
       render();
     },
-    fitTo(ids) {
+    // (pad: this many millimetres more on every side, for what is around them)
+    fitTo(ids, { pad = 0 } = {}) {
       const b = boxOf(ids); if (!b) return;
-      fit(b);
+      fit(b, true, 1, pad);
       render();
     },
     angle(yaw, pitch) { cam.yaw = yaw; cam.pitch = Math.max(-1.5, Math.min(1.5, pitch)); render(); },
@@ -333,6 +339,13 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
       // (-y is the front of the body, +x its left, +z up)
       const n = { front: [0, -1, 0], back: [0, 1, 0], left: [1, 0, 0], right: [-1, 0, 0], top: [0, 0, 1], bottom: [0, 0, -1] }[side];
       clip = n ? [...n, dot(n, c)] : [0, 0, 0, 1];
+      render();
+    },
+    // the foot of the picture is covered, this many pixels of it: what is in the middle goes to the middle of the rest
+    clear(px) {
+      const { width, height } = canvas.getBoundingClientRect(), foot = Math.min(px, height * 0.6);
+      cam.dist *= Math.min(width, height) / Math.min(width, height - foot);
+      panBy(0, -foot / 2);
       render();
     },
     // what 'home' (the Whole body button's view, and the one it opened on) is: the view as it is now

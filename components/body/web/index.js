@@ -1,8 +1,9 @@
 // The body component in the browser: what it adds to the app (components/README.md), read by
 // web/js/components.js. Its words and styles, its markup in messages (embed.js), and the Notebook's Body
 // tab for a topic with an anatomy.json.
-import { addWords } from '../../../js/host.js';
+import { addWords, t } from '../../../js/host.js';
 import { bodyTab, bodyRefresh } from './body.js';
+import { places, placeOfTerm, placeOfTitle } from './find.js';
 import './embed.js';   // ![caption](body:<view>) in messages
 import pl from './i18n/pl.js';
 
@@ -20,3 +21,16 @@ export const notebookTabs = [{
   shown: (topic, RO) => !RO && !!topic?.anatomy,
   render: bodyTab, refresh: bodyRefresh,
 }];
+
+// "Show on the body" where the app shows a glossary term or a wiki page (#305): the part it is about,
+// worked out from the names and links that say which organs are covered (find.js), so a new term gets
+// its link by itself. inside: a thing in that organ or made by it (a nephron, insulin): the link then
+// names the organ. Nothing for a topic with no anatomy.json, or in a read-only copy (no Body tab there).
+export function placeLink(kind, x, topic, RO) {
+  if (RO || !topic?.anatomy || topic.anatomy.error) return null;
+  const at = kind === 'term' ? placeOfTerm(x, topic.glossary, topic.anatomy, t)
+    : kind === 'page' ? placeOfTitle(x.title, places(topic.glossary, topic.anatomy, t)) : null;
+  return at && { args: ['notebook', 'body', at.ref], icon: 'body', inside: !!at.inside,
+    label: at.inside ? t('On the body: {name}', { name: at.name }) : t('Show on the body'),
+    title: t('Opens the 3D body at: {name}', { name: at.name }) };
+}

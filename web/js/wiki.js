@@ -7,7 +7,7 @@ import { rich } from './rich.js';
 import { plain, md } from './md.js';
 import { icon } from './icons.js';
 import { app, go, hrefTo } from './app.js';
-import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, nameRows, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock, starBtn, noMatch, starredEntries } from './panels.js';
+import { termPanel, skillPanel, occurrences, group, sortedGlossary, filteredGlossary, sortToggle, roleToggle, termLv, ctxMark, isContext, nativeName, nameRows, othersToggle, courseTag, hasPage, ensureOthers, otherEntries, untaughtMark, showBlock, starBtn, noMatch, starredEntries, placeButtons } from './panels.js';
 import { pageForTerm } from './terms.js';
 import { questionsPage } from './questions.js';
 import { printPage, printButton } from './print.js';
@@ -98,7 +98,7 @@ const P = {
     const pg = (app.topic.pages || []).find(p => p.name === name);
     const bar = h('div', { class: 'actions' },
       navLink(hrefTo('wiki', 'pages'), { class: 'btn btn-small', onclick: () => go('wiki', 'pages') }, icon('back'), t('All pages')),
-      pg ? h('div', { class: 'chips' }, ...pageSkills(pg.text).map(skillChip)) : null, pg ? printBtn() : null);
+      pg ? h('div', { class: 'chips' }, ...pageSkills(pg.text).map(skillChip)) : null, ...(pg ? placeButtons('page', pg) : []), pg ? printBtn() : null);
     if (!pg) { el.append(sheet(bar, h('div', { class: 'empty-row', text: app.topic.pages ? t('No page "{name}" in this topic.', { name }) : RESTART }))); return; }
     el.append(sheet(bar, h('div', { class: 'sheet-pad' }, rich(pg.text, 'wiki-md page-md hl-scope'))));
   },

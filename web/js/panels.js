@@ -9,6 +9,7 @@ import { icon } from './icons.js';
 import { t as tr, tn, ts, LOCALE } from './i18n.js';   // (tr: `t` is a glossary term all over this file)
 import { app, go, hrefTo, renderLeft, getJSON, postJSON, overlayShown, overlayHidden } from './app.js';
 import { RO } from './readonly.js';
+import { placeLinks } from './components.js';
 import * as learn from './learn.js';
 import * as mapView from './map.js';
 import { logPanel } from './joblog.js';
@@ -486,6 +487,10 @@ export function snippet(text, needle, n = 180) {
 }
 export function group(title, ...kids) { return h('div', { class: 'group' }, h('div', { class: 'group-h' }, ...[].concat(title)), ...kids); }
 
+// "Show on the body": the links to where a component shows this term or page (components.js placeLinks)
+export const placeButtons = (kind, x, { inside = true } = {}) => placeLinks(kind, x, app.topic, RO).filter(p => inside || !p.inside)
+  .map(p => navLink(hrefTo(...p.args), { class: 'btn btn-small place-link', title: p.title, onclick: () => go(...p.args) }, icon(p.icon), p.label));
+
 export function termPanel(body, name, { full = false } = {}) {
   const t = termEntry(name);
   if (!t) { body.append(h('div', { class: 'empty-row', text: tr('No glossary entry for “{name}”.', { name }) })); return; }
@@ -507,7 +512,8 @@ export function termPanel(body, name, { full = false } = {}) {
       untaught(t) ? h('span', { class: 'chip chip-untaught', title: UNTAUGHT_WHY + tr(' “Explain this” asks for it.'), text: tr('mentioned, not explained yet') }) : null),
     // in the side panel, a term with a page of its own offers it at the top, as the main content:
     // a long article reads better wide (the learner, 2026-12-04; the link at the bottom went unseen)
-    !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: tr('Open this term’s page in the middle, as the main content'), onclick: () => go('wiki', 'term', t.term) }, icon('page'), tr('Read its page')) : null));
+    !full && page ? navLink(hrefTo('wiki', 'term', t.term), { class: 'btn btn-small term-read', title: tr('Open this term’s page in the middle, as the main content'), onclick: () => go('wiki', 'term', t.term) }, icon('page'), tr('Read its page')) : null,
+    ...placeButtons('term', t)));
   // on its own page a term isn't a link to itself
   const own = el => { for (const x of el.querySelectorAll('.term')) if (termEntry(x.dataset.term) === t) x.replaceWith(x.textContent); return el; };
   body.append(group(tr('Definition'), h('div', { class: 'group-b' }, own(rich(t.short, 'def hl-scope', { skills: t.skills })), t.body ? own(rich(t.body, 'hl-scope', { skills: t.skills })) : null)), nameGroup(t, full) || '');
@@ -844,6 +850,8 @@ export function hoverCard(t) {
       nameNotes(e) ? h('div', { class: 'hc-name' }, ...nameRows(e)) : null,
       e.parts.length ? h('div', { class: 'hc-parts' }, h('span', { class: 'hc-parts-label', text: tr('Built from') }),
         ...e.parts.map(p => termEntry(p) ? h('a', { class: 'ref ref-term', href: refHref('term', p) || '#', draggable: 'false', 'data-ref': 'term', 'data-id': p, text: p }) : h('span', { class: 'muted', text: p }))) : null,
+      // (the card stays small: a part of the body itself, not everything that is made in one)
+      ...placeButtons('term', e, { inside: false }).map(b => h('div', { class: 'hc-place' }, b)),
       h('div', { class: 'hc-foot', text: `${untaught(e) ? tn(occ.length, 'Mentioned in {n} message', 'Mentioned in {n} messages') + tr(', not explained yet') : tn(occ.length, 'Explained in {n} message', 'Explained in {n} messages')}${termPage(e) ? ' · ' + tr('has its own page') : ''} · ${tr('click for details')}` }));
   }
   if (t.dataset.ref === 'msg') {

@@ -334,6 +334,14 @@ a minimalist "modern web" page.
   marked and KaTeX are vendored in `web/vendor/`. A small vendored library is fine when it's
   really needed; each one is more to keep up to date.
 
+- **A part of the body is found by typing it, and shown where it is.** The learner, pondering where
+  the diaphragm is, wanted a search box, and the wiki to lead to the model (#305). The Body tab's box
+  takes whatever they'd call it (the catalogue's names, the glossary's and their native names, a
+  thing inside an organ), overrides what is switched off without changing it, and says when
+  something is not in the model, with the nearest that is: an empty result reads as a broken
+  search. What is around the part is see-through and the part is drawn over it, since pale but
+  solid organs hid the deep ones. The links from terms and pages come from the same names.
+
 - **The body in 3D is real anatomy, filtered to what was learned.** The learner asked for a 3D
   body "only things already covered", by system, with where each organ is (#248). So the Notebook's
   Body tab (`components/body/web/body.js`; topics with an `anatomy.json`) opens on the organs the lessons covered,
