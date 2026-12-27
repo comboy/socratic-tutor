@@ -242,6 +242,7 @@ yours:
 | `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
 | `visual …:` | a prepared visual shown for the first time under a question, busy as embedded, or a part of it named by a shorthand | the same in a drawing of your own (`drawing:` reminds you to look at it) |
 | `key:` · `no key:` | one key on two different symbols; symbols in a formula that show nothing on hover | whether the text says what each symbol is |
+| `long:` | over 500 words unfolded, or over 300 when their message says the last reply isn't taken in yet ("still reading", "still not grasping it") | which part they need: keep that, fold the rest in `:::nitty` or leave it for later |
 | `term pages:` · `wiki:` | terms this message taught, to write up now; a skill whose pages are 8 lessons behind | |
 | `thread b: nothing …` | a thread with nothing for the learner to answer | |
 | `warning:` on a choice | the keyed option is the longest, or its letter keeps coming back | an option that stands out by being the most careful |

@@ -1368,6 +1368,9 @@ function postNudges(topic, text, msg, question) {
   if (/\]\(visual:/.test(text)) out.push(...require('../app/visuals').partNotes(topic, text, { question, id }));
   if (!msg) return out;
   const J = S.readJournal(topic);
+  // a reply far longer than what gets read, or long right after "still reading the last one" (app/signals.js longNudge)
+  const lg = require('../app/signals').longNudge(msg, { J });
+  if (lg) out.push(`long: ${lg.words} words unfolded${lg.said ? `, and ${lg.said} says the last reply${lg.prev ? ` (${lg.prev} words)` : ''} hasn't been taken in yet: another long one buries the step they are on` : ': replies over 300 words were followed by "I don\'t get it" three times as often as shorter ones'}. Keep ${lg.said ? 'the one step they are stuck on or asked about' : 'what they said they don\'t understand, and the question'}; put the rest in :::nitty (folded, not counted) or leave it for a later message: \`bin/learn post --corrects ${id} --note "shorter: the rest is folded"\`.`);
   // words this lesson keeps using that are no term: listed once, by the message that makes it three
   const words = C.recurringWords(topic, { J }).filter(w => w.n === 3 && w.ids.at(-1) === msg.id);
   if (words.length) out.push(`words: ${words.map(w => `"${w.word}"`).join(', ')} ${words.length > 1 ? 'are' : 'is'} now in 3 of your last 30 lesson messages, new to this topic, and no glossary term (nor everyday English). If the learner needs the word, give it a card: \`bin/learn term add ${topic} "<name>" --short "…"\` (\`--context\` if they need it to follow, not to learn); a word in passing, leave it.`);

@@ -254,4 +254,35 @@ function cli(argv, { flags, topicOf }) {
   }
 }
 
-module.exports = { topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge, stuckNudge, stuckRuns };
+// What `post` says of a reply far longer than what gets read. method.md ("A reply to several of their
+// questions grows…") said it, once, at the start; nothing did at the moment of posting, and one
+// course's tutor sent 11 of 33 replies over 500 words, some of them right after "still not grasping it"
+// or "still reading" (2026-12-27). Measured over five topics' journals: the learner's next line read
+// like a miss after 5% of the replies under 300 words and 18% of those of 300 to 600 (some of that is that
+// harder questions get longer replies).
+// So: over LONG.any words, or over LONG.unread when the message it answers says the last reply hasn't
+// been taken in: 66 of 1442 lesson messages (14 of 33 in that course, 1 of 328 in another). -> { words, said: the learner's message id or null, prev: words of the reply before } or null
+const LONG = { any: 500, unread: 300 };
+// (that the last reply itself is still being worked through, or explained in vain; not "I don't understand
+// why X", which asks for an explanation and may need a long one: that alone would have been one post in ten)
+const UNREAD = new RegExp([
+  String.raw`\bstill (?:\w+ ){0,2}(?:reading|re-?reading|processing|digesting|absorbing|catching up)\b`,
+  String.raw`\b(?:have(?:n['’]?t| not)|did(?:n['’]?t| not)) (?:yet |really |fully |even )*(?:read|digest(?:ed)?|process(?:ed)?|absorb(?:ed)?|understood|finish(?:ed)? reading)\b`,
+  String.raw`\bneed (?:some |more |a bit |a little )*time to (?:read|digest|process|absorb)\b`,
+  String.raw`\bstill (?:not|do(?:n['’]?t| not)|can(?:['’]?t|not)) (?:\w+ )?(?:get(?:ting)?|grasp(?:ing)?|understand(?:ing)?|follow(?:ing)?)\b`,
+  String.raw`\b(?:did(?:n['’]?t| not)|not) land\b`,
+  String.raw`\btoo (?:much|many) (?:\w+ )?(?:at once|to read|text|words|info\w*)\b`, String.raw`\b(?:reply|replies|answers?|messages?|text) (?:is|are|was|were|got) (?:\w+ ){0,2}too long\b`,
+  String.raw`\b(?:shorter|briefer) (?:replies|reply|answers?|messages?)\b`, String.raw`\bwall of text\b`, String.raw`\boverwhelm(?:ed|ing)\b`,
+].join('|'), 'i');
+function longNudge(msg, { J = [] } = {}) {
+  if (!msg || msg.queue || msg.meta) return null;
+  const n = words(msg.text), to = J.find(e => e.id === msg.replyTo && e.role === 'user');
+  if (n <= LONG.unread) return null;
+  const own = to && !to.imported && ['ask', 'answer'].includes(to.kind) && (!msg.track || S.trackOf(to) === S.trackOf(msg)) ? ownWords(to) : '';
+  const said = own && UNREAD.test(own) ? to.id : null;
+  if (n <= (said ? LONG.unread : LONG.any)) return null;
+  const before = said && J.find(e => e.id === to.replyTo && e.role === 'tutor' && e.kind === 'message');
+  return { words: n, said, prev: before ? words(before.text) : null };
+}
+
+module.exports = { longNudge, topicSignals, snapshotLines, cli, missLine, words, foldedWords, closedQuestions, ungradedNudge, stuckNudge, stuckRuns };

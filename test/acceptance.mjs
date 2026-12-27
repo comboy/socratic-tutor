@@ -11730,6 +11730,16 @@ async function main() {
     assert(journal().length === before, 'a refused message was posted');
     r = chemPost('The $\\k{arm}{\\vec{r}}$ turns.'); assert(r.status === 0, 'the form it suggests: ' + r.stderr);
   });
+  await test('post: a reply far over what gets read is told so, sooner when the learner says the last one is still being read; folded parts do not count', async () => {
+    const { longNudge } = createRequire(import.meta.url)('../app/signals.js');
+    const w = n => Array.from({ length: n }, () => 'word').join(' '), T = (id, text, replyTo, x = {}) => ({ id, role: 'tutor', kind: 'message', text, replyTo, ...x }), U = (text, x = {}) => ({ id: 'u', role: 'user', kind: 'ask', text, replyTo: 't0', ...x });
+    const say = (user, n, x) => longNudge(T('t1', w(n), 'u', x), { J: [T('t0', w(480), null), U(user)] });
+    assert(say('why is that?', 499) === null && say('why is that?', 520).words === 520 && say('why is that?', 520).said === null, 'over 500');
+    for (const s of ['ok still reading and processing but one thing', 'still not grasping it', "this one didn't land", "I haven't yet understood what happened", 'too much at once']) { const l = say(s, 350); assert(l?.said === 'u' && l.prev === 480, `"${s}": ${JSON.stringify(l)}`); }
+    for (const s of ["I don't understand why it is charged", '> still reading this\n\nnice, next', 'is it still water?']) assert(say(s, 350) === null, `"${s}" is not that`);
+    assert(say('still reading', 290) === null && say('still reading', 700, { queue: true }) === null && longNudge(T('t1', `${w(200)}\n\n:::nitty More\n${w(900)}\n:::`, null), { J: [] }) === null, 'short, a review, a folded part');
+    const r = chemPost(w(520)); assert(r.status === 0 && /long: 520 words unfolded: [^\n]*:::nitty/.test(r.stdout), 'said by post: ' + r.stdout);
+  });
   await test('Chemistry on the page: \\ce with keys inside, molecules flat and in 3D, a key ties a group to the text, dragging turns it; light, dark, a read-only copy (#292)', async () => {
     const r = chemPost(['$$\\ce{\\k{acid}{NH4+} + H2O <=> \\k{base}{NH3} + H3O+}$$ {{ammonium|acid}}, $\\ce{SO4^2-}$.',
       '![Acetic acid, $\\ce{CH3COOH}$: {{the carboxyl group|carb}} & more](mol:C[C:1](=[O:1])[OH:1]?1=carb)', '![Water, [H2O] <b>](mol:O?3d=1&lone&delta)', '![Cis](mol:F/C=C\\F.C[N+](C)(C)C?skeletal)', '![Burning](mol:2[H][H].O=O>>2O?lone)'].join('\n\n'));
