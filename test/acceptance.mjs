@@ -2895,7 +2895,9 @@ async function main() {
       ['adopt', d('one two', [3, 'one'], [6, 'new', 'them', ['one two']]), 'sent there, and something new begun since'],
       ['flag', d('one three', [3, 'one'], [4, '', 'them', ['one two']]), 'sent there, changed here'],
       ['flag', d('cos(x)', [3, 'sin(x) is cos(x)'], [4, '', 'them', ['sin(x) is cos(x)']]), 'cleared there, shortened here'],
-      ['rebase', d('is', [3, 'sin(x) is cos(x)'], [4, '', 'me', ['sin(x) is cos(x)']]), 'the next words, typed before the send came back'],
+      ['meta', d('is', [3, '', 'sin(x) is cos(x)'], [4, '', 'me', ['sin(x) is cos(x)']]), 'the next words, typed before the send came back'],
+      ['flag', d('one', [3, ''], [6, '', 'them', ['one two']]), 'begun here, finished and sent there, its own save never answered'],
+      ['flag', d('one', [3, ''], [7, 'new', 'them', ['one two']]), 'and something new begun there'],
       ['meta', d('yes', [3, '', 'yes'], [4, '', 'me', ['yes']]), 'the same word again, after that send'],
       ['adopt', d('one', [3, 'one'], [0, '']), 'cleared so long ago that the server forgot it'],
     ]) assert(got === want, `${what}: ${got}, not ${want}`);
@@ -3284,6 +3286,42 @@ async function main() {
       await write(page, 'about mass'); await page.click('.send-btn', 300);
       const e = await until(() => journal().find(e => e.text === 'about mass'), 'sent');
       assert(e.replyTo === QA && e.track === 'a', 'sent to ' + JSON.stringify(e));
+    } finally {
+      for (const id of [QA, QB]) spawnSync(process.execPath, [BIN, 'question', 'withdraw', id, '--topic', 'demo', '--note', 'test'], { env: ENV });
+      learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);
+    }
+  });
+  await test('drafts: half a text sent from another machine is asked about, not a live draft again; what a sent text contained is not offered after it; a file moved to another box keeps its question', async () => {
+    await tutorOnDemo(); await cleanSlate(page, await second()); await (await second()).nav('about:blank', 50);
+    const { epoch } = await api('/api/drafts'), save = async (client, n, x) => (await api('/api/drafts', { client, epoch, saves: [{ id: ID, base: onServer(ID).rev || 0, n, ...x }] })).results[ID];
+    // the page died before the answer to its last save; the rest was written and sent elsewhere
+    await page.nav(BASE + '/api/ping', 100);
+    const me = await page.eval(`JSON.parse(localStorage['learn:sync:client'])`);
+    await save(me, 50, { value: { text: 'first half' } });
+    await api('/api/send', { topic: 'demo', kind: 'answer', text: 'first half and second half', draft: { id: ID, client: 'machine-q', n: 1, rev: onServer(ID).rev, value: { text: 'first half and second half' } } });
+    await ownStorage(page, { [ID]: 'first half', ['sync:' + ID]: { rev: 0, by: null, value: null }, 'sync:n': 60 });
+    await page.nav(BASE + '/#/demo/learn', 1500);
+    await page.waitFor(`!!document.querySelector('.kept-draft .kd-clear')`); await sleep(1500);
+    assert(onServer(ID).value == null && await boxText(page) === 'first half', 'a live draft again: ' + JSON.stringify(onServer(ID)));
+    await page.click('.kept-draft .kd-clear', 300); assert(await boxText(page) === '', 'cleared by hand');
+    // an earlier state of the draft among the kept, hidden while the box has its words
+    await save('machine-q', 2, { value: { text: 'one sentence' }, keep: { text: 'one' } });
+    await page.waitFor(`document.querySelector('#answerBox').value === 'one sentence'`, { timeout: 12000 });
+    assert(onServer(ID).kept?.length === 1 && !(await rowsOf(page)).length, 'hidden: ' + JSON.stringify(onServer(ID)));
+    await page.click('.send-btn', 300); await until(() => onServer(ID).value == null, 'sent'); await sleep(1500);
+    assert(!onServer(ID).kept?.length && !(await rowsOf(page)).length, 'offered after it was sent: ' + JSON.stringify([onServer(ID), await rowsOf(page)]));
+    // a file alone, for thread B's question, moved to B's box
+    learn('track', 'demo', 'open', 'one', 'two');
+    const post = (text, ...x) => { spawnSync(process.execPath, [BIN, 'post', '--topic', 'demo', '--expect', 'e', ...x], { env: ENV, input: text, encoding: 'utf8' }); return journal().at(-1).id; };
+    const QA = post(':::question\nWhat is mass?\n:::', '--track', 'a'), QB = post(':::question\nWhat is charge?\n:::', '--track', 'b', '--now');
+    try {
+      const f = await (await fetch(`${BASE}/api/upload?topic=demo&name=table.csv`, { method: 'POST', headers: { 'content-type': 'application/octet-stream' }, body: 'a,b' })).json();
+      await page.nav(BASE + '/api/ping', 100);
+      await ownStorage(page, { [ID]: '', ['att:' + ID]: [f], ['draftto:' + ID]: { id: QB, track: 'b' }, ['sync:' + ID]: { rev: onServer(ID).rev, by: me, value: null }, threadsView: 'tabs', 'track:demo': 'a' });
+      await page.nav(BASE + '/#/demo/learn', 1200);
+      await page.waitFor(`/thread B/.test(document.querySelector('.kept-draft')?.textContent || '')`);
+      await page.eval(`document.querySelector('.kept-draft .btn').click()`);
+      await page.waitFor(`document.querySelector('.att-chip')?.textContent.includes('table.csv') && JSON.parse(localStorage['learn:draftto:${ID}:b'] || 'null')?.id === '${QB}' && !localStorage['learn:draftto:${ID}']`, { timeout: 5000 });
     } finally {
       for (const id of [QA, QB]) spawnSync(process.execPath, [BIN, 'question', 'withdraw', id, '--topic', 'demo', '--note', 'test'], { env: ENV });
       learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`);

@@ -1922,8 +1922,9 @@ function draftRows(key, pend) {
 function moveDraft(from, to, text = store.get(from, '')) {
   const had = filled(to), target = store.get('draftto:' + from, null);
   store.set(to, joined(store.get(to, ''), text));
-  if (!had && target) store.set('draftto:' + to, target);
-  moveAttached(from, to); store.set(from, ''); store.del('quoted:' + from);   // (its question goes with that: emptied)
+  moveAttached(from, to);
+  if (!had && target) store.set('draftto:' + to, target);   // (after the files: an empty box holds no question)
+  store.set(from, ''); store.del('quoted:' + from);   // (its question goes with that: emptied)
 }
 // -> [[draft id, what to call it]]: unsent words from another machine in a box that isn't on screen here
 function otherBoxes(key, empty) {

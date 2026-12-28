@@ -59,6 +59,7 @@ export function same(a, b) {
   if (!a || !b || (a.to?.id && b.to?.id && a.to.id !== b.to.id)) return false;
   return contains(a, b) && contains(b, a);
 }
+const partOf = (w, v) => !(w.to?.id && v.to?.id && w.to.id !== v.to.id) && contains(w, v);
 
 // What this browser should do about one draft. No clocks: the server numbers every change it takes
 // (rev), and this browser remembers the last one it had in common with it.
@@ -93,6 +94,9 @@ export function decide({ id, L, M, R, me, typing = false }) {
   if (R.rev === (M?.rev ?? 0)) return dirty ? 'push' : 'none';
   if (eq(L, R.value)) return 'meta';
   if (sent) return come;
+  // (part of a text that was sent, and never seen to be shared as it is: the page may have died before its save was
+  // answered, and the rest been written and sent elsewhere. Not proof enough to clear it, too much to make it a live draft again)
+  if (dirty && L != null && !M?.cleared && (R.was || []).some(w => partOf(w, L))) return 'flag';
   if (eq(R.value, B)) return 'meta';
   if (!dirty) return come;
   if (R.by === me) return 'rebase';                      // our own earlier save (or sending), come back: what is here is newer

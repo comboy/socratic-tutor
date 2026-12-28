@@ -213,7 +213,9 @@ export function makeSync({ store, list, save, tell, now = Date.now, later = setT
       held.set(id, (held.get(id) || 0) + 1);
       const value = collect(id), rev = recOf(id)?.rev ?? 0;
       goingOut.set(id, { value, rev });
-      return { id, client: me, n: count(), rev, value, ...(taken(id).length ? { drop: taken(id) } : {}) };
+      // (the kept texts taken into it, and those not shown because it has their words: they are sent)
+      const drop = [...new Set([...taken(id), ...(remote.get(id)?.kept || []).filter(x => contains(value, norm(id, x.value))).map(x => x.k)])];
+      return { id, client: me, n: count(), rev, value, ...(drop.length ? { drop } : {}) };
     },
     // (call it when the box has been emptied, ok, or the send has failed). What is written after it is newer than that send, whenever its trace arrives.
     sendingDone(id, ok) {
@@ -238,6 +240,12 @@ export function makeSync({ store, list, save, tell, now = Date.now, later = setT
     // into the box, whole, by the learner's act: with its question, files and quoted passage
     putDraft(id, value) { put(id, value); written(id); },
     // "sent elsewhere, and changed here": they clear it, or it goes on as a draft of its own
-    settle(id, clear) { flagged.delete(id); if (clear) put(id, null); share(id, known(id)); if (!clear) schedule(id); tell(id, 'adopted'); },
+    settle(id, clear) {
+      const R = known(id), L = collect(id);
+      flagged.delete(id);
+      if (clear) { put(id, norm(id, R.value)); share(id, R); }
+      else { setRec(id, { rev: 0, by: me, value: null, cleared: L }); schedule(id); }   // (as words begun after that send; what is there now is put aside)
+      tell(id, 'adopted');
+    },
   };
 }

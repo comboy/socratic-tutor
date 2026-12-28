@@ -38,7 +38,7 @@ async function run(seed, steps = 60) {
     clock = t;
   }
   let rough = true, n = 0;
-  const log = [], sent = [], gone = new Set(), typed = new Set(), pages = [], made = new Map(), again = new Set();   // again: a text the learner came to twice, by cutting: theirs to have   // gone: deleted, dropped or sent words
+  const log = [], sent = [], gone = new Set(), typed = new Set(), pages = [], made = new Map(), again = new Set(), at = new Map(), sentAt = new Map();   // again: a text the learner came to twice by cutting, or a live draft a send left alone: theirs to have   // gone: deleted, dropped or sent words
   const say = (...a) => log.push(`${clock} ${a.join(' ')}`);
   const doc = () => D.list(0).docs[ID] || { value: null };
   const fail = why => { throw new Error(`${log.slice(-(Number(process.env.SIM) || 60)).join("\n")}\nseed ${seed}: ${why}\nserver ${JSON.stringify(doc())}\n${pages.map(p => `${p.name} ${JSON.stringify(p.box())} ${JSON.stringify(p.m.data['sync:' + ID])} taken ${JSON.stringify(p.m.data['taken:' + ID])}`).join('\n')}`); };
@@ -57,7 +57,7 @@ async function run(seed, steps = 60) {
     page.sync = makeSync({ store: { ...m.store, set: (k, v) => { const s = JSON.stringify(v), was = m.data[k]; m.data[k] = s; if (s !== was) page.sync?.written(k); }, del: k => { if (k in m.data) { delete m.data[k]; page.sync?.written(k); } } },
       now: () => clock, later: (f, ms) => later(() => { if (page.alive) f(); }, ms), cancel, tell: (_, what) => { if (what === 'adopted') say(name, 'box now', JSON.stringify(page.box())); },
       list: since => net(m, page, () => D.list(since)), save: body => { if (process.env.SIM) say(name, 'asks', JSON.stringify(body.saves)); return net(m, page, () => { const r = D.save(body); if (process.env.SIM) say(name, 'gets', JSON.stringify(r.results)); return r; }); } });
-    page.set = v => { if (v.trim()) { const k = v.trim(); if (sent.includes(k) || (made.has(k) && made.get(k) !== m)) again.add(k); else made.set(k, m); } m.data[ID] = JSON.stringify(v); page.sync.written(ID); };
+    page.set = v => { if (v.trim()) { const k = v.trim(); if (sent.includes(k) || (made.has(k) && made.get(k) !== m)) again.add(k); else made.set(k, m); at.set(k, clock); } m.data[ID] = JSON.stringify(v); page.sync.written(ID); };
     pages.push(page); page.sync.pull();
     return page;
   }
@@ -77,8 +77,8 @@ async function run(seed, steps = 60) {
     p.busy = true; const from = p.sync.sending(ID);
     say(p.name, 'sends', text);
     // (the message itself is asked again until it has its answer, as postJSON does; the server takes it once)
-    let once = false;
-    const go = left => net(p.m, p, () => { if (!once) { once = true; sent.push(text); tokens(text).forEach(w => gone.add(w)); say('server has', text); D.sent({ topic: 'demo', from: JSON.parse(JSON.stringify(from)) }); } return 1; })
+    let once = false; const pressed = clock;
+    const go = left => net(p.m, p, () => { if (!once) { once = true; sent.push(text); sentAt.set(text, pressed); tokens(text).forEach(w => gone.add(w)); say('server has', text); D.sent({ topic: 'demo', from: JSON.parse(JSON.stringify(from)) }); const v = doc().value?.text.trim(); if (v) again.add(v); } return 1; })
       .then(() => { if (p.box() === text) p.set(''); p.sync.sendingDone(ID, true); p.busy = false; say(p.name, 'sent'); }, () => (left ? go(left - 1) : (p.sync.sendingDone(ID, false), p.busy = false, say(p.name, 'not sent, it thinks'))));
     go(3);
   }
@@ -89,7 +89,7 @@ async function run(seed, steps = 60) {
     send,
     take(p) { const k = p.sync.keptOf(ID).at(-1); if (!k || p.busy) return; p.set([p.box(), k.value.text].filter(Boolean).join(' ')); p.sync.take(ID, k.k); say(p.name, 'takes', k.k, p.box()); },
     drop(p) { const k = p.sync.keptOf(ID).at(-1); if (!k) return; lose(k.value.text, ''); p.sync.drop(ID, k.k); say(p.name, 'drops', k.k, k.value.text); },
-    settle(p) { if (!p.sync.sentElsewhere(ID) || p.busy) return; const c = rnd() < 0.5; if (c) lose(p.box(), ''); p.sync.settle(ID, c); say(p.name, 'settles', c ? 'clear' : 'keep'); },
+    settle(p) { if (!p.sync.sentElsewhere(ID) || p.busy) return; const c = rnd() < 0.5; if (c) lose(p.box(), ''); else again.add(p.box().trim()); p.sync.settle(ID, c); say(p.name, 'settles', c ? 'clear' : 'keep'); },
     offline(p) { p.m.online = !p.m.online; say(p.m.name, p.m.online ? 'online' : 'offline'); if (p.m.online) p.sync.soonPull(0); },
     look(p) { p.sync.flush(); p.sync.soonPull(0); },
     reload(p) { p.sync.flush(); say(p.name, 'reloads'); p.alive = false; pages.splice(pages.indexOf(p), 1); open(p.m, p.name); },
@@ -112,6 +112,8 @@ async function run(seed, steps = 60) {
     if (p.box().trim() && same(p.box())) fail(`${p.name} has a sent text back`);
     if (!asks && !(rec && 'old' in rec) && p.box().trim() !== (d.value?.text || '').trim()) fail(`${p.name} does not agree with the server`);
   }
+  // (part of a longer text that was sent after it was written: the page that wrote it died before its save was answered)
+  if (d.value && !again.has(d.value.text.trim())) for (const [s, when] of sentAt) if (s.includes(d.value.text.trim()) && at.get(d.value.text.trim()) < when) fail('part of a sent text is a live draft again');
   if (d.value && same(d.value.text)) fail('the server has a sent text');
   for (const k of d.kept || []) if (same(k.value.text)) fail('a sent text is offered');
 }
