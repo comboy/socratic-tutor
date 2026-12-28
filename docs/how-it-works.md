@@ -235,13 +235,15 @@ What keeps a message from getting lost, and where to look when one seems to:
   `state/drafts.json` (`app/drafts.js`, `/api/drafts`) a second after the typing pauses, at once
   when the page is left, and takes in what others wrote when the page is opened, looked at or told
   of a change. The server numbers the changes, so no clock matters, and refuses a save made on an
-  older state; the browser then decides (`web/js/draftmerge.js`, one table, tested on its own): the
-  newer text comes in unless the box is being typed in, two different texts both stay (one in the
-  box, one offered over it), and a send clears its draft in the same request, with the sent text
-  remembered, so a machine that slept through it drops those words instead of bringing them back.
-  An old draft in a browser that never shared any (its first opening since this exists) is only
-  offered to the others; their boxes and the server's text stay. The words' own question is the
-  one they are sent to, whatever the box shows and even before that question has reached the page.
+  older state; the browser then decides (`web/js/draftmerge.js`, one table; `draftsync.js` carries
+  it out). One rule stands above the table: a box with something in it is emptied or replaced only
+  when its text is exactly one that was sent, or exactly the last one both sides had. Anything else
+  stays, and the other text is one line over the box. A send clears its draft in the same request
+  and the server remembers the last few texts sent, so a machine that slept through it drops those
+  words instead of bringing them back. An old draft in a browser that never shared any is only
+  offered to the others. The words' own question is the one they are sent to, even before it has
+  reached the page; an emptied box forgets it. `test/drafts-sim.mjs` runs two machines at random
+  against the server's code: change anything here, run it with a few thousand seeds.
   With the words go the question they answer, the files' names, a quoted passage, picks and
   equations; not the caret, the box's size, which thread is on screen or the settings. Without the
   server, drafts are the browser's alone, as they were, and go up later.

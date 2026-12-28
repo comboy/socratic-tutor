@@ -130,7 +130,8 @@ const boxQs = () => (merged() ? [...openQs('a'), ...openQs('b')] : openQs());
 const pickKey = t => `qpick:${app.topic.slug}:${merged() ? 'm' : t || 'a'}`;
 // Once something is written, the question it is for is kept with the words (`draftto:`, which goes
 // with them to the learner's other machines, drafts.js), and that alone is the pin: read every time,
-// so it holds whatever comes first, the draft or its question. The stored pick is for an empty box.
+// so it holds whatever comes first, the draft or its question. The stored pick is for an empty box:
+// emptied, by whatever way, a box forgets its question and is drawn again (draftsync.js written).
 const filled = key => !!store.get(key, '').trim() || store.get('att:' + key, []).length > 0;
 const draftTo = t => { const key = draftKey('answer', t); return filled(key) ? store.get('draftto:' + key, null) : null; };
 function setPin(t, pin) {
@@ -149,8 +150,7 @@ function draftAway(t = merged() ? null : curTrack()) {
   const to = draftTo(t), q = to?.id && app.d.byId.get(to.id);
   if (!to) return null;
   if (to.id && (!q || q._held)) return to;
-  if (!t || merged() || to.track !== otherTrack(t)) return null;
-  return !to.id || openQs(to.track).some(x => x.id === to.id) ? to : null;
+  return t && !merged() && to.track === otherTrack(t) ? to : null;
 }
 const curPending = () => pendingChoice().q;
 // -> { q: the question the box answers or null, pinned: whether a pin decided it }
@@ -698,10 +698,7 @@ function takeOverDrafts() {
   // (only what was written here: a text from another machine is not moved between boxes under whoever
   // is writing it there; it is offered over the box, otherBoxes)
   if (merged()) for (const m of ['answer', 'ask']) {
-    if (!isMine(rawDraftKey(m, 'b'))) continue;
-    moveAttached(rawDraftKey(m, 'b'), rawDraftKey(m, null));
-    const b = store.get(rawDraftKey(m, 'b'), ''), a = store.get(rawDraftKey(m, null), '');
-    if (b.trim()) { store.set(rawDraftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(rawDraftKey(m, 'b'), ''); }
+    if (filled(rawDraftKey(m, 'b')) && isMine(rawDraftKey(m, 'b'))) moveDraft(rawDraftKey(m, 'b'), rawDraftKey(m, null));
   }
   if (!oneBox() || quote) return;   // (with a quote, the ask draft is the question about it)
   for (const t of [null, 'b']) {
@@ -1165,9 +1162,7 @@ export function onEntries(fresh) {
   if (fresh.some(e => e.kind === 'tracks' && !e.rename)) {
     // folded into one thread while the learner was in b: what they were writing there comes along
     if (!app.d.tracks.open && (trackNow.get(app.topic.slug) || store.get(trackKey(app.topic.slug), 'a')) === 'b') for (const m of ['answer', 'ask']) {
-      if (!isMine(draftKey(m, 'b'))) continue;   // (otherBoxes offers it)
-      const b = store.get(draftKey(m, 'b'), ''), a = store.get(draftKey(m, null), '');
-      if (b.trim()) { store.set(draftKey(m, null), [a, b].filter(x => x.trim()).join('\n\n')); store.set(draftKey(m, 'b'), ''); }
+      if (filled(draftKey(m, 'b')) && isMine(draftKey(m, 'b'))) moveDraft(rawDraftKey(m, 'b'), rawDraftKey(m, null));   // (another machine's: otherBoxes offers it)
     }
     // Opened or folded: the learner stays in the main thread, where everything so far is, and on
     // the entry they were reading (a stale "b" from an earlier pair of threads used to put them in
@@ -1507,7 +1502,7 @@ function pinAnswer(text, pend) {
   // keeps showing the question it showed)
   const track = pend ? trackOf(pend) : (p?.id === '' && p.track) || t || 'a', to = store.get('draftto:' + draftKey('answer', t), null);
   if (text.trim()) { if (p?.id !== (pend?.id || '') || p.auto === 'view' || to?.id !== p.id || to.track !== track) setPin(t, { id: pend?.id || '', auto: p?.id === (pend?.id || '') && p.auto === false ? false : true, track }); }
-  else if (!filled(draftKey('answer', t))) { store.del('draftto:' + draftKey('answer', t)); if (p?.auto) store.set(pickKey(t), merged() && p.id ? { id: p.id, auto: 'view' } : null); }
+  else if (!filled(draftKey('answer', t))) { if (p?.auto) store.set(pickKey(t), merged() && p.id ? { id: p.id, auto: 'view' } : null); }
 }
 const rawDraftKey = (m, t) => `draft:${m}:${app.topic.slug}${t === 'b' ? ':b' : ''}`;
 const draftKey = (m, t = curTrack()) => rawDraftKey(m, merged() ? null : t);
@@ -1872,6 +1867,7 @@ onDrafts((id, what) => {
     if (id === draftKey('ask')) { const q = store.get(quoteKey(), null); if (quote) quote = q && { slug: app.topic.slug, ...q }; else takeUpQuote(); }
     if (id === draftKey('answer')) { if (!filled(id)) pinAnswer('', curPending()); markPending(); }
   }
+  else if (what === 'emptied') { if (sending || (id !== draftKey('answer') && id !== draftKey('ask'))) return; markPending(); }
   drawTrackBar(); drawComposer(true);
 });
 // a file alone is an answer too: to the question on screen when it was added
@@ -1927,7 +1923,7 @@ function moveDraft(from, to, text = store.get(from, '')) {
   const had = filled(to), target = store.get('draftto:' + from, null);
   store.set(to, joined(store.get(to, ''), text));
   if (!had && target) store.set('draftto:' + to, target);
-  moveAttached(from, to); store.set(from, ''); store.del('quoted:' + from);
+  moveAttached(from, to); store.set(from, ''); store.del('quoted:' + from);   // (its question goes with that: emptied)
 }
 // -> [[draft id, what to call it]]: unsent words from another machine in a box that isn't on screen here
 function otherBoxes(key, empty) {
@@ -2119,7 +2115,7 @@ async function doSend(kind, text, extra, box, key) {
   // (an answer with "Stay here" on at the desk: they wait here for its reply, so the other thread's
   // question doesn't hold it for their next send: journal.js queueState, #232. The phone has its own rules.)
   const stay = tk && kind === 'answer' && !phoneLine() && staying();
-  const from = draftSending(key);
+  const from = draftSending(key), was = store.get(key, '');
   try { await send(kind, text, { ...extra, ...(from ? { draft: from } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
   catch (e) {
     expecting = null; afterSendTo = null; sendingDone(key);
@@ -2129,10 +2125,8 @@ async function doSend(kind, text, extra, box, key) {
   }
   sending = null;
   if (extra?.quote) { store.del(quoteKey()); quote = null; }
-  store.set(key, '');
-  clearAttached(key);
-  store.del('draftto:' + key); store.del('wordsfor:' + key);   // (for what was sent; the next words say their own)
-  sendingDone(key);
+  if (store.get(key, '') === was) { store.set(key, ''); clearAttached(key); }   // (written on in another tab meanwhile: that stays)
+  sendingDone(key, true);
   // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
   // this thread's next question, so the box doesn't go over to the other thread)
   // (only questions of theirs, or only a note: it answered nothing, so the box stays on its question)

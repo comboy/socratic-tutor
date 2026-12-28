@@ -54,42 +54,50 @@ export function contains(big, small) {
 // one text put after another, neither lost
 export const joined = (a, b) => (blank(str(a)) ? str(b) : blank(str(b)) || squash(a).includes(squash(b)) ? str(a) : str(a).replace(/\s+$/, '') + '\n\n' + str(b));
 
-// Are these words the ones that were sent (was: the draft as it stood in the box they went from)?
-// Written for another question, they are another answer. fresh: written here with nothing shared
-// before: then only the very same text is, not a word that happens to be in it.
-export function wentWith(was, v, fresh = false) {
-  if (!was || !v || (was.to?.id && v.to?.id && was.to.id !== v.to.id)) return false;
-  return contains(was, v) && (!fresh || contains(v, was));
+// Is this the very text (spaces aside) with the very files? Written for another question, it is another answer.
+export function same(a, b) {
+  if (!a || !b || (a.to?.id && b.to?.id && a.to.id !== b.to.id)) return false;
+  return contains(a, b) && contains(b, a);
 }
 
 // What this browser should do about one draft. No clocks: the server numbers every change it takes
 // (rev), and this browser remembers the last one it had in common with it.
-//   L  what is here now            M  { rev, value }: the last state shared with the server. null:
-//                                     never shared and not written in since: a draft from before (drafts.js makes one at the first key)
-//   R  the server's { rev, by, value, was } (was: the draft that was cleared, when value is null)
-//   me this browser                typing  written in within the last seconds
-//   touched  written in since the page was last looked at
+//   L  what is here now
+//   R  the server's { rev, by, value, was, kept } (was: the last texts that were sent or cleared)
+//   M  this browser's record of the draft, one of
+//        null                    never shared and not written in since: a draft from before
+//        { old, k }              such a draft, offered to the others (k: its number among the kept texts)
+//        { rev, value }          the last state both sides had ({ 0, null } from the first key on)
+//        + cleared: value        this text was sent from here, and the server's trace of that not seen yet:
+//                                the same words now are new ones ("yes" to the next question)
+//   me this browser              typing  written in within the last seconds
+// One rule above the others: a box that has something in it is emptied or replaced only when its
+// text is exactly one that was sent, or exactly the last one both sides had. That the words occur in
+// a longer sent text proves nothing (they may have just been typed). Anything else stays in its box, and the other text is offered.
 // -> none · push (ours goes up) · meta (nothing to do but remember R) · adopt (theirs comes in) ·
-//    wait (theirs would, but not under the learner's hands) · rebase (remember R, ours stays and goes
-//    up over it) · keep (ours stays, theirs is put aside where it can be got back) · aside (the box
-//    goes the server's way, empty; ours is put aside) · offer (an old draft: only offered to the other
-//    machines, never put in their boxes) · flag (sent elsewhere, and being changed here: ask)
-export function decide({ id, L, M, R, me, typing = false, touched = false }) {
-  const B = M?.value ?? null, dirty = !eq(L, B), k = kindOf(id), come = typing ? 'wait' : 'adopt', own = R.by === me;
-  if (!M && L != null) {
+//    wait (theirs would, but not under the learner's hands) · rebase (ours goes up over theirs) ·
+//    keep (as rebase, and theirs is put aside where it can be got back) · offer (put aside for the
+//    others; nobody's box changes) · flag (sent or cleared elsewhere, and changed here: ask)
+export function decide({ id, L, M, R, me, typing = false }) {
+  const k = kindOf(id), come = typing ? 'wait' : 'adopt', sent = !same(M?.cleared, L) && (R.was || []).some(w => same(w, L));
+  if (L != null && (!M || 'old' in M)) {
     if (eq(L, R.value)) return 'meta';
-    if (k === 'pick' || k === 'form') return R.rev === 0 ? 'push' : k === 'pick' ? 'adopt' : 'offer';
-    return contains(R.value, L) || (R.value == null && wentWith(R.was, L)) ? 'adopt' : 'offer';
+    if (sent) return come;
+    if (R.rev === 0 && (k === 'pick' || k === 'form')) return 'push';
+    if (k === 'pick') return come;
+    if (!M) return 'offer';
+    // (offered: it stays here as it is, until there is a live draft, and only once ours is safe among the kept)
+    return R.value == null ? 'none' : (R.kept || []).some(x => contains(x.value, L)) ? come : 'offer';
   }
+  const B = M?.value ?? null, dirty = !eq(L, B);
   if (R.rev === (M?.rev ?? 0)) return dirty ? 'push' : 'none';
   if (eq(L, R.value)) return 'meta';
-  if (R.value == null && wentWith(R.was, L, B == null)) return come;   // (what was sent)
+  if (sent) return come;
   if (eq(R.value, B)) return 'meta';
   if (!dirty) return come;
-  if (own) return 'rebase';                              // our own earlier save (or clearing), come back: what is here is newer
+  if (R.by === me) return 'rebase';                      // our own earlier save (or sending), come back: what is here is newer
   if (L == null) return come;                            // (emptied here, changed there: nothing here to lose)
-  if (R.value == null) return k === 'pick' || k === 'form' ? (touched ? 'rebase' : come) : touched || typing ? 'flag' : 'aside';
   if (k === 'pick') return 'rebase';                     // (one tap: the one made last here stands)
-  if (k !== 'form') { if (contains(R.value, L)) return come; if (contains(L, R.value)) return 'rebase'; }
-  return 'keep';
+  if (R.value == null) return 'flag';
+  return k !== 'form' && contains(L, R.value) ? 'rebase' : 'keep';
 }

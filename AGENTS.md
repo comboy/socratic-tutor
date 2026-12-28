@@ -71,7 +71,7 @@ Code and personal data are kept apart so the code can be shared:
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
   (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
   files the learner attaches to a message (`uploads.js`), what they have written and not sent, for their other
-  machines (`drafts.js`, with `web/js/drafts.js`), the reading list's archive, so a book
+  machines (`drafts.js`, with `web/js/drafts.js`, `draftsync.js`), the reading list's archive, so a book
   taken off the list isn't lost (`readinglist.js`), the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the
   app from its remote (`update.js`), access from other machines (`access.js`), personal traces
   before sharing (`share.js`), what the server's GETs answer (`payloads.js`), a message as the
