@@ -37,7 +37,7 @@ async function run(seed, steps = 60) {
     }
     clock = t;
   }
-  let rough = true, n = 0;
+  let rough = true, n = 0, closed = 0;
   const log = [], sent = [], gone = new Set(), typed = new Set(), pages = [], made = new Map(), again = new Set(), at = new Map(), sentAt = new Map();   // again: a text the learner came to twice by cutting, or a live draft a send left alone: theirs to have   // gone: deleted, dropped or sent words
   const say = (...a) => log.push(`${clock} ${a.join(' ')}`);
   const doc = () => D.list(0).docs[ID] || { value: null };
@@ -92,9 +92,11 @@ async function run(seed, steps = 60) {
     settle(p) { if (!p.sync.sentElsewhere(ID) || p.busy) return; const c = rnd() < 0.5; if (c) lose(p.box(), ''); else again.add(p.box().trim()); p.sync.settle(ID, c); say(p.name, 'settles', c ? 'clear' : 'keep'); },
     offline(p) { p.m.online = !p.m.online; say(p.m.name, p.m.online ? 'online' : 'offline'); if (p.m.online) p.sync.soonPull(0); },
     look(p) { p.sync.flush(); p.sync.soonPull(0); },
+    // (the page goes as they stop typing: its last save leaves, the answer finds nobody; it is opened again later)
+    close(p) { if (pages.length < 2) return; if (rnd() < 0.7) acts.type(p); p.sync.flush(); say(p.name, 'closes'); p.alive = false; pages.splice(pages.indexOf(p), 1); closed++; later(() => { closed--; open(p.m, p.name); say(p.name, 'opens'); }, 20e3 + rnd() * 100e3); },
     reload(p) { p.sync.flush(); say(p.name, 'reloads'); p.alive = false; pages.splice(pages.indexOf(p), 1); open(p.m, p.name); },
   };
-  const bag = ['type', 'type', 'type', 'type', 'type', 'cut', 'clear', 'send', 'send', 'take', 'drop', 'settle', 'offline', 'look', 'reload'];
+  const bag = ['type', 'type', 'type', 'type', 'type', 'cut', 'clear', 'send', 'send', 'take', 'drop', 'settle', 'offline', 'look', 'reload', 'close'];
   for (let i = 0; i < steps; i++) {
     const p = pick(pages), a = pick(bag);
     acts[a](p); await settleMicro(); conserved();
@@ -102,6 +104,7 @@ async function run(seed, steps = 60) {
   }
   // everyone back, a good network, and time
   rough = false; for (const m of ms) m.online = true;
+  if (closed) await until(clock + 130e3);
   for (let i = 0; i < 6; i++) { for (const p of pages) p.sync.soonPull(0); await until(clock + 90e3); conserved(); }
   const d = doc(), seq = D.list(0).seq;
   await until(clock + 600e3);
