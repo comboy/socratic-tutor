@@ -31,7 +31,11 @@ const tell = (id, what) => { for (const f of [...listeners, boxes.get(id)].filte
 // page takes by itself (the server restarted, or the page reloaded into new code: app.js) says so.
 let sign = 0;
 try { if (!sessionStorage.getItem('learn:itself')) sign = Date.now(); sessionStorage.removeItem('learn:itself'); } catch {}
-if (!off) for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart', 'focus']) addEventListener(ev, () => { sign = Date.now(); }, { passive: true, capture: true });
+if (!off) {
+  const seen = () => { sign = Date.now(); };
+  for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart']) addEventListener(ev, seen, { passive: true, capture: true });
+  addEventListener('focus', seen);   // (the window's own: captured, it would also be every box the page itself puts the caret in)
+}
 async function ask(url, opts = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
   try { const r = await fetch(url, { ...opts, signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }

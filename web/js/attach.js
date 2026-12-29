@@ -23,6 +23,8 @@ const saved = key => store.get('att:' + key, []);
 const save = (key, list) => store.set('att:' + key, list);
 // uploads on their way or refused, per box: key -> [{ id, orig, error?, promise }]
 const going = new Map();
+// a file still on its way (a reload would drop it)
+export const uploading = () => [...going.values()].some(l => l.some(x => x.promise));
 const trays = new Map();   // key -> the tray on screen now (the box is redrawn often)
 const url = (slug, name) => asset(`/uploads/${encodeURIComponent(slug)}/${encodeURIComponent(name)}`);   // (a read-only copy: relative to its page)
 // (the decimal point as the UI's language writes it: 1.5 MB, 1,5 MB)

@@ -89,6 +89,8 @@ a minimalist "modern web" page.
   instead of scrolling to it; threads opening or closing redraw in place and keep the focus.
   Only the learner's own acts (sending, a tab, a pick) move things. A new live update that
   touches the input or the scroll position has to pass this test.
+  The page's own reload into new code passes it by asking, not assuming (`web/js/unsaved.js`): a typed
+  text that stands in no saved draft, an open popover or a file on its way holds it, in a hidden tab too.
   The same holds between machines (#304, "I often switch machines … sometimes it takes me some time
   to type it all in"): a draft from another machine fills a box that isn't being typed in, and never
   takes the place of other words. When there are two texts for one box, the other one is a single
