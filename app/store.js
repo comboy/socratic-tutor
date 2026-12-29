@@ -233,6 +233,15 @@ function setSetup({ language: lang, audience: who, age } = {}) {
     return next;
   });
 }
+// One setting changed from the app, the rest of config.json kept as it is; undefined takes the key out.
+function setConfig(patch) {
+  return withLock(CONFIG, () => {
+    let c;
+    try { c = readJSON(CONFIG, {}) || {}; } catch (e) { throw new Error(`config.json can't be read, so this isn't saved: ${e.message}`); }
+    ensureDir(ROOT);
+    writeJSON(CONFIG, { ...c, ...patch });
+  });
+}
 // What every agent that writes for the learner must know before anything else; '' for English.
 function learnerBrief() {
   const y = birthYear(), age = y ? new Date().getFullYear() - y : null;
@@ -1108,7 +1117,7 @@ function rubricIn(J, text, { extra = [], except = [] } = {}) {
 module.exports = {
   explainedElsewhere,
   RUBRIC_SPAN, hideRubrics, rubricIn, choicePicks, choiceGrade, choiceQuestion, CHOICE, FORMS,
-  LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, learnerBrief, audience, sendKey, birthYear,
+  LANGUAGES, AUDIENCES, language, uiLanguage, setupOpen, setSetup, setConfig, learnerBrief, audience, sendKey, birthYear,
   CODE, ROOT, TOPICS, LEARNER, LEARNER_OUTSIDE, REPORTS, FEEDBACK, CONFIG, STATE, INBOX, PORT, HOST, realish, inside, vanished, sameFolder, dataRepo, shown,
   ensureDir, readText, readJSON, writeJSON, ignoreLine, withLock, NO_PROMPT_GIT, localDate, config, ensureHome, commitData, dataPath, pushData, hasRemote,
   listTopics, topicDir, slugify, createTopic, readPages, PAGE_NAME, readTermPages, termPagePath, termPagesDir, termSlug, TERM_PAGE, pageForTerm, MEDIA_NAME, mediaDir, readMedia, GITIGNORE, ignoreUploads, loadTopicMeta, saveTopicMeta,

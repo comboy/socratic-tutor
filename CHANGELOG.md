@@ -3,6 +3,13 @@
 What changed in the app, a week at a time, newest first. Only what you would notice; the git
 history has the details.
 
+## 28 December 2026 – 3 January 2027
+
+- **The agents can start while you're away without being told.** Under the coffee cup there is a switch,
+  "Start by itself when I've been quiet for a while", off until you turn it on. After about three hours
+  without you, and only if there is something new to work on, the same run starts as with the
+  button; at most about once a day.
+
 ## 21–27 December 2026
 
 - **What you've typed follows you to another computer.** Unsent text (answers, questions, feedback, a new
