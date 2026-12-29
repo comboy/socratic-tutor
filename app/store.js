@@ -1059,7 +1059,7 @@ function choiceGrade(J, answer) {
   return { role: 'tutor', kind: 'grade', by: 'key', target: answer.id, questionId: q.id, verdict, skill: q.skills?.[0] || null, right: q.answerKey.slice(),
     note: `${said}; the key is ${q.answerKey.join(', ')}`, ...(answer.unsure && verdict !== 'skipped' ? { unsure: true } : {}), ...(answer.track ? { track: answer.track } : {}) };
 }
-// An answer that says "I don't know" to a choice question (the app's own button, learn.js): kept
+// An answer that says "I don't know" to a choice question (the app's own button, learn-picks.js): kept
 // as `idk` when the question it answers is a choice question
 function choiceQuestion(J, qid) {
   const q = qid && J.find(e => e.id === qid);

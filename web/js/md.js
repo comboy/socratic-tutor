@@ -50,7 +50,7 @@ const CLOSE = { details: '</div></details>', nitty: '</div></details>', private:
 // A choice question's options (choice.js): the first run of two or more "- [ ] …" lines in a
 // :::question become a group of option buttons, lettered a, b, c… Drawn inert ("disabled") here,
 // as everywhere the message is shown (wiki, sessions, print); the conversation makes the open
-// question's live (learn.js, wireChoices). A link inside an option is drawn as its words: a button
+// question's live (learn-picks.js, wireChoices). A link inside an option is drawn as its words: a button
 // can't hold another, and a tap on an option is a pick.
 function choiceHtml(run, multi) {
   const opts = run.slice(0, MAX_OPTIONS).map((o, i) => {

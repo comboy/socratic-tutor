@@ -1,6 +1,6 @@
 // Answer forms in the browser (forms.js has the idea and the half shared with the server): what
 // draws them, keeps what the learner has made and not sent yet, and turns it into the answer.
-// learn.js calls it where it calls the choice cards' code; a new form is one registered object:
+// learn-picks.js calls it where it calls the choice cards' code; a new form is one registered object:
 //
 //   registerAnswerForm('molecule', {
 //     mount(el, ctx) -> { sync?(), off?() } | nothing
@@ -62,7 +62,7 @@ export function keepFormFocus(old) {
   };
 }
 
-// The draft as an answer, as learn.js pickedAnswer has a pick: { text, extra, label, html }, or null
+// The draft as an answer, as learn-picks.js pickedAnswer has a pick: { text, extra, label, html }, or null
 export function formedAnswer(q) {
   const f = answerForm(q), value = f && draftOf(q, f.type);
   if (value == null) return null;

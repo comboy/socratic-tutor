@@ -637,7 +637,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .qp.on, .qp-block.on { background: color-mix(in srgb, var(--answer) 22%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--answer) 22%, transparent); }
 .qp.on .qp-mark { box-shadow: 0 0 0 2px color-mix(in srgb, var(--answer) 45%, transparent); }
 /* a choice question's options (choice.js, md.js): full-width cards, a finger's height on a phone.
-   Inert everywhere but the open question in the conversation (.live, learn.js wireChoices); after
+   Inert everywhere but the open question in the conversation (.live, learn-picks.js wireChoices); after
    the answer, what was picked stays marked, and with the tutor's key, right and wrong at once */
 .choices { display: grid; gap: 6px; margin: .55em 0 .35em; }
 .choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 7px 12px 7px 8px; text-align: left; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
