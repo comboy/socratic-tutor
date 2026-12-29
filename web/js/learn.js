@@ -9,6 +9,7 @@
 //   learn-threads.js   which thread and which question: what is shown, what the box answers
 //   learn-message.js   one message drawn
 //   learn-typing.js    the line under the conversation (writing, queued, held, nothing waiting)
+//   learn-place.js     the reader's place, and every deliberate move of the view
 //   learn-picks.js     choice questions: the picks and their cards
 import { MOD, isSendKey, h, $, $$, store, phoneLayout, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId, navLink } from './util.js';
 import { rich, linkTerms } from './rich.js';
@@ -28,22 +29,25 @@ import { onDrafts, sending as draftSending, sendingDone, isMine, keptRows, noteR
 import { refreshSkillmaps } from '../viz/skillmap.js';
 import { t, tn, ts, SEND_KEY } from './i18n.js';
 import { curTrack, draftKey, merged, setPin, curPending, offersAnswerThis, lastLesson, seenKey, openQs, mergedView, phoneLine, curOpen, ordered,
-  lessonEntry, setTrack, prefsChanged, visible, filled, rawDraftKey, moved, trackNow, trackKey, shown, pref, pinOf, draftAway, wordsKey, pickKey,
+  lessonEntry, setTrack, prefsChanged, filled, rawDraftKey, visible, moved, trackNow, trackKey, pref, pinOf, draftAway, wordsKey, pickKey,
   pendingChoice, boxQs, otherTrack, draftTo } from './learn-threads.js';
 import { wireChoices, loadPicks, prunePicks, pickedAnswer, pickable, madeAbove, unpick, choicesChanged, keepKeys, forgetPicks } from './learn-picks.js';
 import { authorOf, messageNode, showCurrent, keepOpen } from './learn-message.js';
 import { drawTyping } from './learn-typing.js';
+import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, comeBack, putBack, reveal, onScroll,
+  handOn, keepAnchor, expectInB, expecting, showNewPill, revealQuestion, expectReply } from './learn-place.js';
 
 // what the other views use of this page, wherever in it that lives
 export { prefsChanged } from './learn-threads.js';
 export { messageNode } from './learn-message.js';
+export { place, leave, reveal } from './learn-place.js';
 
 const PAGE = 60;
 export let thread;
 export let composer;
 let trackBar;
 let noteEl;
-let shownFrom = 0;
+export let shownFrom = 0;
 let quote = null;
 let sizes = null, drawnLegend = '';
 // The thread draws a stretch of the conversation: from shownFrom to the end, or, after a jump to
@@ -90,7 +94,7 @@ export function pickQuestion(id, focus = true) {
   markPending();
   if (focus) openComposer('answer'); else drawComposer(true);
 }
-function markPending() {
+export function markPending() {
   const pend = curPending();
   $$('.pending-q', thread).forEach(n => { if (n.dataset.id !== pend?.id) n.classList.remove('pending-q'); });
   if (pend) thread.querySelector(`[id="m-${CSS.escape(pend.id)}"]`)?.classList.add('pending-q');
@@ -99,7 +103,7 @@ function markPending() {
 }
 
 // (one conversation: a thread's last reply is seen once its top has been on screen) -> whether that changed
-function markSeen() {
+export function markSeen() {
   if (!merged()) { const t = curTrack(), l = t && lastLesson(t); if (l && l.role === 'tutor') store.set(seenKey(t), l.id); return false; }
   const sc = $('#threadScroll'), v = sc?.getBoundingClientRect();
   let changed = false;
@@ -167,7 +171,7 @@ let barNote = '';   // why the thread just changed, shown for a few seconds
 // the learner asked for it back. What used to sit in that row (why there are two threads, Stay
 // here, One thread, and "open it now" while there is one) is behind the info button next to the
 // tabs, or behind the Two threads button under the input while only one thread is open.
-function drawTrackBar() {
+export function drawTrackBar() {
   if (!trackBar) return;
   const tr = app.d.tracks, cur = shownTrack();   // (with a quote in the box, the thread its question goes to)
   if (noteEl) { noteEl.hidden = !barNote; noteEl.textContent = barNote; }
@@ -238,14 +242,13 @@ function showBarNote(text) {
   if (text) noteTimer = setTimeout(() => { barNote = ''; drawTrackBar(); }, 6000);
   drawTrackBar();
 }
-const entryNode = id => thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
-function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); } }
+
 // opts.toReply: show the reply waiting there (the first tutor message after the learner's last
 // message in that thread), otherwise its open question, otherwise the end
 // auto: the app moves the view after a send, not the learner's pick: a quote waiting in the box keeps its thread
 export function switchTrack(tk, { toReply = false, note = '', auto = false } = {}) {
   if (!app.d.tracks.open || !thread) return;
-  expecting = null;   // (the learner is shown what waits there; nothing moves it after)
+  expectNone();   // (the learner is shown what waits there; nothing moves it after)
   if (quote && !auto) {
     // a thread picked after quoting: the question goes there (quoteTrack). In tabs each thread has
     // its own draft, so what is written of the question comes along with its quote.
@@ -305,7 +308,7 @@ export function render(center) {
   takeOverDrafts();
   if (store.get('composerH', 0) && !store.get('composerHidden', false)) requestAnimationFrame(() => setComposerH(store.get('composerH', 0)));
   center.replaceChildren(h('div', { class: 'learn' }, noteEl, cameFromBar(), h('div', { class: 'thread-scroll', id: 'threadScroll' }, thread), composer));
-  anchor = null;
+  dropAnchor();
   // a link to a message in the other thread opens that thread
   const target0 = app.args[0] === 'm' && app.d.byId.get(app.args[1]);
   // after a reload into new UI code: the thread and the place the learner was reading, not the link
@@ -336,7 +339,7 @@ export function render(center) {
   const sc = $('#threadScroll');
   sc.addEventListener('scroll', onScroll);
   // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
-  for (const ev of ['wheel', 'touchstart', 'touchmove', 'pointerdown']) sc.addEventListener(ev, () => { expecting = null; handAt = Date.now(); }, { passive: true });
+  for (const ev of ['wheel', 'touchstart', 'touchmove', 'pointerdown']) sc.addEventListener(ev, handOn, { passive: true });
   // whatever changes size in the thread (an entry, a redraw, an image or diagram finishing its
   // layout), what the learner is reading stays where it is
   sizes?.disconnect();
@@ -348,26 +351,7 @@ export function update(args) {
   reveal(args[1]);
   if (args[2]) requestAnimationFrame(() => showBlock(thread.querySelector(`[id="m-${CSS.escape(args[1])}"]`), args[2]));
 }
-// Where the learner was reading in each topic's conversation, when they last left it for another
-// view or topic (app.js route calls leave() first): { ...place(), last: the last entry of the
-// conversation then }. In memory: a reload has its own way back (app.restore).
-const places = new Map();
-export function leave() {
-  if (!thread?.isConnected || !app.topic) return;
-  const p = place();
-  if (p) places.set(app.topic.slug, { ...p, last: ordered().filter(visible).at(-1)?.id || null });
-}
-// Back at the place; what came meanwhile is findable: from its start if they had read to the
-// end (it begins where they stopped), otherwise the "New message" pill leads to it.
-function comeBack(p) {
-  const J = ordered().filter(visible), k = p.last ? J.findIndex(e => e.id === p.last) : J.length - 1;
-  const fresh = k >= 0 ? J.slice(k + 1).filter(e => e.kind !== 'session') : [];
-  const reply = fresh.find(e => e.role === 'tutor' && e.kind === 'message') || fresh[0];
-  if (!reply) return putBack(p);
-  if (p.bottom) return scrollToStart(fresh[0].id, false);
-  putBack(p);
-  showNewPill(reply.id);
-}
+
 // Switched to one box (Settings): a side question half-written in the Ask box comes into it, as
 // "?" lines after the answer, so nothing written is left where the learner can no longer see it.
 const asAsks = a => a.trim().split('\n').map(l => (!l.trim() || /^[?>]/.test(l) ? l : '? ' + l)).join('\n');
@@ -404,7 +388,7 @@ function cameFromBar() {
 }
 
 // keep: redraw the same stretch of the conversation (earlier messages the learner opened stay), in place
-function drawThread(keep = false, around = null) {
+export function drawThread(keep = false, around = null) {
   const J = ordered().filter(visible);
   let from = Math.max(0, J.length - PAGE), to = null;
   if (keep) {
@@ -438,7 +422,7 @@ function drawThread(keep = false, around = null) {
 const lastDrawn = () => [...thread.querySelectorAll(':scope > [id^="m-"]')].pop()?.id.slice(2);
 const laterText = J => tn(Math.min(PAGE, J.length - shownTo), 'Show {n} later messages', 'Show {n} later messages');
 // the next page below a window; the window reaching the end is the usual view again
-function showLater() {
+export function showLater() {
   if (shownTo == null) return;
   const J = ordered().filter(visible), bar = thread.querySelector(':scope > .later');
   const k = J.findIndex(e => e.id === lastDrawn()) + 1, to = Math.min(J.length, Math.max(k, 0) + PAGE);
@@ -453,7 +437,7 @@ function showLater() {
 }
 // The entry's node, drawn if it isn't: the stretch drawn grows to it when it is a page away or
 // less, otherwise a window is drawn around it. -> the node, or null (not in this conversation)
-function ensureShown(id) {
+export function ensureShown(id) {
   const find = () => thread.querySelector(`[id="m-${CSS.escape(id)}"]`);
   let n = find();
   if (n) return n;
@@ -465,7 +449,7 @@ function ensureShown(id) {
   markPending();
   return find();
 }
-function showEarlier() {
+export function showEarlier() {
   const J = ordered().filter(visible);
   const from = Math.max(0, shownFrom - PAGE);
   const sc = $('#threadScroll'), before = sc.scrollHeight;
@@ -524,7 +508,7 @@ export function onEntries(fresh) {
     drawTrackBar(); drawThread(true); drawComposer(writing);
     // (a phone was just taken to its new line, which it asked for: shown from its end, not mid-way)
     // (and the reply it waits for comes there: the tutor opened b to answer the phone's ask)
-    if (phoneLine() && app.d.tracks.open) { if (expecting?.slug === app.topic.slug) expecting.track = 'b'; requestAnimationFrame(() => scrollBottom()); }
+    if (phoneLine() && app.d.tracks.open) { expectInB(); requestAnimationFrame(() => scrollBottom()); }
     markSeen(); return;
   }
   const sc = $('#threadScroll');
@@ -590,7 +574,7 @@ export function onEntries(fresh) {
   else if (reply) showNewPill(reply.id);
   // the tutor's reply came (shown or offered by the pill; a review question released by the
   // learner's own answer is not it): a later message no longer counts as awaited
-  if (fresh.some(e => e.role === 'tutor' && e.kind === 'message' && visible(e) && forSend(e))) expecting = null;
+  if (fresh.some(e => e.role === 'tutor' && e.kind === 'message' && visible(e) && forSend(e))) expectNone();
   // a correction never moves the view: the message flashes where it is, and when it's out of sight
   // a pill says so and leads there
   if (corrected) {
@@ -641,134 +625,6 @@ function refreshSkills() {
     b.className = 'chip chip-skill ' + lvClass(s ? levelOf(s.node) : 0);
   }
   refreshSkillmaps(thread);   // (a viz skillmap in a lesson shows the levels as they are now, #282)
-}
-
-// ---------------------------------------------------------------- keeping the reader's place
-// What the learner is reading never moves unless they scroll, or a new reply / their own message
-// is shown. After every scroll we remember the entry at the top edge (and inside a long message,
-// the paragraph at the top edge) with its offset; when the thread changes size we put it back.
-// This is the one rule in every browser: native scroll anchoring is off (.thread-scroll).
-let anchor = null, steerUntil = 0;
-// the reply the learner's own send is waiting for: { slug, track }, until it comes or they move
-let expecting = null;
-document.addEventListener('keydown', e => { if (/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key) && !e.target.closest?.('textarea, input, select, [contenteditable]')) { expecting = null; handAt = Date.now(); } }, true);
-// where the learner is reading, to come back to after a reload into new UI code (app.js)
-export function place() {
-  const sc = $('#threadScroll');
-  if (!sc || !thread?.isConnected) return null;
-  takeAnchor();
-  const bottom = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80;
-  const el = anchor?.el, n = anchor && document.getElementById(anchor.id);
-  return { track: curTrack(), bottom, id: anchor?.id || null, off: anchor?.off || 0,
-    el: el && n ? [...n.querySelectorAll(':scope > .msg-body > *')].indexOf(el) : -1, elOff: anchor?.elOff || 0 };
-}
-function putBack(p) {
-  const sc = $('#threadScroll');
-  if (!sc) return;
-  if (p.bottom || !p.id) return scrollBottom();
-  const id = p.id.slice(2);
-  const e = app.d.byId.get(id);
-  const n = e && visible(e) ? ensureShown(id) : document.getElementById(p.id);
-  if (!n) return scrollBottom();
-  const apply = () => {
-    const inner = p.el >= 0 ? n.querySelectorAll(':scope > .msg-body > *')[p.el] : null, k = inner || n;
-    sc.scrollTop += k.getBoundingClientRect().top - sc.getBoundingClientRect().top - (inner ? p.elOff : p.off);
-    takeAnchor();
-  };
-  apply();
-  setTimeout(apply, 150);   // (drawings and images settle; the anchor holds it from then on)
-}
-export function takeAnchor() {
-  const sc = $('#threadScroll');
-  anchor = null;
-  if (!sc || !thread) return;
-  const top = sc.getBoundingClientRect().top, kids = [...thread.children];
-  let lo = 0, hi = kids.length - 1, i = kids.length;   // the first entry reaching below the top edge
-  while (lo <= hi) { const mid = (lo + hi) >> 1; if (kids[mid].getBoundingClientRect().bottom > top) { i = mid; hi = mid - 1; } else lo = mid + 1; }
-  const n = kids.slice(i).find(k => k.id);
-  if (!n) return;
-  const r = n.getBoundingClientRect();
-  anchor = { id: n.id, off: r.top - top, at: sc.scrollTop };
-  if (r.top < top) {
-    const inner = [...n.querySelectorAll(':scope > .msg-body > *')].find(k => k.getBoundingClientRect().bottom > top);
-    if (inner) Object.assign(anchor, { el: inner, elOff: inner.getBoundingClientRect().top - top });
-  }
-}
-function keepAnchor() {
-  const sc = $('#threadScroll');
-  if (!sc || !thread) return;
-  // no anchor yet, a deliberate scroll still running, or scrolled since (event not handled yet): re-take
-  if (!anchor || Date.now() < steerUntil || Math.abs(sc.scrollTop - anchor.at) > 1) return takeAnchor();
-  const inner = anchor.el?.isConnected ? anchor.el : null, n = inner || document.getElementById(anchor.id);
-  if (!n) return takeAnchor();
-  const d = n.getBoundingClientRect().top - sc.getBoundingClientRect().top - (inner ? anchor.elOff : anchor.off);
-  if (Math.abs(d) >= 1) sc.scrollTop += d;
-  takeAnchor();
-}
-// a deliberate (smooth) scroll: don't hold the old place while it runs
-function steer(ms = 1000) { steerUntil = Date.now() + ms; }
-
-function scrollBottom(smooth) {
-  const sc = $('#threadScroll');
-  if (shownTo != null && thread) { drawThread(); markPending(); }   // (a window back in the conversation: to the latest)
-  if (sc) { if (smooth) steer(); sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); if (!smooth) takeAnchor(); }
-  hideNewPill();
-}
-function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor();   // (a scroll event still on its way when the view changed)
-  if (shownTo == null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill();
-  // the learner's own scrolling (not a jump the app makes) fills in what is next, both ways
-  if (Date.now() - handAt < 1500) {
-    if (shownTo != null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 400) showLater();
-    else if (shownFrom > 0 && sc.scrollTop < 400) showEarlier();
-  }
-  // one conversation: a thread's reply the learner scrolls into view is seen (its tab stops saying
-  // "ready"). Their own scrolling only: the app's (after a send, holding the place as the thread
-  // grows) passes over replies nobody read.
-  if (merged() && !seenSoon && Date.now() - handAt < 1500) seenSoon = requestAnimationFrame(() => { seenSoon = 0; if (thread?.isConnected && markSeen()) drawTrackBar(); });
-}
-let seenSoon = 0, handAt = 0;   // when the learner last scrolled the conversation by hand (wheel, touch, keys, scrollbar)
-// the top of a message is on screen
-function inView(id, gap = 0) {   // (gap: below that much at the top, where a line covers it)
-  const sc = $('#threadScroll'), n = entryNode(id);
-  if (!sc || !n) return false;
-  const r = n.getBoundingClientRect(), v = sc.getBoundingClientRect();
-  return r.top >= v.top + gap - 4 && r.top < v.bottom - 60;
-}
-function scrollToStart(id, smooth, gap = 12) {
-  const sc = $('#threadScroll'), n = thread && ensureShown(id);
-  if (!sc || !n) return scrollBottom(smooth);
-  const top = sc.scrollTop + n.getBoundingClientRect().top - sc.getBoundingClientRect().top - gap;
-  if (smooth) steer();
-  sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' }); hideNewPill();
-  if (!smooth) takeAnchor();
-  // (one conversation: a reply the app brought on screen is seen once the scroll has settled; only
-  // the learner's own scrolling marked it before, so a reply read without the wheel stayed "ready")
-  if (merged()) setTimeout(() => { if (thread?.isConnected && markSeen()) drawTrackBar(); }, smooth ? 900 : 50);
-}
-function showNewPill(id, corrected = false) {
-  if ($('.newpill')) return;
-  $('.learn').style.setProperty('--composer-h', composer.offsetHeight + 'px');
-  $('.learn').append(h('button', { class: 'newpill btn btn-primary', onclick: () => (id ? scrollToStart(id, true) : scrollBottom(true)) }, icon(corrected ? 'link' : 'down'), corrected ? t('A message was corrected') : t('New message')));
-}
-function hideNewPill() { $('.newpill')?.remove(); }
-
-export function reveal(id) {
-  if (app.view !== 'learn') { location.hash = `#/${app.topic.slug}/learn/m/${id}`; return; }
-  const e = app.d.byId.get(id);
-  if (e?._held) return;   // a review question the learner hasn't been given yet: a link to it leads nowhere for now
-  if (e && curTrack() && shown(e) && !visible(e)) { setTrack(trackOf(e)); drawTrackBar(); drawThread(); drawComposer(); }
-  const n = ensureShown(id);
-  if (!n) return;
-  steer(1200);
-  n.scrollIntoView({ block: 'center', behavior: 'smooth' });
-  flash(n);
-}
-
-// the question itself, inside its message (a long message ends with it; centring the message would show its middle)
-function revealQuestion(id) {
-  reveal(id);
-  const q = [...(thread.querySelector(`[id="m-${CSS.escape(id)}"]`)?.querySelectorAll('.callout-question') || [])].pop();
-  if (q) { steer(1200); q.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }
 
 // ---------------------------------------------------------------- composer
@@ -1396,7 +1252,7 @@ function phoneBar() {
     for (const b of ev?.currentTarget?.closest('.phone-bar')?.querySelectorAll('button') || []) b.disabled = true;
     expectReply(open ? 'b' : null);
     try { await send('action', text, open ? { track: 'b' } : {}); sendError = ''; }
-    catch (e) { expecting = null; sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
+    catch (e) { expectNone(); sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
     finally { phoneAsking = false; }
     drawComposer(true);
   };
@@ -1460,14 +1316,14 @@ export async function doSend(kind, text, extra, box, key) {
   // (afterSend), and then their own reply isn't awaited any more (as when the tab switched)
   afterSendTo = null;
   const next = merged() && !staying() ? unseenReply(otherTrack(tk)) : null;
-  if (next) { expecting = null; afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
+  if (next) { expectNone(); afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
   // (an answer with "Stay here" on at the desk: they wait here for its reply, so the other thread's
   // question doesn't hold it for their next send: journal.js queueState, #232. The phone has its own rules.)
   const stay = tk && kind === 'answer' && !phoneLine() && staying();
   const from = draftSending(key), was = store.get(key, '');
   try { await send(kind, text, { ...extra, ...(from ? { draft: from } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
   catch (e) {
-    expecting = null; afterSendTo = null; sendingDone(key);
+    expectNone(); afterSendTo = null; sendingDone(key);
     sending = null; sendError = t('Not sent: {error} Your text is still here; send it again when the server is back.', { error: ts(e.message) });
     drawComposer(true);
     return false;
@@ -1488,7 +1344,7 @@ export async function doSend(kind, text, extra, box, key) {
 // Two threads: the tutor now writes this thread's reply. If the other thread has something to
 // read (a reply that came while the learner was here, or its open question), go there. Otherwise
 // they stay, and if a review question was held ready here it is on screen already (onEntries).
-function expectReply(tk) { if (app.topic) expecting = { slug: app.topic.slug, track: tk || null }; }
+
 let afterSendTo = null;   // { slug, id, until }: one conversation, the reply shown after a send
 // a thread's reply the learner hasn't seen: the first tutor message after their last message there
 function unseenReply(tk) {
@@ -1526,7 +1382,7 @@ export async function quickAction(text) {
   const tk = curTrack(), pend = curPending();
   expectReply(tk);
   try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(tk ? { track: tk } : {}) }); sendError = ''; }
-  catch (e) { expecting = null; sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
+  catch (e) { expectNone(); sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
   drawComposer(true);
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
 }

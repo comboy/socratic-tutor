@@ -5,7 +5,7 @@
 // browser allows about sixteen 3D pictures on a page, a phone fewer, and gives the memory back when
 // it likes), so a conversation with a view every few messages would carry dozens. The Body tab
 // loads it once, keeps it while the learner moves between views, and coming back to the
-// conversation lands on the paragraph they left (learn.js, "keeping the reader's place"). The card
+// conversation lands on the paragraph they left (learn-place.js, "keeping the reader's place"). The card
 // has a fixed shape, so nothing moves when it is drawn. An animation (body:<anim>?step=n, #261)
 // is the same card, saying which step it opens on and how many there are, and whether it is
 // schematic; "Watch it in 3D" opens the tab at that step with the step buttons.
