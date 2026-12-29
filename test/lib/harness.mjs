@@ -96,8 +96,13 @@ export const sessions = () => fakeLog().filter(l => l.args);
 // another topic, or a fresh one with none: a message brings it here)
 export const sessTopic = () => { try { return JSON.parse(fs.readFileSync(path.join(HOME, 'state/session.json'), 'utf8')).topic; } catch { return null; } };
 export async function tutorOnDemo() {
-  if (sessTopic() !== 'demo') await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' });
-  await until(async () => (await api('/api/status')).phase === 'listening' && sessTopic() === 'demo', 'the tutor listening on demo: ' + sessTopic(), 60000);
+  let asked = 0;
+  await until(async () => {
+    const listening = (await api('/api/status')).phase === 'listening';
+    if (listening && sessTopic() === 'demo') return true;
+    // (asked again when it settles elsewhere: a message for the other topic, still under way at the first look, took it there)
+    if (sessTopic() !== 'demo' && Date.now() - asked > (listening ? 10000 : 30000)) { asked = Date.now(); await api('/api/send', { topic: 'demo', kind: 'ask', text: 'Before the phone: anything?' }); }
+  }, 'the tutor listening on demo: ' + sessTopic(), 60000);
 }
 export async function until(fn, what, timeout = 15000) {
   const t0 = Date.now();
