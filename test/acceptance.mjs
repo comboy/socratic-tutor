@@ -455,6 +455,13 @@ async function main() {
     } finally { ctl.abort(); fs.writeFileSync(f, body); }
   });
 
+  await test('every command a file of app/cli/ has is one bin/learn runs, and the other way round', async () => {
+    const { createRequire } = await import('node:module'), req = createRequire(import.meta.url), dir = path.join(CODE, 'app', 'cli');
+    const table = fs.readFileSync(BIN, 'utf8').match(/Object\.entries\(\{\n([\s\S]*?)\n\}\)\)/)[1];
+    const listed = Object.fromEntries([...table.matchAll(/^ +([\w-]+): +'([^']+)',$/gm)].map(m => [m[1], m[2].split(' ').sort().join(' ')]));
+    const has = Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => [f.slice(0, -3), Object.keys(req(path.join(dir, f)).commands || {}).sort().join(' ')]).filter(x => x[1]));
+    assert(Object.keys(has).length > 5 && JSON.stringify(Object.entries(has).sort()) === JSON.stringify(Object.entries(listed).sort()), `app/cli has ${JSON.stringify(has)}\nbin/learn lists ${JSON.stringify(listed)}`);
+  });
   section('Tutor commands');
   await test('resume prints the whole startup bundle in one go', async () => {
     const r = learn('resume', 'demo');
