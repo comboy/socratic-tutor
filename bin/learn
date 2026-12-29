@@ -135,8 +135,9 @@ bin/learn update [--check]               a newer version of the app on its git r
 bin/learn serve [--host ip]              web server only (http://localhost:${S.PORT})
 bin/learn demo [--empty|--real] [--port n] [--no-open] [--keep]   the UI on a throwaway copy of the demo data
                                          (--empty: the first-run screen; --real: your topics), with a fake tutor
-bin/learn test [--only text] [--section heading] [--headed] [--keep] [--real]   acceptance tests (fixture data, fake tutor,
+bin/learn test [--only text] [--section heading|file] [--headed] [--keep] [--real]   acceptance tests (fixture data, fake tutor,
                                          headless Chrome; --real also renders your topics, read-only)
+               [--parallel [n]] [--coverage]   the sections n at a time (4), each apart · which functions no test ran
 bin/learn pill [t] [--write] · pill --all    what you know in a topic, as one portable file (learner/pills/<t>.md)
 bin/learn share check [--history] [--terms] · share export <dir>   personal traces in the code repo · a fresh repo to publish
 ${require('../app/components').help()}
