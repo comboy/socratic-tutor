@@ -27,88 +27,19 @@ const S = require('../app/store');
 const T = require('../app/session');
 const R = require('../app/reading');
 const { viaServer } = require('../app/client');
+const { argv, flags, die, noStrayFlags, readStdin, list, defaultTopic, topicOf, ago, standing, heldFor,
+  heldReply, firstLine, RH_BEHIND, resumeHere, resumeHereLong, toTutorLine, filesLine, PHONE_HOW,
+  keyText, keyLine, answerForms, idleIn, belowList, roundSummary, quote, blockList, untoldOwn, markTold,
+  OWN_HOW, readyLine, rel, legendLines } = require('../app/cli/common');
 
-const argv = process.argv.slice(2);
 let cmd = 'start';   // `bin/learn`, `bin/learn <topic>`, `bin/learn -c` all start
 
-function flags(args, spec) {
-  // spec: { name: 'string'|'bool'|'list' }   (list: may be given several times, -> an array)
-  const out = { _: [] };
-  for (let i = 0; i < args.length; i++) {
-    const a = args[i];
-    if (a === '--') { out['--'] = args.slice(i + 1); break; }
-    const m = a.match(/^--?([a-z-]+)(?:=(.*))?$/);
-    if (m && spec[m[1]]) {
-      if (spec[m[1]] === 'bool') out[m[1]] = true;
-      else if (spec[m[1]] === 'list') (out[m[1]] ||= []).push(m[2] != null ? m[2] : args[++i]);
-      else out[m[1]] = m[2] != null ? m[2] : args[++i];
-    } else out._.push(a);
-  }
-  return out;
-}
-function die(msg) { console.error('learn: ' + msg); process.exit(1); }
-// For commands whose positionals are ids or patterns, not free text: an unknown -x / --xyz is a
-// mistake (a typo, or a grep flag), never something to search for. After `--` anything goes.
-function noStrayFlags(f, spec, usage) {
-  const bad = f._.filter(a => /^--?[a-z]/i.test(a));
-  if (bad.length) die(`unknown option ${bad.join(' ')} (options: ${Object.keys(spec).map(k => (k.length === 1 ? '-' : '--') + k).join(' ')})${usage ? '\nusage: ' + usage : ''}`);
-  return f;
-}
-function readStdin() { try { return fs.readFileSync(0, 'utf8'); } catch { return ''; } }
-const list = s => (s ? String(s).split(',').map(x => x.trim()).filter(Boolean) : []);
-
-function defaultTopic() {
-  const sess = T.readSession();
-  if (process.env.LEARN_SESSION && sess?.id === process.env.LEARN_SESSION && sess.topic && S.listTopics().includes(sess.topic)) return sess.topic;
-  const last = S.lastEntry(e => e.role === 'user' && !e.imported);
-  if (last && S.listTopics().includes(last.topic)) return last.topic;
-  const t = S.listTopics();
-  if (t.length === 1) return t[0];
-  // most recently modified journal
-  let best = null, bt = 0;
-  for (const slug of t) for (const f of S.journalFiles(slug)) {
-    const m = fs.statSync(path.join(S.journalDir(slug), f)).mtimeMs;
-    if (m > bt) { bt = m; best = slug; }
-  }
-  return best || t[0] || null;
-}
-// Topic for a command: --topic, else a leading positional that names a topic, else the default.
-// strict: the first positional is a topic or a skill id, so a word that isn't a topic is a mistake.
-// A topic's name anywhere else among the positionals was meant as the topic, put in the wrong place
-// (`legend set <topic> key …` stored the topic as the key and the key as the colour; `track open
-// <topic> "a" "b"` titled thread a with it): with no topic given, refused before anything is written;
-// with one given, a warning (it may really be meant as text).
-function topicOf(f, strict = false) {
-  const topics = S.listTopics();
-  let t = f.topic, given = !!t;
-  if (!t && f._.length && topics.includes(f._[0])) { t = f._.shift(); given = true; }
-  else if (!t && strict && /^[a-z][a-z0-9-]*$/.test(f._[0] || '')) die(`unknown topic ${f._[0]} (topics: ${topics.join(', ') || 'none'})`);
-  t = t || defaultTopic();
-  if (!t) die('no topic yet; pass --topic');
-  if (!topics.includes(t)) die(`unknown topic ${t}`);
-  const stray = f._.find(a => topics.includes(a));
-  if (stray && !given) die(`"${stray}" is a topic, but in that place it would be taken as data, not as the topic; nothing was changed. Name the topic with --topic ${stray} (\`bin/learn help\` shows where each command takes it)`);
-  if (stray) console.error(`learn: warning: "${stray}" is also a topic's name; it is taken here as data, not as the topic (${t})`);
-  return t;
-}
-const ago = ms => ms < 90e3 ? 'just now' : ms < 90 * 60e3 ? `${Math.round(ms / 60e3)} min ago` : ms < 36 * 3600e3 ? `${Math.round(ms / 3600e3)} h ago` : `${Math.round(ms / 86400e3)} days ago`;
-// how long an open question has stood, and how many answers went past it (journal.js passedOver)
-const standing = (J, q) => {
-  const n = S.passedOver(J, q), other = n - S.passedOver(J, q, { own: true }), age = ago(Date.now() - Date.parse(q.ts)).replace(/ ago$/, '');
-  return `asked ${age === 'just now' ? age : age + ' ago'}${n ? `; ${n} answer${n > 1 ? 's' : ''} since went to other questions${other ? ` (${other === n ? (n > 1 ? 'all ' : '') : other + ' '}in thread ${S.trackOf(q) === 'a' ? 'b' : 'a'})` : ''}` : ''}${n >= S.PASSED_OVER ? ' ← PASSED OVER: the learner is not getting to it. Ask it again as a new question, or withdraw it (bin/learn question withdraw <id> --note why) and say so (docs/method.md, "The review queue")' : ''}`;
-};
-// a queued question the learner hasn't been shown yet: nothing can have passed it over
-const heldFor = q => `posted ${ago(Date.now() - Date.parse(q.ts))}; not shown to the learner yet: it appears when the question before it is answered`;
-// a reply the app holds until the learner's next send (journal.js queueState, "Held replies")
-const heldReply = m => `posted ${ago(Date.now() - Date.parse(m.ts))}; held: the learner sees it right after their next send, in either thread`;
-const firstLine = (text, n = 110) => {
-  const h = String(text || '').match(/^#{1,3} +(.+)$/m);
-  const t = (h ? h[1] : String(text || '')).replace(/```[\s\S]*?```/g, '[code]').replace(/\$\$[\s\S]*?\$\$/g, '[formula]').replace(/[*_`#>]/g, '').replace(/\s+/g, ' ').trim();
-  return t.length > n ? t.slice(0, n - 1) + '…' : t;
-};
-
-// ---------------------------------------------------------------- commands
+// The commands by the file of app/cli/ that has them, loaded when one is run: this runs hundreds of
+// times in a lesson, and each needs little of the rest.
 const commands = {};
+for (const [file, names] of Object.entries({
+
+})) for (const name of names.split(' ')) commands[name] = () => require('../app/cli/' + file).commands[name]();
 
 commands.help = () => {
   console.log(`bin/learn [topic] [-c] [--no-open] [--host ip] [-- agent args]   web UI + idle tutor + browser; the only
@@ -354,12 +285,6 @@ commands.start = async () => {
 };
 
 // ---------------------------------------------------------------- resume: the startup bundle
-// progress.md's "Resume here" is read at every tutor start, and tutors add to it by default: it grew
-// into a 9-16 KB log of dated updates. `resume` says so past RH_MAX, and so does `commit` when it
-// commits a progress.md (a tutor in a session that runs all day never sees resume again).
-const RH_MAX = 6000, RH_BEHIND = 24;
-const resumeHere = prog => { const rh = prog.match(/^## Resume here[^\n]*\n([\s\S]*?)(?=^## |(?![\s\S]))/m); return (rh ? rh[1] : prog).replace(/\s+$/, ''); };
-const resumeHereLong = text => (text.length > RH_MAX ? `Long: ${Math.round(text.length / 1000)} KB, read at every tutor start. When you next update it, rewrite it as one current picture (fold the dated updates in, drop what's done; history is in log.md), under ~4 KB.` : null);
 commands.resume = () => {
   const f = flags(argv, { topic: 'string', messages: 'string' });
   const slug = topicOf(f, true);
@@ -1052,17 +977,7 @@ function unvisited(J, fresh) {
   }
   return out;
 }
-// a past instruction, as `resume`, `recent` and `show` print it under its message
-// (and what an answer given on a picture comes to: web/js/forms.js)
-const toTutorLine = e => (e.formRead ? `\n  [what that comes to, for you only] ${e.formRead}` : '') + (e.toTutor ? `\n  [instruction to the tutor, not part of the answer] ${e.toTutor.replace(/\n/g, ' / ')}` : '');
-// files the learner attached (app/uploads.js), as their paths on this computer, for the agent's own file tool
-const filesLine = (e, topic) => (e.files?.length ? require('../app/uploads').describe(topic, e.files).map(l => `\n  [attached file, read it with your file tool] ${l}`).join('') : '');
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
-// The learner on a phone (the UI sends via: "phone" from a small touch screen; web/js/util.js
-// onPhone). Said where it can't be missed, with what follows from it: they asked for the phone to
-// be for reviews and reading, "somewhat orthogonal to the desktop session", and said they can wait
-// while something is prepared (#185).
-const PHONE_HOW = 'Small screen, maybe on the move: reviews (the due ones; one short question at a time, queued in thread b with `post --queue` so the next is there at once) and reading (a wiki page, or a short piece off the main line, nothing later lessons must build on). Short replies, no wide tables or big drawings. Leave the desktop lesson where it is: its open question stays open for the desk. They said they can wait: prepare a batch rather than answer in pieces. docs/method.md "Teaching to the phone".';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
 // what the hand-over files still get wrong, for the tutor about to leave them to the next (one line, or nothing)
 const behindStep = topic => { try { const l = topic && require('../app/check').handoverBehind(topic); return l ? `\n     Now: ${l}` : ''; } catch { return ''; } };
@@ -1091,19 +1006,6 @@ Before anything else: re-read docs/protocol.md (the loop), run \`bin/learn resum
 Then consider \`bin/learn handoff\` after your next reply: a fresh session is cleaner than a compacted one.`);
 };
 
-// A choice question's key as the tutor reads it ("b) haemoglobin"), or null: for `resume`, `pending`, `wait`, `show`
-function keyText(q) {
-  if (q?.formKey) { const F = answerForms()[S.FORMS.formOf(q.text)?.type]; return F?.keyText ? F.keyText(q.formKey) : JSON.stringify(q.formKey); }
-  if (!q?.answerKey?.length) return null;
-  const c = S.CHOICE.choiceOf(q.text);
-  return q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '(no such option now)'}`).join('; ');
-}
-// The key as its own line in what `resume` and `pending` print, labelled "rubric:" on purpose: a
-// tutor pastes from that output, and the label is what `post` refuses and the server hides
-// (store.js rubricIn, hideRubrics), so a pasted key never reaches the learner's screen.
-const keyLine = q => q.formKey ? `rubric: ${keyText(q)} (post --key: their answer arrives with which of them it is in)` : `rubric: the key is ${keyText(q)} (post --key: the app grades a pick from it)`;
-// an answer form's --key (web/js/forms.js), JSON as given or in a file (@regions.json) -> the parsed value
-const answerForms = () => require('../app/components').answerForms();
 function formKeyOf(raw, die) {
   let src = raw.trim();
   if (src[0] === '@') { try { src = fs.readFileSync(src.slice(1), 'utf8'); } catch (e) { die(`not posted: --key ${raw}: ${e.message}`); } }
@@ -1422,21 +1324,6 @@ function idleThreads(J, msg, question) {
   if (!S.tracksState(J).open) return [];
   return idleIn(J, ['a', 'b'].filter(t => !(t === S.trackOf(msg) && question)));
 }
-// of these threads (null: the one there is), those with nothing for the learner -> [{ track, last }]
-function idleIn(J, tracks) {
-  // as it will be once what is held is shown: a held reply asks nothing either, and now is the
-  // moment to add the question, not after the learner has found the thread empty
-  J = J.map(e => (e.hold ? { ...e, hold: undefined } : e));
-  const qs = S.queueState(J), out = [];
-  const here = (e, t) => !t || S.trackOf(e) === t;
-  for (const t of tracks) {
-    if (S.pendingQuestion(J, t) || S.awaitingReply(J, t)) continue;
-    if ([...qs.open, ...qs.held, ...qs.holding].some(q => q.question && here(q, t))) continue;
-    const last = J.findLast(e => e.role === 'tutor' && e.kind === 'message' && e.question && here(e, t));
-    out.push({ track: t, last });
-  }
-  return out;
-}
 // Nothing for the learner in any thread: `resume` says it at the top. `post` says it to the tutor who
 // is teaching (above), but a tutor whose last reply asked nothing can be replaced right after it: the
 // fresh one is told to post nothing, and both wait for the other (2026-12-23: 3.5 hours, until the
@@ -1666,17 +1553,6 @@ function recapLines(slug, meta, J, appTalk) {
     : `none yet; ${c.lessons} lesson${c.lessons > 1 ? 's' : ''} on ${list(c.since.skills)}`}`).join('\n');
 }
 
-// Rounds (web/js/rounds.js, docs/protocol.md "Rounds"): the topic in passes, every skill to a level
-// before any goes deeper; the last round's level is the target.
-const belowList = (r, n = 12) => r.below.slice(0, n).map(s => `${s.id} (${Number(s.level) || 0})`).join(', ') + (r.below.length > n ? ` and ${r.below.length - n} more` : '');
-function roundSummary(meta) {
-  const r = S.roundState(meta);
-  if (!r) return null;
-  const head = `Round ${r.n}${r.since ? ` (since ${r.since})` : ''}, ${r.final ? `the last: every skill to the target, ${r.level}` : `every skill to level ${r.level}`}: ${r.there} of ${r.total} skills there.`;
-  if (!r.done) return `${head} Below it: ${belowList(r)}. Teach across these before taking any skill past ${r.level}, unless the learner asks to.`;
-  if (r.final) return `${head} The last round is done: every skill is at the target; the final assessment comes next (docs/method.md "Finishing a topic").`;
-  return `${head} Round ${r.n} is done. Tell the learner in a line, when the lesson reaches a pause, that the next round takes every skill to ${r.level + 1}, and start it: \`bin/learn round next\` (or stay, if they would rather).`;
-}
 commands.round = () => {
   const f = flags(argv, {});
   const topic = topicOf(f);
@@ -1706,18 +1582,8 @@ commands.round = () => {
   console.log(`${topic}: ` + roundSummary(meta));
 };
 
-// The learner's own questions (note kind "question"; web/js/asked.js has what "ready" means).
-const quote = (t, n = 110) => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > n ? t.slice(0, n - 1) + '…' : t; };
-const askedOn = n => (S.ASKED.noteRefs(n)[0] || '').split('.')[0] || n.created;
-const blockList = (meta, q) => q.blocks.map(b => `${b.foundation ? '@' : ''}${b.id}${b.missing ? ' (not in the tree)' : b.met ? ' ✓' : ` at ${Number(b.level.toFixed(1))}`}`).join(', ');
-// questions the learner added on the Questions page (#111; app/server.js /api/question) that no
-// tutor was shown yet: `wait` prints them once with the next message, `resume` with the rest
-const untoldOwn = topic => S.readNotes(topic).items.filter(n => n.kind === 'question' && n.own && !n.told && n.status === 'open');
-const markTold = (topic, ns) => { for (const n of ns) try { S.updateNote(topic, n.id, x => { x.told = true; }); } catch {} };
-const OWN_HOW = '  They are on the Questions page already, and the learner chose to put them there rather than in the conversation: take each up when the lesson reaches it or in a pause, not by breaking off what you are doing. Name what it builds on (`bin/learn note update <id> --needs <skills>`), give a short answer meanwhile if one fits (--short, --answer <msg>), and close it with `note done <id> --by <msg>` when it is answered properly.';
 // the questions whose blocks are all in place and that have no full answer yet
 const readyQuestions = topic => S.ASKED.questions(S.loadTopicMeta(topic), S.readNotes(topic)).filter(q => q.state === 'ready');
-const readyLine = (meta, q) => `${q.note.id} the learner asked on ${askedOn(q.note)}${q.note.ref ? ` (msg:${q.note.ref})` : ''}: "${quote(q.note.text, 160)}". It needs ${blockList(meta, q)}: ${q.total > 1 ? 'all' : 'that is'} in place now. Answer it properly when it fits, then \`bin/learn note done ${q.note.id} --by <msg id> "…"\`.`;
 
 // what a put-right note asks of the tutor, in a line (note add/update; resume says the same in its section)
 // a review note is a re-test on a date: put right, it would close and the re-test with it (and leave the review list)
@@ -1905,8 +1771,6 @@ function putRightSection(notes, meta) {
     fix.map(line).join('\n') +
     `\nIn place is seconds, not lesson time: once your first reply is out, \`bin/learn show <id> --raw\`, change what is wrong, \`bin/learn post --corrects <id> --note "…"\` (the note says what changed, for the learner). That records it on the note, and closes the note after its last message unless it says "say it in a lesson" too. "Say it in a lesson": the learner built on it, or no one message holds it; say it where the lesson touches the subject, at the latest this session, then \`bin/learn note done <id> --by <msg>\`.`];
 }
-// a path relative to the working directory when it's inside it (shorter to read), else absolute
-const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.startsWith('..') ? r : p; };
 commands.term = () => {
   const f = flags(argv, { topic: 'string', skill: 'string', short: 'string', full: 'string', aliases: 'string', parts: 'string', see: 'string', refs: 'string', size: 'string', body: 'string', n: 'string', native: 'string', roots: 'string', hook: 'string', local: 'string', context: 'bool', core: 'bool' });
   const sub = f._.shift();
@@ -1975,8 +1839,6 @@ commands.term = () => {
     console.log(r.was === r.role ? `"${r.term}" is already ${r.role}` : `"${r.term}" is now ${r.role === 'context' ? 'context: named for orientation, not to learn (the learner sees it marked so, without a level)' : 'core: to learn'}`);
   } else die('usage: term add|set|show|pages …');
 };
-// The topic's visual language: one colour per recurring thing, in topic.json "legend".
-const legendLines = meta => (Array.isArray(meta.legend) ? meta.legend : []).map(x => `  ${String(x.key).padEnd(16)} ${String(x.color).padEnd(9)} ${x.label || ''}${x.term ? `  (term: ${x.term})` : ''}`).join('\n');
 commands.legend = () => {
   const f = flags(argv, { topic: 'string', term: 'string' });
   const topic = topicOf(f);
