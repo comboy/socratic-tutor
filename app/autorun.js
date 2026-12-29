@@ -1,102 +1,70 @@
-// The away run starting by itself (#306): the "Start by itself…" switch in the "I'm away" popover,
-// config.json "awayAuto", off by default. Not during a lesson: a run edits the files the open page is
-// served from and shares the tutor's quota. So the server looks every few minutes and starts what
-// the button starts once the learner has done nothing for a while (decide() has all the conditions).
-//
-// Everything is read from files at each look, so a restart of the server neither loses nor repeats a
-// run: state/jobs.json (what ran, and autoAt, the last start of this kind, written before the run is
-// started), the journals, feedback.md, questions.md, and state/presence.json: { at, tick }.
-//   at    the learner last did something in the app that the server hears of: anything sent, saved,
-//         clicked or typed (a browser's POST; unsent text is saved as they type), and opening the page or
-//         coming back to it (it asks for the drafts then). Scrolling and reading are not heard.
-//   tick  the last look. A long gap since then means the server was off or the computer asleep, and
-//         somebody has just started or woken it: that counts as doing something, or a run would start in
-//         the first minutes of the lesson they opened it for.
+// The tutor starting the away run (#306, #308): the switch in the "I'm away" popover, config.json
+// "awayAuto", off by default. It used to start after hours of quiet; the learner didn't want a clock
+// deciding: whoever teaches knows that feedback or material is waiting, and a run may go on beside a
+// lesson when it chooses its moments (docs/jobs/maintain.md, "They may be here"; app/activity.js).
+// So `bin/learn away start "why"` asks the server, which starts what the button starts, and `resume`
+// and `wait` say in a line when there is something to start it for. Here: whether it may, and what for.
 'use strict';
-const path = require('path');
 const os = require('os');
 const S = require('./store');
 
-const FILE = path.join(S.STATE, 'presence.json');
-const EVERY = 5 * 60e3, HOUR = 3600e3, QUIET = 3, GAP = 20;   // (hours: quiet for, and between two starts)
+// Hours from one run's start to the next the tutor may start. A run is one to three hours of many agents
+// on the quota the lesson lives on, so: twice in a long day at most. It counts from any run, a failed
+// one too, or a missing login would be tried again and again. The button has no such limit.
+const HOUR = 3600e3, GAP = 8;
 
-const readPresence = () => { try { return S.readJSON(FILE, {}) || {}; } catch { return {}; } };
-function writePresence(p) { S.ensureDir(S.STATE); S.writeJSON(FILE, p); }
-let noted = 0;   // (only so that a minute's typing is one write)
-function seen(now = Date.now()) {
-  if (Math.abs(now - noted) < 60e3) return;
-  try { writePresence({ ...readPresence(), at: new Date(now).toISOString() }); noted = now; } catch {}
+// May the tutor start one now? Times in ms (null: never) -> { ok, why, at? }: why not, and from when.
+function decide({ on, sandbox = false, running = false, now, started = null }) {
+  if (!on) return { ok: false, why: 'off' };
+  if (sandbox) return { ok: false, why: 'sandbox' };
+  if (running) return { ok: false, why: 'running' };
+  const at = (started ?? -Infinity) + GAP * HOUR;
+  return now >= at ? { ok: true, why: 'may' } : { ok: false, why: 'recent', at };
 }
-const fresh = (p, now) => Math.abs(now - Date.parse(p.tick)) < 3 * EVERY;   // (either way: a clock set back is no proof of quiet)
-function tick(now = Date.now()) {
-  const p = readPresence(), iso = new Date(now).toISOString();
-  writePresence({ ...p, ...(fresh(p, now) ? {} : { at: iso }), tick: iso });
-}
+const REFUSED = {
+  off: () => 'the learner hasn\'t switched on "Let the tutor start it when there\'s work" (the away button). Leave it to them; if they ask you for a run in so many words, `bin/learn away` is the button',
+  sandbox: () => 'this is a demo\'s or a test\'s server: it never starts a real run',
+  running: () => 'a run is going already; it reads the queue itself, so what you file now can still reach it',
+  recent: d => `the last run started less than ${GAP} hours ago; from ${new Date(d.at).toTimeString().slice(0, 5)} on you may. What waits is kept (feedback, notes): nothing is lost by it`,
+};
+const refusal = d => REFUSED[d.why](d);
 
-// May a run start now? Times in ms (null: never). -> { start, why, at? }: why not, and when at the earliest.
-//   on, sandbox (a demo's or a test's server), running (a run is going)
-//   active    the learner last did something
-//   message, feedback   their last message; is there feedback (or an answer to a decision) newer than the last run
-//   since     when the last run that ended well began: what they wrote while it worked is new to it, and
-//             what a failed or stopped run was meant to do still waits
-//   started   the last run, whatever came of it: one that fails (no login, no quota) is tried again a
-//             day later, not in a loop
-function decide({ on, sandbox = false, running = false, now, quietHours = QUIET, active = null, message = null, feedback = false, since = null, started = null }) {
-  if (!on) return { start: false, why: 'off' };
-  if (sandbox) return { start: false, why: 'sandbox' };
-  if (running) return { start: false, why: 'running' };
-  if (!feedback && !(message != null && message > (since ?? -Infinity))) return { start: false, why: 'nothing' };
-  const quiet = (active ?? -Infinity) + quietHours * HOUR, gap = (started ?? -Infinity) + GAP * HOUR, at = Math.max(quiet, gap);
-  return now >= at ? { start: true, why: 'due' } : { start: false, why: quiet >= gap ? 'quiet' : 'recent', at };
-}
-
-// A server that must never start a real run by itself: a demo's or a test's, or a throwaway data home.
+// A server that must never let one start a real run: a demo's or a test's, or a throwaway data home.
 const sandbox = () => !!(process.env.LEARN_PARENT_PID || process.env.LEARN_CLAUDE || process.env.LEARN_NO_GIT) || S.inside(S.realish(S.ROOT), S.realish(os.tmpdir()));
-function quietHours() { const n = Number(S.config().awayAutoHours ?? QUIET); return n >= 1 ? Math.min(n, 720) : QUIET; }
 
 const answered = () => S.questions().filter(q => !q.open && q.answer?.by === 'learner').length;
 // How far the lists were (kept with a run in the history). Feedback items are numbered by their line and
 // only ever added, so a higher number is a newer item; they carry no time of day. Taken when a run begins
-// for what the learner adds (they may come back while it works), and when it ends for the rest: what
+// for what the learner adds (they may write while it works), and when it ends for the rest: what
 // the run itself files is not new.
 const byLearner = f => /^learner\b/.test(f.source || '');
 function mark(begun = null) {
   try { const n = S.feedbackItems().at(-1)?.n || 0; return begun ? { ...begun, feedback: n } : { feedback: n, learner: n, answers: answered() }; } catch { return null; }
 }
+// open items the last good run (null: none) hasn't had, those waiting on the learner's own decision left out
 function newFeedback(last) {
-  const open = S.feedbackItems().filter(f => f.open);
-  if (!last) return open.length > 0;
-  if (last.mark) return open.some(f => f.n > (byLearner(f) ? last.mark.learner ?? last.mark.feedback : last.mark.feedback)) || answered() > last.mark.answers;
-  return open.some(f => (byLearner(f) ? f.date >= S.localDate(new Date(last.endedAt)) : f.date > S.localDate(new Date(last.endedAt))));   // (a run from before marks were kept)
-}
-// The learner's last message, and the last sign of them (also a tutor they started), over all topics.
-function lastWords() {
-  let message = null, active = null;
-  for (const slug of S.listTopics()) for (const f of S.journalFiles(slug).reverse()) {
-    let here = false;
-    for (const e of S.readJournalFile(slug, f)) {
-      const said = e.role === 'user' && !e.imported, at = Date.parse(e.ts);
-      if (!at || !(said || (e.kind === 'session' && !e.handoff))) continue;
-      active = Math.max(active ?? at, at);
-      if (said) { here = true; message = Math.max(message ?? at, at); }
-    }
-    if (here) break;
-  }
-  return { message, active };
-}
-// The decision as things stand. st: state/jobs.json; kinds: the runs that count as an away run
-// -> { on, hours, start, why, at, active, last (the last run's start), byItself (it started by itself) }
-function look(st, { running, kinds, sandboxed = sandbox(), now = Date.now() }) {
-  const on = S.config().awayAuto === true, hours = quietHours();
-  if (!on) return { on, hours, ...decide({ on }) };
-  const runs = st.history.filter(h => kinds.includes(h.name) && !h.via), last = runs.at(-1) || null, good = runs.filter(h => h.exit === 0).at(-1) || null;
-  const auto = Date.parse(st.autoAt) || null, times = [Date.parse(last?.startedAt), Date.parse(st.runner?.startedAt), auto].filter(Boolean);
-  // (the last look long ago: the server or the computer was off, and tick() is about to say so)
-  const p = readPresence(), here = fresh(p, now) ? Date.parse(p.at) || null : now, words = lastWords();
-  const active = words.active || here ? Math.max(words.active || 0, here || 0) : null, started = times.length ? Math.max(...times) : null;
-  const d = decide({ on, sandbox: sandboxed, running, now, quietHours: hours, active, message: words.message, feedback: newFeedback(good), since: Date.parse(good?.startedAt) || null, started });
-  const iso = t => (t ? new Date(t).toISOString() : null);
-  return { on, hours, ...d, at: iso(d.at), active: iso(active), last: iso(started), byItself: running ? st.runner?.quiet != null : started != null && (started === auto || !!last?.auto) };
+  const waits = new Set(S.openQuestions().map(q => q.item).filter(Boolean)), open = S.feedbackItems().filter(f => f.open && !waits.has(f.n));
+  if (!last) return open.length;
+  if (last.mark) return open.filter(f => f.n > (byLearner(f) ? last.mark.learner ?? last.mark.feedback : last.mark.feedback)).length;
+  return open.filter(f => (byLearner(f) ? f.date >= S.localDate(new Date(last.endedAt)) : f.date > S.localDate(new Date(last.endedAt)))).length;   // (a run from before marks were kept)
 }
 
-module.exports = { FILE, EVERY, decide, seen, tick, mark, look, sandbox };
+// What a run would have to do that is new since the last good one -> ['3 new feedback items', …]
+//   last: that run; reviewed: when the sessions were last reviewed (ISO)
+const UNREVIEWED = 25;   // (their messages: about a sitting)
+function reasons({ last = null, reviewed = '' } = {}) {
+  const out = [], n = (k, one, many) => { if (k) out.push(`${k} ${k === 1 ? one : many}`); };
+  n(newFeedback(last), 'new feedback item', 'new feedback items');
+  n(last?.mark ? Math.max(0, answered() - last.mark.answers) : 0, 'decision answered', 'decisions answered');
+  const since = [last?.startedAt || '', reviewed].sort().at(-1), day = since && S.localDate(new Date(Date.parse(since) - 864e5));
+  let said = 0, wanted = 0;
+  for (const slug of S.listTopics()) {
+    for (const f of S.journalFiles(slug)) if (f.slice(0, 10) >= day) said += S.readJournalFile(slug, f).filter(e => e.role === 'user' && !e.imported && e.ts > since).length;
+    try { wanted += require('./visuals').requests(slug).filter(l => (l.match(/\d{4}-\d\d-\d\d/) || [''])[0] >= (last ? S.localDate(new Date(last.startedAt)) : '')).length; } catch {}
+  }
+  if (said >= UNREVIEWED) out.push(`${said} of their messages not reviewed`);
+  n(wanted, 'drawing you asked for', 'drawings you asked for');
+  return out;
+}
+
+module.exports = { GAP, decide, refusal, mark, reasons, sandbox };

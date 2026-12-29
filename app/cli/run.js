@@ -6,7 +6,7 @@ const path = require('path');
 const { spawn } = require('child_process');
 const S = require('../store');
 const T = require('../session');
-const { BIN, argv, flags, die, defaultTopic, topicOf, hostGiven } = require('./common');
+const { BIN, argv, flags, noStrayFlags, die, defaultTopic, topicOf, hostGiven } = require('./common');
 
 const commands = {};
 
@@ -52,6 +52,7 @@ commands.test = () => {
 };
 
 commands.away = () => require('../jobs').cli(argv);
+commands.activity = () => require('../activity').cli(argv, { flags, noStrayFlags, die });
 commands.pill = () => {
   const f = flags(argv, { topic: 'string', write: 'bool', all: 'bool' });
   const P = require('../pill'), rel = p => path.relative(process.cwd(), p);

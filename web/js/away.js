@@ -3,15 +3,15 @@
 // things and hands larger work to helper agents (build the feedback queue, review sessions, edit the
 // wiki, visuals, tidy the code); about weekly an open run looks at the whole with no work list first, then maintenance follows. The
 // popover shows what runs, and the reports afterwards. No jobs to choose: the agents manage themselves,
-// so the learner doesn't. One switch, off by default: the run may start by itself after hours of quiet
-// (#306). Server side: app/jobs.js, app/autorun.js, docs/jobs/*.md (maintain.md, open.md).
+// so the learner doesn't. One switch, off by default: the tutor may start the run when it knows of work
+// (#306, #308). Server side: app/jobs.js, app/autorun.js, docs/jobs/*.md (maintain.md, open.md).
 // While a run goes, its newest progress line is shown live with its age, and the whole progress log
 // opens in the dock (joblog.js): the learner asked to see that something is happening, or that it
 // is stuck, and what it works on (2026-12-03).
 import { h, $, store, fmtTime, fmtDate } from './util.js';
 import { t, tn, ts } from './i18n.js';
 import { icon, tutorMark } from './icons.js';
-import { app, go, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
+import { app, go, hrefTo, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
 import { openDock } from './panels.js';
 import { onLogChange, parseLine } from './joblog.js';
 
@@ -115,30 +115,29 @@ async function post(url, body) {
   return j;
 }
 
-// The switch "Start by itself…" (app/autorun.js decides) and, while it is on, what it is waiting for.
+// The switch: may the tutor start the run when it knows of work (app/autorun.js, #308)? While it is on,
+// a line on what came of it last and what to expect of a run beside a lesson.
 function autoNode() {
   const a = st.auto;
   if (!a) return '';   // (a server from before it)
   const when = at => (new Date(at).toDateString() === new Date().toDateString() ? '' : fmtDate(at) + ', ') + fmtTime(at);
-  const line = !a.on ? '' : a.why === 'sandbox' ? t('This is a demo or a test copy: here it never starts by itself.')
-    : a.why === 'running' ? (a.byItself ? t('This run started by itself.') : '')
-    : a.why === 'nothing' ? (a.byItself ? t('Last started by itself {time}; nothing new since.', { time: when(a.last) }) : t('Nothing new for the agents yet: it waits for a message or feedback from you.'))
-    : a.why === 'recent' ? (a.byItself ? t('Last started by itself {time}; not again before {next}.', { time: when(a.last), next: when(a.at) }) : t('The last run was less than a day ago; by itself not before {next}.', { next: when(a.at) }))
-    : a.why === 'quiet' ? t('Starts at about {time} if you do nothing here until then.', { time: when(a.at) })
-    : t('Starts in a few minutes.');
+  const mine = a.last?.by === 'tutor';
+  const line = !a.on ? '' : a.why === 'sandbox' ? t('This is a demo or a test copy: here the tutor can’t start it.')
+    : a.why === 'running' ? (mine ? t('Your tutor started this one: “{why}”', { why: a.last.why }) : '')
+    : (mine ? t('Last started by your tutor {time}: “{why}”', { time: when(a.last.at), why: a.last.why }) : t('It can work while you learn; what would disturb you waits for a pause.'));
   const sw = h('button', { class: 'away-auto', id: 'awayAuto', type: 'button', role: 'switch', 'aria-checked': String(a.on),
-    title: t('The same run as the button starts, when you’ve done nothing here for {n} hours and there is something new to work on; at most about once a day', { n: a.hours }), onclick: async () => {
+    title: t('The same run as the button starts. Your tutor knows when feedback or material is waiting; it may start one at most every {n} hours.', { n: a.gap }), onclick: async () => {
       sw.disabled = true;
       try { st = await post('/api/away/auto', { on: !a.on }); note = ''; }
       catch (e) { note = t('Not saved: {error}', { error: ts(e.message) }); }
       fill(); pop?.querySelector('#awayAuto')?.focus();
-    } }, h('span', { text: t('Start by itself when I’ve been quiet for a while') }), h('i', { class: 'away-auto-k' }));
+    } }, h('span', { text: t('Let the tutor start it when there’s work') }), h('i', { class: 'away-auto-k' }));
   return h('div', { class: 'away-auto-row' }, sw, line ? h('div', { class: 'pop-hint', id: 'awayAutoLine', text: line }) : '');
 }
 
 function fill() {
   if (!pop) return;
-  const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? t('Working while you’re away') : t('While you’re away') }), h('span', { class: 'spacer' }),
+  const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? (st.auto?.last?.by ? t('Working in the background') : t('Working while you’re away')) : t('While you’re away') }), h('span', { class: 'spacer' }),
     h('button', { class: 'icon-btn', title: t('Close  Esc'), onclick: close }, icon('close')));
   if (!st) { pop.replaceChildren(head, h('div', { class: 'pop-b' }, loadErr ? h('div', { class: 'pop-note pop-warn', text: ts(loadErr) }) : h('p', { class: 'pop-hint', text: t('Loading…') }))); return; }
   const body = h('div', { class: 'pop-b' });

@@ -1387,7 +1387,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .away-wait { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
 .away-count { min-width: 22px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 .away-run { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 6px; margin: 4px 0 8px; }
-/* the switch "Start by itself…": the whole row is the target */
+/* the switch "Let the tutor start it…": the whole row is the target */
 .away-auto-row { margin-top: 10px; }
 .away-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 4px 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .away-auto-k { flex: none; position: relative; width: 30px; height: 17px; border: 1px solid var(--btn-line); border-radius: 9px; background: var(--well); }

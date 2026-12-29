@@ -20,11 +20,12 @@
 // followed by fixed jobs: after planning nobody held the whole picture, and nobody's first duty was
 // the system itself (the owner's request, 2026-12-02).
 //
-// The same run can start by itself when the learner has been quiet for hours, if they switched that on
-// (app/autorun.js).
+// The tutor can start the same run when it knows of work, if the learner switched that on
+// (app/autorun.js). They may then be in a lesson while it works: the prompt says which it is.
 //
 //   bin/learn away                     maintain, or open then maintain when one is due (config "awayJobs" overrides)
 //   bin/learn away builder wiki        these jobs, in this order, each a fresh headless run
+//   bin/learn away start "why"         (the tutor) the same run, through the server; refused with the reason when it may not
 //   bin/learn away did <job> "what"    (the maintenance session) record that a kind of work was done, so
 //                                      "last reviewed" and the like stay true when a subagent did it
 //   bin/learn away log [--as <role>] "what"   a line of your own in the running job's progress log (a milestone)
@@ -39,6 +40,7 @@ const S = require('./store');
 const T = require('./session');
 const { agent, agentEnv, modelFor, modelMatches } = require('./agent');
 const Auto = require('./autorun');
+const Activity = require('./activity');
 
 const JOBS_DIR = path.join(S.CODE, 'docs', 'jobs');
 const STATE_FILE = path.join(S.STATE, 'jobs.json');
@@ -176,6 +178,8 @@ function snapshot({ needs = true } = {}) {
   const ago = t => { if (!t) return 'never'; const h = (now - Date.parse(t)) / 36e5; return h < 1 ? `${Math.round(h * 60)} min ago` : h < 48 ? `${Math.round(h)} h ago` : `${Math.round(h / 24)} days ago`; };
   const lastRun = n => st.history.filter(h => h.name === n && h.exit === 0).pop();
   const out = [`Now: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} UTC`];
+  // (a run may go while they learn: what it lands, and when, follows from this)
+  try { out[0] += `. The learner: ${Activity.nowLine(now)} (\`bin/learn activity\`: when they were active, day by day)`; } catch {}
   // since the last look at the whole (else a week)
   const lastWhole = st.history.filter(h => SESSIONS.includes(h.name) && h.exit === 0 && !h.via).pop();
   const since = lastWhole?.endedAt || new Date(now - 7 * 86400e3).toISOString();
@@ -318,14 +322,14 @@ function logCli(argv) {
 function status() {
   const st = readState();
   const live = running(st);
-  return { running: live, current: live ? st.current : null, tail: live ? tail(currentLogId(st.current)) : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], auto: (() => { try { return autoLook(st, live); } catch { return null; } })(), history: st.history.slice(-12).reverse(),
+  return { running: live, current: live ? st.current : null, tail: live ? tail(currentLogId(st.current)) : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], auto: (() => { try { return tutorLook(st, live); } catch { return null; } })(), history: st.history.slice(-12).reverse(),
     available: available(), counts: counts(), reports: reports(), agent: (() => { try { return agent('job').name; } catch { return null; } })() };
 }
 
 function stamp(d = new Date()) { const z = n => String(n).padStart(2, '0'); return `${S.localDate(d)}-${z(d.getHours())}${z(d.getMinutes())}`; }
 
-// quiet: the run started by itself (app/autorun.js), the learner having done nothing for that many hours
-function promptFor(name, reportFile, quiet = null) {
+// by: { by: 'tutor', why } when the tutor started it (app/autorun.js); null: the learner did
+function promptFor(name, reportFile, by = null) {
   const body = S.readText(path.join(JOBS_DIR, name + '.md'), null);
   if (body == null) throw new Error(`no job ${name} (docs/jobs/${name}.md)`);
   const rel = p => path.relative(S.CODE, p) || '.';
@@ -334,12 +338,12 @@ function promptFor(name, reportFile, quiet = null) {
   const guides = available().filter(j => !SESSIONS.includes(j.name)).map(j => `- docs/jobs/${j.name}.md: ${j.desc}`).join('\n');
   const extra = name === MAINTAIN ? `\n## Guides you can hand a subagent (or follow yourself)\n\n${guides}\n\n## Snapshot\n\n${snapshot({ needs: false })}\n`
     : name === OPEN ? `\n## If you want them\n\nWhat is waiting and what the system cost lately: \`bin/learn away --snapshot\`. The job guides: ${available().filter(j => !SESSIONS.includes(j.name)).map(j => `docs/jobs/${j.name}.md`).join(', ')}.\n` : '';
-  return `You are running as a background job ("${name}") for the learning workspace in ${S.CODE}. ${quiet == null ? `The learner said they're away (the "I'm going away" button or \`bin/learn away\`): they aren't using the app for a while.`
-    : `Nobody pressed "I'm going away": this run started by itself, as the learner allowed (config.json "awayAuto"), because they have done nothing in the app for ${quiet} hours. They may come back at any moment and go on with a lesson while you work: the app they'd use is served from this checkout, so build in a worktree and bring in only whole, tested changes.`} The system is built so agents make the decisions and manage things while the learner focuses on learning (AGENTS.md, "Working here"). Nobody will answer questions during this run, so decide. What truly needs their OK (their goals, their taste between two good designs, a change to a habit): \`bin/learn ask-learner "what changes for them, your recommendation and why" --item <n> [--options "A|B"]\` (n: the feedback item it decides; one call per decision), and build what doesn't depend on it. The question appears on the learner's "Waiting on you" page in the app (a count on the away button). When the choice is between named things, give them as --options: they become the buttons (a few words each, your recommendation first), so the learner picks the thing instead of reading which one "Yes" means (they asked for this, #238); otherwise it is Yes / No. Not now and a line of their own are always there; the answer is written on the item and the next run is told. A few plain lines, no jargon: they read it between two lessons. Not in your report (they don't read reports) and not in a lesson.
+  return `You are running as a background job ("${name}") for the learning workspace in ${S.CODE}. ${!by ? `The learner said they're away (the "I'm going away" button or \`bin/learn away\`): they aren't using the app for a while.`
+    : `The tutor started it, as the learner allows (config.json "awayAuto"), because: ${by.why}. Nobody said they're away: they may be in a lesson right now, and a tutor with them. They accept a small inconvenience, not a lost thought: docs/jobs/maintain.md, "They may be here", has what disturbs them and what doesn't. Build in worktrees, and bring app changes into this checkout whole and in a pause (\`bin/learn activity\` shows when they were active and whether they are here).`} The system is built so agents make the decisions and manage things while the learner focuses on learning (AGENTS.md, "Working here"). Nobody will answer questions during this run, so decide. What truly needs their OK (their goals, their taste between two good designs, a change to a habit): \`bin/learn ask-learner "what changes for them, your recommendation and why" --item <n> [--options "A|B"]\` (n: the feedback item it decides; one call per decision), and build what doesn't depend on it. The question appears on the learner's "Waiting on you" page in the app (a count on the away button). When the choice is between named things, give them as --options: they become the buttons (a few words each, your recommendation first), so the learner picks the thing instead of reading which one "Yes" means (they asked for this, #238); otherwise it is Yes / No. Not now and a line of their own are always there; the answer is written on the item and the next run is told. A few plain lines, no jargon: they read it between two lessons. Not in your report (they don't read reports) and not in a lesson.
 - When you hit something only the learner can fix at their computer (a login that expired, a push or a download that is refused, a permission you weren't given, a tool to install, a quota), first try what you can with the access you have; if it still stands, \`bin/learn needs-you "what's wrong, what it holds up, and exactly what to do (the command to type)"\`. The app shows it on the same page, counted on the away button, so it isn't found days later (it happened: a push without credentials, 57 commits). Only what they can act on: a bug, a failing test or a design doubt is yours to solve or to leave for the next run in feedback.md. One short line they can read between two lessons, no jargon. Then go on with the work that doesn't depend on it.
 - Code (shareable, no personal data): ${S.CODE}. Commit code changes there with git, in small commits, so each one can be read and reverted on its own. It's meant to be shared with others who learn their own topics, so personal data (topics, names, notes) never goes there, not even in commit messages.
 - Learner data (personal, versioned apart from the code): ${rel(S.ROOT)}/${S.LEARNER_OUTSIDE ? `; the learner folder (profile.md, knowledge.md, pills/) is ${rel(S.LEARNER)}/` : ''}. Commit with \`bin/learn commit "…" -- <the files you changed>\`: naming your files keeps another agent's half-written ones out of your commit.
-- ${quiet == null ? "They're away, so the server" : 'The server'} restarting itself after code changes is fine${quiet == null ? '' : ' (it waits for the end of this run)'}. A tutor process may still be alive, idle in \`bin/learn wait\`: ${rel(S.STATE)}/ is its live queue and session state, so leave it and other processes alone, don't post to the learner (they'd find a lesson message from a job), and run the UI only through \`bin/learn test\` / \`bin/learn demo\` (throwaway copies on other ports).
+- ${!by ? "They're away, so the server restarting itself after code changes is fine. A tutor process may still be alive, idle in \`bin/learn wait\`" : 'The server restarts itself into code changes at the end of this run. A tutor process is probably alive, and may be teaching'}: ${rel(S.STATE)}/ is its live queue and session state, so leave it and other processes alone, don't post to the learner (they'd find a lesson message from a job), and run the UI only through \`bin/learn test\` / \`bin/learn demo\` (throwaway copies on other ports).
 - AGENTS.md has the layout of the repo and the docs for each role.
 - The learner can watch this run: each step (a tool call's description, a file read or edited, the line you write before it, an agent starting and ending) shows as a line in the app's "I'm away" popover, and the newest line with its age is how they tell working from stuck. So give Bash and Agent calls a plain description. For a milestone, \`bin/learn away log "what you are doing now"\` adds a line of your own (optional; a subagent can add \`--as <its task>\`). Never a token or a password in a description: the log is shown as it is.
 - This run ends when your turn ends, and nothing brings you back: a headless run has no later turn in which a background agent's result could arrive. So an agent you start must be waited for: start subagents in the foreground (several started in one message still run in parallel), and finish, merge and clean up what they did (their branches and worktrees) before your last message. Twice a job's whole report was "waiting for my agents": its tested commits sat on a branch for a day, and another agent's work sat uncommitted in a worktree. The same goes for a command left running in the background.
@@ -437,9 +441,9 @@ function strayServers(minAgeS = 3600, max = 12) {
 }
 
 // ---------------------------------------------------------------- runner (detached process)
-async function runAll(names, { quiet = null } = {}) {
+async function runAll(names, by = null) {
   const st = readState();
-  st.runner = { pid: process.pid, startedAt: new Date().toISOString(), ...(quiet != null ? { quiet } : {}) };
+  st.runner = { pid: process.pid, startedAt: new Date().toISOString(), ...by };
   const steps = names.map(job => ({ job }));
   st.queue = steps.map(x => x.job); delete st.plan;
   writeState(st);
@@ -462,7 +466,7 @@ async function runAll(names, { quiet = null } = {}) {
     let exit = 1, out = '';
     try {
       const A = A0 || agent('job');
-      const prompt = promptFor(name, reportFile, quiet);
+      const prompt = promptFor(name, reportFile, by);
       logLine(logFile, 'runner', `${name} starts (${A.name}${asked ? `, model ${asked}` : ''})`);
       const log = fs.openSync(logFile, 'a');
       // the agent's events become progress lines; an agent without such a stream: its output as it comes
@@ -490,7 +494,7 @@ async function runAll(names, { quiet = null } = {}) {
     // which model ran and what it wrote, from its transcript (nothing when the agent keeps none)
     let ran = null, used = null;
     if (sid) { try { ran = A0.contextTokens(sid)?.model || null; } catch {} try { const u = A0.usage?.(sid, 2000); if (u && !u.partial) used = u.output + u.subagents.output; } catch {} }
-    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), mark: Auto.mark(begun), ...(quiet != null ? { auto: true } : {}), ...(early ? { early } : {}),
+    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), mark: Auto.mark(begun), ...by, ...(early ? { early } : {}),
       ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
       ...(asked && ran && !modelMatches(asked, ran) ? { modelDiffers: true } : {}) });
     s2.history = trimHistory(s2.history);
@@ -507,7 +511,7 @@ async function runAll(names, { quiet = null } = {}) {
 function gitHead() { try { return execFileSync('git', ['rev-parse', 'HEAD'], { cwd: S.CODE, encoding: 'utf8' }).trim(); } catch { return null; } }
 
 // Start the runner detached. Returns the status.
-function start(names, { quiet = null } = {}) {
+function start(names, by = null) {
   if (running()) throw new Error('jobs are already running');
   const known = new Set(available().map(j => j.name));
   // no names: the learner only said they're away; one session decides what's worth doing
@@ -515,31 +519,47 @@ function start(names, { quiet = null } = {}) {
   for (const n of names) if (!known.has(n)) throw new Error(`unknown job ${n} (have: ${[...known].join(', ')})`);
   S.ensureDir(LOGS);
   const out = fs.openSync(path.join(LOGS, 'runner.log'), 'a');
-  const child = spawn(process.execPath, [BIN, 'away', '--run', names.join(','), ...(quiet != null ? ['--quiet', String(quiet)] : [])], { detached: true, stdio: ['ignore', out, out], env: process.env, cwd: S.CODE });
+  const child = spawn(process.execPath, [BIN, 'away', '--run', names.join(','), ...(by ? ['--tutor', by.why] : [])], { detached: true, stdio: ['ignore', out, out], env: process.env, cwd: S.CODE });
   child.unref();
-  const st = readState(); st.runner = { pid: child.pid, startedAt: new Date().toISOString(), ...(quiet != null ? { quiet } : {}) }; st.queue = names; st.current = null; writeState(st);
+  const st = readState(); st.runner = { pid: child.pid, startedAt: new Date().toISOString(), ...by }; st.queue = names; st.current = null; writeState(st);
   return status();
 }
-// Starting by itself: the server asks every few minutes (app/server.js), the decision is app/autorun.js's.
-const autoLook = (st, live, opts = {}) => Auto.look(st, { running: live, kinds: [...SESSIONS, ...[].concat(S.config().awayJobs || [])], ...opts });
-function autoStart(opts) {
-  if (S.config().awayAuto !== true) return null;
-  Auto.tick();
-  let d = null;
-  S.withLock(STATE_FILE, () => {
-    const st = readState();
-    d = autoLook(st, running(st), opts);
-    // (written before the start: whatever becomes of it, the next one is most of a day away)
-    if (d.start) { st.autoAt = new Date().toISOString(); writeState(st); }
-  });
-  if (d.start) start(null, { quiet: d.active ? Math.floor((Date.now() - Date.parse(d.active)) / 3600e3) : d.hours });
-  return d;
+// Started by the tutor (app/autorun.js): may it now, and who started the last run (the popover's line)
+function tutorLook(st, live, { sandboxed = Auto.sandbox(), now = Date.now() } = {}) {
+  const on = S.config().awayAuto === true, run = awayRuns(st).at(-1) || null;
+  // (st.runner stays when a start came to nothing: it counts as one)
+  const started = Math.max(Date.parse(run?.startedAt) || 0, Date.parse(st.runner?.startedAt) || 0) || null;
+  const d = Auto.decide({ on, sandbox: sandboxed, running: live, now, started }), x = live ? st.runner : run;
+  return { on, gap: Auto.GAP, ...d, ...(d.at ? { at: new Date(d.at).toISOString() } : {}), last: x ? { at: x.startedAt, ...(x.by ? { by: x.by, why: x.why } : {}) } : null };
+}
+const awayRuns = st => { const kinds = [...SESSIONS, ...[].concat(S.config().awayJobs || [])]; return st.history.filter(h => kinds.includes(h.name) && !h.via); };
+// `bin/learn away start "why"`, through the server (app/server.js)
+function tutorStart(why, opts = {}) {
+  why = String(why || '').replace(/\s+/g, ' ').trim().slice(0, 300);
+  if (!why) throw new Error('say why: away start "what waits, in a few words" (the learner sees them)');
+  const st = readState(), d = tutorLook(st, running(st), opts);
+  if (!d.ok) throw new Error(`not started: ${Auto.refusal(d)}`);
+  return start(null, { by: 'tutor', why });
+}
+// For `resume` and `wait`: a run may be started and there is something for it -> one line, or null.
+// once: only what this tutor session hasn't been told since the last run (`wait` prints it once, not at every message).
+const TOLD = path.join(S.STATE, 'away-told.json');
+function tutorLine({ session = null, once = false, ...opts } = {}) {
+  const st = readState(), d = tutorLook(st, running(st), opts);
+  if (!d.ok) return null;
+  const key = `${session} ${d.last?.at || ''}`;
+  if (once && (!session || S.readJSON(TOLD, {})?.key === key)) return null;
+  const good = awayRuns(st).filter(h => h.exit === 0).at(-1) || null;
+  const what = Auto.reasons({ last: good, reviewed: st.history.filter(h => h.name === 'reviewer' && h.exit === 0).at(-1)?.endedAt });
+  if (!what.length) return null;
+  if (session) { S.ensureDir(S.STATE); S.writeJSON(TOLD, { key }); }
+  return `${what.join(', ')}: the maintenance agents could take it now, beside the lesson, and the learner lets you decide when. Worth a run? \`bin/learn away start "why, in a few words they'll read"\` (after your reply; docs/protocol.md "Starting the agents")`;
 }
 function stop() {
   const st = readState();
   if (!running(st)) return status();
   try { process.kill(-st.runner.pid, 'SIGTERM'); } catch { try { process.kill(st.runner.pid, 'SIGTERM'); } catch {} }
-  if (st.current) st.history.push({ name: st.current.name, startedAt: st.current.startedAt, endedAt: new Date().toISOString(), exit: 'stopped', mark: Auto.mark(), ...(st.runner.quiet != null ? { auto: true } : {}) });
+  if (st.current) st.history.push({ name: st.current.name, startedAt: st.current.startedAt, endedAt: new Date().toISOString(), exit: 'stopped', mark: Auto.mark(), ...(st.runner.by ? { by: st.runner.by, why: st.runner.why } : {}) });
   st.runner = null; st.current = null; st.queue = [];
   writeState(st);
   return status();
@@ -558,11 +578,20 @@ function did(name, what) {
   });
 }
 
+// (through the server, as the button: the runner must not be a child of the tutor's shell, and the server knows what it may)
+async function startCli(why) {
+  const C = require('./client');
+  if (!(await C.serverUp())) throw new Error('not started: the app\'s server isn\'t running here');
+  const st = await C.api('POST', '/api/away/start', { why }, 10000);
+  console.log(`started: ${st.queue.join(', ')}. It works beside the lesson: go on teaching. Its report comes with a later \`wait\`.`);
+}
+
 function cli(argv) {
   if (argv[0] === 'did') { did(argv[1], argv.slice(2).join(' ')); console.log(`recorded: ${argv[1]} done`); return; }
   if (argv[0] === 'log') return logCli(argv.slice(1));
   const i = argv.indexOf('--run');
-  if (i >= 0) { const q = argv.indexOf('--quiet'); return runAll(argv[i + 1].split(','), { quiet: q >= 0 ? Number(argv[q + 1]) : null }); }
+  if (i >= 0) { const t = argv.indexOf('--tutor'); return runAll(argv[i + 1].split(','), t >= 0 ? { by: 'tutor', why: argv[t + 1] } : null); }
+  if (argv[0] === 'start') return startCli(argv.slice(1).join(' '));
   if (argv.includes('--stop')) { stop(); console.log('stopped'); return; }
   if (argv.includes('--snapshot')) { console.log(snapshot()); return; }
   if (argv.includes('--list')) {
@@ -578,4 +607,4 @@ function cli(argv) {
   console.log(`started: ${s.queue.join(', ')}${s.queue.length === 1 ? what[s.queue[0]] || '' : ''} (reports go to ${path.relative(S.CODE, S.REPORTS)}/)`);
 }
 
-module.exports = { available, status, start, autoStart, stop, reports, readReport, tail, readLog, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, strayServers, openDue, did };
+module.exports = { available, status, start, tutorStart, tutorLine, stop, reports, readReport, tail, readLog, cli, runAll, snapshot, noteOutcome, endedEarly, strayWork, strayServers, openDue, did };

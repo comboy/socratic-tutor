@@ -329,6 +329,9 @@ commands.wait = async () => {
     const u = extra(() => require('../signals').stillReading(m, { J: S.readJournal(m.topic) }));
     if (u) out(`── STILL ON YOUR LAST REPLY ── ${u.said} says it isn't taken in yet${u.prev ? ` (it was ${u.prev} words)` : ''}. Keep this reply short: the one step they are on, in other words or smaller. Nothing new on top; what else you have goes in :::nitty or a later message.`);
   }
+  // work for the maintenance agents that the tutor may start (app/autorun.js): once a session, not at every message
+  const work = picked.length && !handoff && !after ? extra(() => require('../jobs').tutorLine({ session: mine, once: true })) : null;
+  if (work) out(`── WORK FOR THE AGENTS (low priority) ── ${work}\n`);
   const ctx = extra(() => mine && T.contextTokens(mine));
   const turns = !ctx && mineSess ? S.readJournal(mineSess.topic || msgs[0].topic).filter(e => e.role === 'tutor' && e.kind === 'message' && e.ts > mineSess.startedAt).length : 0;
   const hTopic = mineSess?.topic || msgs[0]?.topic;

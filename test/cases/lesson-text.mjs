@@ -612,7 +612,7 @@ export default async function () {
     fs.rmSync(path.join(HOME, 'state/fake-job-seconds'));
     await until(() => { try { return fs.readdirSync(path.join(HOME, 'reports')).some(f => f.endsWith('-maintain.md')); } catch { return false; } }, 'report written', 20000);
     const logF = fs.readdirSync(path.join(HOME, 'state/jobs')).filter(f => f.endsWith('-maintain.log')).sort().pop(), logT = fs.readFileSync(path.join(HOME, 'state/jobs', logF), 'utf8');
-    assert(/^\d\d:\d\d:\d\d \[maintain\] started \(model fake-model\)$/m.test(logT) && /\[maintain\] Merged the fake branch\n[^\n]*\[maintain\] agent done: builder: feedback items/.test(logT) && !/SECRET/.test(logT), logT);
+    assert(/^\d\d:\d\d:\d\d \[maintain\] started \(model fake-model\)$/m.test(logT) && /\[maintain\] Merged the fake branch\n[^\n]*\[maintain\] agent done: builder: feedback items/.test(logT) && /\[builder: feedback items\] background command done: runs a command/.test(logT) && !/SECRET/.test(logT), logT);
     fs.rmSync(path.join(HOME, 'state/fake-job-did'));
     const reps = fs.readdirSync(path.join(HOME, 'reports')).sort(), rep = reps.find(f => f.endsWith('-maintain.md'));
     assert(/# Fake maintain report/.test(fs.readFileSync(path.join(HOME, 'reports', rep), 'utf8')) && !reps.some(f => f.endsWith('-plan.md')), reps.join());
@@ -648,101 +648,98 @@ export default async function () {
     await page.waitFor(`/open look/.test(document.querySelector('.away-next')?.innerText || '')`, { timeout: 4000 });
     await page.key('Escape');
   });
-  // #306: "either triggered by tutor or in some automatic fashion"
-  await test('the away run starting by itself: when it may and why not; a message, feedback or an answer counts as something new, an untouched day does not; a failed run is not tried again in a loop; the app started or woken counts as the learner being there', async () => {
+  // #308: "tutor could also start trigger (e.g. it knows there've been some feedback items…)", instead of a timer
+  await test('the tutor starts the away run: when it may and why not; what waits for one is said in a line, once a session; the run is told that the learner may be there, and not again within hours, a failed one neither', async () => {
     const H = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-auto-'));
     const env = { ...ENV, LEARN_HOME: H, LEARN_PORT: SPARE[205] };
     // each case in a process of its own, as after a restart of the server: nothing is remembered but in files
-    const js = (code, more = {}) => JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/autorun'), J = require('./app/jobs'), S = require('./app/store'); console.log(JSON.stringify((() => { ${code} })()))`], { cwd: CODE, env: { ...env, ...more }, encoding: 'utf8' }));
+    const js = (code, more = {}) => JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/autorun'), J = require('./app/jobs'), S = require('./app/store'); console.log(JSON.stringify((() => { ${code} })() ?? null))`], { cwd: CODE, env: { ...env, ...more }, encoding: 'utf8' }));
     try {
-      const h = 3600e3, base = { on: true, now: 100 * h, quietHours: 3, active: 90 * h, message: 90 * h, started: 60 * h, since: 60 * h };
-      const cases = [[{}, 'due'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'],
-        [{ active: 98 * h }, 'quiet', 101], [{ active: 97 * h }, 'due'], [{ quietHours: 12 }, 'quiet', 102],
-        [{ message: 60 * h }, 'nothing'], [{ message: null }, 'nothing'], [{ message: 60.5 * h }, 'due'], [{ message: 70 * h, started: 75 * h }, 'due'],   // (written while the last one worked; the last one failed)
-        [{ message: 60 * h, feedback: true }, 'due'],
-        [{ started: 85 * h }, 'recent', 105], [{ started: 80 * h }, 'due'], [{ started: 79 * h, active: 99 * h }, 'quiet', 102],
-        [{ started: 81 * h, active: 99.5 * h }, 'quiet', 102.5], [{ started: 85 * h }, 'recent', 105],
-        [{ started: null, since: null }, 'due'], [{ started: null, since: null, message: null, active: null }, 'nothing']];
+      const h = 3600e3, base = { on: true, now: 100 * h, started: 60 * h };
+      const cases = [[{}, 'may'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'], [{ started: null }, 'may'], [{ started: 93 * h }, 'recent', 101], [{ started: 92 * h }, 'may']];
       const got = js(`return ${JSON.stringify(cases.map(([c]) => ({ ...base, ...c })))}.map(A.decide)`);
-      cases.forEach(([c, why, at], i) => assert(got[i].why === why && got[i].start === (why === 'due') && (at == null || got[i].at === at * h), `${JSON.stringify(c)}: ${JSON.stringify(got[i])}, expected ${why} ${at ?? ''}`));
+      cases.forEach(([c, why, at], i) => assert(got[i].why === why && got[i].ok === (why === 'may') && (at == null || got[i].at === at * h), `${JSON.stringify(c)}: ${JSON.stringify(got[i])}, expected ${why} ${at ?? ''}`));
 
       // the same from files
       fs.mkdirSync(path.join(H, 'topics/demo/journal'), { recursive: true }); fs.mkdirSync(path.join(H, 'state'), { recursive: true });
       fs.cpSync(path.join(CODE, 'test/fixture/topics/demo/topic.json'), path.join(H, 'topics/demo/topic.json'));
       const ago = n => new Date(Date.now() - n * h).toISOString(), write = (f, o) => fs.writeFileSync(path.join(H, f), typeof o === 'string' ? o : JSON.stringify(o)), read = f => JSON.parse(fs.readFileSync(path.join(H, f), 'utf8'));
-      const said = n => { fs.rmSync(path.join(H, 'topics/demo/journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(H, 'topics/demo/journal')); write(`topics/demo/journal/${ago(n).slice(0, 10)}.jsonl`, JSON.stringify({ id: `${ago(n).slice(0, 10)}.1`, ts: ago(n), role: 'user', kind: 'ask', text: 'hello' }) + '\n'); };
-      const there = (at, tick = 0.05) => write('state/presence.json', { at: ago(at), tick: ago(tick) });
+      const said = (n, k = 1) => { fs.rmSync(path.join(H, 'topics/demo/journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(H, 'topics/demo/journal')); const d = ago(n).slice(0, 10); write(`topics/demo/journal/${d}.jsonl`, Array.from({ length: k }, (_, i) => JSON.stringify({ id: `${d}.${i + 1}`, ts: ago(n), role: 'user', kind: 'ask', text: 'hello' }) + '\n').join('')); };
       const hist = (start, more = {}) => write('state/jobs.json', { runner: null, current: null, queue: [], history: [{ name: 'maintain', startedAt: ago(start), endedAt: ago(start - 1), exit: 0, ...more }] });
-      const why = () => { const d = js('return J.autoStart({ sandboxed: false })'); return d && d.why; };
-      const cfg = o => write('config.json', { agent: 'claude', ...o });
-      cfg({}); said(10); there(10); hist(30);
-      assert(why() === null, 'off by default');
+      const cfg = o => write('config.json', { agent: 'claude', openEvery: 0, ...o }), item = (t, by = 'learner') => fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (${by}): ${t}\n`);
+      const start = (why = 'two remarks to build') => js(`try { return J.tutorStart(${JSON.stringify(why)}, { sandboxed: false }).running; } catch (e) { return e.message; }`);
+      const line = (o = {}) => js(`return J.tutorLine({ sandboxed: false, ...${JSON.stringify(o)} })`);
+      cfg({}); said(10); hist(30); item('one');
+      assert(/the learner hasn't switched on/.test(start()) && line() === null, 'off by default: ' + start());
       // a test's or a demo's server never starts one, whatever its data says
-      cfg({ awayAuto: true, openEvery: 0 });
-      assert(js('return J.autoStart()').why === 'sandbox' && !fs.existsSync(path.join(H, 'reports')), 'this server is a test\'s');
+      cfg({ awayAuto: true });
+      assert(js('return J.tutorLine()') === null && /a demo's or a test's server/.test(js(`try { J.tutorStart('x'); } catch (e) { return e.message; }`)) && !fs.existsSync(path.join(H, 'reports')), 'this server is a test\'s');
       const own = { LEARN_HOME: path.resolve('/no-such-home'), LEARN_PARENT_PID: '', LEARN_CLAUDE: '', LEARN_NO_GIT: '' };   // (only asked about, never made)
       assert(js('return A.sandbox()', own) === false, 'a server of the learner\'s own');
       for (const [k, v] of [['LEARN_PARENT_PID', '1'], ['LEARN_CLAUDE', 'x'], ['LEARN_NO_GIT', '1'], ['LEARN_HOME', H]]) assert(js('return A.sandbox()', { ...own, [k]: v }) === true, `a throwaway by ${k}`);
-      there(1); assert(why() === 'quiet', 'something clicked an hour ago');
-      // the server was off, or the computer asleep, until now: somebody is there
-      there(10, 9); assert(why() === 'quiet' && Date.now() - Date.parse(read('state/presence.json').at) < 60e3, 'woken just now');
-      there(10); hist(10); assert(why() === 'nothing', 'their message came before the last run ended');
-      said(8); assert(why() === 'recent', 'a run ten hours ago');
-      hist(10, { exit: 1 }); assert(why() === 'recent', 'a failed one ten hours ago');
-      // feedback: newer than the list was when the last run ended
-      said(40); hist(30, { mark: { feedback: 1, answers: 0 } });
-      write('feedback.md', `- [ ] ${ago(0).slice(0, 10)} (learner): left by the run\n`);
-      assert(why() === 'nothing', 'an item the run itself left is not new');
-      write('feedback.md', `- [ ] ${ago(0).slice(0, 10)} (learner): left by the run\n- [x] ${ago(0).slice(0, 10)} (learner): done since\n`);
-      assert(why() === 'nothing', 'a closed item is nothing to do');
-      fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (learner): new\n`);
-      const d = js('return J.status().auto'); assert(d.on === true && d.hours === 3, JSON.stringify(d));
-      // they came back while the run worked: what they wrote then is new, though it ended later; what a failed run was for still waits
-      const during = (more, run = {}) => { write('state/jobs.json', { runner: null, current: null, queue: [], history: [{ name: 'maintain', startedAt: ago(30), endedAt: ago(21), exit: 0, ...run, mark: { feedback: 9, learner: 9, answers: 0, ...more } }] }); return js('return A.look(J_state(), { running: false, kinds: ["maintain"], sandboxed: false })'.replace('J_state()', JSON.stringify(read('state/jobs.json')))).why; };
-      assert(during({}) === 'nothing', 'nothing of theirs since'); assert(during({ learner: 2 }) === 'due', 'feedback given while it worked');
-      said(25); assert(during({}) === 'due', 'a message sent while it worked'); assert(during({}, { exit: 1 }) === 'due', 'a failed run left everything');
-      said(40); hist(30, { mark: { feedback: 2, learner: 2, answers: 0 } });
-      // it starts: the button's run, told that nobody pressed the button; and not again, whatever is new
-      assert(why() === 'due', 'started');
+      hist(3); assert(/started less than 8 hours ago; from \d\d:\d\d on/.test(start()) && line() === null, 'a run three hours ago');
+      hist(3, { exit: 1 }); assert(/less than 8 hours/.test(start()), 'a failed one');
+      write('state/jobs.json', { runner: { pid: 2 ** 22 + 12345, startedAt: ago(1) }, current: null, queue: [], history: [] }); assert(/less than 8 hours/.test(start()), 'a start that came to nothing');
+      // what waits: items newer than the last good run had, the learner's also when written while it worked; not what waits on their decision
+      const why = () => (line() || '').split(':')[0];
+      hist(30, { mark: { feedback: 1, learner: 1, answers: 0 } }); assert(why() === '', 'an item the run left is not new: ' + line());
+      hist(30, { mark: { feedback: 1, learner: 0, answers: 0 } }); assert(why() === '1 new feedback item', 'written while it worked: ' + line());
+      hist(30, { mark: { feedback: 1, learner: 1, answers: 0 } }); item('two', 'tutor, demo'); assert(why() === '1 new feedback item', 'a tutor\'s: ' + line());
+      write('questions.md', `# Q\n\n- [ ] ${ago(0).slice(0, 10)} (builder) [#2]: yes or no?\n`);
+      if (js('return S.openQuestions().map(q => q.item)')[0] === 2) assert(why() === '', 'waits on their answer: ' + line());
+      fs.rmSync(path.join(H, 'questions.md'));
+      said(10, 30); fs.mkdirSync(path.join(H, 'topics/demo/visuals'), { recursive: true }); write('topics/demo/visuals/requests.md', `- [ ] ${ago(0).slice(0, 10)}: a picture\n`);
+      assert(why() === '1 new feedback item, 30 of their messages not reviewed, 1 drawing you asked for', line());
+      // `wait` says it once a session; `resume` counts as having said it
+      assert(line({ session: 's1', once: true }) && line({ session: 's1', once: true }) === null && line({ session: 's1' }) && line({ session: 's2', once: true }), 'once a session');
+      assert(/say why/.test(start(' ')), 'a start needs its reason');
+      // it starts: the button's run, told who started it and why; and not again
+      assert(start('two remarks to build') === true, 'started');
       await until(() => { const s = read('state/jobs.json'); return !s.runner && s.history.length === 2; }, 'the run ended', 60000);
-      const st = read('state/jobs.json'), ran = st.history.at(-1);
-      assert(ran.auto === true && ran.exit === 0 && ran.mark.feedback === 3 && Date.now() - Date.parse(st.autoAt) < 120e3, JSON.stringify(st));
+      const ran = read('state/jobs.json').history.at(-1);
+      assert(ran.by === 'tutor' && ran.why === 'two remarks to build' && ran.exit === 0 && ran.mark.feedback === 2, JSON.stringify(ran));
       const pf = fs.readdirSync(path.join(H, 'state')).find(f => /^fake-job-\w+\.txt$/.test(f)), prompt = fs.readFileSync(path.join(H, 'state', pf), 'utf8');
-      assert(/Nobody pressed "I'm going away": this run started by itself[^\n]*for 10 hours\. They may come back at any moment/.test(prompt) && !/The learner said they're away/.test(prompt), prompt.slice(0, 900));
-      said(4); there(4); fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (learner): newer\n`);
-      assert(why() === 'recent', 'not twice');
-      // even when the run left no trace but its start
-      write('state/jobs.json', { runner: null, current: null, queue: [], history: [], autoAt: ago(2) });
-      assert(why() === 'recent', 'a start that came to nothing');
+      assert(/The tutor started it[^\n]*because: two remarks to build\. Nobody said they're away: they may be in a lesson/.test(prompt) && !/The learner said they're away \(the/.test(prompt) && /^Now: .* The learner: .*last message 10 h ago \(demo\)/m.test(prompt), prompt.slice(0, 1200));
+      item('three'); assert(/less than 8 hours/.test(start()) && line() === null, 'not twice');
+      const st = js('return J.status().auto'); assert(st.on && st.last.by === 'tutor' && st.last.why === 'two remarks to build', JSON.stringify(st));
+      // when they were here, for whoever times the work
+      const act = (...a) => spawnSync(process.execPath, [BIN, 'activity', ...a], { env, encoding: 'utf8' });
+      fs.rmSync(path.join(H, 'state/presence.json'), { force: true });
+      write('topics/demo/journal/' + ago(0).slice(0, 10) + '.jsonl', [3, 2.9, 1].map((n, i) => JSON.stringify({ id: `x.${i}`, ts: ago(n), role: 'user', kind: 'ask', text: 'hi' })).join('\n') + '\n');
+      const a1 = act('--days', '3').stdout; assert(/The learner: not here: last did something in the app 1 h ago; last message 1 h ago \(demo\)/.test(a1) && /\(2\)\s+(\[1 h 54 min\]\s+)?/.test(a1), a1);
+      assert(act('--quiet', '30').status === 0 && act('--quiet', '90').status === 1 && act('--quiet', 'x').status === 1, 'quiet for');
+      write('state/presence.json', { at: ago(0.01) }); assert(/HERE NOW/.test(act().stdout) && act('--quiet', '30').status === 1, 'a click a moment ago');
     } finally { await sleep(300); fs.rmSync(H, { recursive: true, force: true, maxRetries: 5 }); }
   });
-  await test("I'm going away: the switch \"Start by itself\" is off by default, sticks after a reload, says what it waits for, keeps the rest of config.json, and goes off again", async () => {
-    const cfg = () => JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')), before = cfg();
+  await test("I'm going away: the switch \"Let the tutor start it\" is off by default, sticks after a reload, keeps the rest of config.json, and goes off again; the tutor's command goes through the server, which refuses here", async () => {
+    const cfg = () => JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')), before = cfg(), jobsF = path.join(HOME, 'state/jobs.json'), jobs0 = fs.readFileSync(jobsF, 'utf8');
     const open = async () => { await page.nav(`${BASE}/#/demo/learn`, 900); await page.click('#awayBtn'); await page.waitFor(`document.querySelector('#awayAuto')`, { timeout: 4000 }); };
     const on = () => page.eval(`document.querySelector('#awayAuto').getAttribute('aria-checked')`);
+    const tell = () => spawnSync(process.execPath, [BIN, 'away', 'start', 'feedback', 'waits'], { env: ENV, encoding: 'utf8' });
     try {
       await open();
       assert(await on() === 'false' && !await page.eval(`!!document.querySelector('#awayAutoLine')`) && !('awayAuto' in before), 'off, nothing more said');
+      assert(/not started: the learner hasn't switched on/.test(tell().stderr), tell().stderr);
       await page.click('#awayAuto');
       await page.waitFor(`document.querySelector('#awayAuto').getAttribute('aria-checked') === 'true' && document.querySelector('#awayAutoLine')?.textContent.length > 10`, { timeout: 4000 });
       assert(JSON.stringify(cfg()) === JSON.stringify({ ...before, awayAuto: true }), JSON.stringify(cfg()));
-      // the server heard the click: the learner is here
-      assert(Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(HOME, 'state/presence.json'), 'utf8')).at) < 120e3, 'the click is a sign of the learner');
+      // the server heard the click: the learner is here; not a page that looks by itself
+      const seenAt = () => Date.parse(JSON.parse(fs.readFileSync(path.join(HOME, 'state/presence.json'), 'utf8')).at);
+      assert(Date.now() - seenAt() < 120e3, 'the click is a sign of the learner');
       await page.eval('location.reload()'); await sleep(900);
       await open();
       assert(await on() === 'true', 'still on after a reload');
-      assert(/never starts by itself/.test(await page.eval(`document.querySelector('#awayAutoLine').textContent`)), 'a test server says so');
+      assert(/here the tutor can’t start it/.test(await page.eval(`document.querySelector('#awayAutoLine').textContent`)), 'a test server says so');
+      const no = tell(); assert(no.status === 1 && /not started: this is a demo's or a test's server/.test(no.stderr), no.stderr);
       await page.shot('away-auto-on');
-      await page.dark(false); await sleep(200); await page.shot('away-auto-on-light'); await page.dark(true);
       await page.size(390, 700); await open(); await page.eval(`document.querySelector('#awayAuto').scrollIntoView({ block: 'center' })`); await sleep(200);
-      await page.shot('away-auto-phone');
       await page.dark(false); await sleep(200); await page.shot('away-auto-phone-light'); await page.dark(true);
       await page.size(1400, 900); await open();
       await page.click('#awayAuto');
       await page.waitFor(`document.querySelector('#awayAuto').getAttribute('aria-checked') === 'false'`, { timeout: 4000 });
       assert(JSON.stringify(cfg()) === JSON.stringify(before), 'and off again: ' + JSON.stringify(cfg()));
       await page.key('Escape');
-    } finally { await page.dark(true); await page.size(1400, 900); fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify(before)); }
+    } finally { await page.dark(true); await page.size(1400, 900); fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify(before)); fs.writeFileSync(jobsF, jobs0); }
   });
   await test('new topic from the browser: START queued, topic-switch handoff, fresh tutor answers', async () => {
     const before = sessions().length;

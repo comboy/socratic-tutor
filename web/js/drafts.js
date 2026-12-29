@@ -27,6 +27,11 @@ export function onDrafts(fn) { listeners.add(fn); }
 const tell = (id, what) => { for (const f of [...listeners, boxes.get(id)].filter(Boolean)) try { f(id, what); } catch (e) { console.error('drafts:', e); } };
 
 // ---------- to and from the server
+// The server takes a look at the drafts as a sign that the learner is there (app/activity.js). One the
+// page takes by itself (the server restarted, or the page reloaded into new code: app.js) says so.
+let sign = 0;
+try { if (!sessionStorage.getItem('learn:itself')) sign = Date.now(); sessionStorage.removeItem('learn:itself'); } catch {}
+if (!off) for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart', 'focus']) addEventListener(ev, () => { sign = Date.now(); }, { passive: true, capture: true });
 async function ask(url, opts = {}) {
   const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 8000);
   try { const r = await fetch(url, { ...opts, signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); }
@@ -34,7 +39,7 @@ async function ask(url, opts = {}) {
 }
 const keys = () => { const out = []; try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('learn:')) out.push(k.slice(6)); } } catch {} return out; };
 const sync = off ? null : makeSync({ store: { ...store, keys }, tell, hidden: () => document.hidden, later: (f, ms) => setTimeout(f, ms), cancel: x => clearTimeout(x),
-  list: since => ask('/api/drafts?since=' + since),
+  list: since => ask('/api/drafts?since=' + since + (Date.now() - sign > 60e3 ? '&page=1' : '')),
   save: (body, { leaving }) => { const s = JSON.stringify(body); return ask('/api/drafts', { method: 'POST', headers: { 'content-type': 'application/json' }, body: s, ...(leaving && new Blob([s]).size < KEEPALIVE_MAX ? { keepalive: true } : {}) }); } });
 
 export const pull = () => sync?.pull();
@@ -47,7 +52,7 @@ export function startDrafts(ms = 1500) {
   addEventListener('compositionstart', () => sync.composing(true), true);
   addEventListener('compositionend', () => sync.composing(false), true);
   const look = () => { if (!document.hidden) sync.soonPull(0); }, leave = () => sync.flush(KEEPALIVE_MAX / 3 - 200);   // (characters: three bytes each at most)
-  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else look(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden) leave(); else { sign = Date.now(); look(); } });
   addEventListener('focus', look); addEventListener('online', look);
   addEventListener('pagehide', leave);
   // another tab of this browser brought a draft in line: the same store, so only the box is drawn

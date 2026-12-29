@@ -283,6 +283,7 @@ commands.resume = () => {
   try { sec('Prepared visuals: checked drawings and animations, one line to embed (on its own line; works in term and wiki pages too)', require('../visuals').resumeSection(slug, meta)); } catch (e) { sec('Prepared visuals', `(could not be listed: ${e.message})`); }
   const fb = S.openFeedback().length;
   if (fb) out.push(`\n(${fb} open feedback item(s) in data/feedback.md for the builder: not your job mid-lesson)`);
+  try { const l = require('../jobs').tutorLine({ session: process.env.LEARN_SESSION }); if (l) out.push(`(${l})`); } catch {}
   // the agents' decisions for the learner wait on a page of their own in the app (the away
   // button's count), not in the lesson; one line, so a remark about that count can be placed
   const dq = S.openQuestions().length + S.openNeeds().length;
