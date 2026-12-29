@@ -326,12 +326,15 @@ ready-made one (`heart-inside`, `heart-outside`, `organs-front`, `organs-side`, 
 `gut`, `kidneys`, `nerves`, `glands`, `reproductive`, `immune`, `skeleton`), or an organ's (`body:liver`: it in colour, the rest of its system pale). Any of them
 takes changes for this once after `?`: `hl=` (these in colour, the rest of the view pale),
 `show=`, `faint=` (pale, for where things are: thin landmarks like ribs and spine, since pale is
-not see-through and an organ drawn faint in front of the subject hides it), `frame=` (what the camera fits), `from=`
+not see-through and an organ drawn faint in front of the subject hides it), `hide=` (these left out, to
+uncover what is behind them: `body:gut?hide=small-intestine,large-intestine,sigmoid-colon` for the liver
+and the stomach; named over the picture, where the learner can bring them back), `frame=` (what the camera fits), `from=`
 (`front|back|left|right|top`, or `<yaw>,<pitch>` in degrees), `cut=` (`front|back|left|right|top|bottom`:
 that half cut away to see inside), `body=` (`male|female`: which of the two bodies; without it the
 learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
 body). An organ's id, or several with commas (`body:kidney-left,kidney-right`), shows where it is:
-in colour, with the bones and organs around it see-through. With no id, `show=` says it all
+in colour, with the bones and organs around it see-through (what "only" on an organ in the tab
+opens); `body:?show=liver` is that organ and nothing else. With no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). An animation of the topic's (`anatomy.json`
 `animations`, below) is named the same way, with the step it opens on: `![One heartbeat](body:heart-beat?step=3)`;
 the card says the step, and "Watch it in 3D" opens the tab there with the step buttons. Organ and system ids:

@@ -362,8 +362,14 @@ export function parseRef(ref) {
   for (const kv of (q < 0 ? '' : s.slice(q + 1)).split('&')) { if (!kv) continue; const i = kv.indexOf('='); params[dec(i < 0 ? kv : kv.slice(0, i)).trim()] = i < 0 ? '' : dec(kv.slice(i + 1)).trim(); }
   return { id: dec(q < 0 ? s : s.slice(0, q)).trim(), params };
 }
-const PARAMS = ['show', 'faint', 'hl', 'frame', 'from', 'cut', 'cutAt', 'body'];
+const PARAMS = ['show', 'faint', 'hl', 'hide', 'frame', 'from', 'cut', 'cutAt', 'body'];
 export const BODIES = ['male', 'female'];
+// a ref with some of its parameters changed (null: taken out): refWith('gut', { hide: 'liver' }) -> 'gut?hide=liver'
+export function refWith(ref, changes) {
+  const { id, params } = parseRef(ref), enc = x => encodeURIComponent(x).replace(/%2C/g, ',');
+  const q = Object.entries({ ...params, ...changes }).filter(([, v]) => v != null).map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&');
+  return id + (q ? '?' + q : '');
+}
 const angleOk = a => a == null || a === '' || ANGLES.includes(a) || /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(a));
 const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);
 // What a ref shows: { view, problems: [{ why, error }] }, view null when the ref names nothing.
@@ -389,6 +395,10 @@ function viewFrom(spec, problems = []) {
   const take = key => { const r = expand(spec[key]); for (const u of r.unknown) problems.push({ why: `${key}: no organ or system "${u}" (bin/learn anatomy organs)`, error: false }); return r.ids; };
   let show = take('show'); const hl = take('hl'), faint = take('faint').filter(x => !show.includes(x));
   for (const x of hl) if (!show.includes(x)) show = [...show, x];
+  // (left out of the picture, kept in the lists above: what is on offer to be shown again, and so that
+  // hiding what a view brings forward does not turn the rest of it from pale to full colour)
+  const hide = take('hide');
+  if (hide.length && show.length && show.every(x => hide.includes(x))) problems.push({ why: 'hide: leaves nothing of what the view shows', error: false });
   const frame = take('frame'), cutAt = take('cutAt');
   const from = spec.from == null || spec.from === '' ? null : String(spec.from), cut = spec.cut == null || spec.cut === '' || spec.cut === 'none' ? null : String(spec.cut);
   if (!angleOk(from)) problems.push({ why: `from: "${from}" is not one of ${ANGLES.join(', ')} or "<yaw>,<pitch>" in degrees`, error: false });
@@ -399,7 +409,7 @@ function viewFrom(spec, problems = []) {
   // what it brings forward, else what it shows; body:uterus shows its system pale, the testes too)
   const sexes = new Set((hl.length ? hl : show).map(id => organById(id)?.sex).filter(Boolean));
   return { id: spec.id || '', name: spec.name || '', names: spec.names || null, note: spec.note || '', skills: idList(spec.skills), own: !!spec.own, system: !!spec.system, organ: !!spec.organ,
-    show, faint, hl, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null,
+    show, faint, hl, hide, frame, cutAt, from: angleOk(from) ? from : null, cut: cutOk(cut) ? cut : null,
     body: BODIES.includes(body) ? body : null, sex: sexes.size === 1 ? [...sexes][0] : null };
 }
 // ---------------------------------------------------------------- animations
