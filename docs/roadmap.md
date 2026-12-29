@@ -164,33 +164,11 @@ Still open, most worth doing first:
 Proposals from the first janitor pass (2026-11-26), not done there because each is bigger than a
 safe cleanup, or sat in code another agent was changing that hour. Roughly by what they'd save.
 
-- **One test file is where agents collide.** `test/acceptance.mjs` is ~2000 lines (2765 on 2026-11-29) in a single
-  `main()`; every feature adds to it, and two agents working the same hour both had it open. The
-  sections it already prints (Launcher & protocol, Tutor commands, Rendering, Talking to the
-  tutor, Handoff, Views, Glossary & feedback) could be files under `test/cases/`, each exporting
-  `(t) => { … }` and getting the harness (`test`, `learn`, `api`, `page`, `HOME`, `ENV`) from the
-  runner. Order matters today (later tests read what earlier ones posted), so the first step is
-  only the split, same order; making sections independent (`--only` by file) can follow.
-  2026-12-11: 8800 lines, 236 tests, 30 minutes with other agents' runs going.
-  2026-12-01: 4137 lines, 146 tests, about 12 minutes for a full run, of which the
-  prepared-visuals test is close to 3 and the viz-check one close to 1. Three things seen that
-  day make the split worth more than it was: a full run no longer fits a shell tool's 10-minute
-  limit; two tests failed when run alone because an earlier test had made their glossary terms
-  (fixed for those two, others may be the same); and with the machine busy (load ~25) one full
-  run in five lost a headless Chrome in the middle of the prepared-visuals test, which passed
-  when run again. A runner that can run the sections in parallel, each on its own copy of the
-  fixture, would cure the first; a retry of a drawing when Chrome itself exits (not when the
-  drawing is wrong) would cure the third where it happens, in `app/vizcheck.js`.
-  2026-12-04: that retry is in (`check` draws once more in a fresh Chrome when Chrome would not
-  start, went away, or stopped answering after the page had drawn, and says so; since 12-04 also
-  whatever went wrong before the page had asked for its drawings, #163, and a page whose own
-  thread still answers when the deadline comes); the test browser
-  is replaced when it dies between tests; and the driver no longer guesses a DevTools port
-  (9300-9800 at random, with several runs and checks at once on one machine two Chromes could
-  draw the same one, and one run then drove and closed the other's browser: a likely cause of
-  "lost Chrome under load", not proven). A full run took about 40 minutes on 12-03 with five
-  agents testing at once (load ~25-29); alone, prepared visuals takes ~3 min and viz-check ~1, a
-  Chrome launch ~0.65 s. The split into sections run in parallel is still what would cut it.
+- **Done (2026-12-29, #306): one test file was where agents collided.** The acceptance tests are a file per
+  section in `test/cases/`, each passing on its own, and `bin/learn test --parallel` runs them at the
+  same time (8 minutes for 309 tests with four at a time, where one after the other took over 35). When
+  a section grows past the others it decides how long that takes: cut it where its subjects change (a
+  file and a line in `test/cases/index.mjs`).
 - **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01, 2400 on
   12-11, of which `resume`, `wait` and `post` are about 330, 320 and 310).** The tutor's loop (`resume`, `wait`, `post`
   with grading, corrections and the queue) is the part that changes weekly and the part where a

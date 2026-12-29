@@ -20,15 +20,13 @@ ones.
    `bin/learn test` passing. Keep diffs about one thing (a wholesale reformat hides the real
    change), keep public commands and file formats as they are (tutors and existing data depend on
    them), and leave `data/` to the other jobs: it's the learner's record, not code.
-   The full run took about 12 minutes on 2026-12-01 (146 tests) and 30 on 2026-12-11 (236
-   tests, load ~22 from other agents; prepared visuals and viz-check over 2 minutes each),
-   longer than a shell tool's usual limit: a run cut off there reports a failure that isn't one.
-   What worked: `bin/learn test --only "<part of a test's name>"` for what a commit touches, and
-   one full run in the background with a long limit before pushing. The full run reads the
-   working tree as it goes (a change to `app/` restarts its server), so while it runs, make the
-   next changes in a second worktree (`git worktree add --detach /tmp/x HEAD`, tests run there
-   with their own ports) and bring them over after. A test that fails alone with `--only` but
-   passes in the full run leans on an earlier test: worth fixing when met (two were, 12-11).
+   What a commit touches: `bin/learn test --section <file of test/cases/>` or `--only "<part of a
+   test's name>"`. Before pushing, one full `bin/learn test --parallel` in the background with a long
+   limit (8 minutes for 309 tests on 2026-12-29; a run cut off by a shell tool's limit reads as a
+   failure that isn't one). It works on a copy of the code taken at its start, so go on with the next change while it runs;
+   without `--parallel` it reads the working tree as it goes. A test that fails alone with `--only` but
+   passes in its section leans on an earlier one: worth fixing when met. `--coverage` lists the
+   functions no test ran: look there before a refactor.
 4. Bigger refactors: describe them in the report (what, why, rough plan) instead of doing them.
 
 Report: commits made (one line each), then proposed refactors.

@@ -146,20 +146,15 @@ is what lets you judge the whole; reading everything yourself spends it.
   goes for lessons: the fact-check pays most when the model that checks isn't the one that taught.
   What it's sent goes to that model's company: code, and lessons it taught itself, are fine; the
   learner's profile isn't.
-- The full `bin/learn test` once before you finish, after everything is merged, and a look at the
-  screenshots in `test/out/` for visual changes. It takes over ten minutes, longer than a
-  foreground shell call may run: start it in the background with its output in a file and a
-  limit of 40 minutes (a background command's default limit, 10, stopped one at 150 of 155 tests
-  on 2026-12-03), and wait for it before your last message (`--only "<part of a name>"` while working). The running app
-  picks up what you commit.
-  Or in parts at the same time, about ten minutes in all: `node test/acceptance.mjs --section
-  "Phone|Body"` (the headings a run prints). A split that works: "Launcher & protocol|Tutor commands",
-  "Rendering|Talking to the tutor|Answer forms|Handoff|Glossary & feedback" (these build on each other),
-  "Views|Lesson text|Body (3D)|Chemistry", "Two threads, held replies & later|Language|Phone" (Phone
-  fails in one part with Lesson text). Each part from a copy of its own (`git worktree add
-  --detach`): one test edits a file in `web/`, and pages of other parts running from the same
-  checkout reload under their tests. Merge nothing into a copy while it runs. Three or four at once
-  when the machine is busy; a failure in a part is rerun alone before it is believed.
+- The full `bin/learn test --parallel` once before you finish, after everything is merged, and a look at
+  the screenshots in `test/out/<section>/` for visual changes. Each section runs in a process of its own,
+  four at the same time (`--parallel 3` on a busy machine), on a copy of the code taken when it starts,
+  so you can go on editing and merging meanwhile. It took 8 minutes for 309 tests on 2026-12-29, near
+  the limit of a foreground shell call: start it in the background with its output in a file and a limit of 40 minutes (a background command's
+  default limit, 10, stopped a run on 2026-12-03), and wait for it before your last message. While
+  working: `--section phone` (a heading or a file of `test/cases/`), `--only "<part of a name>"`. A failure
+  is rerun alone (`--section`) before it is believed. Before moving code about, `--parallel --coverage`
+  lists the functions no test ran. The running app picks up what you commit.
 - Push the code repo (`git push`, then `git status -sb` shows nothing ahead); data commits go through
   `bin/learn commit "…" -- <paths>`. Feedback items done are ticked with
   `bin/learn feedback done <n> "what changed (commit)"` (a subagent's too, after you merged it).

@@ -94,7 +94,8 @@ Code and personal data are kept apart so the code can be shared:
   (shown in the app, System → What's new); the maintenance run adds to it.
 - `docs/`: protocol, method, bootstrap, formats, design, roadmap, job prompts, setup, and
   how-it-works (the long tour; the README is kept short, for people).
-- `test/`: acceptance tests, fixture topics, a fake tutor.
+- `test/`: acceptance tests, a file per section in `test/cases/` (`index.mjs`: the list, their order), what
+  they stand on in `test/lib/` (`harness.mjs`), fixture topics, a fake tutor. A section passes on its own.
 - `data/` (gitignored here; versioned on its own): the learner's data: `topics/<slug>/`,
   `learner/` (profile, knowledge across topics, `pills/`: a portable summary per topic), `feedback.md` (queue for the builder), `reports/`
   (job reports), `config.json`, `state/` (runtime). It's a real folder and its own git repo
