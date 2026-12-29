@@ -172,7 +172,7 @@ async function main() {
         post(`Echo (${m.kind}): back to one thread`, ['--topic', m.topic, '--force']);
         log({ event: 'replied', id: m.id, head: m.extra }); continue;
       }
-      // the phone's buttons (web/js/learn.js PHONE_ASKS): its line is thread b, opened for it if it
+      // the phone's buttons (web/js/learn-welcome.js PHONE_ASKS): its line is thread b, opened for it if it
       // isn't; reviews come as a queue there (shown one at a time), reading as one message
       if (/^phone: /.test(m.text)) {
         // (and prepares a moment after opening it, as a tutor does: the tabs say where it writes)

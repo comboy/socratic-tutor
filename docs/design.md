@@ -317,7 +317,7 @@ a minimalist "modern web" page.
   `journal.js` queueState; noted in the journal at the phone's first touch, so a phone only glanced
   at changes nothing on the desk, #239), and a bar asks the tutor for reviews or reading when a visit begins
   and whenever b runs out with the tutor idle, never between two reviews of a batch (#218,
-  #225; `learn.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
+  #225; `learn-welcome.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
   narrow gets the layout, not the phone's line.
 - **Sending is deliberate.** Plain Enter is a new line everywhere; Ctrl/⌘+Enter sends
   (`isSendKey` in `web/js/util.js`), but not with Alt down: Windows reports AltGr, the key Polish

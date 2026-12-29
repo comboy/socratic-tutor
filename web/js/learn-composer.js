@@ -16,7 +16,7 @@ import { answerForm, formReady } from './answer.js';
 import { attachBox } from './attach.js';
 import { RO } from './readonly.js';
 import { t, tn, SEND_KEY } from './i18n.js';
-import { welcomeBack, pickQuestion, thread } from './learn.js';
+import { pickQuestion, thread } from './learn.js';
 import { pref, curTrack, pinOf, draftAway, wordsKey, draftKey, setPin, filled, pickKey, merged, curPending, pendingChoice, boxQs, curOpen, otherTrack } from './learn-threads.js';
 import { pickedAnswer, pickable, madeAbove, wireChoices, unpick, choicesChanged, keepKeys } from './learn-picks.js';
 import { revealQuestion } from './learn-place.js';
@@ -24,6 +24,7 @@ import { trackBar, drawTrackBar, toggleTracksPop, tracksTip } from './learn-bar.
 import { quote, quoteTrack, quoteGoesTo, dropQuote, draftRows } from './learn-drafts.js';
 import { sending, doSend, sendError, setSendError, quickAction } from './learn-send.js';
 import { jotted, jotSeen } from './learn-select.js';
+import { welcomeBack } from './learn-welcome.js';
 
 export let composer;
 // (made anew with the page: learn.js render)

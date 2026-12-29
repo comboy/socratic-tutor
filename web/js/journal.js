@@ -118,7 +118,7 @@ export function tracksState(J) {
 // question typed in the other is graded and replied to in the question's (seen 2026-12-23; its own
 // thread then counted as waiting for hours).
 // What the learner sent from the app (not an import of an old terminal session, not a tag): the
-// kinds that wait on a tutor's reply. Also session.js (re-delivery) and learn.js (the phone's line).
+// kinds that wait on a tutor's reply. Also session.js (re-delivery) and learn-welcome.js (the phone's row).
 export const LEARNER_KINDS = ['answer', 'ask', 'action', 'start', 'meta'];
 export const isSend = e => e.role === 'user' && !e.imported && LEARNER_KINDS.includes(e.kind);
 export function awaitingReply(J, track = null) {
