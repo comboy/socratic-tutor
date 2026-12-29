@@ -4027,7 +4027,7 @@ async function main() {
     delete cenv.LEARN_SESSION;
     const bin = path.join(code, 'bin', 'learn'), listeners = () => { try { return fs.readdirSync(path.join(home, 'state/listeners')); } catch { return []; } };
     const trail = () => { try { return fs.readFileSync(path.join(home, 'state/wait.log'), 'utf8'); } catch { return ''; } };
-    const mark = tag => fs.writeFileSync(bin, fs.readFileSync(bin, 'utf8').replace(/\(reply(?: \[[a-z ]+\])?: bin\/learn post/, `(reply [${tag}]: bin/learn post`));
+    const loop = path.join(code, 'app/cli/wait.js'), mark = tag => fs.writeFileSync(loop, fs.readFileSync(loop, 'utf8').replace(/\(reply(?: \[[a-z ]+\])?: bin\/learn post/, `(reply [${tag}]: bin/learn post`));
     const c = spawn(process.execPath, [bin, 'wait'], { env: cenv, stdio: ['ignore', 'pipe', 'pipe'] });
     let o = '', e = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => e += d);
     const done = new Promise(res => c.on('exit', status => res(status)));
