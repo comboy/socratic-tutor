@@ -442,11 +442,14 @@ function strayServers(minAgeS = 3600, max = 12) {
 
 // ---------------------------------------------------------------- runner (detached process)
 async function runAll(names, by = null) {
-  const st = readState();
-  st.runner = { pid: process.pid, startedAt: new Date().toISOString(), ...by };
   const steps = names.map(job => ({ job }));
-  st.queue = steps.map(x => x.job); delete st.plan;
-  writeState(st);
+  // (under the lock: after start() has written what it started, not before)
+  S.withLock(STATE_FILE, () => {
+    const st = readState();
+    st.runner = { pid: process.pid, startedAt: new Date().toISOString(), ...by };
+    st.queue = steps.map(x => x.job); delete st.plan;
+    writeState(st);
+  });
   const headBefore = gitHead();
   while (steps.length) {
     const step = steps.shift(), name = step.job;
@@ -518,10 +521,17 @@ function start(names, by = null) {
   names = (names && names.length ? names : defaultRun()).filter(Boolean).map(n => n === 'plan' ? MAINTAIN : n);   // (plan: the planner this replaced)
   for (const n of names) if (!known.has(n)) throw new Error(`unknown job ${n} (have: ${[...known].join(', ')})`);
   S.ensureDir(LOGS);
-  const out = fs.openSync(path.join(LOGS, 'runner.log'), 'a');
-  const child = spawn(process.execPath, [BIN, 'away', '--run', names.join(','), ...(by ? ['--tutor', by.why] : [])], { detached: true, stdio: ['ignore', out, out], env: process.env, cwd: S.CODE });
-  child.unref();
-  const st = readState(); st.runner = { pid: child.pid, startedAt: new Date().toISOString(), ...by }; st.queue = names; st.current = null; writeState(st);
+  // One at a time, also when the button (the server) and `bin/learn away` (a process of its own) are pressed
+  // together: looked at again and written under one lock.
+  S.withLock(STATE_FILE, () => {
+    const st = readState();
+    if (running(st)) throw new Error('jobs are already running');
+    const out = fs.openSync(path.join(LOGS, 'runner.log'), 'a');
+    const child = spawn(process.execPath, [BIN, 'away', '--run', names.join(','), ...(by ? ['--tutor', by.why] : [])], { detached: true, stdio: ['ignore', out, out], env: process.env, cwd: S.CODE });
+    child.unref(); fs.closeSync(out);
+    Object.assign(st, { runner: { pid: child.pid, startedAt: new Date().toISOString(), ...by }, queue: names, current: null });
+    writeState(st);
+  });
   return status();
 }
 // Started by the tutor (app/autorun.js): may it now, and who started the last run (the popover's line)
@@ -589,8 +599,7 @@ async function startCli(why) {
 function cli(argv) {
   if (argv[0] === 'did') { did(argv[1], argv.slice(2).join(' ')); console.log(`recorded: ${argv[1]} done`); return; }
   if (argv[0] === 'log') return logCli(argv.slice(1));
-  const i = argv.indexOf('--run');
-  if (i >= 0) { const t = argv.indexOf('--tutor'); return runAll(argv[i + 1].split(','), t >= 0 ? { by: 'tutor', why: argv[t + 1] } : null); }
+  if (argv[0] === '--run') { const t = argv.indexOf('--tutor'); return runAll(argv[1].split(','), t >= 0 ? { by: 'tutor', why: argv[t + 1] } : null); }
   if (argv[0] === 'start') return startCli(argv.slice(1).join(' '));
   if (argv.includes('--stop')) { stop(); console.log('stopped'); return; }
   if (argv.includes('--snapshot')) { console.log(snapshot()); return; }

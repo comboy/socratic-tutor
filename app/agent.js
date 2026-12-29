@@ -313,6 +313,8 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
       else if (d.subtype === 'task_started' && d.tool_use_id && !agents.has(d.tool_use_id) && !shells.has(d.tool_use_id) && /agent/.test(d.task_type || '')) {
         agents.set(d.tool_use_id, clip(d.description || 'agent', 90)); if (d.is_backgrounded) bg.add(d.tool_use_id);
         out.push({ role: who, text: `agent started${d.is_backgrounded ? ' in the background' : ''}: ${agents.get(d.tool_use_id)}` });
+      } else if (d.subtype === 'task_started' && shells.has(d.tool_use_id)) {
+        const s = shells.get(d.tool_use_id); s.task = true; if (d.is_backgrounded) s.bg = true;   // (sent there by itself, when it took long)
       } else if (d.subtype === 'task_notification' && shells.has(d.tool_use_id)) {
         const s = shells.get(d.tool_use_id); shells.delete(d.tool_use_id);
         if (s.bg) out.push({ role: s.role, text: `background command ${/^(completed|done)$/.test(d.status || 'done') ? 'done' : d.status}: ${s.what}` });
@@ -329,6 +331,8 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
         } else if (b.type === 'tool_use') { if (b.name === 'Bash') shells.set(b.id, { role: who, what: tool(b), bg: !!b.input?.run_in_background }); const t = tool(b); if (t) out.push({ role: who, text: t }); }
       }
     } else if (d.type === 'user') {
+      // (a command that ended at once: nothing more comes of it)
+      for (const b of Array.isArray(d.message?.content) ? d.message.content : []) { const s = b.type === 'tool_result' && shells.get(b.tool_use_id); if (s && !s.bg && !s.task) shells.delete(b.tool_use_id); }
       for (const b of Array.isArray(d.message?.content) ? d.message.content : []) if (b.type === 'tool_result' && agents.has(b.tool_use_id) && !bg.has(b.tool_use_id)) out.push(...agentEnd(b.tool_use_id, b.is_error ? 'failed' : 'done'));
     } else if (d.type === 'result' && !d.parent_tool_use_id) {
       if (typeof d.result === 'string') result = d.result;

@@ -47,7 +47,7 @@ function liveNode() {
   return h('div', { class: 'away-live', id: 'awayLive' },
     h('div', { class: 'away-live-l' }, h('span', { class: 'away-live-role' }), h('span', { class: 'away-live-t' })),
     h('div', { class: 'away-live-f' }, h('span', { class: 'away-age pop-hint' }), h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small', id: 'awayLogSide', title: t('The progress log in the side panel, beside the lesson'), onclick: () => { close(); openDock('joblog', curLog()); } }, t('Beside the lesson')),
+      h('button', { class: 'btn btn-small', id: 'awayLogSide', title: t('The progress log in the side panel, beside the lesson'), onclick: () => { const id = curLog(); close(); if (id) openDock('joblog', id); } }, t('Beside the lesson')),
       logLink(curLog(), { class: 'btn btn-small', id: 'awayLog', title: t('The whole progress log of this run, following new lines') }, t('Full log'))));
 }
 // (before the first course there are no pages: the button beside it is all there is)

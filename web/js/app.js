@@ -25,6 +25,7 @@ import { loaded as componentsLoaded } from './components.js';
 import * as system from './system.js';
 import * as questions from './questions.js';
 import * as waiting from './waiting.js';
+import { unsaved, writing } from './unsaved.js';
 import * as joblog from './joblog.js';
 import { shortcutFor } from './keys.js';
 import { bigBack } from '../viz/big.js';
@@ -772,17 +773,14 @@ async function boot() {
 
 // ---------------------------------------------------------------- UI code changed
 // Reload into the new code only when it can't disturb the learner: the tab is hidden, or nothing
-// was touched for a while. Otherwise show a Reload button and keep checking. Drafts are in
-// localStorage already (and on the server: drafts.js); the scroll position survives the reload.
+// was touched for a while; and nothing typed would be lost by it (unsaved.js), hidden or not. Otherwise
+// show a Reload button and keep checking. Drafts are in localStorage already (and on the server:
+// drafts.js); the scroll position survives the reload.
 let lastInput = Date.now(), reloadPending = false;
 for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart']) addEventListener(ev, () => { lastInput = Date.now(); }, { passive: true, capture: true });
 const IDLE_MS = 90e3;
 function canReloadNow() {
-  if (document.querySelector('.popover, .hovercard')) return false;
-  // a text begun in the box they are in: 90 seconds without a key is thinking. The words would survive a
-  // reload, the caret and the thought may not; the button is there meanwhile (#308: runs go on beside lessons)
-  const el = document.activeElement;
-  if (!document.hidden && el?.matches('textarea, input') && el.value?.trim()) return false;
+  if (document.querySelector('.popover, .hovercard, .search-overlay') || writing() || unsaved()) return false;
   return document.hidden || Date.now() - lastInput > IDLE_MS;
 }
 function uiChanged() {
@@ -792,7 +790,7 @@ function uiChanged() {
   if (b) b.hidden = false;
 }
 setInterval(() => { if (reloadPending && canReloadNow()) reloadByItself(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (reloadPending && document.hidden) reloadByItself(); });
+document.addEventListener('visibilitychange', () => { if (reloadPending && document.hidden && canReloadNow()) reloadByItself(); });
 // (not the learner's doing: drafts.js tells the server so)
 function reloadByItself() { try { sessionStorage.setItem('learn:itself', '1'); } catch {} reloadKeepingPlace(); }
 // The conversation comes back to the entry (and paragraph) being read, in the thread being read:

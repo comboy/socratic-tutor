@@ -32,7 +32,7 @@ const refusal = d => REFUSED[d.why](d);
 // A server that must never let one start a real run: a demo's or a test's, or a throwaway data home.
 const sandbox = () => !!(process.env.LEARN_PARENT_PID || process.env.LEARN_CLAUDE || process.env.LEARN_NO_GIT) || S.inside(S.realish(S.ROOT), S.realish(os.tmpdir()));
 
-const answered = () => S.questions().filter(q => !q.open && q.answer?.by === 'learner').length;
+const answers = () => S.questions().filter(q => !q.open && q.answer?.by === 'learner'), answered = () => answers().length;
 // How far the lists were (kept with a run in the history). Feedback items are numbered by their line and
 // only ever added, so a higher number is a newer item; they carry no time of day. Taken when a run begins
 // for what the learner adds (they may write while it works), and when it ends for the rest: what
@@ -55,7 +55,8 @@ const UNREVIEWED = 25;   // (their messages: about a sitting)
 function reasons({ last = null, reviewed = '' } = {}) {
   const out = [], n = (k, one, many) => { if (k) out.push(`${k} ${k === 1 ? one : many}`); };
   n(newFeedback(last), 'new feedback item', 'new feedback items');
-  n(last?.mark ? Math.max(0, answered() - last.mark.answers) : 0, 'decision answered', 'decisions answered');
+  // (no good run yet, or one from before marks were kept: by the day)
+  n(last?.mark ? Math.max(0, answered() - last.mark.answers) : answers().filter(q => !last || q.answer.date >= S.localDate(new Date(last.endedAt))).length, 'decision answered', 'decisions answered');
   const since = [last?.startedAt || '', reviewed].sort().at(-1), day = since && S.localDate(new Date(Date.parse(since) - 864e5));
   let said = 0, wanted = 0;
   for (const slug of S.listTopics()) {

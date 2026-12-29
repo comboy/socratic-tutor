@@ -1,5 +1,5 @@
 // Acceptance tests: Lesson text
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -411,6 +411,40 @@ export default async function () {
     assert(await page.eval(`document.querySelector('#reloadBtn').hidden`), 'a reload left pending on the new page (it fires after 90 s idle, in a later test)');
     await page.eval(`document.querySelector('#askBox').value = ''; localStorage['learn:draft:ask:demo'] = '""'`);
   });
+  await test('a page that reloads itself into new code loses nothing typed: hidden or not it waits for an open popover, a text no store has and a full store; a saved draft or a focused checkbox does not hold it; and it is no sign of the learner', async () => {
+    const away = hidden => page.eval(`(() => { Object.defineProperty(document, 'hidden', { configurable: true, get: () => ${hidden} }); document.dispatchEvent(new Event('visibilitychange')); })()`);
+    const css = path.join(CODE, 'web', 'tree.css'), before = fs.readFileSync(css, 'utf8');
+    const stays = async why => { await away(true); await sleep(700); assert(await page.eval(`window.__here === 1`), 'reloaded: ' + why); await away(false); };
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 1000);
+      await page.click('#composer .mode-ask'); await page.eval(`window.__here = 1; document.querySelector('#askBox').focus()`);
+      // the store refuses to save what is typed (full): it is only on this page
+      await page.eval(`window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('full'); }`);
+      await page.type('only on this page');
+      fs.appendFileSync(css, '\n'); await page.waitFor(`!document.querySelector('#reloadBtn').hidden`, { timeout: 4000 });
+      fs.writeFileSync(css, before); await sleep(900);
+      await stays('a text that could not be saved');
+      await page.eval(`Storage.prototype.setItem = window.__set`); await page.type(', now saved');
+      // a box that saves nowhere, and a popover
+      await page.eval(`document.body.append(Object.assign(document.createElement('textarea'), { id: 'loose' })); document.querySelector('#loose').focus()`); await page.type('half a thought');
+      await stays('a box without a draft'); await page.eval(`document.querySelector('#loose').remove()`);
+      await page.eval(`document.body.append(Object.assign(document.createElement('div'), { className: 'popover', id: 'loosePop' }))`);
+      await stays('an open popover'); await page.eval(`document.querySelector('#loosePop').remove()`);
+      // what holds a page in view: a text in the box they are in, not a checkbox or an empty box
+      const writing = el => page.eval(`import('/js/unsaved.js').then(m => { const x = document.body.appendChild(${el}); x.focus(); const r = m.writing(); x.remove(); return r; })`);
+      assert(await writing(`Object.assign(document.createElement('textarea'), { value: 'x' })`) === true && await writing(`document.createElement('textarea')`) === false
+        && await writing(`Object.assign(document.createElement('input'), { type: 'checkbox', checked: true })`) === false && await writing(`Object.assign(document.createElement('input'), { type: 'range' })`) === false, 'text, not a control');
+      // a draft that is saved: the hidden page reloads, and it is there
+      await away(true); await page.waitFor(`window.__here !== 1 && document.querySelector('#askBox')?.value === 'only on this page, now saved'`, { timeout: 6000 });
+      // the page looked for drafts by itself, and says so, also when it puts the caret in a box
+      const asked = () => page.eval(`performance.getEntriesByType('resource').map(x => x.name).filter(x => /api\\/drafts\\?/.test(x))`);
+      assert(/[?&]page=1/.test((await asked())[0]), 'the first look after a reload of its own: ' + await asked());
+      await page.eval(`document.querySelector('#askBox').blur(); document.querySelector('#askBox').focus(); import('/js/drafts.js').then(m => m.pull())`); await sleep(400);
+      assert(/[?&]page=1/.test((await asked()).at(-1)), 'a caret put there by the page: ' + await asked());
+      await page.key('Shift'); await page.eval(`import('/js/drafts.js').then(m => m.pull())`); await sleep(400);
+      assert(!/[?&]page=1/.test((await asked()).at(-1)), 'a key is the learner: ' + await asked());
+    } finally { fs.writeFileSync(css, before); await sleep(900); await page.eval(`localStorage['learn:draft:ask:demo'] = '""'`); await page.nav(`${BASE}/#/demo/learn`, 900); }
+  });
   await test('waiting on you: the away button counts the agents\' decisions and what only the learner can fix, and opens their page; Yes with a line answers one (questions.md and the feedback item); Not now takes one out of the count; Done closes a fix; the gear keeps only its update dot', async () => {
     await page.nav(`${BASE}/#/demo/learn`, 900);
     assert(await page.eval(`!document.querySelector('#waitMark') && !document.querySelector('#systemBtn .badge-n')`), 'no count while nothing waits');
@@ -690,6 +724,12 @@ export default async function () {
       fs.rmSync(path.join(H, 'questions.md'));
       said(10, 30); fs.mkdirSync(path.join(H, 'topics/demo/visuals'), { recursive: true }); write('topics/demo/visuals/requests.md', `- [ ] ${ago(0).slice(0, 10)}: a picture\n`);
       assert(why() === '1 new feedback item, 30 of their messages not reviewed, 1 drawing you asked for', line());
+      // an answer to a decision is work too when no run has ended well yet
+      const ran0 = fs.readFileSync(path.join(H, 'state/jobs.json'), 'utf8'); hist(30, { exit: 1 });
+      write('questions.md', `# Q\n\n- [x] ${ago(0).slice(0, 10)} (builder): this or that? → ${ago(0).slice(0, 10)} yes (learner)\n`);
+      assert(js('return S.questions()[0]?.answer?.by') === 'learner', 'the test writes an answer as the app does: ' + JSON.stringify(js('return S.questions()')));
+      assert(/1 decision answered/.test(line()), 'answered, before the first good run: ' + line());
+      fs.rmSync(path.join(H, 'questions.md')); write('state/jobs.json', ran0);
       // `wait` says it once a session; `resume` counts as having said it
       assert(line({ session: 's1', once: true }) && line({ session: 's1', once: true }) === null && line({ session: 's1' }) && line({ session: 's2', once: true }), 'once a session');
       assert(/say why/.test(start(' ')), 'a start needs its reason');
@@ -702,6 +742,19 @@ export default async function () {
       assert(/The tutor started it[^\n]*because: two remarks to build\. Nobody said they're away: they may be in a lesson/.test(prompt) && !/The learner said they're away \(the/.test(prompt) && /^Now: .* The learner: .*last message 10 h ago \(demo\)/m.test(prompt), prompt.slice(0, 1200));
       item('three'); assert(/less than 8 hours/.test(start()) && line() === null, 'not twice');
       const st = js('return J.status().auto'); assert(st.on && st.last.by === 'tutor' && st.last.why === 'two remarks to build', JSON.stringify(st));
+      // words that look like options are the reason, not a run started past the server
+      const odd = spawnSync(process.execPath, [BIN, 'away', 'start', 'fix', '--run', 'wiki'], { env, encoding: 'utf8' });
+      assert(/not started: the app's server isn't running/.test(odd.stderr) && read('state/jobs.json').history.length === 2, odd.stderr + odd.stdout);
+      // the button and the command at the same moment: one run
+      write('state/jobs.json', { runner: null, current: null, queue: [], history: [] });
+      const both = await Promise.all(Array.from({ length: 5 }, () => new Promise(ok => { const c = spawn(process.execPath, [BIN, 'away', 'task'], { env: { ...env, FAKE_JOB_SECONDS: '4' } }); let o = ''; c.stdout.on('data', d => { o += d; }); c.stderr.on('data', d => { o += d; }); c.on('close', () => ok(o)); })));
+      assert(both.filter(o => /^started: task/.test(o)).length === 1 && both.filter(o => /already running/.test(o)).length === 4, both.join(' | '));
+      await until(() => { const s = read('state/jobs.json'); return !s.runner && s.history.length === 1; }, 'that one run ended', 60000);
+      // a command the agent's runtime sent to the background by itself: its end is said, by its description; one that ended at once says nothing more
+      const shell = js(`const R = require('./app/agent').agent('job', 'claude').progress({ role: 'r' }), ev = o => R.feed(JSON.stringify(o) + '\\n').map(l => l.text), use = (id, d) => ev({ type: 'assistant', message: { content: [{ type: 'tool_use', id, name: 'Bash', input: { command: 'SECRET', description: d } }] } });
+        const back = id => ev({ type: 'user', message: { content: [{ type: 'tool_result', tool_use_id: id }] } }), sys = (subtype, id, more) => ev({ type: 'system', subtype, tool_use_id: id, task_type: 'local_bash', description: 'SECRET', ...more });
+        return [use('a', 'Long one'), sys('task_started', 'a', { is_backgrounded: true }), back('a'), sys('task_notification', 'a', { status: 'completed' }), use('b', 'Short one'), back('b'), sys('task_notification', 'b', { status: 'completed' })];`);
+      assert(JSON.stringify(shell) === JSON.stringify([['Long one'], [], [], ['background command done: Long one'], ['Short one'], [], []]), JSON.stringify(shell));
       // when they were here, for whoever times the work
       const act = (...a) => spawnSync(process.execPath, [BIN, 'activity', ...a], { env, encoding: 'utf8' });
       fs.rmSync(path.join(H, 'state/presence.json'), { force: true });
@@ -811,6 +864,19 @@ export default async function () {
       await page.waitFor(`/ended/.test(document.querySelector('.joblog-view .jl-status').textContent) && document.querySelector('.jl-now').hidden && !document.querySelector('.jl-lane.on') && !document.querySelector('#logReport').hidden`, { timeout: 6000 });
       assert(await page.eval(`document.querySelector('.jl-clock').textContent`) === '0:40:40', await page.eval(`document.querySelector('.jl-clock').textContent`));
       await page.shot('log-page-ended');
+      // the same address again keeps the helper picked; the log written anew (another file, other helpers): new lanes, no old ones
+      await lane(); await page.eval(`dispatchEvent(new HashChangeEvent('hashchange'))`); await sleep(300);
+      assert(await page.eval(`document.querySelector('.jl-lane[aria-pressed="true"] b')?.textContent`) === 'builder 2', 'still picked');
+      going(true); fs.writeFileSync(f, `${at(2)} [runner] maintain starts\n${at(3)} [maintain] started\n${at(4)} [check bibliographies of it] Read a.js\n${at(5)} [builder: another one] Edit b.js\n`);
+      await page.waitFor(`document.querySelectorAll('.jl-lane').length === 3`, { timeout: 5000 });
+      const anew = await page.eval(`JSON.stringify([[...document.querySelectorAll('.jl-who')].map(x => x.textContent), [...document.querySelectorAll('.jl-n')].map(x => x.textContent), document.querySelectorAll('.jl-line[hidden]:not(.jl-now)').length, document.querySelector('.jl-lanes').classList.contains('picked')])`);
+      assert(anew === JSON.stringify([['maintain', 'check bibliographies of it', 'builder another one'], ['1', '1', '1'], 0, false]), anew);
+      // a panel replaced before it was ever on the page is let go: nothing is asked for it any more
+      await page.eval(`import('/js/joblog.js').then(m => { for (let i = 0; i < 3; i++) m.logPanel(document.createElement('div'), '2020-01-01-0000-ghost'); })`); await sleep(3300);
+      const ghosts = () => page.eval(`performance.getEntriesByType('resource').filter(x => /ghost/.test(x.name)).length`), g0 = await ghosts();
+      await page.eval(`import('/js/joblog.js').then(m => m.onLogChange())`); await sleep(400);
+      assert(g0 > 0 && await ghosts() === g0, `let go: ${g0}, ${await ghosts()}`);
+      going(false);
       // without an id: the last run's, under its own address; an unknown one says so
       await page.nav(`${BASE}/#/demo/log`, 900); assert(/#\/demo\/log\/[\w-]+$/.test(await page.eval('location.hash')), await page.eval('location.hash'));
       await page.nav(`${BASE}/#/demo/log/2020-01-01-0000-nothing`, 900); assert(/no such log/.test(await page.eval(`document.querySelector('#logPage').textContent`)), 'unknown');
