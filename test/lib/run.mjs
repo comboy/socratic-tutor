@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { reapOrphans } from './chrome.mjs';
 import { pick } from '../cases/index.mjs';
-import { BASE, CODE, HOME, OUT, PORT, UPD, launcher, openPage, opt, page, results, sleep, startLauncher } from './harness.mjs';
+import { BASE, HOME, OUT, PORT, UPD, launcher, openPage, opt, page, results, sleep, startLauncher } from './harness.mjs';
 
 async function main() {
   const cases = await Promise.all(pick(opt).map(async c => ({ ...c, run: (await import(`../cases/${c.file}.mjs`)).default })));
@@ -33,7 +33,7 @@ async function finish(code) {
   if (!opt.keep) fs.rmSync(HOME, { recursive: true, force: true }); else console.log('kept ' + HOME);
   fs.rmSync(UPD, { recursive: true, force: true });
   const bad = results.filter(r => !r.ok);
-  console.log(`\n${results.length - bad.length}/${results.length} passed${bad.length ? `, ${bad.length} failed` : ''} · screenshots in ${path.relative(CODE, OUT)}/`);
+  console.log(`\n${results.length - bad.length}/${results.length} passed${bad.length ? `, ${bad.length} failed` : ''} · screenshots in ${OUT.replace(/^.*?(?=test\/out)/, '')}/`);
   if (process.env.TEST_OUT) { fs.mkdirSync(OUT, { recursive: true }); fs.writeFileSync(path.join(OUT, 'results.json'), JSON.stringify(results)); }   // (for lib/parts.mjs)
   process.exit(code ?? (bad.length ? 1 : 0));
 }

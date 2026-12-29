@@ -1,30 +1,32 @@
 // The sections of the acceptance tests, in the order a full run takes them. Each is a file here that exports
 // one function; the harness (test, page, learn, api …) comes from ../lib/harness.mjs. A new section: a file and
-// a line here.
+// a line here. Every section passes on its own (`bin/learn test --parallel` runs each in a process of its own),
+// so a test may lean on an earlier one in its file, never on another file.
+//   seconds: about how long it takes alone (2026-12-29, a busy machine); the longest start first when they run at the same time
 //   noBrowser: it opens the browser itself (openPage), or needs none
 import path from 'node:path';
 
 const CASES = [
-  { file: 'launcher', heading: 'Launcher & protocol', noBrowser: true },
-  { file: 'tutor-commands', heading: 'Tutor commands', noBrowser: true },
-  { file: 'rendering', heading: 'Rendering' },
-  { file: 'talking', heading: 'Talking to the tutor' },
-  { file: 'answer-forms', heading: 'Answer forms' },
-  { file: 'drafts', heading: 'Drafts on two machines' },
-  { file: 'handoff', heading: 'Handoff' },
-  { file: 'views', heading: 'Views' },
-  { file: 'glossary', heading: 'Glossary & feedback: wiki, terms & links' },
-  { file: 'post-says', heading: 'Glossary & feedback: what post and resume say' },
-  { file: 'pictures', heading: 'Glossary & feedback: pictures, print & the System page' },
-  { file: 'lesson-text', heading: 'Lesson text' },
-  { file: 'threads', heading: 'Two threads, held replies & later' },
-  { file: 'viz-check', heading: 'Two threads, held replies & later: drawings checked' },
-  { file: 'visuals', heading: 'Two threads, held replies & later: visuals prepared ahead' },
-  { file: 'app', heading: 'Two threads, held replies & later: updates, themes, a copy to show' },
-  { file: 'language', heading: 'Language' },
-  { file: 'phone', heading: 'Phone' },
-  { file: 'body', heading: 'Body (3D)' },
-  { file: 'chemistry', heading: 'Chemistry' },
+  { file: 'launcher', heading: 'Launcher & protocol', seconds: 35, noBrowser: true },
+  { file: 'tutor-commands', heading: 'Tutor commands', seconds: 55, noBrowser: true },
+  { file: 'rendering', heading: 'Rendering', seconds: 10 },
+  { file: 'talking', heading: 'Talking to the tutor', seconds: 160 },
+  { file: 'answer-forms', heading: 'Answer forms', seconds: 40 },
+  { file: 'drafts', heading: 'Drafts on two machines', seconds: 155 },
+  { file: 'handoff', heading: 'Handoff', seconds: 185 },
+  { file: 'views', heading: 'Views', seconds: 55 },
+  { file: 'glossary', heading: 'Glossary & feedback: wiki, terms & links', seconds: 165 },
+  { file: 'post-says', heading: 'Glossary & feedback: what post and resume say', seconds: 35 },
+  { file: 'pictures', heading: 'Glossary & feedback: pictures, print & the System page', seconds: 120 },
+  { file: 'lesson-text', heading: 'Lesson text', seconds: 135 },
+  { file: 'threads', heading: 'Two threads, held replies & later', seconds: 95 },
+  { file: 'viz-check', heading: 'Two threads, held replies & later: drawings checked', seconds: 205 },
+  { file: 'visuals', heading: 'Two threads, held replies & later: visuals prepared ahead', seconds: 250 },
+  { file: 'app', heading: 'Two threads, held replies & later: updates, themes, a copy to show', seconds: 30 },
+  { file: 'language', heading: 'Language', seconds: 35 },
+  { file: 'phone', heading: 'Phone', seconds: 110 },
+  { file: 'body', heading: 'Body (3D)', seconds: 80 },
+  { file: 'chemistry', heading: 'Chemistry', seconds: 15 },
   { file: 'real-topics', heading: 'Real topics (read-only copy)', real: true },
 ];
 
