@@ -3231,6 +3231,8 @@ async function main() {
       await page.eval(`document.querySelector('.send-btn').click()`);
       const e = await until(() => journal().find(e => e.text === 'a word on the second'), 'sent');
       assert(e.track === 'b', 'sent to ' + JSON.stringify(e));
+      // (the journal has it a moment before the page hears so: the box is read-only until then)
+      await page.waitFor(`document.querySelector('#answerBox')?.value === '' && !document.querySelector('#answerBox').readOnly`, { timeout: 5000 });
       assert(!await page.eval(`localStorage['learn:draftto:${ID}'] || localStorage['learn:wordsfor:${ID}'] || null`), 'the next words, or a file alone, would inherit its question');
     } finally { learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); }
   });
