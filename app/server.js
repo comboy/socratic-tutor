@@ -14,6 +14,7 @@ const F = require('./uploads');
 const Tu = require('./tutors');
 const Ag = require('./agent');
 const D = require('./drafts');
+const Auto = require('./autorun');
 
 const WEB = path.join(S.CODE, 'web');
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
@@ -311,6 +312,15 @@ const routes = {
   'GET /api/jobs': () => J.status(),
   'POST /api/away': async (req) => { const b = await readBody(req); const st = J.start(b.jobs); broadcast({ type: 'jobs' }); return st; },
   'POST /api/jobs/stop': async (req) => { await readBody(req); const st = J.stop(); broadcast({ type: 'jobs' }); return st; },
+  // The switch "Start by itself…" in the "I'm away" popover (app/autorun.js)
+  'POST /api/away/auto': async (req) => {
+    const b = await readBody(req);
+    if (typeof b.on !== 'boolean') throw new Error('on: true or false');
+    S.setConfig({ awayAuto: b.on || undefined });
+    log(`away run by itself: ${b.on ? 'on' : 'off'}`);
+    broadcast({ type: 'jobs' });
+    return J.status();
+  },
   // A newer version of the app on the code repo's remote (app/update.js): the gear's dot, the
   // System page's list and its button. busy: why the button must wait now (a reply being written…).
   'GET /api/update': async () => ({ ...await U.info(), busy: updateBusy() }),
@@ -685,6 +695,8 @@ async function handle(req, res) {
   if (no?.[0] === 401) return A.denied(req, res, log);
   if (no) return send(res, no[0], { error: `refused: ${no[1]}` });
   A.keep(req, res);
+  // the learner is here: something sent, saved or clicked in a browser, or the page opened or come back to (it asks for the drafts)
+  if ((req.method === 'POST' || p === '/api/drafts') && !cliRequest(req)) Auto.seen();
   try {
     if (p === '/api/events') {
       res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
@@ -882,6 +894,13 @@ function updateChecks() {
   setInterval(tick, 3600e3).unref();
 }
 
+// The away run starting by itself, when the learner switched it on (app/autorun.js)
+function autoRuns() {
+  const tick = () => { try { if (J.autoStart()?.start) { log('away run: started by itself'); broadcast({ type: 'jobs' }); } } catch (e) { log('away run by itself: ' + e.message); } };
+  setTimeout(tick, 60e3).unref();
+  setInterval(tick, Auto.EVERY).unref();
+}
+
 // Replace this process with a fresh `bin/learn serve` running the current code. Browsers reconnect
 // by themselves (EventSource retries) and refetch what they missed.
 let server = null;
@@ -966,6 +985,7 @@ function start() {
   for (const slug of S.listTopics()) seenSet(slug);
   watch();
   updateChecks();
+  autoRuns();
   computeStatus(true);
   setInterval(() => broadcast({ type: 'ping' }), 25000);
   // attached files no message names, left for a week (app/uploads.js sweep, #157)

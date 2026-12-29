@@ -2,8 +2,9 @@
 // session looks at the whole system and what's waiting, decides what's worth doing, does the small
 // things and hands larger work to helper agents (build the feedback queue, review sessions, edit the
 // wiki, visuals, tidy the code); about weekly an open run looks at the whole with no work list first, then maintenance follows. The
-// popover shows what runs, and the reports afterwards. Nothing to choose: the agents manage themselves,
-// so the learner doesn't. Server side: app/jobs.js, docs/jobs/*.md (maintain.md, open.md).
+// popover shows what runs, and the reports afterwards. No jobs to choose: the agents manage themselves,
+// so the learner doesn't. One switch, off by default: the run may start by itself after hours of quiet
+// (#306). Server side: app/jobs.js, app/autorun.js, docs/jobs/*.md (maintain.md, open.md).
 // While a run goes, its newest progress line is shown live with its age, and the whole progress log
 // opens in the dock (joblog.js): the learner asked to see that something is happening, or that it
 // is stuck, and what it works on (2026-12-03).
@@ -114,6 +115,27 @@ async function post(url, body) {
   return j;
 }
 
+// The switch "Start by itself…" (app/autorun.js decides) and, while it is on, what it is waiting for.
+function autoNode() {
+  const a = st.auto;
+  if (!a) return '';   // (a server from before it)
+  const when = at => (new Date(at).toDateString() === new Date().toDateString() ? '' : fmtDate(at) + ', ') + fmtTime(at);
+  const line = !a.on ? '' : a.why === 'sandbox' ? t('This is a demo or a test copy: here it never starts by itself.')
+    : a.why === 'running' ? (a.byItself ? t('This run started by itself.') : '')
+    : a.why === 'nothing' ? (a.byItself ? t('Last started by itself {time}; nothing new since.', { time: when(a.last) }) : t('Nothing new for the agents yet: it waits for a message or feedback from you.'))
+    : a.why === 'recent' ? (a.byItself ? t('Last started by itself {time}; not again before {next}.', { time: when(a.last), next: when(a.at) }) : t('The last run was less than a day ago; by itself not before {next}.', { next: when(a.at) }))
+    : a.why === 'quiet' ? t('Starts at about {time} if you do nothing here until then.', { time: when(a.at) })
+    : t('Starts in a few minutes.');
+  const sw = h('button', { class: 'away-auto', id: 'awayAuto', type: 'button', role: 'switch', 'aria-checked': String(a.on),
+    title: t('The same run as the button starts, when you’ve done nothing here for {n} hours and there is something new to work on; at most about once a day', { n: a.hours }), onclick: async () => {
+      sw.disabled = true;
+      try { st = await post('/api/away/auto', { on: !a.on }); note = ''; }
+      catch (e) { note = t('Not saved: {error}', { error: ts(e.message) }); }
+      fill(); pop?.querySelector('#awayAuto')?.focus();
+    } }, h('span', { text: t('Start by itself when I’ve been quiet for a while') }), h('i', { class: 'away-auto-k' }));
+  return h('div', { class: 'away-auto-row' }, sw, line ? h('div', { class: 'pop-hint', id: 'awayAutoLine', text: line }) : '');
+}
+
 function fill() {
   if (!pop) return;
   const head = h('div', { class: 'pop-h' }, icon('away'), h('b', { text: st?.running ? t('Working while you’re away') : t('While you’re away') }), h('span', { class: 'spacer' }),
@@ -155,6 +177,7 @@ function fill() {
       h('p', { class: 'pop-hint', text: t('Code changes are tested and committed; your data is committed to its own repo. Restarts are fine while you’re away.') }));
     foot = h('div', { class: 'pop-f' }, h('span', { class: 'pop-hint', text: t('Uses your agent’s quota.') }), h('span', { class: 'spacer' }), goBtn);
   }
+  body.append(autoNode());
   if (note) body.append(h('div', { class: 'pop-note pop-warn', text: note }));
   const reps = st.reports || [];
   if (reps.length) {

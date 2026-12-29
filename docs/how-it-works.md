@@ -62,6 +62,10 @@ humans.
   test suite, and leaves one report. About once a week an open run comes first
   (`docs/jobs/open.md`): no work list, a fresh look at your goals and real conversations, and
   what would teach better; the maintenance session follows it in the same away run. `bin/learn away builder wiki` still runs chosen jobs directly.
+  A switch in the same popover, off by default, lets the run start by itself: when you've done
+  nothing in the app for about three hours, there is a new message or new feedback since the last run,
+  and the last run started at least 20 hours ago (`app/autorun.js`). Not during a lesson: a run edits
+  the files the open page is served from and shares the tutor's quota.
 - **When something needs you:** an agent that needs your OK on a change (a decision about your
   goals or your taste), or runs into what only you can fix (a login that expired, a permission, a
   tool to install), leaves a few lines, and the away button shows a number. Clicking it opens
