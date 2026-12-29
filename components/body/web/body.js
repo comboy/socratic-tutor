@@ -47,38 +47,13 @@
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
 import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
 import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, animsOf, parseRef, refWith, VIEWS } from './anatomy.js';
+import { loadModel, retry, patience } from './load.js';
 import { places, search } from './find.js';
 import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
+let loading = null;   // the load under way: { box }
 let chosen = false;   // the learner switched bodies on this visit: a view about the other body does not switch back
-// the bodies, by their files' names in the cache: the male body.json/.bin, the female female.json/.bin
-const FILES = { male: 'body', female: 'female' };
-const bins = {};   // file name -> { at: its build, p: the bytes' promise }
-async function meta(name) {
-  const r = await fetch(`/anatomy/${name}.json`, { cache: 'no-store' });
-  if (r.status === 404) return null;
-  if (!r.ok) throw new Error(`${name}.json: HTTP ${r.status}`);
-  return r.json();
-}
-// both descriptions each time (small, and they say when each was built), the chosen body's bytes once
-// per build. -> { meta, buf, body: 'male' | 'female', have: { male, female } } or null (none built)
-async function loadModel(which) {
-  const [male, female] = await Promise.all([meta('body'), meta('female').catch(() => null)]);
-  const have = { male: !!male, female: !!female };
-  const body = which === 'female' && female ? 'female' : male ? 'male' : female ? 'female' : null;
-  if (!body) return null;
-  const m = body === 'female' ? female : male, name = FILES[body];
-  if (!bins[name] || bins[name].at !== m.built) {
-    const p = fetch(`/anatomy/${name}.bin?v=` + encodeURIComponent(m.built)).then(b => { if (!b.ok) throw new Error(`${name}.bin: HTTP ${b.status}`); return b.arrayBuffer(); });
-    bins[name] = { at: m.built, p };
-    p.catch(() => { if (bins[name]?.p === p) delete bins[name]; });
-  }
-  const buf = await bins[name].p;
-  if (buf.byteLength < m.bytes) throw new Error('the model file is shorter than its description says: fetch it again (bin/learn anatomy fetch)');
-  return { meta: m, buf, body, have, organs: { male: new Set(male?.organs.map(o => o.id)), female: new Set(female?.organs.map(o => o.id)) } };
-}
-
 // an organ's name, in the interface's language (the card under it gives the glossary's words, linked)
 const label = o => t(o.name);
 const colorOf = o => o.color || SYSTEMS.find(s => s.id === o.system)?.color || '#999999';
@@ -87,6 +62,7 @@ const systemsOf = o => o.systems || [o.system];
 // The topic changed on disk (a message, a term, a level): the covered organs are worked out again
 // in place, the view and the organ picked kept; nothing is redrawn for a message.
 export function bodyRefresh(part) {
+  if (loading?.box.isConnected) return true;   // (it draws what the topic is by then; drawn again now, it would start over)
   if (!live?.alive()) return false;
   if (!part || ['glossary.md', 'anatomy.json', 'topic.json'].includes(part)) live.refresh();
   return true;
@@ -103,9 +79,25 @@ function open(box, view, which = null) {
   if (viewer) { viewer.destroy(); viewer = null; }
   live = null;
   clearInterval(watch);
-  box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row', text: t('Loading the body…') })));
-  // (an error in drawing as well as in loading is said, not left as "Loading" for ever)
-  loadModel(which || store.get('bodyWhich', 'male')).then(m => draw(box, m, view)).catch(e => { if (box.isConnected) box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'error', text: t('Could not load the body model: ') + e.message }))); });
+  const me = loading = { box }, mine = () => loading === me && box.isConnected;
+  const again = () => h('button', { class: 'btn btn-small', 'data-act': 'load-again', onclick: () => { retry(); open(box, view, which); } }, t('Try again'));
+  const { p, state } = loadModel(which || store.get('bodyWhich', 'male'));
+  // how much has come, and when nothing has for a while, that, with a way to ask again (load.js: it is not given up)
+  const text = h('span', {}), stuck = h('div', { class: 'body-stuck', hidden: true }, h('p', { text: t('Nothing has come from the server for a while. It may still come; or ask for it again.') }), again());
+  box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row body-loading' }, text, stuck)));
+  const say = () => {
+    const { got, of, quiet } = state(), mb = n => (n / 1e6).toFixed(1);
+    text.textContent = t('Loading the body…') + (got && of ? ' ' + t('{got} of {of} MB', { got: mb(got), of: mb(of) }) : '');
+    stuck.hidden = quiet < patience.ms;
+  };
+  const timer = setInterval(() => { if (mine()) say(); else clearInterval(timer); }, 500);
+  say();
+  // (an error in drawing as well as in loading is said, not left as "Loading" for ever; a load overtaken by another says nothing)
+  p.then(m => { if (mine()) { loading = null; draw(box, m, view); } }).catch(e => {
+    if (!box.isConnected || (loading && loading !== me)) return;
+    loading = null;
+    box.replaceChildren(h('div', { class: 'sheet body-sheet' }, h('div', { class: 'empty-row' }, h('p', { class: 'error', text: t('Could not load the body model: ') + e.message }), again())));
+  }).finally(() => clearInterval(timer));
 }
 
 function draw(box, model, initialView = null) {
@@ -243,12 +235,22 @@ function draw(box, model, initialView = null) {
     if (turned) v?.angle(cam.yaw, cam.pitch);
     selectPlace(id);
   }
-  // the very picture they had before it (opened by a link or the search box: there was none)
+  // the very picture they had before it; opened by a link or the search box there was none: the whole body
   function showRest() {
     const id = selected, was = before;
     setView(was?.ref || null, { camera: false });
-    if (v && was?.cam) { Object.assign(v.camera, was.cam); v.home(); v.render(); }
+    if (v && was?.cam) { Object.assign(v.camera, was.cam); v.render(); } else v?.whole();
+    v?.home();
     if (id && look(organById(id)) !== 'hidden') select(id);
+  }
+
+  // (one organ's close-up left: out of it too, not everything drawn over the place where it was)
+  function leaveView() {
+    const close = V?.organ, cam = before && !before.ref ? before.cam : null;
+    setView(null);
+    if (!close || !v) return;
+    if (cam) { Object.assign(v.camera, cam); v.render(); } else v.whole();
+    v.home();
   }
 
   // ---- the list: systems, each with its organs
@@ -352,7 +354,7 @@ function draw(box, model, initialView = null) {
           ? (want === 'female' ? t('(about the female body: Female, above, shows it)') : t('(about the male body: Male, above, shows it)'))
           : (want === 'female' ? t('(about the female body, which is not on this computer: bin/learn anatomy fetch builds it)') : t('(about the male body, which is not on this computer: bin/learn anatomy fetch builds it)')) }) : null]),
       h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: () => setView(null) }, icon('close'), t('Leave this view'))].filter(Boolean)));
+      h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: leaveView }, icon('close'), t('Leave this view'))].filter(Boolean)));
     if (selected) select(null);
     animPanel();
     list(); apply();

@@ -321,6 +321,61 @@ export default async function () {
       await act('only'); one = await now(); assert(one.hash === '#/body/notebook/body/kidneys' && one.card === 'Left kidney', 'back in the view it was pressed in: ' + JSON.stringify(one));
       await sleep(500); assert(await pic() === pic0, 'the picture before, turned as it was, did not come back');
       await act('leave-view');
+      // one organ opened by a link: no picture before it, so the rest comes back with the whole body, not up close to where it was
+      const span = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), p = new Uint8Array(4 * c.width * c.height); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p);
+        let top = 0, foot = 0; const at = y => { const o = 4 * y * c.width, b = [p[o], p[o + 1], p[o + 2]]; for (let x = 0; x < c.width; x++) for (let k = 0; k < 3; k++) if (Math.abs(p[o + 4 * x + k] - b[k]) > 6) return true; return false; };
+        while (foot < c.height && !at(foot)) foot++; while (top < c.height && !at(c.height - 1 - top)) top++; return [top / c.height, foot / c.height]; })()`);
+      for (const back of ['only', 'leave-view']) {
+        await page.nav(`${B}/#/body/wiki`, 500); await page.nav(`${B}/#/body/notebook/body/kidney-left`, 1200);
+        await page.waitFor(`document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent === 'Left kidney'`, { timeout: 8000 }); await sleep(1300);
+        const near = await span();
+        await act(back); await sleep(400);
+        if (back === 'only') await page.eval(`document.querySelector('.body-card-h .icon-btn').click()`);
+        const far = await span(); one = await now();
+        assert(near.some(x => x < 0.01) && far.every(x => x > 0.01) && one.hash === '#/body/notebook/body', `${back}, from an organ opened by its link: the body reached ${near} from the edges, then ${far}`);
+      }
+      // ---- the model on its way: slow is not stuck, stuck is said with a way to ask again, and nothing asks by itself
+      const text = () => page.eval(`document.querySelector('.body-page')?.innerText || ''`), stuck = () => page.eval(`!!document.querySelector('.body-stuck:not([hidden])')`);
+      const started = () => page.waitFor(`window.__asked.length > 0`, { timeout: 8000 });
+      const slow = async () => {
+        await page.nav(`${B}/?slow=${Math.random()}#/body/wiki`, 1200);
+        await page.eval(`import('/components/body/web/load.js').then(m => { m.patience.ms = 1500;
+          const real = window.fetch; window.__asked = []; window.__real = false;
+          window.fetch = (u, o) => { if (!/body\\.bin/.test(u)) return real(u, o); window.__asked.push(o?.cache || ''); if (window.__real) return real(u, o);
+            return real(u, o).then(r => r.arrayBuffer()).then(b => new Response(new ReadableStream({ start(c) { window.__c = c; window.__b = new Uint8Array(b); window.__at = 0; o.signal.addEventListener('abort', () => c.error(new Error('dropped'))); } }))); };
+          window.__give = n => { window.__c.enqueue(window.__b.slice(window.__at, window.__at + n)); window.__at += n; if (window.__at >= window.__b.length) window.__c.close(); };
+          location.hash = '#/body/notebook/body'; })`);
+        await started(); await page.waitFor(`!!window.__c`, { timeout: 8000 });
+      };
+      await slow();
+      for (let i = 0; i < 5; i++) { await page.eval(`window.__give(100)`); await sleep(700); assert(!(await stuck()), 'a slow load that still delivers called stuck, piece ' + i); }
+      // (the topic changing meanwhile does not start it over)
+      fs.appendFileSync(path.join(tdir, 'glossary.md'), '\n');
+      await page.waitFor(`!!document.querySelector('.body-stuck:not([hidden])')`, { timeout: 6000 });
+      await page.shot('body-stuck');
+      await sleep(1500); assert((await page.eval(`window.__asked.length`)) === 1, 'it asked again by itself');
+      await page.eval(`window.__give(1e9)`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      await slow(); await page.waitFor(`!!document.querySelector('.body-stuck:not([hidden])')`, { timeout: 6000 });
+      await page.eval(`window.__real = true; document.querySelector('.body-stuck [data-act="load-again"]').click()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      assert((await page.eval(`window.__asked.join()`)) === ',reload', 'asked again past the cache: ' + await page.eval(`window.__asked.join()`));
+      // the tab left while it is stuck and opened again: a new request, not a wait on the dead one
+      await slow(); await page.waitFor(`!!document.querySelector('.body-stuck:not([hidden])')`, { timeout: 6000 });
+      await page.eval(`window.__real = true; location.hash = '#/body/wiki'`); await sleep(500);
+      await page.eval(`location.hash = '#/body/notebook/body'`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      // the bytes come with their length: in chunks without one, the end of some loads never came out of Chrome's fetch
+      for (const enc of ['gzip', 'identity']) {
+        const len = await new Promise((ok, no) => http.get(`${B}/anatomy/body.bin`, { headers: { 'accept-encoding': enc } }, r => { let n = 0; r.on('data', d => n += d.length).on('end', () => ok([Number(r.headers['content-length']), n, r.headers['content-encoding'] || 'identity'])); }).on('error', no));
+        assert(len[0] === len[1] && len[0] > 0 && len[2] === enc, `the model's length, ${enc}: ${len}`);
+      }
+      // cut short: said, and asked again
+      await slow(); await page.eval(`window.__give(100); window.__c.close()`);
+      await page.waitFor(`/Could not load the body model/.test(document.querySelector('.body-page')?.innerText || '')`, { timeout: 6000 });
+      assert(/shorter than/.test(await text()) && (await page.eval(`window.__asked.length`)) === 1, 'a file cut short: ' + await text());
+      await page.eval(`window.__real = true; document.querySelector('[data-act="load-again"]').click()`);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
       // a view's own hide= (anatomy.json, a lesson's link): Show all undoes it, and hiding all a view brings forward leaves the rest pale
       const AN = await import(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'));
       const hides = { views: [{ id: 'open-gut', name: 'x', show: ['gut'], hl: ['liver'], hide: ['small-intestine'] }] };

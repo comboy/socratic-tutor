@@ -7,6 +7,9 @@ export default {
   'An experiment (you asked for it, #248): it may change or go. What you think of it is the evidence: System → Change the app.':
     'Eksperyment (prośba z #248): może się zmienić albo zniknąć. Twoje wrażenia są tu dowodem: System → Zmień aplikację.',
   'Loading the body…': 'Wczytuję ciało…',
+  'Try again': 'Spróbuj jeszcze raz',
+  '{got} of {of} MB': '{got} z {of} MB',
+  'Nothing has come from the server for a while. It may still come; or ask for it again.': 'Od dłuższej chwili nic nie przyszło z serwera. Może jeszcze przyjdzie; albo poproś o to jeszcze raz.',
   'Could not load the body model: ': 'Nie udało się wczytać modelu ciała: ',
   'The 3D bodies are not on this computer yet. The next maintenance run fetches them, or run this once (about 230 MB is downloaded, 40 MB kept):':
     'Trójwymiarowych ciał nie ma jeszcze na tym komputerze. Pobierze je najbliższy przegląd w tle albo uruchom raz (pobiera się około 230 MB, zostaje 40 MB):',
