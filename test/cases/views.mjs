@@ -243,11 +243,12 @@ export default async function () {
       await page.nav(`${BASE}/#/demo/wiki`, 700);
       assert(await page.eval(`![...document.querySelectorAll('.tab')].some(t => t.textContent === 'Questions')`), 'the wiki still has a Questions tab');
       // a narrow window: every control of the bar is inside it, nothing is clipped or wraps
-      for (const w of [1100, 900]) {
+      // (and with the tutor's light on, which takes room: the last button was off the window at 900px)
+      for (const [w, lit] of [[1100], [900], [1100, true], [900, true]]) {
         await page.size(w, 800); await sleep(300);
-        const bar = await page.eval(`(() => { const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views a')].some(b => b.offsetHeight > 30) }; })()`);
-        await page.shot('toolbar-' + w);
-        assert(!bar.over && !bar.out.length && bar.h <= 48 && !bar.wrap, `the bar at ${w}px: ` + JSON.stringify(bar));
+        const bar = await page.eval(`(async () => { ${lit ? `const { app } = await import('/js/app.js'), T = await import('/js/tutor.js'); app.status = { ...app.status, phase: 'listening', offline: false, context: { tokens: 120000, limit: 150000 }, health: { level: 'warn', reasons: [] } }; T.renderStatus(); if (!document.querySelector('#status .light-tag')) throw new Error('no light');` : ''} const t = document.querySelector('.toolbar'), W = window.innerWidth; return { over: t.scrollWidth > t.clientWidth + 1, out: [...t.children].filter(c => c.offsetParent && (c.getBoundingClientRect().right > W + 1 || c.getBoundingClientRect().left < -1)).map(c => c.id || c.className), h: t.offsetHeight, wrap: [...document.querySelectorAll('.views a')].some(b => b.offsetHeight > 30) }; })()`);
+        await page.shot('toolbar-' + w + (lit ? '-light-on' : ''));
+        assert(!bar.over && !bar.out.length && bar.h <= 48 && !bar.wrap, `the bar at ${w}px${lit ? ', light on' : ''}: ` + JSON.stringify(bar));
       }
       await page.dark(false); await sleep(200); await page.shot('toolbar-900-light'); await page.dark(true);
     } finally { await page.size(1400, 900); fs.writeFileSync(nf, notes0); }
