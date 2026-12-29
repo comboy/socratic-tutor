@@ -18,6 +18,9 @@ const CASES = [
   { file: 'pictures', heading: 'Glossary & feedback: pictures, print & the System page' },
   { file: 'lesson-text', heading: 'Lesson text' },
   { file: 'threads', heading: 'Two threads, held replies & later' },
+  { file: 'viz-check', heading: 'Two threads, held replies & later: drawings checked' },
+  { file: 'visuals', heading: 'Two threads, held replies & later: visuals prepared ahead' },
+  { file: 'app', heading: 'Two threads, held replies & later: updates, themes, a copy to show' },
   { file: 'language', heading: 'Language' },
   { file: 'phone', heading: 'Phone' },
   { file: 'body', heading: 'Body (3D)' },
@@ -29,7 +32,9 @@ const CASES = [
 // ("Phone|Body", phone.mjs, test/cases/phone.mjs). real-topics only with --real.
 export function pick({ section, real }) {
   const names = section == null ? null : section.split('|');
-  const got = CASES.filter(c => (real || !c.real) && (!names || names.some(s => c.heading.includes(s) || path.basename(s, '.mjs') === c.file)));
+  // (a file's name means that file alone: "threads" is also in the headings of three others)
+  const isFile = s => CASES.some(c => c.file === path.basename(s, '.mjs'));
+  const got = CASES.filter(c => (real || !c.real) && (!names || names.some(s => (isFile(s) ? c.file === path.basename(s, '.mjs') : c.heading.includes(s)))));
   if (!got.length) throw new Error(`no section "${section}"; there are:\n${CASES.map(c => `  ${c.heading}  (${c.file})`).join('\n')}`);
   return got;
 }
