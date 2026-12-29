@@ -260,6 +260,74 @@ export default async function () {
       await page.eval(`document.querySelector('[data-only="heart"]').click()`); await sleep(400);
       const only = await page.eval(`({ hash: location.hash, rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ) })`);
       assert(only.hash === '#/body/notebook/body/heart' && only.rows.includes('ventricles') && !only.rows.includes('stomach') && !only.rows.includes('kidney-left'), 'only the heart: ' + JSON.stringify(only));
+      // ---- one organ (#317): the eye on its row hides it, "only" shows it alone with what is around it see-through, and the way back
+      const eyeOf = id => page.eval(`document.querySelector('[data-eye="${id}"]').click()`).then(() => sleep(300));
+      const now = () => page.eval(`({ hash: decodeURIComponent(location.hash), bar: document.querySelector('.body-gone:not([hidden])')?.innerText || '', gone: [...document.querySelectorAll('.body-organ.gone')].map(b => b.dataset.organ).join(), on: document.querySelector('.body-organ.on')?.dataset.organ || '',
+        card: document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent || '', view: document.querySelector('.body-viewbar:not([hidden]) .body-viewbar-name')?.textContent || '' })`);
+      const box = id => page.eval(`(() => { const x = document.querySelector('[data-system="${id}"] input'); return x.indeterminate ? 'some' : x.checked ? 'all' : 'none'; })()`);
+      const act = a => page.eval(`document.querySelector('[data-act="${a}"]').click()`).then(() => sleep(300));
+      // the organ under a click in the middle of the picture, and the card put away again
+      const hit = async () => { await page.click('.body-canvas'); await sleep(200); const n = await now(); if (n.on) { await page.eval(`document.querySelector('.body-card-h .icon-btn').click()`); await sleep(150); } return n.on; };
+      await page.eval(`localStorage.removeItem('learn:bodyHidden')`);
+      await page.nav(`${B}/#/body/notebook/body`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(500);
+      await page.eval(`document.querySelector('.body-card-h .icon-btn').click()`); await sleep(200);
+      assert(await hit() === 'stomach', 'the stomach in the middle of the picture');
+      await eyeOf('stomach');
+      let one = await now();
+      const kept = await page.eval(`(() => { const s = document.querySelector('.body-side'); s.scrollTop = 120; const a = s.scrollTop, eye = id => document.querySelector('[data-eye="' + id + '"]').click(); eye('kidney-left'); eye('kidney-left'); return [a, s.scrollTop, document.activeElement.dataset.eye]; })()`);
+      assert(kept[0] > 0 && kept[0] === kept[1] && kept[2] === 'kidney-left', 'an eye pressed moved the list, or lost the focus: ' + kept);
+      assert(one.gone === 'stomach' && /Hidden:\s*Stomach\s*Show all/.test(one.bar) && await box('gut') === 'none' && one.hash === '#/body/notebook/body', 'the stomach hidden: ' + JSON.stringify(one) + await box('gut'));
+      assert(await hit() !== 'stomach', 'a hidden organ still catches clicks');
+      assert(await page.eval(`document.querySelector('[data-eye="stomach"]').getAttribute('aria-pressed')`) === 'false', 'its eye says so');
+      await page.shot('body-hidden');
+      // kept over a reload and through a view, which shows its own organs; the system's half-on switch, the chip and Show all each bring it back
+      await page.nav(`${B}/#/body/notebook/body/gut`, 1500);
+      await page.waitFor(`document.querySelectorAll('.body-organ').length > 0`, { timeout: 8000 });
+      one = await now(); assert(!one.gone && !one.bar, 'a view shows its organs, hidden by the learner or not: ' + JSON.stringify(one));
+      // hidden in a view: in its address, the view still the one on, gone when it is left
+      await eyeOf('stomach');
+      one = await now(); assert(one.hash === '#/body/notebook/body/gut?hide=stomach' && one.gone === 'stomach' && /Stomach/.test(one.bar) && await page.eval(`document.querySelector('[data-only="gut"]').classList.contains('on')`), 'hidden in a view: ' + JSON.stringify(one));
+      await page.nav(`${B}/#/body/wiki`, 600); await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('gut?hide=stomach')}`, 1500);
+      await page.waitFor(`!!document.querySelector('.body-organ.gone')`, { timeout: 8000 });
+      await act('show-all'); one = await now(); assert(one.hash === '#/body/notebook/body/gut' && !one.gone && !one.bar, 'shown again in the view: ' + JSON.stringify(one));
+      await act('leave-view'); one = await now(); assert(one.gone === 'stomach' && /Stomach/.test(one.bar), 'the learner\'s own choice, back from the view: ' + JSON.stringify(one));
+      await page.eval(`document.querySelector('[data-system="gut"] input').click()`); await sleep(300);
+      one = await now(); assert(!one.gone && !one.bar && await box('gut') === 'all', 'the system pressed: ' + JSON.stringify(one));
+      await eyeOf('kidney-left'); one = await now(); assert(one.gone === 'kidney-left' && await box('kidneys') === 'some', 'one of a pair hidden, the other not, its system half on: ' + one.gone);
+      await page.eval(`document.querySelector('[data-system="kidneys"] input').click()`); await sleep(300); one = await now(); assert(!one.gone && await box('kidneys') === 'all', 'a half-on system pressed shows all of it');
+      await eyeOf('kidney-left');
+      await page.eval(`document.querySelector('[data-back="kidney-left"]').click()`); await sleep(300); one = await now(); assert(!one.gone && !one.bar, 'its chip brings it back');
+      // the card's own: Hide this puts it out of the way; Only this, then Show the rest, gives back the view it was pressed in and the same camera
+      await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(300);
+      await act('hide'); one = await now(); assert(one.gone === 'stomach' && !one.card, 'Hide this: ' + JSON.stringify(one));
+      // (its name in the list, pressed: the learner wants to see it)
+      await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(300);
+      one = await now(); assert(!one.gone && one.card === 'Stomach', 'a hidden organ\'s row: ' + JSON.stringify(one));
+      await eyeOf('stomach');
+      await page.eval(`document.querySelector('[data-system="gut"] .body-only[data-only="stomach"]').click()`); await sleep(500);
+      one = await now(); assert(one.hash === '#/body/notebook/body/stomach' && one.view === 'Stomach' && one.card === 'Stomach' && !one.gone, 'only the stomach, though it was hidden: ' + JSON.stringify(one));
+      assert(await page.eval(`/Show the rest/.test(document.querySelector('[data-act="only"]').textContent)`), 'the way back on its card');
+      await page.shot('body-only-organ');
+      await act('only'); one = await now(); assert(one.hash === '#/body/notebook/body' && one.gone === 'stomach', 'the rest again: ' + JSON.stringify(one));
+      await act('show-all');
+      await page.eval(`document.querySelector('[data-only="kidneys"]').click()`); await sleep(400);
+      await page.eval(`document.querySelector('.body-organ[data-organ="kidney-left"]').click()`); await sleep(300);
+      const pic = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), p = new Uint8Array(4 * c.width * c.height); g.readPixels(0, 0, c.width, c.height, g.RGBA, g.UNSIGNED_BYTE, p); let n = 0; for (const x of p) n = (n * 31 + x) >>> 0; return n; })()`);
+      await page.eval(`document.querySelector('[data-view="left"]').click()`); await sleep(500);
+      const pic0 = await pic();
+      await act('only'); assert(await pic() !== pic0, 'only this changed nothing in the picture'); one = await now(); assert(one.hash === '#/body/notebook/body/kidney-left' && one.card === 'Left kidney', 'only this, from a view: ' + JSON.stringify(one));
+      await act('only'); one = await now(); assert(one.hash === '#/body/notebook/body/kidneys' && one.card === 'Left kidney', 'back in the view it was pressed in: ' + JSON.stringify(one));
+      await sleep(500); assert(await pic() === pic0, 'the picture before, turned as it was, did not come back');
+      await act('leave-view');
+      // a view's own hide= (anatomy.json, a lesson's link): Show all undoes it, and hiding all a view brings forward leaves the rest pale
+      const AN = await import(path.join(CODE, 'components', 'body', 'web', 'anatomy.js'));
+      const hides = { views: [{ id: 'open-gut', name: 'x', show: ['gut'], hl: ['liver'], hide: ['small-intestine'] }] };
+      const rv = AN.resolveView('open-gut', hides).view;
+      assert(rv.hide.join() === 'small-intestine' && rv.show.includes('small-intestine') && !AN.resolveView('open-gut?hide=', hides).view.hide.length && AN.resolveView('open-gut?hide=liver', hides).view.hl.join() === 'liver', 'hide= in a view: ' + JSON.stringify(rv));
+      assert(!AN.linkProblems(hides, [], null).length && /leaves nothing/.test(AN.resolveView('liver?show=liver&hide=liver').problems.map(p => p.why).join()) && /hide: no organ or system "livr"/.test(AN.resolveView('gut?hide=livr').problems.map(p => p.why).join()), 'hide= checked');
+      assert(AN.refWith('a?step=2&hide=b', { hide: null }) === 'a?step=2' && AN.refWith('kidney-left,kidney-right', { hide: 'spine,skull' }) === 'kidney-left,kidney-right?hide=spine,skull', 'refWith');
       // a cut: from the side, the ventricles with their front half cut away are half as wide on screen
       const red = () => page.eval(`(() => { const c = document.querySelector('.body-canvas'), g = c.getContext('webgl'), w = c.width, row = new Uint8Array(4 * w); g.readPixels(0, Math.floor(c.height / 2), w, 1, g.RGBA, g.UNSIGNED_BYTE, row);
         let n = 0; for (let i = 0; i < w; i++) if (row[4 * i] - row[4 * i + 1] > 40) n++; return n; })()`);

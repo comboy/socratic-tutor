@@ -50,6 +50,27 @@
 .body-approx-note summary { cursor: pointer; }
 .body-approx-note p { margin: 4px 0 0; }
 
+/* one organ (#317): "only" and the eye on its row, what is hidden named over the picture */
+.body-row { display: flex; align-items: center; gap: 2px; padding-right: 6px; }
+.body-row:hover { background: var(--hover); }
+.body-row:has(.body-organ.on) { background: var(--sel); }
+.body-row .body-organ { flex: 1; min-width: 0; padding-right: 4px; }
+.body-row .body-organ:hover { background: none; }
+.body-row .body-only { opacity: 0; }   /* (there on the row pointed at, focused or picked: sixty of them at once would be noise) */
+.body-row:hover .body-only, .body-row:focus-within .body-only, .body-row .body-only.on, .body-organ.on + .body-only { opacity: 1; }
+.body-eye { display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; flex: none; border: 0; border-radius: 4px; background: none; color: var(--muted); cursor: pointer; }
+.body-eye .ico { width: 14px; height: 14px; }
+.body-eye:hover { color: var(--fg-strong); background: var(--band); }
+.body-eye.off { color: var(--fg-strong); }
+.body-organ.gone { color: var(--faint); }
+.body-organ.gone .body-organ-name { text-decoration: line-through; }
+.body-organ.gone .body-sw { opacity: .3; }
+.body-gone { position: absolute; top: 10px; left: 10px; max-width: calc(100% - 20px); display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 5px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow); }
+.body-gone[hidden] { display: none; }
+.body-gone .chip { display: inline-flex; align-items: center; gap: 4px; }
+.body-gone .chip .ico { width: 12px; height: 12px; }
+@media (pointer: coarse) { .body-row .body-only { opacity: 1; } }
+
 /* a phone (html.phone: web/phone.css): the picture first, then the organ's card (under it, not over it), then the list */
 html.phone .body-sheet { margin: 0; border-radius: 0; border-left: 0; border-right: 0; }
 html.phone .body-main { grid-template-columns: 1fr; }
@@ -60,6 +81,11 @@ html.phone .body-views .btn { height: 34px; }
 html.phone .body-mode button, html.phone .body-which button { height: 30px; font-size: 13px; }   /* (the switch between bodies too: tapped) */
 html.phone .body-organ { min-height: 36px; font-size: 15px; }
 html.phone .body-sys-h { min-height: 38px; font-size: 14px; }
+html.phone .body-row { gap: 6px; }
+html.phone .body-row .body-only { opacity: 1; }
+html.phone .body-eye { width: 40px; height: 36px; }
+html.phone .body-eye .ico { width: 18px; height: 18px; }
+html.phone .body-gone .chip, html.phone .body-gone .btn { height: 34px; }
 html.phone .body-card { position: static; width: auto; max-height: none; border-radius: 0; border-left: 0; border-right: 0; box-shadow: none; border-top: 1px solid var(--line); }
 html.phone .body-main > .body-card { grid-row: auto; }
 html.phone .body-card .btn { height: 34px; }

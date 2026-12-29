@@ -369,7 +369,10 @@ a minimalist "modern web" page.
   never redraws the picture, so a view the learner turned stays turned. Named views (the heart cut
   open, where the organs sit, one system alone, a lesson's own) are one click in the list, and
   a view is a picture, not a filter: while it is on the list is its organs, and leaving it gives
-  back the learner's own choice (#256). A lesson's `![…](body:<view>)` is a card with a link to
+  back the learner's own choice (#256). One organ is one press (#317: the liver "very hard to view" behind the intestines): "only" shows it
+  in full with what is around it see-through, since where it sits is the point; the eye takes one out
+  of the way, and what was taken out is named over the picture until it is back, so a gap in the
+  body is never a riddle. A lesson's `![…](body:<view>)` is a card with a link to
   the tab at that view, not the 3D picture in the message: one picture holds ~1M triangles in
   the graphics card, and a conversation with a view every few messages would hold dozens. Our own WebGL viewer
   (`body3d.js`), not three.js: a few hundred lines do all it needs, where three.js is 700 KB more

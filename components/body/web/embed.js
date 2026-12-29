@@ -20,7 +20,7 @@ registerViz('body', (el, spec) => {
   el.dataset.view = ref;
   if (!view) { el.append(h('div', { class: 'body-embed-card muted' }, icon('body'), h('span', { text: t('A view of the body that is not here: ') + (problems[0]?.why || ref) }))); return; }
   // what it is about: what it brings forward, else what it shows (the skin, an outline, aside), as their swatches and names
-  const ids = (view.hl.length ? view.hl : view.show).filter(id => !organById(id)?.context);
+  const ids = (view.hl.length ? view.hl : view.show).filter(id => !organById(id)?.context && !view.hide.includes(id));
   const MAX = 6, color = id => { const o = organById(id); return o?.color || SYSTEMS.find(s => s.id === o?.system)?.color || '#999999'; };
   const chips = ids.slice(0, MAX).map(id => h('span', { class: 'body-embed-organ' }, h('span', { class: 'body-sw small', style: { background: color(id) } }), h('span', { text: t(organById(id)?.name || id) })));   // (the name in its own span: a flex item's spaces are trimmed)
   if (ids.length > MAX) chips.push(h('span', { class: 'muted small', text: t('+{n} more', { n: ids.length - MAX }) }));
