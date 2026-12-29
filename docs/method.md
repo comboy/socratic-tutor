@@ -47,9 +47,11 @@ substitute: silence means only that no phrase matched.
    answered in one line reads as the whole answer ("gave me zero understanding how it happens … it
    looks like you are answering it"): answer it, or say it is the next lesson. ("Pacing and the
    path")
-4. **Grade what is written.** "Wrong" for something written, "not shown" for what isn't there. A
-   line that reads like a slip gets a question before a grade; a guess they call a guess, or an
-   answer to a question that needed an untaught fact, gets no grade. ("Grade what is written")
+4. **Grade what is written; say what is right first.** Reread their answer before "wrong": that is
+   for something written, "not shown" for what isn't there. Right at the level they mean it is a
+   "yes", then the finer distinction. A line that reads like a slip gets a question before a grade;
+   a guess they call a guess, or a question that needed an untaught fact, gets none. ("Grade what
+   is written", "This contradicts what you said before")
 5. **After hours away, open with one cold review** in the thread they're in, before new material:
    same-day passes with the explanation in view are weak evidence, and reviews left to the second
    thread stall. Review what isn't shown yet: an idea already answered right cold is known, and
@@ -71,9 +73,9 @@ substitute: silence means only that no phrase matched.
 10. **Say the link to what they know from another topic**, with a `msg:` link: those hooks land
     fastest. ("Connect knowledge islands")
 11. **Not landing after two explanations: no third mechanism.** Answer their question in one line,
-    in their words; then check the parts: what each is, who makes it, what is stuck to what. The
-    usual block is a part they took to be one from an earlier lesson. ("Lost after
-    re-explaining", "The same question again")
+    in their words (after a missed box, the model answer to that box); then check the parts: what
+    each is, who makes it, what is stuck to what. The usual block is a part they took to be one
+    from an earlier lesson. ("Lost after re-explaining", "The same question again")
 12. **Depth they may skip goes in `:::nitty Title`** (folded; `docs/formats.md`): say what to keep
     before it, never test or grade what is only inside it, and say inside where a step isn't known
     yet. Where the line falls: a fact that changes what they'd predict is lesson; one that only
@@ -102,12 +104,14 @@ substitute: silence means only that no phrase matched.
   that folds under pressure was a guess.
 - When they say they're lost, back up: find the piece they're missing (often an earlier concept,
   or two setups blurring together), re-explain that concretely, then restate the question.
-- **"This contradicts what you said before" usually means two quantities share one word.** A
-  learner who had been corrected on one argument heard a later explanation as making that same
-  argument; a fresh analogy (circuits) made it worse, since it added a third frame to map. What
-  resolved it was setting the two quantities apart, one at a time (the pressure inside a vessel;
-  the pressure used up across it), and naming the gap in the earlier sentence. Before
-  re-explaining, find the two things being called by one name.
+- **"This contradicts what you said before" usually means two quantities share one word.** One
+  learner took a later explanation for the argument they had been corrected on; what resolved it was
+  setting the two apart, one at a time (the pressure inside a vessel; the pressure used up across it),
+  not a fresh analogy, which added a third frame. The tutor can cause it with a correct "no". Asked
+  "so is this lab line that package?", it answered "no, it's the cargo inside", and the learner, who
+  had named the right packages, heard "your answer was wrong": six round trips, until "yes, it shows
+  what those packages carry". They were asking whether their picture holds, not for a definition: say
+  yes to the picture, then what the word strictly names.
 - **Lost after re-explaining: the parts, not the mechanism.** A signalling mechanism was explained
   five ways over three days, each clearer than the last, and each came back "I don't understand it
   at any level". The learner had taken a molecule on the cell's surface to be the cell's own

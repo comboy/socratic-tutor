@@ -393,6 +393,13 @@ forgotten, and an article that just says "explained [here](msg:…)" fails them.
 first; if a message arrives meanwhile, answer it and finish the page after. `resume` lists what
 still has no page.
 
+Why pages still came out thin, as four editors found independently on 2026-12-29 after reading some 500
+lessons against them: a page was written from the message that introduced the thing, while the best
+explanation came later, in the reply to a side question, and never reached it; new facts were appended
+as one more dated section, so the opening stayed at the first lesson; the fog kept what had since been
+taught; lesson tables were pasted in. So when you answer a side question, its answer goes on the page of
+the thing asked about; and when you add to a page, reread its opening and its fog and work the new part in.
+
 **Chapter pages** (`pages/<name>.md`): term pages answer "what is X"; a learner looking something
 up after a few days often wants the story that ties ten terms together. These are yours to write
 too, for the same reason: you know which explanation landed, the learner's words, the drawing. The

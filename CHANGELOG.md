@@ -5,10 +5,19 @@ history has the details.
 
 ## 28 December 2026 – 3 January 2027
 
-- **The agents can start while you're away without being told.** Under the coffee cup there is a switch,
-  "Start by itself when I've been quiet for a while", off until you turn it on. After about three hours
-  without you, and only if there is something new to work on, the same run starts as with the
-  button; at most about once a day.
+- **Wiki pages that stand on their own.** They are being filled in with everything the lessons explained,
+  details and side questions included, so a page reads whole without opening another. The Human body
+  pages came first; diabetes has a chapter of its own.
+- **The body in 3D: see one organ clearly.** "Only" next to its name shows it in full with everything
+  around it see-through. The eye hides an organ that is in the way (the intestines in front of the
+  liver); what you hid is named over the picture, one press from coming back.
+- **Watch the agents work, full page.** The progress log has a page of its own: whole lines, a colour and
+  a lane for each helper, and a running clock. "Full log" under the coffee cup opens it.
+- **Your tutor can start the agents.** The switch under the coffee cup no longer waits for you to be
+  quiet: your tutor, who knows when feedback or material is waiting, starts the run, also while you
+  learn. What would disturb you is meant to wait for a pause.
+- **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
+  and when something was explained.
 
 ## 21–27 December 2026
 
