@@ -1,10 +1,10 @@
 // Acceptance tests: Launcher & protocol
-import { spawnSync, execFileSync } from 'node:child_process';
+import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { BASE, BIN, CODE, ENV, HOME, PORT, SPARE, api, assert, fakeLog, journal, learn, realFeedback, serveOwn, sessions, sleep, test, until } from '../lib/harness.mjs';
+import { BASE, BIN, CODE, ENV, HOME, PORT, SPARE, api, assert, fakeLog, freePort, journal, learn, realFeedback, serveOwn, sessions, sleep, test, until } from '../lib/harness.mjs';
 
 export default async function () {
   await test('launcher starts the server and an idle (fake) tutor: no topic, posts nothing, listens', async () => {
@@ -286,5 +286,39 @@ export default async function () {
         await sleep(300);
       }
     } finally { ctl.abort(); fs.writeFileSync(f, body); }
+  });
+  await test('every command a file of app/cli/ has is one bin/learn runs, and the other way round', async () => {
+    const { createRequire } = await import('node:module'), req = createRequire(import.meta.url), dir = path.join(CODE, 'app', 'cli');
+    const table = fs.readFileSync(BIN, 'utf8').match(/Object\.entries\(\{\n([\s\S]*?)\n\}\)\)/)[1];
+    const listed = Object.fromEntries([...table.matchAll(/^ +([\w-]+): +'([^']+)',$/gm)].map(m => [m[1], m[2].split(' ').sort().join(' ')]));
+    const has = Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => [f.slice(0, -3), Object.keys(req(path.join(dir, f)).commands || {}).sort().join(' ')]).filter(x => x[1]));
+    assert(Object.keys(has).length > 5 && JSON.stringify(Object.entries(has).sort()) === JSON.stringify(Object.entries(listed).sort()), `app/cli has ${JSON.stringify(has)}\nbin/learn lists ${JSON.stringify(listed)}`);
+  });
+  await test('demo: the sample topic on a port and a data folder of its own; stopped, the server and the folder go', async () => {
+    const port = await freePort(), c = spawn(process.execPath, [BIN, 'demo', '--no-open', '--port', String(port)], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+    let o = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d);
+    const done = new Promise(res => c.on('exit', res));
+    try {
+      const topics = await until(async () => { try { return JSON.stringify(await (await fetch(`http://127.0.0.1:${port}/api/topics`)).json()); } catch { return null; } }, 'the demo answers', 60000);
+      const home = (o.match(/demo data: (\S+)/) || [])[1];
+      assert(/"demo"/.test(topics) && home && home !== HOME && fs.existsSync(path.join(home, 'topics/demo/topic.json')), topics.slice(0, 300) + o);
+      c.kill('SIGTERM');
+      assert(await Promise.race([done.then(() => true), sleep(20000)]), 'the demo did not stop: ' + o);
+      assert(!fs.existsSync(path.join(home, 'topics')), 'its data folder is left: ' + home);
+      await until(() => fetch(`http://127.0.0.1:${port}/api/ping`).then(() => false, () => true), 'its server is gone', 20000);
+    } finally { try { c.kill('SIGTERM'); } catch {} }
+  });
+  await test('second-opinion: the other model gets the brief and copies of the files, and its answer is printed; no brief is a usage line', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-second-test-'));
+    try {
+      const other = path.join(d, 'other.mjs'), brief = path.join(d, 'brief.md'), file = path.join(d, 'code.txt');
+      fs.writeFileSync(other, `#!/usr/bin/env node\nimport fs from 'node:fs';\nconsole.log('asked: ' + process.argv.join(' ').includes('Is it sound?') + '; read: ' + fs.readFileSync('code.txt', 'utf8'));\n`, { mode: 0o755 });
+      fs.writeFileSync(brief, 'Is it sound?'); fs.writeFileSync(file, 'the file itself');
+      const run = (...a) => spawnSync(process.execPath, [BIN, 'second-opinion', ...a], { env: { ...ENV, LEARN_CLAUDE: other }, encoding: 'utf8', timeout: 60000 });
+      const r = run(brief, file, '--agent', 'claude');
+      assert(r.status === 0 && /asked: true; read: the file itself/.test(r.stdout), `${r.status} ${r.stdout}${r.stderr}`);
+      const u = run();
+      assert(u.status === 1 && !u.stdout && /^learn: usage: bin\/learn second-opinion/.test(u.stderr), `${u.status} ${u.stdout}${u.stderr}`);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
   });
 }

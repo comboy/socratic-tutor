@@ -22,7 +22,7 @@
 // - it is made for another course: nothing now. The first message there is a topic switch, which
 //   starts a fresh session anyway, and the launcher starts the right one;
 // - a tutor that has no course yet gets its first message, from a course that another one teaches:
-//   `wait` puts the message back unread and asks for the other tutor (bin/learn), so the wrong one
+//   `wait` puts the message back unread and asks for the other tutor (app/cli/wait.js), so the wrong one
 //   never answers. The launcher makes this rare: it starts the one of the course used last.
 // Never in the middle of an exchange, and never because a course was only opened.
 //

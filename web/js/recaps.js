@@ -2,7 +2,7 @@
 // complete picture somewhere" of each system, given each time a piece completes it, so that what
 // they read as new is new. The journal already holds every recap the tutor wrote, so the list is
 // derived from it, never kept by hand: the Notebook's Recaps tab shows it (web/js/notebook.js) and
-// `resume` says per chapter when the last one was and what was taught since (bin/learn), which is
+// `resume` says per chapter when the last one was and what was taught since (app/cli/resume.js), which is
 // how a tutor knows the next one is due. Shared by the UI and the CLI (via require). No DOM.
 
 const OPEN = /^:::\s*recap\b[ \t]*(.*)$/;

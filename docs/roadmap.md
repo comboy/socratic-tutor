@@ -169,12 +169,12 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   same time (8 minutes for 309 tests with four at a time, where one after the other took 32). When
   a section grows past the others it decides how long that takes: cut it where its subjects change (a
   file and a line in `test/cases/index.mjs`).
-- **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01, 2400 on
-  12-11, of which `resume`, `wait` and `post` are about 330, 320 and 310).** The tutor's loop (`resume`, `wait`, `post`
-  with grading, corrections and the queue) is the part that changes weekly and the part where a
-  mistake costs a lesson; it shares the file with twenty small bookkeeping commands. Moving the
-  loop to `app/tutor-cli.js` (and leaving `bin/learn` as flags, help and dispatch) would make the
-  risky part readable on its own. Public commands and output stay as they are.
+- **`bin/learn` held every command** (2754 lines on 2026-12-29). Done that day, by moving text only:
+  `bin/learn` is 68 lines (flags, a table of commands, dispatch) and the commands are in `app/cli/`,
+  the largest `wait.js` and `resume.js` at about 400 lines. Each command loads its own file, which
+  took about a fifth off the start of a cheap one. A listening `wait` watches `app/cli/` too, and
+  tries every file there before it hands on. What is left is inside the files: `commands.wait`,
+  `commands.post` and `commands.resume` are still single functions of about 300 lines each.
 - **"Has this message been answered?" is written twice.** `awaitingReply` (`web/js/journal.js`,
   the UI's "writing…") and `unanswered` (`app/session.js`, re-delivery) both decide whether a
   tutor reply to a learner message exists, with the same rule spelled out separately (replyTo, or
@@ -184,14 +184,14 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   in `journal.js`, used by both, with the differences as named options.
 - **Who counts as "the learner wrote this" is an inline condition in a dozen places**
   (`e.role === 'user' && !e.imported && …` with different extras: not app talk, this thread,
-  these kinds) in `bin/learn`, `journal.js`, `session.js`, `stats.js`. Two or three named
+  these kinds) in `app/cli/`, `journal.js`, `session.js`, `stats.js`. Two or three named
   predicates in `journal.js` (a learner turn; a lesson turn, i.e. not app talk; in thread t) would
   make the differences deliberate instead of accidental. 2026-12-11: the first is in,
   `journal.js` `isSend` (and `LEARNER_KINDS`), used by `awaitingReply`, `queueState`,
   `session.js` `unanswered` and the phone's line in `learn.js`; `server.js` (the kinds a send may
   have) and `sysstats.js` (which counts imported entries too) still spell the list out.
 - **The inbox's file format is known in four files.** `<ms>-<id>.json`, claimed as
-  `….json.<pid>`: written in `store.js`, claimed in `bin/learn wait`, released in `session.js`,
+  `….json.<pid>`: written in `store.js`, claimed in `app/cli/wait.js`, released in `session.js`,
   deleted by name in `server.js`. After the 2026-11-26 reliability work it deserves to be one
   small module (`enqueue`, `claim`, `release`, `drop`, `list`) so the next fix is made once.
 - **`web/app.css` (~1100 lines) has no check for dead rules.** This pass removed about twenty
@@ -218,7 +218,7 @@ From the second pass (2026-11-29), after the visuals tooling grew:
   `app/vizcheck.js`: `analyse()` (150 lines that run inside the page) could be a file of its own,
   loaded as text, so it can be read and linted as browser code.
 - **Lines of 300 to 900 characters** in the visuals code and `bin/learn` (23 over 250 in
-  `visuals.js`, `vizcheck.js`, `scene.js` and `learn.js`; 19 in `bin/learn`) hold a whole sentence
+  `visuals.js`, `vizcheck.js`, `scene.js` and `learn.js`; 19 in `bin/learn`, now `app/cli/`) hold a whole sentence
   of logic each, and a one-word change shows up as the whole line in a diff. Not worth a reformat
   (it would hide real changes), but worth breaking a line when touching it: the report sentences
   in `checkReport` are the worst.

@@ -31,7 +31,7 @@ const FILE = path.join(S.STATE, 'update.json');
 const CHECK_EVERY = 20 * 3600e3;      // "about once a day", wherever the day's first start falls
 const RETRY_FAILED = 6 * 3600e3;      // offline, or the remote was down: try again later that day
 // files the launcher (bin/learn's long-running process in the terminal) has loaded
-const LAUNCHER_CODE = /^(bin\/learn|app\/(launcher|session|agent|store|client|access)\.js)$/;
+const LAUNCHER_CODE = /^(bin\/learn|app\/(launcher|session|agent|store|client|access|cli\/(common|run))\.js)$/;
 
 let ghPath;
 function hasGh() {
