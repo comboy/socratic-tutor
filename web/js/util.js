@@ -146,7 +146,7 @@ export function derive(topic) {
   // where a revealed one stands in the conversation
   const queue = qs.open;
   const queueBy = { a: queue.filter(e => trackOf(e) === 'a'), b: queue.filter(e => trackOf(e) === 'b') };
-  // replies the app holds until the learner's next send (said under the conversation, learn.js drawTyping)
+  // replies the app holds until the learner's next send (said under the conversation, learn-typing.js drawTyping)
   const holding = qs.holding.filter(e => e.kind === 'message');
   return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs, holding, withdrawn: withdrawn(J) };
 }
