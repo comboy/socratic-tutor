@@ -26,8 +26,8 @@ const path = require('path');
 const { plainNames } = require('../web/js/markup.js');
 
 // words that say nothing about the subject
-const STOP = new Set(('a an and are as at be been being but by can could did do does doing done each else for from get gets got had has have having he her here his how i if in into is it its itself just let like may me might more most much my no nor of off on one only onto or other our out over own per she should so some such than that the their them then there these they thing things this those through to too under up upon us very via was we were what when where which while who whom whose why will with within would yes yet you your '
-  + 'also about after again because before between both during every many same still thus till until called means mean meaning say says said exactly really simply actually usually mostly mainly don doesn didn isn aren wasn can won t s re ve ll d m').split(' '));
+const STOP = new Set(('a an and are as at be been being but by can could did do does doing done each else for from get gets got had has have having he her here his how i if in into is it its itself just let like may me might more most much my no nor not of off on one only onto or other our out over own per she should so some such than that the their them then there these they thing things this those through to too under up upon us very via was we were what when where which while who whom whose why will with within would yes yet you your '
+  + 'also about after again because before between both during every many same still thus till until called means mean meaning say says said exactly really simply actually usually mostly mainly don doesn didn isn aren wasn weren hasn haven hadn couldn wouldn shouldn can won t s re ve ll d m').split(' '));
 const DIGIT = /^\d/;
 // a light stemmer (English endings; another language's words mostly pass through whole)
 const stems = new Map();
@@ -71,6 +71,7 @@ hold: held
 lose: lost loses loss
 leave: left leaves
 carry: carries carried`.split('\n').flatMap(l => { const [to, from] = l.split(': '); return [[to, to], ...from.split(' ').map(w => [w, to])]; }));
+const bare = w => w.toLowerCase().replace(/['’]\p{L}+$/u, '');   // "doesn't", "it's": the word before the apostrophe
 const norm = w => SAME.get(w.toLowerCase()) || stem(w.toLowerCase().replace(/['’]\p{L}+$/u, '').replace(/^(\d+),(?=\d{3}\b)/, '$1'));
 
 // The names of the glossary, by their first word -> [{ words: [stems], id, caps }], longest first.
@@ -91,13 +92,13 @@ function namesOf(G) {
   return by;
 }
 // -> [{ word, at: [stems it stands for], id }]: the statement's or sentence's parts in order, a term as one
-function parts(text, names, { loose = false } = {}) {
+function parts(text, names) {
   const raw = rawWords(text), w = raw.map(norm), out = [];
   for (let i = 0; i < w.length;) {
-    const hit = (names.get(w[i]) || []).find(n => n.words.every((x, k) => w[i + k] === x) && (!n.caps || loose || raw[i].startsWith(n.caps)));
+    const hit = (names.get(w[i]) || []).find(n => n.words.every((x, k) => w[i + k] === x) && (!n.caps || raw[i].startsWith(n.caps)));
     const n = hit ? hit.words.length : 1;
     const words = [];
-    for (let k = i; k < i + n; k++) if (!STOP.has(raw[k].toLowerCase()) && (w[k].length > 1 || DIGIT.test(w[k]))) words.push(w[k]);
+    for (let k = i; k < i + n; k++) if (!STOP.has(bare(raw[k])) && (w[k].length > 1 || DIGIT.test(w[k]))) words.push(w[k]);
     if (hit || words.length) out.push({ word: raw.slice(i, i + n).join(' '), words, id: hit?.id || null });
     i += n;
   }
@@ -122,7 +123,8 @@ function sentences(text, { privates = true } = {}) {
   let block = 0, fence = null, head = '', gap = true, list = false;
   let row = false;   // (a table's rows are about different things: a row is read with its header, not with its neighbours)
   const push = (t, where, line) => { t = plain(t); if (/\p{L}{2}/u.test(t)) out.push({ text: t, where, block, line, row }); };
-  src.split('\n').forEach((raw, i) => {
+  const all = src.split('\n'), isRow = l => /^\s*\|/.test(l || '');
+  all.forEach((raw, i) => {
     const f = raw.match(FENCE);
     if (f) { if (!fence) fence = f[1]; else if (raw.trim().startsWith(fence)) fence = null; gap = true; return; }
     if (fence) return;
@@ -131,8 +133,8 @@ function sentences(text, { privates = true } = {}) {
     else if (/^\s*:::\s*$/.test(raw)) { stack.pop(); block++; gap = false; return; }
     if (stack.includes('fog') || (!privates && stack.includes('private'))) return;
     if (!raw.trim()) { gap = true; return; }
-    const item = /^\s*(?:[-+*]|\d+[.)])\s+/.test(raw), h = raw.match(/^\s*#{1,6}\s+(.*)/), tr = /^\s*\|/.test(raw);
-    row = false;
+    const item = /^\s*(?:[-+*]|\d+[.)])\s+/.test(raw), h = raw.match(/^\s*#{1,6}\s+(.*)/), tr = isRow(raw);
+    row = tr && (isRow(all[i - 1]) ? 'row' : 'head');
     if (tr && /^[\s|:-]+$/.test(raw)) return;
     // a list stays with the line above it; anything else after an empty line begins a new block
     if (gap && !(item && (list || /[:：]\W*$/.test(out.at(-1)?.text || ''))) || h) block++;
@@ -141,7 +143,7 @@ function sentences(text, { privates = true } = {}) {
     if (where === 'question' && /^\s*[-*]\s*\[[ x]\]/i.test(raw)) return;
     for (const m of raw.matchAll(/\[([^\]\n]+)\]\((?:more|tip):((?:[^()\n]|\([^()\n]*\))+)\)/g)) if (where !== 'question') { let d = m[2]; try { d = decodeURIComponent(d); } catch {} push(`${m[1]}: ${d.replace(/\|/, ': ')}`, 'hover', i + 1); }
     const body = raw.replace(/^\s*(?:>\s*)+/, '').replace(/^\s*(?:#{1,6}|[-+*]|\d+[.)])\s+/, '').replace(/!\[[^\]\n]*\]\([^)\s]*\)/g, ' ');
-    if (tr) { row = out.at(-1)?.block === block && out.at(-1).line >= i - 1 && /^\s*\|/.test(src.split('\n')[i - 1] || '') ? 'row' : 'head'; push(body.replace(/\\\|/g, '/').split('|').map(c => c.trim()).filter(Boolean).join(' · '), where, i + 1); return; }
+    if (tr) { push(body.replace(/\\\|/g, '/').split('|').map(c => c.trim()).filter(Boolean).join(' · '), where, i + 1); return; }
     // (not after "e.g." or an initial, nor inside "3.5")
     for (const s of plain(body).split(/(?<=[.!?…]["”')\]]*)(?<!\b(?:e\.g|i\.e|vs|approx|ca|Dr|St|\p{Lu})\.)\s+(?=[\p{Lu}\p{N}"“(])/u)) push(s, where, i + 1);
   });
@@ -169,8 +171,8 @@ function indexOf(docs, names) {
   const U = [], post = new Map(), df = new Map();
   docs.forEach((d, di) => {
     const first = U.length;
-    d.all = new Set();
-    for (const s of d.sents) { const t = tokens(s.text, names); U.push({ d: di, s, t }); if (s.where !== 'question') for (const w of t) d.all.add(w); }
+    d.all = new Set(); d.open = new Set();
+    for (const s of d.sents) { const t = tokens(s.text, names); U.push({ d: di, s, t }); if (s.where !== 'question') for (const w of t) { d.all.add(w); if (s.where === 'open') d.open.add(w); } }
     for (let i = first; i < U.length; i++) for (const w of U[i].t) { let l = post.get(w); if (!l) post.set(w, l = []); l.push(i); }
   });
   for (const [w, l] of post) df.set(w, l.length);
@@ -186,14 +188,15 @@ const weigh = (ix, w) => { const n = ix.df.get(w) || 0; return Math.log(1 + (ix.
 // weighs by its rarity alone (untold: there a word no page has is what is being looked for)
 function statement(ix, text, { plain = false } = {}) {
   const out = [], seen = new Set();
-  for (const p of parts(text, ix.names, { loose: true })) {
+  for (const p of parts(text, ix.names)) {
     const k = p.id || p.words.join(' ');
     if (seen.has(k)) continue;
     seen.add(k);
-    const known = p.id && ix.df.has(p.id) ? weigh(ix, p.id) : Math.max(...p.words.map(w => weigh(ix, w)), 0);
+    // (a name whose words say nothing by themselves, "NO", weighs as the name)
+    const known = p.id && (ix.df.has(p.id) || !p.words.length) ? weigh(ix, p.id) : Math.max(...p.words.map(w => weigh(ix, w)), 0);
     if (!known) continue;
     const never = !(p.id && ix.df.has(p.id)) && !p.words.some(w => ix.df.has(w));
-    const everyday = !p.id && p.words.every(w => !DIGIT.test(w)) && (p.word.length < 5 || isCommon(p.word.toLowerCase()));
+    const everyday = !p.id && p.words.every(w => !DIGIT.test(w)) && (p.word.length < 5 || isCommon(bare(p.word)));
     out.push({ ...p, never, w: known * (everyday ? (never && !plain ? 0.25 : 0.5) : never && !plain ? 2 : 1) });
   }
   return out;
@@ -201,16 +204,19 @@ function statement(ix, text, { plain = false } = {}) {
 const covers = (p, t) => { if (p.id && t.has(p.id)) return 1; if (!p.words.length) return 0; let n = 0; for (const w of p.words) if (t.has(w)) n++; return n === p.words.length ? 1 : (n / p.words.length) * 0.6; };
 // -> [{ doc, s (the sentence), score 0..1, missing: [words nowhere near], near: [words only around it] }],
 // best first, one per doc. where(sentence, doc): which count; tries: how many sentences are weighed with
-// what is around them; enough: a score from which to stop looking
-function search(ix, text, { limit = 5, where = null, tries = 150, enough = 2 } = {}) {
+// what is around them; enough: a score from which to stop looking; apart: a sentence in the open is not
+// helped by what stands only in a fold or on hover near it (or it would read as told in the open)
+function search(ix, text, { limit = 5, where = null, tries = 150, enough = 2, apart = false } = {}) {
   const st = Array.isArray(text) ? text : statement(ix, text), total = st.reduce((n, p) => n + p.w, 0);
   if (!total) return [];
   const direct = ix.sum ||= new Float64Array(ix.U.length), mark = ix.mark ||= new Int32Array(ix.U.length), cand = [];
   // the rarest words choose the sentences; the common half only adds to those (a sentence with none of
   // the rare half is no match), which keeps thousands of statements in a row to seconds (untold)
+  // (of those it has: a word nothing uses can choose none, and used to take the whole share)
+  const known = st.filter(p => (p.id && ix.post.has(p.id)) || p.words.some(w => ix.post.has(w))), most = 0.6 * known.reduce((n, p) => n + p.w, 0);
   let had = 0;
-  for (const p of [...st].sort((a, b) => b.w - a.w)) {
-    const late = had > total * 0.6;
+  for (const p of known.sort((a, b) => b.w - a.w)) {
+    const late = had > most;
     had += p.w;
     if (late) { for (const u of cand) direct[u] += p.w * covers(p, ix.U[u].t); continue; }
     const turn = ix.turn = (ix.turn || 0) + 1, one = p.words.length === 1;
@@ -236,12 +242,14 @@ function search(ix, text, { limit = 5, where = null, tries = 150, enough = 2 } =
   for (const [u] of list) {
     const x = ix.U[u], got = st.map(p => covers(p, x.t)), here = [...got];
     for (const step of [-1, 1]) for (let k = u + step, far = 1; far <= 8 && ix.U[k]?.d === x.d && (far === 1 || ix.U[k].s.block === x.s.block); k += step, far++) {
-      if (ix.U[k].s.where === 'question' && x.s.where !== 'question') continue;
-      if (x.s.row && ix.U[k].s.row === 'row') continue;
+      const y = ix.U[k].s;
+      if (y.where === 'question' && x.s.where !== 'question') continue;
+      if (apart && x.s.where === 'open' && y.where !== 'open') { if (y.where === 'hover') far--; continue; }
+      if (x.s.row && y.row === 'row' && y.line !== x.s.line) continue;
       const f = far === 1 && ix.U[k].s.block === x.s.block ? NEAR : BLOCK;
       for (let i = 0; i < st.length; i++) if (got[i] < f) got[i] = Math.max(got[i], f * covers(st[i], ix.U[k].t));
     }
-    for (let i = 0; i < st.length; i++) if (got[i] < DOC) got[i] = Math.max(got[i], DOC * covers(st[i], ix.docs[x.d].all));
+    for (let i = 0; i < st.length; i++) if (got[i] < DOC) got[i] = Math.max(got[i], DOC * covers(st[i], ix.docs[x.d][apart && x.s.where === 'open' ? 'open' : 'all']));
     const score = st.reduce((n, p, i) => n + p.w * got[i], 0) / total;
     // (of two as close: the shorter sentence, and the one that stands in the open)
     const rank = score - Math.min(x.t.size, 60) * 0.001 - (x.s.where === 'open' ? 0 : 0.03);
@@ -287,13 +295,15 @@ const SAID = 0.6, MAYBE = 0.45;
 const taughtWhere = s => s.where !== 'question';
 function look(x, text, { limit = 3 } = {}) {
   const st = statement(x.lessons, text);
-  const hits = search(x.lessons, st, { limit, where: taughtWhere });
+  // (search ranks the open and the short first: one that clears the bar still goes before one that doesn't)
+  const said = h => (h.score >= SAID ? 0 : 1);
+  const hits = search(x.lessons, st, { limit: limit + 5, where: taughtWhere, apart: true }).sort((a, b) => said(a) - said(b)).slice(0, limit);
   return {
     text, parts: st, hits: hits.filter((h, i) => !i || h.score >= Math.max(MAYBE, hits[0].score - 0.2)),
     verdict: !hits.length || hits[0].score < MAYBE ? 'none' : hits[0].score < SAID ? 'maybe' : 'said',
     never: st.filter(p => p.never).map(p => p.word),
     asked: search(x.graded, text, { limit: 20 }).filter(h => h.score >= SAID).sort((a, b) => b.score - a.score || (a.doc.g.ts < b.doc.g.ts ? 1 : -1)).slice(0, 2),
-    wiki: search(x.wiki, text, { limit: 1 }).filter(h => h.score >= SAID)[0] || null,
+    wiki: search(x.wiki, text, { limit: 6 }).filter(h => h.score >= SAID)[0] || null,
   };
 }
 
