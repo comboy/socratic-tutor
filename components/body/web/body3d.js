@@ -161,14 +161,13 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.enable(gl.DEPTH_TEST);
     gl.useProgram(shade.p);
     gl.uniformMatrix4fv(shade.u.uMVP, false, mvp); gl.uniform3fv(shade.u.uMin, min); gl.uniform3fv(shade.u.uSpan, span); gl.uniform3fv(shade.u.uEye, e); gl.uniform4fv(shade.u.uClip, clip);
-    const solo = selected && byId.get(selected)?.solo;
     // (an organ glowing: a step of an animation just brought it forward; it fades in GLOW ms)
     const now = performance.now(), glowOf = o => (o.glow && now - o.glow < GLOW ? 0.22 * (1 - (now - o.glow) / GLOW) : 0);
     let glowing = false;
     const look = o => {
-      if (o.mode === 'hidden' || (solo && o.id !== selected && o.mode !== 'ghost')) return null;
+      if (o.mode === 'hidden') return null;
       const sel = o.id === selected, hov = o.id === hovered;
-      if (o.mode === 'ghost') return { c: o.color, a: solo ? 0.06 : 0.11, rim: 0.5, lift: 0 };
+      if (o.mode === 'ghost') return { c: o.color, a: 0.11, rim: 0.5, lift: 0 };
       const c = o.mode === 'fog' ? o.color.map(v => v * 0.35 + 0.42) : o.color, g = o.mode === 'full' ? glowOf(o) : 0;
       if (g) glowing = true;
       return { c, a: 1, rim: sel ? 0.3 : g, lift: (sel ? 0.1 : hov ? 0.07 : 0) + g };
@@ -224,10 +223,9 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
     gl.enable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
     gl.useProgram(pick.p);
     gl.uniformMatrix4fv(pick.u.uMVP, false, mvp); gl.uniform3fv(pick.u.uMin, min); gl.uniform3fv(pick.u.uSpan, span); gl.uniform4fv(pick.u.uClip, clip);
-    const solo = selected && byId.get(selected)?.solo;
     for (const o of organs) {
-      // what is drawn solid can be picked; a ghost (the skin) only where nothing else is
-      if (o.mode === 'hidden' || o.mode === 'ghost' || (solo && o.id !== selected)) continue;
+      // what is drawn solid can be picked: a click goes through a see-through one, and through where a hidden one was
+      if (o.mode === 'hidden' || o.mode === 'ghost') continue;
       bind(o, pick.u); gl.uniform4f(pick.u.uColor, (o.pickId & 255) / 255, (o.pickId >> 8 & 255) / 255, 0, 1);
       gl.drawElements(gl.TRIANGLES, o.count, o.type, 0);
     }
@@ -309,7 +307,7 @@ export function createViewer(canvas, meta, buffer, { background = null } = {}) {
   }
   return {
     organs: organs.map(o => o.id),
-    set(id, { mode, color, solo, over } = {}) { const o = byId.get(id); if (!o) return; if (mode) o.mode = mode; if (color) o.color = rgb(color); if (solo !== undefined) o.solo = solo; if (over !== undefined) o.over = over; render(); },
+    set(id, { mode, color, over } = {}) { const o = byId.get(id); if (!o) return; if (mode) o.mode = mode; if (color) o.color = rgb(color); if (over !== undefined) o.over = over; render(); },
     scale(id, f, side = null) {
       const o = byId.get(id); if (!o) return;
       o.scale = Number.isFinite(f) && f > 0 ? f : 1;

@@ -157,12 +157,17 @@ deep parts of the brain" show it in one click.
   approximate ones were made), which organs a topic covers,
   and views (`VIEWS`, one per system, `resolveView` for a `body:` ref), and a topic's animations
   (views in steps, with a schematic change of an organ's size: `resolveAnim`, #261).
+  `hide` in a view leaves organs out of it; the lists `show`, `hl` and `faint` keep them, so the tab can
+  offer them back (#317).
 - `web/find.js`: finding a part by its name (the tab's search box) and the part a glossary term or a
   wiki page's title is about ("Show on the body", `placeLink` in `web/index.js`), from the catalogue's
   names, the glossary and `anatomy.json` `terms`; no DOM. By hand only: what a system is also called
   (`SYSTEM_NAMES`) and what people look for that the model lacks, with the nearest it has (`NEAR`: a
   row to delete when the part is added, as muscles would be, #266).
-- `web/body.js`: the tab, `web/body.css` its styles. `web/body3d.js`: the WebGL viewer (no library; an organ scaled about its centre and a short glow, for animations). `web/index.js`: the
+- `web/body.js`: the tab, `web/body.css` its styles. One organ (#317): the eye on its row (or "Hide
+  this" on its card) hides it, "only" is the view of where it is (`body:<organ id>`). The learner's own
+  hidden organs are kept in the browser like the systems switched off (`bodyHidden`); in a view they
+  are its `hide=`, in the address, so a view stays a picture that leaves their choice alone. `web/body3d.js`: the WebGL viewer (no library; an organ scaled about its centre and a short glow, for animations). `web/index.js`: the
   browser hooks. `web/embed.js`: `![caption](body:<view>)` in a message, a card that opens the tab
   at the view (why not the 3D picture itself: its first comment). `web/i18n/pl.js`: its Polish words.
 
