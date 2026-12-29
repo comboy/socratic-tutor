@@ -462,6 +462,20 @@ async function main() {
     const has = Object.fromEntries(fs.readdirSync(dir).filter(f => f.endsWith('.js')).map(f => [f.slice(0, -3), Object.keys(req(path.join(dir, f)).commands || {}).sort().join(' ')]).filter(x => x[1]));
     assert(Object.keys(has).length > 5 && JSON.stringify(Object.entries(has).sort()) === JSON.stringify(Object.entries(listed).sort()), `app/cli has ${JSON.stringify(has)}\nbin/learn lists ${JSON.stringify(listed)}`);
   });
+  await test('demo: the sample topic on a port and a data folder of its own; stopped, the server and the folder go', async () => {
+    const port = await freePort(), c = spawn(process.execPath, [BIN, 'demo', '--no-open', '--port', String(port)], { env: ENV, stdio: ['ignore', 'pipe', 'pipe'] });
+    let o = ''; c.stdout.on('data', d => o += d); c.stderr.on('data', d => o += d);
+    const done = new Promise(res => c.on('exit', res));
+    try {
+      const topics = await until(async () => { try { return JSON.stringify(await (await fetch(`http://127.0.0.1:${port}/api/topics`)).json()); } catch { return null; } }, 'the demo answers', 60000);
+      const home = (o.match(/demo data: (\S+)/) || [])[1];
+      assert(/"demo"/.test(topics) && home && home !== HOME && fs.existsSync(path.join(home, 'topics/demo/topic.json')), topics.slice(0, 300) + o);
+      c.kill('SIGTERM');
+      assert(await Promise.race([done.then(() => true), sleep(20000)]), 'the demo did not stop: ' + o);
+      assert(!fs.existsSync(path.join(home, 'topics')), 'its data folder is left: ' + home);
+      await until(() => fetch(`http://127.0.0.1:${port}/api/ping`).then(() => false, () => true), 'its server is gone', 20000);
+    } finally { try { c.kill('SIGTERM'); } catch {} }
+  });
   section('Tutor commands');
   await test('resume prints the whole startup bundle in one go', async () => {
     const r = learn('resume', 'demo');
