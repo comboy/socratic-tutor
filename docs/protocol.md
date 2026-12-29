@@ -511,7 +511,7 @@ stop. When the switch is on and something waits, `resume` says so in a line, and
 session. `bin/learn away start "why"` starts it beside the lesson; the why is shown to the learner, so
 put it in their words and language. After your reply, never instead of it, and nothing about it in
 the lesson: it is the app's business, not the topic's. It uses the quota you teach on, so a run for one small
-thing can wait for company; it is refused, with the reason, when one is going or began less than 8
+thing can wait for company; it is refused, with the reason, when one is going or began less than 12
 hours ago.
 
 ## Meta remarks and building tools

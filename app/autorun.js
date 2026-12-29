@@ -9,9 +9,9 @@ const os = require('os');
 const S = require('./store');
 
 // Hours from one run's start to the next the tutor may start. A run is one to three hours of many agents
-// on the quota the lesson lives on, so: twice in a long day at most. It counts from any run, a failed
-// one too, or a missing login would be tried again and again. The button has no such limit.
-const HOUR = 3600e3, GAP = 8;
+// on the quota the lesson lives on, so: once in a day of learning. It counts from any run, a failed
+// or a stopped one too, or a missing login would be tried again and again. The button has no such limit.
+const HOUR = 3600e3, GAP = 12;
 
 // May the tutor start one now? Times in ms (null: never) -> { ok, why, at? }: why not, and from when.
 function decide({ on, sandbox = false, running = false, now, started = null }) {
@@ -30,7 +30,7 @@ const REFUSED = {
 const refusal = d => REFUSED[d.why](d);
 
 // A server that must never let one start a real run: a demo's or a test's, or a throwaway data home.
-const sandbox = () => !!(process.env.LEARN_PARENT_PID || process.env.LEARN_CLAUDE || process.env.LEARN_NO_GIT) || S.inside(S.realish(S.ROOT), S.realish(os.tmpdir()));
+const sandbox = () => !!(process.env.LEARN_PARENT_PID || process.env.LEARN_CLAUDE || process.env.LEARN_NO_GIT) || [os.tmpdir(), '/tmp', '/var/tmp'].some(d => S.inside(S.realish(S.ROOT), S.realish(d)));
 
 const answers = () => S.questions().filter(q => !q.open && q.answer?.by === 'learner'), answered = () => answers().length;
 // How far the lists were (kept with a run in the history). Feedback items are numbered by their line and
@@ -44,17 +44,20 @@ function mark(begun = null) {
 // open items the last good run (null: none) hasn't had, those waiting on the learner's own decision left out
 function newFeedback(last) {
   const waits = new Set(S.openQuestions().map(q => q.item).filter(Boolean)), open = S.feedbackItems().filter(f => f.open && !waits.has(f.n));
-  if (!last) return open.length;
-  if (last.mark) return open.filter(f => f.n > (byLearner(f) ? last.mark.learner ?? last.mark.feedback : last.mark.feedback)).length;
-  return open.filter(f => (byLearner(f) ? f.date >= S.localDate(new Date(last.endedAt)) : f.date > S.localDate(new Date(last.endedAt)))).length;   // (a run from before marks were kept)
+  if (!last) return open;
+  if (last.mark) return open.filter(f => f.n > (byLearner(f) ? last.mark.learner ?? last.mark.feedback : last.mark.feedback));
+  return open.filter(f => (byLearner(f) ? f.date >= S.localDate(new Date(last.endedAt)) : f.date > S.localDate(new Date(last.endedAt))));   // (a run from before marks were kept)
 }
 
-// What a run would have to do that is new since the last good one -> ['3 new feedback items', …]
+// What a run would have to do that is new since the last good one -> ['3 new feedback items', …], or [] when it
+// isn't worth one: the tutor files items and asks for drawings itself, so one or two of those alone would
+// have it start a run for its own remarks nearly every day. The learner's own word always counts.
 //   last: that run; reviewed: when the sessions were last reviewed (ISO)
-const UNREVIEWED = 25;   // (their messages: about a sitting)
+const UNREVIEWED = 25, FEW = 3;   // (their messages: about a sitting; the tutor's own items and drawings)
 function reasons({ last = null, reviewed = '' } = {}) {
   const out = [], n = (k, one, many) => { if (k) out.push(`${k} ${k === 1 ? one : many}`); };
-  n(newFeedback(last), 'new feedback item', 'new feedback items');
+  const items = newFeedback(last);
+  n(items.length, 'new feedback item', 'new feedback items');
   // (no good run yet, or one from before marks were kept: by the day)
   n(last?.mark ? Math.max(0, answered() - last.mark.answers) : answers().filter(q => !last || q.answer.date >= S.localDate(new Date(last.endedAt))).length, 'decision answered', 'decisions answered');
   const since = [last?.startedAt || '', reviewed].sort().at(-1), day = since && S.localDate(new Date(Date.parse(since) - 864e5));
@@ -64,8 +67,9 @@ function reasons({ last = null, reviewed = '' } = {}) {
     try { wanted += require('./visuals').requests(slug).filter(l => (l.match(/\d{4}-\d\d-\d\d/) || [''])[0] >= (last ? S.localDate(new Date(last.startedAt)) : '')).length; } catch {}
   }
   if (said >= UNREVIEWED) out.push(`${said} of their messages not reviewed`);
+  const worth = items.some(byLearner) || items.length >= FEW || out.length > (items.length ? 1 : 0);
   n(wanted, 'drawing you asked for', 'drawings you asked for');
-  return out;
+  return worth || items.length + wanted >= FEW ? out : [];
 }
 
 module.exports = { GAP, decide, refusal, mark, reasons, sandbox };

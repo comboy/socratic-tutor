@@ -811,7 +811,7 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
 - `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of the one
   maintenance session (`docs/jobs/maintain.md`) that decides. Unset by default.
 - `awayAuto`: `true` lets the tutor start the away run (`bin/learn away start "why"`) when it knows of
-  work for it; the switch in the "I'm away" popover writes it; off by default. At most one every 8
+  work for it; the switch in the "I'm away" popover writes it; off by default. At most one every 12
   hours, whoever started the last (`app/autorun.js`).
 - `openEvery`: days between open runs (`docs/jobs/open.md`: no work list, a look at the whole
   system), which take the place of a maintenance run when due. Default 7; `0` turns them off.

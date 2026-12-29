@@ -64,7 +64,7 @@ humans.
   what would teach better; the maintenance session follows it in the same away run. `bin/learn away builder wiki` still runs chosen jobs directly.
   A switch in the same popover, off by default, lets the tutor start the run: it is told when new
   feedback, unreviewed lessons or wanted drawings are waiting, and decides (`bin/learn away start
-  "why"`; at most every 8 hours, `app/autorun.js`). Such a run may go on beside your lesson, so it
+  "why"`; at most every 12 hours, `app/autorun.js`). Such a run may go on beside your lesson, so it
   prepares its work apart and brings changes to the app in during a pause: `bin/learn activity`
   shows it when you were active and whether you are there now.
 - **When something needs you:** an agent that needs your OK on a change (a decision about your

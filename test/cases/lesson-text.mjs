@@ -690,7 +690,7 @@ export default async function () {
     const js = (code, more = {}) => JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/autorun'), J = require('./app/jobs'), S = require('./app/store'); console.log(JSON.stringify((() => { ${code} })() ?? null))`], { cwd: CODE, env: { ...env, ...more }, encoding: 'utf8' }));
     try {
       const h = 3600e3, base = { on: true, now: 100 * h, started: 60 * h };
-      const cases = [[{}, 'may'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'], [{ started: null }, 'may'], [{ started: 93 * h }, 'recent', 101], [{ started: 92 * h }, 'may']];
+      const cases = [[{}, 'may'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'], [{ started: null }, 'may'], [{ started: 89 * h }, 'recent', 101], [{ started: 88 * h }, 'may']];
       const got = js(`return ${JSON.stringify(cases.map(([c]) => ({ ...base, ...c })))}.map(A.decide)`);
       cases.forEach(([c, why, at], i) => assert(got[i].why === why && got[i].ok === (why === 'may') && (at == null || got[i].at === at * h), `${JSON.stringify(c)}: ${JSON.stringify(got[i])}, expected ${why} ${at ?? ''}`));
 
@@ -711,14 +711,15 @@ export default async function () {
       const own = { LEARN_HOME: path.resolve('/no-such-home'), LEARN_PARENT_PID: '', LEARN_CLAUDE: '', LEARN_NO_GIT: '' };   // (only asked about, never made)
       assert(js('return A.sandbox()', own) === false, 'a server of the learner\'s own');
       for (const [k, v] of [['LEARN_PARENT_PID', '1'], ['LEARN_CLAUDE', 'x'], ['LEARN_NO_GIT', '1'], ['LEARN_HOME', H]]) assert(js('return A.sandbox()', { ...own, [k]: v }) === true, `a throwaway by ${k}`);
-      hist(3); assert(/started less than 8 hours ago; from \d\d:\d\d on/.test(start()) && line() === null, 'a run three hours ago');
-      hist(3, { exit: 1 }); assert(/less than 8 hours/.test(start()), 'a failed one');
-      write('state/jobs.json', { runner: { pid: 2 ** 22 + 12345, startedAt: ago(1) }, current: null, queue: [], history: [] }); assert(/less than 8 hours/.test(start()), 'a start that came to nothing');
+      hist(3); assert(/started less than 12 hours ago; from \d\d:\d\d on/.test(start()) && line() === null, 'a run three hours ago');
+      hist(3, { exit: 1 }); assert(/less than 12 hours/.test(start()), 'a failed one');
+      write('state/jobs.json', { runner: { pid: 2 ** 22 + 12345, startedAt: ago(1) }, current: null, queue: [], history: [] }); assert(/less than 12 hours/.test(start()), 'a start that came to nothing');
       // what waits: items newer than the last good run had, the learner's also when written while it worked; not what waits on their decision
       const why = () => (line() || '').split(':')[0];
       hist(30, { mark: { feedback: 1, learner: 1, answers: 0 } }); assert(why() === '', 'an item the run left is not new: ' + line());
       hist(30, { mark: { feedback: 1, learner: 0, answers: 0 } }); assert(why() === '1 new feedback item', 'written while it worked: ' + line());
-      hist(30, { mark: { feedback: 1, learner: 1, answers: 0 } }); item('two', 'tutor, demo'); assert(why() === '1 new feedback item', 'a tutor\'s: ' + line());
+      hist(30, { mark: { feedback: 1, learner: 1, answers: 0 } }); item('two', 'tutor, demo'); assert(why() === '', 'one of the tutor\'s own isn\'t worth a run: ' + line());
+      const fb0 = fs.readFileSync(path.join(H, 'feedback.md'), 'utf8'); item('t3', 'tutor, demo'); item('t4', 'tutor, demo'); assert(why() === '3 new feedback items', 'three are: ' + line()); fs.writeFileSync(path.join(H, 'feedback.md'), fb0);
       write('questions.md', `# Q\n\n- [ ] ${ago(0).slice(0, 10)} (builder) [#2]: yes or no?\n`);
       if (js('return S.openQuestions().map(q => q.item)')[0] === 2) assert(why() === '', 'waits on their answer: ' + line());
       fs.rmSync(path.join(H, 'questions.md'));
@@ -740,7 +741,12 @@ export default async function () {
       assert(ran.by === 'tutor' && ran.why === 'two remarks to build' && ran.exit === 0 && ran.mark.feedback === 2, JSON.stringify(ran));
       const pf = fs.readdirSync(path.join(H, 'state')).find(f => /^fake-job-\w+\.txt$/.test(f)), prompt = fs.readFileSync(path.join(H, 'state', pf), 'utf8');
       assert(/The tutor started it[^\n]*because: two remarks to build\. Nobody said they're away: they may be in a lesson/.test(prompt) && !/The learner said they're away \(the/.test(prompt) && /^Now: .* The learner: .*last message 10 h ago \(demo\)/m.test(prompt), prompt.slice(0, 1200));
-      item('three'); assert(/less than 8 hours/.test(start()) && line() === null, 'not twice');
+      item('three');
+      // stopped before its session began: a run all the same, or the next could start at once
+      { const keep = fs.readFileSync(path.join(H, 'state/jobs.json'), 'utf8'), p = spawn(process.execPath, ['-e', 'setTimeout(() => {}, 30000)', 'learn'], { detached: true, stdio: 'ignore' });
+        write('state/jobs.json', { runner: { pid: p.pid, startedAt: ago(0.01) }, current: null, queue: ['maintain'], history: [] }); js('return J.stop().running');
+        const s = read('state/jobs.json'); assert(!s.runner && s.history[0]?.exit === 'stopped' && /less than 12 hours/.test(start()), 'stopped while starting: ' + JSON.stringify(s)); write('state/jobs.json', keep); }
+      assert(/less than 12 hours/.test(start()) && line() === null, 'not twice');
       const st = js('return J.status().auto'); assert(st.on && st.last.by === 'tutor' && st.last.why === 'two remarks to build', JSON.stringify(st));
       // words that look like options are the reason, not a run started past the server
       const odd = spawnSync(process.execPath, [BIN, 'away', 'start', 'fix', '--run', 'wiki'], { env, encoding: 'utf8' });

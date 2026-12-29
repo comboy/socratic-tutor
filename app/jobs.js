@@ -537,8 +537,8 @@ function start(names, by = null) {
 // Started by the tutor (app/autorun.js): may it now, and who started the last run (the popover's line)
 function tutorLook(st, live, { sandboxed = Auto.sandbox(), now = Date.now() } = {}) {
   const on = S.config().awayAuto === true, run = awayRuns(st).at(-1) || null;
-  // (st.runner stays when a start came to nothing: it counts as one)
-  const started = Math.max(Date.parse(run?.startedAt) || 0, Date.parse(st.runner?.startedAt) || 0) || null;
+  // (any run counts, a guide run by hand too; st.runner stays when a start came to nothing: it counts as one)
+  const started = Math.max(Date.parse(st.history.filter(h => !h.via).at(-1)?.startedAt) || 0, Date.parse(st.runner?.startedAt) || 0) || null;
   const d = Auto.decide({ on, sandbox: sandboxed, running: live, now, started }), x = live ? st.runner : run;
   return { on, gap: Auto.GAP, ...d, ...(d.at ? { at: new Date(d.at).toISOString() } : {}), last: x ? { at: x.startedAt, ...(x.by ? { by: x.by, why: x.why } : {}) } : null };
 }
@@ -563,13 +563,15 @@ function tutorLine({ session = null, once = false, ...opts } = {}) {
   const what = Auto.reasons({ last: good, reviewed: st.history.filter(h => h.name === 'reviewer' && h.exit === 0).at(-1)?.endedAt });
   if (!what.length) return null;
   if (session) { S.ensureDir(S.STATE); S.writeJSON(TOLD, { key }); }
-  return `${what.join(', ')}: the maintenance agents could take it now, beside the lesson, and the learner lets you decide when. Worth a run? \`bin/learn away start "why, in a few words they'll read"\` (after your reply; docs/protocol.md "Starting the agents")`;
+  return `${what.join(', ')}: the maintenance agents could take it now, beside the lesson, and the learner lets you decide when. Worth a run now, or can it wait for company? \`bin/learn away start "why, in a few words they'll read"\` (after your reply; docs/protocol.md "Starting the agents")`;
 }
 function stop() {
   const st = readState();
   if (!running(st)) return status();
   try { process.kill(-st.runner.pid, 'SIGTERM'); } catch { try { process.kill(st.runner.pid, 'SIGTERM'); } catch {} }
-  if (st.current) st.history.push({ name: st.current.name, startedAt: st.current.startedAt, endedAt: new Date().toISOString(), exit: 'stopped', mark: Auto.mark(), ...(st.runner.by ? { by: st.runner.by, why: st.runner.why } : {}) });
+  // (stopped before its session began, or between two: a run all the same, or the tutor could start the next at once)
+  const cur = st.current || { name: st.queue?.[0] || 'maintain', startedAt: st.runner.startedAt };
+  st.history.push({ name: cur.name, startedAt: cur.startedAt, endedAt: new Date().toISOString(), exit: 'stopped', mark: Auto.mark(), ...(st.runner.by ? { by: st.runner.by, why: st.runner.why } : {}) });
   st.runner = null; st.current = null; st.queue = [];
   writeState(st);
   return status();

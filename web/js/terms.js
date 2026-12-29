@@ -174,7 +174,7 @@ export function termMatcher(entries, { loose = false } = {}) {
     while ((m = re.exec(text))) {
       const f = pick(m[1], m[0].length > m[1].length, skills);
       // a form with capitals didn't match this text's case: try shorter forms further on
-      if (!f) { re.lastIndex = m.index + 1; continue; }
+      if (!f) { re.lastIndex = m.index + (text.codePointAt(m.index) > 0xffff ? 2 : 1); continue; }
       out.push({ index: m.index, end: m.index + m[0].length, text: m[0], entry: f.entry, form: f.form });
     }
     return out;
