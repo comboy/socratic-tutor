@@ -3328,6 +3328,8 @@ async function main() {
     }
   });
   try { await other?.close(); } catch {}
+  // (cleanSlate put the default one box on; the tests after these use the pair, as set at the start)
+  await page.eval(`localStorage['learn:oneBox'] = 'false'`).catch(() => {});
   section('Handoff');
   await test('"Fresh tutor": the old tutor is replaced once it is between replies, without a turn of its own; the new one is told and `resume` shows what came after the notes; entries carry the agent and model', async () => {
     // a lesson exchange after the hand-over notes were last written
