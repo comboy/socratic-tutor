@@ -290,7 +290,7 @@ body.resizing { cursor: col-resize; user-select: none; }
 
 /* ============ learn: thread ============ */
 .learn { height: 100%; display: flex; flex-direction: column; position: relative; }
-.thread-scroll { flex: 1; overflow: auto; overflow-anchor: none; }   /* learn.js keeps the place itself */
+.thread-scroll { flex: 1; overflow: auto; overflow-anchor: none; }   /* learn-place.js keeps the place itself */
 .thread { max-width: 1040px; margin: 0 auto; padding: 16px 28px 30px; }
 .earlier, .later { display: flex; gap: 8px; justify-content: center; padding: 4px 0 12px; }
 .later { padding: 12px 0 4px; }
@@ -360,7 +360,7 @@ button.badge { cursor: pointer; }
 .queue-tag { background: var(--well); color: var(--muted); border: 1px solid var(--line); }
 .queue-tag.open { background: var(--answer-soft); color: var(--answer); border-color: transparent; }
 /* two open questions in one thread (its own and a revealed review question): pick which one the box answers */
-/* the draft's question was withdrawn after it was begun (learn.js curPending) */
+/* the draft's question was withdrawn after it was begun (learn-threads.js curPending) */
 .q-withdrawn-note { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); background: var(--band); border-bottom: 1px solid var(--line-soft); }
 .q-withdrawn-note .qw-text { flex: 1; min-width: 0; }
 /* a text of theirs from another machine, offered over the box (drafts.js): one line, the same everywhere */
@@ -385,7 +385,7 @@ button.badge { cursor: pointer; }
 .corrected-line b { color: var(--warn); font-weight: 700; white-space: nowrap; }
 .corrected-note { flex: 1 1 200px; min-width: 0; color: var(--fg); }
 .corrected-line.prev { background: var(--well); }
-/* a reply that grades an answer: what it grades (learn.js gradeContext), a "re:" handle in the
+/* a reply that grades an answer: what it grades (learn-message.js gradeContext), a "re:" handle in the
    header, and when open a band under it with the question and the answer, each a link to its place */
 .re-handle { flex: 0 1 auto; min-width: 40px; max-width: 360px; display: inline-flex; align-items: center; gap: 4px; height: 20px; padding: 0 8px 0 5px; border: 1px solid var(--line); border-radius: 10px; background: transparent; color: var(--muted); font: 500 11.5px var(--sans); cursor: pointer; overflow: hidden; }
 .re-handle .re-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -470,7 +470,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-ask:focus-within { border-color: color-mix(in srgb, var(--ask) 55%, var(--line)); }
 .box-f { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--band) 35%, var(--card)); }
 .box-f .send-btn { flex: none; margin-left: auto; }
-/* child mode: the send shortcut points at the button instead of sending (learn.js sendHint) */
+/* child mode: the send shortcut points at the button instead of sending (learn-composer.js sendHint) */
 .box .send-hint { flex: none; padding: 4px 12px; text-align: right; font-size: 12.5px; color: var(--fg-strong); background: var(--card); }
 .box-f .send-btn.hinted { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 /* mode switch in the box header: the active mode takes its colour (answer blue, ask violet) */
@@ -530,7 +530,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .thread-idle { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 8px 14px; color: var(--muted); font-size: 13px; background: var(--well); border: 1px solid var(--line); border-radius: 8px; }
 .held-note { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin: 12px 0; padding: 8px 14px; color: var(--muted); font-size: 13px; background: var(--well); border: 1px dashed var(--line); border-radius: 8px; }
 .track-letter { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; background: var(--card); border: 1px solid var(--line); font: 700 11px var(--mono); color: var(--fg); }
-/* two threads as one conversation: each message's thread, by who wrote it (learn.js messageNode);
+/* two threads as one conversation: each message's thread, by who wrote it (learn-message.js messageNode);
    B filled so the two read apart at a glance */
 .thread-mark { flex: none; display: inline-grid; place-items: center; min-width: 16px; height: 16px; padding: 0 2px; box-sizing: border-box; border-radius: 4px; border: 1px solid var(--line); background: var(--card); font: 700 10.5px/1 var(--mono); color: var(--muted); }
 .thread-mark.t-b { background: var(--band); border-color: var(--btn-line); color: var(--fg); }
@@ -578,7 +578,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .msg-files .att-file:hover { border-color: var(--accent); }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .quick .btn { padding: 0 7px; gap: 5px; }
-/* the ones that send a message to the tutor as they are pressed: framed together, under one spark (learn.js QUICK) */
+/* the ones that send a message to the tutor as they are pressed: framed together, under one spark (learn-composer.js QUICK) */
 .quick-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding: 2px 3px 2px 7px; border: 1px solid color-mix(in srgb, var(--ask) 38%, var(--line)); border-radius: 8px; background: var(--ask-soft); }
 .quick-cap { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-right: 3px; font-size: 11.5px; font-weight: 600; color: var(--ask); white-space: nowrap; cursor: default; }
 .quick-cap .tutor-mark { width: 13px; height: 13px; margin: 0; }
@@ -637,7 +637,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .qp.on, .qp-block.on { background: color-mix(in srgb, var(--answer) 22%, transparent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--answer) 22%, transparent); }
 .qp.on .qp-mark { box-shadow: 0 0 0 2px color-mix(in srgb, var(--answer) 45%, transparent); }
 /* a choice question's options (choice.js, md.js): full-width cards, a finger's height on a phone.
-   Inert everywhere but the open question in the conversation (.live, learn.js wireChoices); after
+   Inert everywhere but the open question in the conversation (.live, learn-picks.js wireChoices); after
    the answer, what was picked stays marked, and with the tutor's key, right and wrong at once */
 .choices { display: grid; gap: 6px; margin: .55em 0 .35em; }
 .choice { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 44px; box-sizing: border-box; padding: 7px 12px 7px 8px; text-align: left; font: inherit; color: var(--fg); background: var(--card); border: 1px solid var(--line); border-radius: 8px; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
@@ -663,7 +663,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 /* an option of the tutor's that says "I don't know": an escape, not one of the answers */
 .choice.idk { border-style: dashed; color: var(--muted); }
 .choice-said { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
-/* "are these words your answer?" (learn.js sendIt): between the text and Send, where the eye is after pressing it */
+/* "are these words your answer?" (learn-composer.js sendIt): between the text and Send, where the eye is after pressing it */
 .box .choice-ask { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; font-size: 13px; color: var(--fg); background: color-mix(in srgb, var(--answer) 8%, var(--card)); border-top: 1px solid var(--line-soft); }
 .choice-ask .ca-text { flex: 1 1 16em; min-width: 0; line-height: 1.4; }
 .choice-ask .ca-text span { color: var(--muted); }

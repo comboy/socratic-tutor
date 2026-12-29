@@ -65,7 +65,7 @@ html.phone .gl-item { padding-top: 9px; padding-bottom: 9px; }
 
 /* ---------- text a phone can read, inputs it won't zoom into (under 16px, iOS zooms on focus) */
 html.phone .input, html.phone textarea.input, html.phone select, html.phone .ta-back-in { font-size: 16px; }
-/* the empty answer box's hint: one line (learn.js phoneHint), cut rather than wrapped if a language makes it longer */
+/* the empty answer box's hint: one line (learn-composer.js phoneHint), cut rather than wrapped if a language makes it longer */
 html.phone .ta-back .ta-hint { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 html.phone .md { font-size: 16px; line-height: 1.55; }
 html.phone .btn { min-height: 36px; }
@@ -73,7 +73,7 @@ html.phone .btn-small, html.phone .btn-tiny { min-height: 32px; }
 html.phone .popover { width: auto !important; left: 8px !important; right: 8px !important; max-width: none; }
 /* and its height: the tutor's status popover ran past the bottom of a phone with the keyboard up,
    unreadable and unscrollable (#225). It scrolls inside itself; one opened above a button low on
-   the screen (the threads' info) is given the room above it (learn.js toggleTracksPop). */
+   the screen (the threads' info) is given the room above it (learn-bar.js toggleTracksPop). */
 html.phone .popover { max-height: calc(var(--app-h, 100vh) - 64px); overflow-y: auto; overscroll-behavior: contain; }
 /* the away popover scrolls its body only, so its button stays in view (away.js place, #249) */
 html.phone .popover.away-pop { overflow: hidden; }
@@ -150,7 +150,7 @@ html.phone .box-h .hideq { width: 38px; height: 32px; padding: 0; justify-conten
 html.phone .box-h .hideq .ico { display: block; width: 18px; height: 18px; }
 html.phone .box-h .hideq .hq-label { display: none; }
 html.phone .box-h .spacer { flex: 1 0 0; }
-/* the phone's own line, when nothing waits in it (learn.js phoneBar) */
+/* the phone's own line, when nothing waits in it (learn-welcome.js phoneBar) */
 html.phone .phone-bar .btn { min-height: 38px; }
 /* (with b's own lesson question open: one row above it, the words short) */
 html.phone .phone-bar.compact { flex-wrap: nowrap; padding: 3px 8px; gap: 6px; margin-bottom: 6px; }

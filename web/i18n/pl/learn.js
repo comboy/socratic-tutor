@@ -1,4 +1,4 @@
-// learn.js: the conversation, the answer/ask box, the two thread tabs, choice questions, the phone's
+// learn.js and learn-*.js: the conversation, the answer/ask box, the two thread tabs, choice questions, the phone's
 // bar, "welcome back". (The keyboard shortcuts, keys.js, are in system.js: system.js draws them.)
 // The reader may be an adult or a child: natural everyday Polish, informal "ty", neutral wording
 // (nothing childish), and no form that assumes the reader's gender ("Nie rozumiem", "Wysłano").

@@ -191,7 +191,7 @@ function onKey(ta, ev) {
   else if (ev.key.length > 1 && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock', 'Backspace', 'Delete', 'Dead', 'Process'].includes(ev.key)) closeComplete();
 }
 let glossary = () => [];
-// The composer's text box (learn.js makes a new one with every redraw). Call before the box's own
+// The composer's text box (learn-composer.js makes a new one with every redraw). Call before the box's own
 // key handler is added: a key the list takes must not also reach it (Esc would hide the input).
 export function attachComplete(ta, getGlossary) {
   glossary = getGlossary;

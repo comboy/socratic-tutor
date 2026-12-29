@@ -88,7 +88,7 @@ function settingsTab(body) {
           k('Tab'), t(' puts the term in; '), k('Esc'), t(' closes the list; '), k('↑'), k('↓'), t(' choose when there are several. Enter still starts a new line and everything else types as always. '),
           h('br'), t('Forgot how the word begins? '), k('Ctrl+Space'), t(' or the “Find term” button under the box searches the glossary by what the term means. That works with this switched off too.')],
         choice('setComplete', [[true, t('On')], [false, t('Off')]], completeOn(), v => { setCompleteOn(v); redraw(); })),
-      // (read by learn.js: oneBox, mergedView)
+      // (read by learn-threads.js: pref)
       setting(t('The box I write in'),
         [t('One box: you just write. A line you begin with '), k('?'), t(' is a question of yours: the tutor quotes it and answers it. A line you begin with '), k('>'), t(' is a note to the tutor. Everything else answers the question shown above the box. '),
           t('Two boxes: Answer and Ask, switched in the box’s header, each with its own draft.')],

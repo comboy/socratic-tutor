@@ -894,7 +894,7 @@ function appendJournal(slug, entries, date = null) {
     const file = path.join(journalDir(slug), `${day}.jsonl`);
     const existing = readJournalFile(slug, `${day}.jsonl`);
     let n = existing.reduce((mx, e) => Math.max(mx, Number(String(e.id).split('.').pop()) || 0), 0);
-    // (one moment for the entries appended together: a grade and the message posted with it are paired by it, learn.js gradeFor, journal.js queueState)
+    // (one moment for the entries appended together: a grade and the message posted with it are paired by it, learn-message.js gradeFor, journal.js queueState)
     const now = new Date().toISOString();
     const out = entries.map(e => ({ id: `${day}.${++n}`, ts: e.ts || now, ...e, topic: slug }));
     // a write cut short left no newline: start on a fresh line, or this entry would be lost with it
@@ -1059,7 +1059,7 @@ function choiceGrade(J, answer) {
   return { role: 'tutor', kind: 'grade', by: 'key', target: answer.id, questionId: q.id, verdict, skill: q.skills?.[0] || null, right: q.answerKey.slice(),
     note: `${said}; the key is ${q.answerKey.join(', ')}`, ...(answer.unsure && verdict !== 'skipped' ? { unsure: true } : {}), ...(answer.track ? { track: answer.track } : {}) };
 }
-// An answer that says "I don't know" to a choice question (the app's own button, learn.js): kept
+// An answer that says "I don't know" to a choice question (the app's own button, learn-picks.js): kept
 // as `idk` when the question it answers is a choice question
 function choiceQuestion(J, qid) {
   const q = qid && J.find(e => e.id === qid);

@@ -37,7 +37,7 @@ a minimalist "modern web" page.
   own questions; in the button's colour where it is filled), and its tooltip ends "Sends a message
   to the tutor". Where a press is mostly a look around (the Notebook, the map, the side panel, the
   sidebar), it asks once more in a small popover that says what will be sent, Esc or Cancel to
-  leave it (`learn.js` `tutorButton`, the way to make such a button). Not where the press already
+  leave it (`learn-asks.js` `tutorButton`, the way to make such a button). Not where the press already
   is the decision: the welcome-back and phone bars over the box, a popover about the very thing
   (two threads, the away run). Unmarked: what only puts words in the box (Explain this, Ask about
   this, Answer this: nothing goes until they send). The box's own quick buttons (Just tell me,
@@ -64,12 +64,12 @@ a minimalist "modern web" page.
   reply to it (shown from its start) if they haven't scrolled or clicked in the conversation
   since, and the other thread's waiting reply right after a send. A reply they weren't waiting
   for, a second message, a thread opening or folding, grades, level changes, tags, redraws,
-  images loading, above or below: the text at the top edge stays where it is (`learn.js`,
+  images loading, above or below: the text at the top edge stays where it is (`learn-place.js`,
   "keeping the reader's place"). The learner asked for exactly this (2026-12-03: "I keep having
   to look for what I was just reading"). Bookkeeping updates the thread in place. A look-up
   elsewhere keeps the place too: leaving the conversation for the wiki, Questions, the map or
   another topic and coming back lands on the paragraph they left, and what arrived meanwhile is
-  offered by the pill, or shown from its start if they had read to the end (`learn.js` `leave`,
+  offered by the pill, or shown from its start if they had read to the end (`learn-place.js` `leave`,
   `comeBack`; a link to a message still goes to the message). A jump to an old message (a search
   hit, a link) draws a window of the conversation around it that fills in as they scroll, never
   everything since: a month of one topic is thousands of entries and a hundred drawings.
@@ -80,7 +80,7 @@ a minimalist "modern web" page.
   arriving in the second thread retargeted the box and took the text out of it, 2026-12-01, and
   the learner's tutor stopped using the feature). So: one draft per thread and mode, never per
   question; the first character pins the answer to the question on screen then, and it stays
-  there while that question is open, whatever arrives (`learn.js`, `curPending`), and if the tutor
+  there while that question is open, whatever arrives (`learn-threads.js`, `curPending`), and if the tutor
   withdraws it, the draft stays with it, marked "withdrawn", until the learner sends it there or
   moves it with one click to the open question; a reply that
   arrives while the box has the focus and text in it is offered by the "New message" pill
@@ -111,7 +111,7 @@ a minimalist "modern web" page.
   by default both threads are one column in time order, each message marked A or B (a letter by
   who wrote it, B filled), and the thread "on screen" is the one the box writes in: the thread of
   the question it answers. The box keeps the question it shows until the learner sends or picks
-  another (a question arriving in either thread never takes it: `learn.js`, `firstChoice`); after
+  another (a question arriving in either thread never takes it: `learn-threads.js`, `firstChoice`); after
   a send it goes to the other thread's question, and the view goes to the start of the other
   thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
   not while they were writing). They pick another question with the strip above the box, "Answer
@@ -125,7 +125,7 @@ a minimalist "modern web" page.
   session (the learner, 2026-12-04: hidden while it's right there, shown when coming back).
   A reply that grades nothing gets a "re: “their words”" link to the message it answers, only
   when something came between or half an hour passed (#273: "some reference that I can click and
-  be scrolled back to it"); a click scrolls there (`learn.js` `replyHandle`).
+  be scrolled back to it"); a click scrolls there (`learn-message.js` `replyHandle`).
 - **Reading gets the screen.** On a laptop the input competed with the conversation for height
   (two boxes side by side plus a row of buttons took a third of it). So there is one input box,
   and by default no switch either: the learner just writes, a line begun with `?` is a question
@@ -219,7 +219,7 @@ a minimalist "modern web" page.
   learning more enjoyable and so I like to want it more then and it's more efficient". So a
   small touch that makes the tool pleasant is worth its care, as long as it stays quiet and
   carries meaning. That request: a line begun with `>` is said to the tutor, not part of the
-  answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
+  answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn-composer.js`) and
   is shown as an amber monospace slip under the answer, and the empty box's hint is the one place
   that says so (a `?` line, a question of theirs, the same in violet). The hint is drawn on that
   backdrop, its lines about the markup fainter and smaller than a placeholder: as a placeholder,
@@ -317,7 +317,7 @@ a minimalist "modern web" page.
   `journal.js` queueState; noted in the journal at the phone's first touch, so a phone only glanced
   at changes nothing on the desk, #239), and a bar asks the tutor for reviews or reading when a visit begins
   and whenever b runs out with the tutor idle, never between two reviews of a batch (#218,
-  #225; `learn.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
+  #225; `learn-welcome.js` `phoneBar`, `docs/method.md` "Teaching to the phone"). A desktop window made
   narrow gets the layout, not the phone's line.
 - **Sending is deliberate.** Plain Enter is a new line everywhere; Ctrl/⌘+Enter sends
   (`isSendKey` in `web/js/util.js`), but not with Alt down: Windows reports AltGr, the key Polish

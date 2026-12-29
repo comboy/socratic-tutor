@@ -188,7 +188,7 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
   predicates in `journal.js` (a learner turn; a lesson turn, i.e. not app talk; in thread t) would
   make the differences deliberate instead of accidental. 2026-12-11: the first is in,
   `journal.js` `isSend` (and `LEARNER_KINDS`), used by `awaitingReply`, `queueState`,
-  `session.js` `unanswered` and the phone's line in `learn.js`; `server.js` (the kinds a send may
+  `session.js` `unanswered` and the phone's line in `learn-welcome.js`; `server.js` (the kinds a send may
   have) and `sysstats.js` (which counts imported entries too) still spell the list out.
 - **The inbox's file format is known in four files.** `<ms>-<id>.json`, claimed as
   `….json.<pid>`: written in `store.js`, claimed in `app/cli/wait.js`, released in `session.js`,

@@ -87,6 +87,8 @@ Code and personal data are kept apart so the code can be shared:
   `web/vendor/`. `web/viz/`: visualization components (`visual.js` + `scene.js` run the
   visuals prepared ahead per topic, `app/visuals.js`, `docs/visuals.md`). `web/js/answer.js`: the ways to
   answer a question besides words and options (`docs/subject-tools.md`).
+  The page the lessons happen on is `web/js/learn.js` and its parts, `web/js/learn-*.js`: one
+  subject each, listed at the top of `learn.js`; each piece of state is changed by one of them.
 - `components/`: reusable pieces other tutors and courses could use, one self-contained folder each
   (its server side, its browser side, its README), reaching the app only through `app/host.js` and
   `web/js/host.js`, so a folder can move to a repo of its own (`components/README.md`; the

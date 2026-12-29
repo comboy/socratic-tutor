@@ -222,7 +222,7 @@ commands.wait = async () => {
     const J = extra(() => m.topic ? S.readJournal(m.topic) : null) || [];
     if (m.kind !== 'meta' && extra(() => S.tracksState(J).open)) bits.push(`track=${S.trackOf(m)}`);
     if (m.via === 'phone') bits.push('via=phone');
-    // begun before the tutor withdrew its question: the UI kept the draft on it (learn.js curPending)
+    // begun before the tutor withdrew its question: the UI kept the draft on it (learn-threads.js curPending)
     if (m.replyTo && m.kind === 'answer' && extra(() => S.withdrawn(J).has(m.replyTo))) bits.push(`(answers ${m.replyTo}, a question you withdrew: the learner had begun this answer before. It is their answer to that question, not to the one open now; a short reply is enough, grade it if it helps)`);
     if (m.kind === 'meta') bits.push('(about the app, not the lesson: reply with `post --meta`; already in feedback.md for the builder)');
     // a pick of a choice question posted with --key: the server graded it as it arrived (store.js choiceGrade)

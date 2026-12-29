@@ -1,6 +1,6 @@
 // Choice questions: a :::question whose answer is picked, not written (feedback #185: "choose the
 // answer … easily clickable including mobile"). Shared by the renderer (md.js), the conversation
-// (learn.js), `post` and the server (app/store.js choiceGrade). No DOM, no imports.
+// (learn-picks.js), `post` and the server (app/store.js choiceGrade). No DOM, no imports.
 //
 // In the message source the options are a GitHub task list inside the :::question block, so the
 // text reads as a list of options anywhere it is shown plain (`wait`, `resume`, a terminal):
@@ -24,7 +24,7 @@ export const MULTI = /\ball that apply\b|\bpick (?:all|every|each) (?:that|which
 // An option that says the learner doesn't know (a tutor wrote one as the last option of 83 of 94
 // questions in an evening, 2026-12-09): a pick of it is no wrong answer but a skip (#224: graded
 // "wrong" from the key, regraded "skipped" by hand six times that evening). The app offers its own
-// "I don't know" under every choice question (learn.js), so the option is not needed; one written
+// "I don't know" under every choice question (learn-picks.js), so the option is not needed; one written
 // anyway is read the same way.
 export const IDK = /^(?:i\s+(?:don'?t|don’t|do\s+not)\s+know|no\s+idea|nie\s+wiem|nie\s+mam\s+pojęcia)[\s.!…]*$/i;
 export const MAX_OPTIONS = 8;

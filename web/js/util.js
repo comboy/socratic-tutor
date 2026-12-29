@@ -39,7 +39,7 @@ export const forBrowser = (e, shiftToo = true) => !!(e.button || e.ctrlKey || e.
 //   its short side.
 // - the context (onPhone): that layout on a touch screen. It goes with every message as via:
 //   "phone", so the tutor knows the learner is out with a small screen, and picks the phone's own
-//   line (learn.js). A desktop window made narrow is not a phone.
+//   line (learn-threads.js). A desktop window made narrow is not a phone.
 export const phoneWanted = () => matchMedia('(max-width: 600px)').matches || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500);
 export const phoneLayout = () => document.documentElement.classList.contains('phone');
 export const onPhone = () => phoneLayout() && matchMedia('(pointer: coarse)').matches;
@@ -146,7 +146,7 @@ export function derive(topic) {
   // where a revealed one stands in the conversation
   const queue = qs.open;
   const queueBy = { a: queue.filter(e => trackOf(e) === 'a'), b: queue.filter(e => trackOf(e) === 'b') };
-  // replies the app holds until the learner's next send (said under the conversation, learn.js drawTyping)
+  // replies the app holds until the learner's next send (said under the conversation, learn-typing.js drawTyping)
   const holding = qs.holding.filter(e => e.kind === 'message');
   return { byId, grades, pending, tracks, pendingBy, queue, queueBy, qs, holding, withdrawn: withdrawn(J) };
 }
