@@ -349,7 +349,15 @@ was never drawn).
     bin/learn track [t] open "a title" "b title" · track [t] rename a|b "title" · track [t] close   # two threads (docs/method.md)
     bin/learn latency [t] [--days n]               # how long the learner waited for replies
     bin/learn recent [n] · show <id> [--previous] · grep <regex> · pending · msgs --skill <id> · term show <name>
+    bin/learn taught [t] "a fact" ["another" …]    # was it said in the lessons, however it was put? (below)
     bin/learn show <id> --raw · recent [n] --full | --raw    # the exact source · recent without shortening
+
+`taught` finds the lesson sentences closest to a statement (endings and a term's other names don't
+matter; quite other words do), says if they stood
+only in a fold, which graded questions were near it and which page has it. Give it the facts your
+`--expect` rubric rests on (not the conclusion they are to draw) before you post a question on something
+not taught in this session, and any fact the learner says was never given, before you answer that. It
+compares words, so read the sentence it prints: two things named side by side also come up.
 
 `show`, `recent` and the entries `resume` prints give a message in its **reading view**: what was
 said, without what only the browser needs, since a tutor reading history should spend its attention

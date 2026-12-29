@@ -200,6 +200,39 @@ export default async function () {
       assert(snap.includes(`still not getting it, to ${q} (6 asks)`), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('bin/learn taught (#319): the sentence that says a fact in other words, by a term\'s other name, in a fold; as corrected; not app talk, question boxes or the learner\'s quoted words; what was graded near it, the page; "nothing close" for the rest', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-taught-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' }, T = path.join(copy, 'topics/demo');
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8', timeout: 30000 });
+    const E = (n, o) => JSON.stringify({ id: `2026-01-09.${n}`, ts: `2026-01-09T10:0${n}:00.000Z`, role: 'tutor', kind: 'message', topic: 'demo', skills: ['4.1'], ...o });
+    try {
+      fs.appendFileSync(path.join(T, 'glossary.md'), '\n## harbour ferry\naliases: HF\nskill: 4.1\n\nA boat on a chain.\n');
+      fs.writeFileSync(path.join(T, 'pages/zz-ferry.md'), '# Ferry\n\nThe harbour ferry is pulled along a chain on the seabed.\n');
+      fs.writeFileSync(path.join(T, 'journal/2026-01-09.jsonl'), [
+        E(1, { text: 'The HF crosses on a chain that lies on the seabed.\n\n:::nitty Older ones\nBefore the diesel engine, horses walked in a treadmill to winch it.\n:::' }),
+        E(2, { text: 'A pendulum clock gains seconds in summer.' }),
+        E(3, { kind: 'correction', target: '2026-01-09.2', newText: 'A pendulum clock loses seconds in summer.', note: 'the other way' }),
+        E(4, { role: 'user', kind: 'ask', text: 'do lighthouse lenses focus moonlight onto barnacles?' }),
+        E(5, { replyTo: '2026-01-09.4', text: '> do lighthouse lenses focus moonlight onto barnacles?\n\nNo.' }),
+        E(6, { meta: true, text: 'The zeppelin button now has a purple outline.' }),
+        E(7, { question: true, expect: 'the harbour ferry crosses on a chain on the seabed', text: ':::question\nWhat pulls the ferry across the harbour, a marmalade tugboat?\n:::' }),
+        E(8, { role: 'user', kind: 'answer', replyTo: '2026-01-09.7', text: 'a chain on the seabed' }),
+        E(9, { kind: 'grade', target: '2026-01-09.8', questionId: '2026-01-09.7', verdict: 'correct', skill: '4.1' }),
+      ].join('\n') + '\n');
+      const say = (...a) => { const r = run('taught', 'demo', ...a); assert(r.status === 0, r.stderr); return r.stdout; };
+      let out = say('the harbour ferries cross on a chain on the seabed');
+      assert(/^  said  2026-01-09\.1 \[4\.1\] \d+ days ago: "The HF crosses/m.test(out) && /^  asked 2026-01-09\.7: right/m.test(out) && /^  on    pages\/zz-ferry\.md/m.test(out), out);
+      out = say('horses in a treadmill winched it before diesel engines');
+      assert(/^  said  2026-01-09\.1 [^\n]*only in a fold/m.test(out) && /^  on    no page/m.test(out), out);
+      assert(/"A pendulum clock loses seconds/.test(say('pendulum clocks lose seconds in the summer')), 'the current text');
+      const none = say('lighthouse lenses focus moonlight onto barnacles', 'the zeppelin button has a purple outline', 'a marmalade tugboat eats soup');
+      assert((none.match(/^  nothing close/gm) || []).length === 3 && /no lesson uses "zeppelin"/.test(none), none);
+      assert(/^  said  demo\/2026-01-09\.1/m.test(run('taught', '--all', 'the ferry crosses on a chain on the seabed').stdout), '--all');
+      assert(run('taught', 'demo').status === 1 && /usage: taught/.test(run('taught', 'demo').stderr), 'nothing asked');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('the hand-over files behind the lesson (#298): resume and the hand-over steps say in one line which question "Resume here" calls open though it was answered, and that log.md has no entry for a long stretch; nothing when they are current', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-behind-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
