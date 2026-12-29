@@ -7,8 +7,9 @@ import { icon } from './icons.js';
 import { app } from './app.js';
 import { trackOf } from './journal.js';
 import { t } from './i18n.js';
-import { thread, ensureShown, shownTo, drawThread, markPending, showLater, shownFrom, showEarlier, markSeen, drawTrackBar, composer, drawComposer } from './learn.js';
+import { thread, ensureShown, shownTo, drawThread, markPending, showLater, shownFrom, showEarlier, composer, drawComposer } from './learn.js';
 import { ordered, visible, curTrack, merged, shown, setTrack } from './learn-threads.js';
+import { markSeen, drawTrackBar } from './learn-bar.js';
 
 export const entryNode = id => thread?.querySelector(`[id="m-${CSS.escape(id)}"]`);
 export function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWidth; n.classList.add('flash'); } }

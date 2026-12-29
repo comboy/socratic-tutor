@@ -7,8 +7,9 @@ import { trackOf, awaitingReply } from './journal.js';
 import { handoff } from './tutor.js';
 import { RO } from './readonly.js';
 import { t, tn } from './i18n.js';
-import { thread, shownTo, trackState, switchTrack } from './learn.js';
+import { thread, shownTo, switchTrack } from './learn.js';
 import { merged, curTrack, phoneLine, ordered, openQs, otherTrack } from './learn-threads.js';
+import { trackState } from './learn-bar.js';
 
 // What happens to the learner's last message here, from the server's view: still in the queue
 // (status.inbox), picked up and being answered (phase "thinking"), or answered. Nothing is shown
