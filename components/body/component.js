@@ -27,10 +27,13 @@ module.exports = {
         res.end(JSON.stringify({ error: 'no body model yet: bin/learn anatomy fetch' }));
         return true;
       }
+      // (with its length: sent in chunks without one, the end of about one load in six never came out of
+      // headless Chrome's fetch, though the server had sent it all, and the tab stayed on "Loading"; #317)
       const gz = p.endsWith('.bin') && /\bgzip\b/.test(req.headers['accept-encoding'] || '') && fs.existsSync(file + '.gz');
-      res.writeHead(200, { 'content-type': p.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'x-content-type-options': 'nosniff',
+      const from = gz ? file + '.gz' : file;
+      res.writeHead(200, { 'content-length': fs.statSync(from).size, 'content-type': p.endsWith('.json') ? 'application/json' : 'application/octet-stream', 'x-content-type-options': 'nosniff',
         'cache-control': p.endsWith('.json') ? 'no-store' : 'private, max-age=604800', ...(gz ? { 'content-encoding': 'gzip', vary: 'accept-encoding' } : {}) });
-      fs.createReadStream(gz ? file + '.gz' : file).pipe(res);
+      fs.createReadStream(from).on('error', () => res.destroy()).pipe(res);
       return true;
     },
   },
