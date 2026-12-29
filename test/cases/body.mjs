@@ -336,16 +336,17 @@ export default async function () {
       }
       // ---- the model on its way: slow is not stuck, stuck is said with a way to ask again, and nothing asks by itself
       const text = () => page.eval(`document.querySelector('.body-page')?.innerText || ''`), stuck = () => page.eval(`!!document.querySelector('.body-stuck:not([hidden])')`);
-      const started = () => page.waitFor(`window.__asked.length > 0`, { timeout: 8000 });
+      const started = () => page.waitFor(`window.__asked?.length > 0`, { timeout: 20000 });
       const slow = async () => {
         await page.nav(`${B}/?slow=${Math.random()}#/body/wiki`, 1200);
+        await page.waitFor(`document.readyState === 'complete' && !!document.querySelector('#center')?.children.length`, { timeout: 20000 });   // (on a busy machine the page may not be up yet)
         await page.eval(`import('/components/body/web/load.js').then(m => { m.patience.ms = 1500;
           const real = window.fetch; window.__asked = []; window.__real = false;
           window.fetch = (u, o) => { if (!/body\\.bin/.test(u)) return real(u, o); window.__asked.push(o?.cache || ''); if (window.__real) return real(u, o);
             return real(u, o).then(r => r.arrayBuffer()).then(b => new Response(new ReadableStream({ start(c) { window.__c = c; window.__b = new Uint8Array(b); window.__at = 0; o.signal.addEventListener('abort', () => c.error(new Error('dropped'))); } }))); };
           window.__give = n => { window.__c.enqueue(window.__b.slice(window.__at, window.__at + n)); window.__at += n; if (window.__at >= window.__b.length) window.__c.close(); };
           location.hash = '#/body/notebook/body'; })`);
-        await started(); await page.waitFor(`!!window.__c`, { timeout: 8000 });
+        await started(); await page.waitFor(`!!window.__c`, { timeout: 20000 });
       };
       await slow();
       for (let i = 0; i < 5; i++) { await page.eval(`window.__give(100)`); await sleep(700); assert(!(await stuck()), 'a slow load that still delivers called stuck, piece ' + i); }

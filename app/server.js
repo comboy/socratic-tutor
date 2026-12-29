@@ -745,7 +745,7 @@ async function handle(req, res) {
       const file = um && F.file(um[1], um[2]);
       if (!file) return send(res, 404, 'no such file', 'text/plain');
       const type = F.typeOf(path.basename(file));
-      res.writeHead(200, { 'content-type': type, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
+      res.writeHead(200, { 'content-type': type, 'content-length': fs.statSync(file).size, 'cache-control': 'private, max-age=3600', 'x-content-type-options': 'nosniff', 'cross-origin-resource-policy': 'same-origin',
         'content-disposition': `${type === F.OTHER ? 'attachment' : 'inline'}; filename="${path.basename(file)}"`, ...(file.endsWith('.pdf') ? {} : { 'content-security-policy': "default-src 'none'; sandbox" }) });
       return req.method === 'HEAD' ? res.end() : fs.createReadStream(file).pipe(res);
     }
@@ -754,7 +754,7 @@ async function handle(req, res) {
       const mm = p.match(/^\/media\/([a-z0-9][a-z0-9-]*)\/([^/]+)$/);
       const file = mm && S.listTopics().includes(mm[1]) && S.MEDIA_NAME.test(mm[2]) ? path.join(S.mediaDir(mm[1]), mm[2]) : null;
       if (!file || !fs.existsSync(file)) return send(res, 404, 'no such image', 'text/plain');
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'max-age=3600',
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': fs.statSync(file).size, 'cache-control': 'max-age=3600',
         ...(file.endsWith('.svg') ? { 'content-security-policy': "script-src 'none'" } : {}) });
       return fs.createReadStream(file).pipe(res);
     }
@@ -771,15 +771,17 @@ async function handle(req, res) {
     if (p.startsWith('/components/')) {
       const file = require('./components').webFile(p);
       if (!file) return send(res, 404, 'not found', 'text/plain');
-      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-      return fs.createReadStream(file).pipe(res);
+      const whole = fs.readFileSync(file);   // (read first: an agent may be writing it, and the length must be that of what is sent)
+      res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': whole.length, 'cache-control': 'no-cache' });
+      return res.end(whole);
     }
     // static
     let file = path.normalize(path.join(WEB, p === '/' ? 'index.html' : p));
     if (!file.startsWith(WEB)) return send(res, 403, 'forbidden', 'text/plain');
     if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) file = path.join(WEB, 'index.html');
-    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-cache' });
-    fs.createReadStream(file).pipe(res);
+    const whole = fs.readFileSync(file);   // (read first: an agent may be writing it, and the length must be that of what is sent)
+    res.writeHead(200, { 'content-type': MIME[path.extname(file)] || 'application/octet-stream', 'content-length': whole.length, 'cache-control': 'no-cache' });
+    res.end(whole);
   } catch (e) {
     log(`error ${req.method} ${p}: ${e.message}`);
     if (!res.headersSent) send(res, 400, { error: e.message }); else res.end();

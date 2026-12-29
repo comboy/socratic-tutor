@@ -56,6 +56,8 @@ export default async function () {
     const idx = JSON.parse(fs.readFileSync(path.join(HOME, 'topics/cells/media/index.json'), 'utf8'));
     assert(idx['test-cell.png'].author === 'Jane Doe' && idx['test-cell.png'].description === 'A test cell' && fs.readFileSync(path.join(HOME, 'topics/cells/media/test-cell.png')).equals(PNG), JSON.stringify(idx));
     assert(/test-cell\.png  CC BY-SA 4\.0 · Jane Doe/.test(await img('list', 'cells')), 'list');
+    // sent with their length: without one a large file sometimes never ended in Chrome (the 3D body, #317, #320)
+    for (const u of ['/', '/js/app.js', '/components/body/web/body.js']) { const r = await fetch(BASE + u), n = (await r.arrayBuffer()).byteLength; assert(r.status === 200 && Number(r.headers.get('content-length')) === n && n > 0, `${u}: ${r.headers.get('content-length')} for ${n}`); }
     assert((await fetch(`${BASE}/media/cells/%2e%2e%2ftopic.json`)).status === 404 && (await fetch(`${BASE}/media/cells/index.json`)).status === 404, 'only images are served');
     await sleep(500);   // the topic reloads with the new media index
     post('cells', '![A test cell](media:test-cell.png)\n\nThe same file, hotlinked: ![hotlinked](https://upload.wikimedia.org/wikipedia/commons/thumb/a/ab/Test_cell.png/320px-Test_cell.png)\n\n![My figure](media:fig.png?w=40)');
