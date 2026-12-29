@@ -894,7 +894,7 @@ function appendJournal(slug, entries, date = null) {
     const file = path.join(journalDir(slug), `${day}.jsonl`);
     const existing = readJournalFile(slug, `${day}.jsonl`);
     let n = existing.reduce((mx, e) => Math.max(mx, Number(String(e.id).split('.').pop()) || 0), 0);
-    // (one moment for the entries appended together: a grade and the message posted with it are paired by it, learn.js gradeFor, journal.js queueState)
+    // (one moment for the entries appended together: a grade and the message posted with it are paired by it, learn-message.js gradeFor, journal.js queueState)
     const now = new Date().toISOString();
     const out = entries.map(e => ({ id: `${day}.${++n}`, ts: e.ts || now, ...e, topic: slug }));
     // a write cut short left no newline: start on a fresh line, or this entry would be lost with it
