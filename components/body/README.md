@@ -159,6 +159,8 @@ deep parts of the brain" show it in one click.
   (views in steps, with a schematic change of an organ's size: `resolveAnim`, #261).
   `hide` in a view leaves organs out of it; the lists `show`, `hl` and `faint` keep them, so the tab can
   offer them back (#317).
+- `web/load.js`: the model from the server. The tab says how much has come, says so when nothing has for
+  15 s (a slow load that still delivers is never called stuck), and offers to ask again; it never retries by itself.
 - `web/find.js`: finding a part by its name (the tab's search box) and the part a glossary term or a
   wiki page's title is about ("Show on the body", `placeLink` in `web/index.js`), from the catalogue's
   names, the glossary and `anatomy.json` `terms`; no DOM. By hand only: what a system is also called
