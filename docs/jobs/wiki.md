@@ -26,7 +26,7 @@ that was shared, definitely everything that is expected to be retained but actua
 details that don't … basically anything that you explained in messages should find its place in
 wiki, possibly in a few places that relate to it" (#316), and "wiki page should stand on its own,
 be readable without moving to any different page, providing complete information on given
-subject" (#318; links to lessons are fine). They had opened the diabetes page: right, and thin
+subject" (#318; links to lessons are fine). They had opened a page that was right, and thin
 beside the lessons it cites. This guide had caused some of that, by asking for each thing to be
 told once and linked from the other places. So:
 
@@ -39,7 +39,7 @@ told once and linked from the other places. So:
   or a paragraph, even when another page tells it too. A link is for going deeper, never for
   finding out what this page meant.
 - **Told where it matters, more than once if it matters in several places**, each time from that
-  page's side: LDL receptors on the statin page, the cholesterol page and the liver page. What to
+  page's side: a receptor on the page of the drug that acts on it, of what it catches and of the organ. What to
   avoid is the same paragraph pasted, and two versions that disagree: correct one, `bin/learn grep`
   for the others.
 - **Easy to find your way in.** Completeness makes pages long, so the first lines give the whole

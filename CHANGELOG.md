@@ -6,8 +6,8 @@ history has the details.
 ## 28 December 2026 – 3 January 2027
 
 - **Wiki pages that stand on their own.** They are being filled in with everything the lessons explained,
-  details and side questions included, so a page reads whole without opening another. The Human body
-  pages came first; diabetes has a chapter of its own.
+  details and side questions included, so a page reads whole without opening another. The course you
+  are on comes first.
 - **The body in 3D: see one organ clearly.** "Only" next to its name shows it in full with everything
   around it see-through. The eye hides an organ that is in the way (the intestines in front of the
   liver); what you hid is named over the picture, one press from coming back.
