@@ -128,7 +128,7 @@ export async function test(name, fn) {
   if (page?.dead && pageOpts) {
     console.log(`  (the test browser had gone: ${page.dead}; a fresh one for the tests after)`);
     try { await page.close(); } catch {}
-    try { page = await launch(pageOpts); await page.dark(true); await page.nav(BASE + '/', 900); } catch (e) { console.log('  (and a fresh one did not start: ' + e.message + ')'); }
+    try { page = await launch(pageOpts); await asAtStart(); await page.nav(BASE + '/', 900); } catch (e) { console.log('  (and a fresh one did not start: ' + e.message + ')'); }
   }
   const t0 = Date.now();
   if (page) page.errors.length = 0;
@@ -156,20 +156,27 @@ export async function startLauncher() {
 }
 
 // The browser most tests drive: `page`, opened once (and replaced when it dies: a section reads the
-// name each time, never a copy of it). False when there is no Chrome here.
+// name each time, never a copy of it), as every section finds it. False when there is no Chrome here.
 let noChrome = false;   // (said once)
 export async function openPage() {
-  if (page) return true;
-  if (!chromePath()) { if (!noChrome) console.log('\n(Chrome not found: skipping UI tests. Set CHROME=…)'); noChrome = true; return false; }
-  pageOpts = { headed: opt.headed, outDir: OUT, hosts: ['learn.test'] };
-  page = await launch(pageOpts);   // (learn.test: another machine's view, over plain http)
+  if (!page) {
+    if (!chromePath()) { if (!noChrome) console.log('\n(Chrome not found: skipping UI tests. Set CHROME=…)'); noChrome = true; return false; }
+    pageOpts = { headed: opt.headed, outDir: OUT, hosts: ['learn.test'] };
+    page = await launch(pageOpts);   // (learn.test: another machine's view, over plain http)
+  }
+  if (!page.dead) await asAtStart();   // (one that died is replaced by the next test)
+  return true;
+}
+// (at the start of each section, whatever the one before left: the drafts' left the one box on, and six tests
+// after them failed in a full run while passing on their own, 2026-12-29)
+async function asAtStart() {
+  await page.size(1400, 900);
   await page.dark(true);
   // The tests written before one box and one conversation (the defaults since 2026-12-04) drive
   // the Answer / Ask pair and the thread tabs, which stay in the app as the Settings' way back:
   // they run with those switched on. The tests of the defaults turn them off and back (oneBoxUI).
   await page.nav(`${BASE}/api/status`, 200);
   await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'`);
-  return true;
 }
 
 // a message in the (otherwise empty) cells topic exercising the auto-linker, tips and the

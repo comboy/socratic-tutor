@@ -521,7 +521,9 @@ export default async function () {
   });
   await test('show: ids repeat across topics, so show takes --topic t or t/<id> and says when an id is in two topics', async () => {
     const ids = topic => fs.readdirSync(path.join(HOME, 'topics', topic, 'journal')).flatMap(f => fs.readFileSync(path.join(HOME, 'topics', topic, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l).id));
-    const demo = new Set(ids('demo')), both = ids('cells').find(id => demo.has(id));
+    const common = () => { const demo = new Set(ids('demo')); return ids('cells').find(id => demo.has(id)); };
+    if (!common()) for (const t of ['cells', 'demo']) post(t, 'An entry of today, so both topics have one.');   // (the first of a day is .1 in each)
+    const both = common();
     assert(both, 'no id in both topics to test with');
     const showErr = (...a) => spawnSync(process.execPath, [BIN, 'show', ...a], { env: ENV, encoding: 'utf8' });
     const a = showErr('--topic', 'cells', both), b = showErr(`cells/${both}`), c = showErr(both), d = showErr('--topic', 'demo', both);

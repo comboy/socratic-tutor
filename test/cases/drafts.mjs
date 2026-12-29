@@ -388,7 +388,8 @@ export default async function () {
       await page.eval(`document.querySelector('.send-btn').click()`);
       const e = await until(() => journal().find(e => e.text === 'a word on the second'), 'sent');
       assert(e.track === 'b', 'sent to ' + JSON.stringify(e));
-      assert(!await page.eval(`localStorage['learn:draftto:${ID}'] || localStorage['learn:wordsfor:${ID}'] || null`), 'the next words, or a file alone, would inherit its question');
+      // (the message is in the journal a moment before the page has heard so)
+      assert(await page.waitFor(`!(localStorage['learn:draftto:${ID}'] || localStorage['learn:wordsfor:${ID}'])`, { timeout: 4000 }).catch(() => false), 'the next words, or a file alone, would inherit its question');
     } finally { learn('track', 'demo', 'close'); await cleanSlate(page); await page.eval(`localStorage['learn:threadsView'] = '"tabs"'`); }
   });
   await test('drafts: an old draft in two tabs of one browser stays in its box; a text taken over and reworded at once is not offered again; a pick sent with an empty box forgets nothing', async () => {

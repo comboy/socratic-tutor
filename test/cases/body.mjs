@@ -243,7 +243,8 @@ export default async function () {
       await page.waitFor(`!!document.querySelector('.body-view[data-view="kidneys-back"]')`, { timeout: 6000 });
       const offered = await page.eval(`[...document.querySelectorAll('.body-view')].map(b => b.dataset.view)`);
       assert(offered[0] === 'kidneys-back' && offered.includes('heart-inside') && offered.includes('organs-side'), 'views offered: ' + offered);
-      assert(await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').getAttribute('href')`) === '#/body/notebook/body/kidneys-back', 'a view is a real link');
+      // (waited for: the list is drawn again when the file's change arrives)
+      await page.waitFor(`document.querySelector('.body-view[data-view="kidneys-back"]')?.getAttribute('href') === '#/body/notebook/body/kidneys-back'`, { timeout: 4000 });
       // one click: just that view; its address; its name over the picture; the list is its organs; the learner's own choice is not shown as on
       await page.eval(`document.querySelector('.body-view[data-view="kidneys-back"]').click()`); await sleep(500);
       const inView = await page.eval(`({ hash: location.hash, bar: document.querySelector('.body-viewbar:not([hidden])')?.innerText || '', rows: [...document.querySelectorAll('.body-organ')].map(b => b.dataset.organ), mode: document.querySelectorAll('.body-mode .on').length, on: document.querySelector('.body-view.on')?.dataset.view })`);
