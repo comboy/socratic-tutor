@@ -40,10 +40,12 @@ export function logTitle(id) {
 }
 
 // ---------- what a log says
-// lines: { time, role, text, kind, who }; helpers: role -> { i, role, label, name, main, first, last, at (seconds of its lines), ended }
+// lines: { time, role, text, kind, who }; helpers: role -> { i, role, label, name, main, first, last, n (its lines), at (10 seconds -> lines), ended }
 // t0, t: seconds of the first and last line on the clock of the machine that wrote it (they only grow: past
 // midnight a day is added); at: when the last line was written (ms); place: per view, { top, follow }
 function runOf(id) {
+  // (the logs looked at last, the ones on screen among them: an old one is read again when it is opened again)
+  if (!runs.has(id)) for (const k of [...runs.keys()].slice(0, -3)) if (![...views].some(v => v.run.id === k)) runs.delete(k);
   if (!runs.has(id)) runs.set(id, { id, main: idParts(id)?.[4] || '', size: 0, running: false, err: '', loading: false, loaded: false, place: {}, ...empty() });
   return runs.get(id);
 }
@@ -56,12 +58,12 @@ function helperOf(run, role) {
   // a short name that is whole, not cut: what kind of work, and a number from the second one on
   let label = role, name = '';
   if (!main) {
-    label = kind || role.split(' ').reduce((a, w) => (a && (a + ' ' + w).length > 18 ? a : a ? a + ' ' + w : w), '').slice(0, 18);
+    label = kind || (role.length <= 18 ? role : (role.slice(0, 19).match(/^.*(?= )/) || [role.slice(0, 18)])[0]).trimEnd();
     name = kind ? rest : role.slice(label.length).trim();
     const n = (run.kinds.get(label) || 0) + 1; run.kinds.set(label, n);
     if (n > 1) label += ' ' + n;
   }
-  x = { i: run.helpers.size, role, label, name, main, colour: main ? -1 : [...run.helpers.values()].filter(y => !y.main).length % HUES, first: run.t, last: run.t, at: [], ended: null };
+  x = { i: run.helpers.size, role, label, name, main, colour: main ? -1 : [...run.helpers.values()].filter(y => !y.main).length % HUES, first: run.t, last: run.t, n: 0, at: new Map(), ended: null };
   run.helpers.set(role, x);
   return x;
 }
@@ -84,7 +86,7 @@ function take(run, text) {
     p.kind = p.time ? kindOf(p) : 'plain';
     if (p.role) {
       const x = p.who = helperOf(run, p.role);
-      x.last = run.t; x.at.push(run.t);
+      x.last = run.t; x.n++; { const k = Math.floor(run.t / 10); x.at.set(k, (x.at.get(k) || 0) + 1); }
       if (x.ended != null && !x.main) x.ended = null;   // (started again under the same name)
       const m = (p.kind === 'end' || p.kind === 'bad') && p.text.match(/^agent [\w-]+: (.+)$/), done = m && run.helpers.get(m[1]);
       if (done) done.ended = run.t;
@@ -110,17 +112,25 @@ async function fetchMore(id) {
     // a line still being written (an agent's stderr comes in pieces): taken next time, whole
     const k = j.text.lastIndexOf('\n');
     if (j.running && k < j.text.length - 1) { const part = j.text.slice(k + 1); j.text = j.text.slice(0, k + 1); j.size -= new TextEncoder().encode(part).length; }
-    all = j.size < run.size || j.cut || !run.loaded || !!run.err;   // (shorter than it was: another file; start over)
-    if (j.size < run.size || j.cut) Object.assign(run, empty(), { cut: j.cut });
+    // (shorter than it was: another file, and what came is its end at most: read from its start)
+    if (j.size < run.size) { Object.assign(run, empty(), { size: 0, loaded: false, again: true }); return; }
+    all = j.cut || !run.loaded || !!run.err;
+    if (j.cut) Object.assign(run, empty(), { cut: j.cut });
     run.size = j.size; run.running = j.running; run.err = ''; run.at = Date.parse(j.at) || Date.now(); run.loaded = true;
     added = take(run, j.text);
   } catch (e) { run.err = e.message; all = true; }
-  finally { run.loading = false; }
+  finally {
+    run.loading = false;
+    if (run.again) { run.again = false; fetchMore(id); }
+  }
   for (const v of onScreen()) if (v.run === run) { if (all) v.drawAll(); else v.add(added); }
-  if (run.again) { run.again = false; fetchMore(id); }
 }
-// (a view just made is not on the page yet: the dock and the router put it there after building it)
-function onScreen() { for (const v of views) if (v.box.isConnected) v.shown = true; else if (v.shown) views.delete(v); return [...views]; }
+// (a view just made is not on the page yet: the dock and the router put it there after building it, at
+// once; one that is still nowhere two seconds later was replaced before anyone looked)
+function onScreen() {
+  for (const v of views) if (v.box.isConnected) v.shown = true; else if (v.shown || Date.now() - v.made > 2000) { views.delete(v); v.gone(); }
+  return [...views];
+}
 
 // a log changed (server `joblog` event), or the jobs did (the run may have ended; going: the log of the one that runs now)
 export function onLogChange(m, going) {
@@ -141,11 +151,11 @@ function lineNode(p, page) {
 function makeView(run, where, status, els = {}) {
   const page = where === 'page';
   const place = run.place[where] ||= restored(run.id, where) || { top: 0, follow: true };
-  const box = h('div', { class: 'joblog', id: page ? 'logPage' : 'jobLog', tabindex: '0', role: 'log', 'aria-live': 'off', 'aria-label': t('Progress log') });
+  const box = h('div', { class: 'joblog', id: page ? 'logPage' : 'jobLog', 'data-id': run.id, tabindex: '0', role: 'log', 'aria-live': 'off', 'aria-label': t('Progress log') });
   const now = h('div', { class: 'jl-line jl-now' }, h('span', { class: 'jl-time' }), h('span', { class: 'jl-role' }), h('span', { class: 'jl-text' }, h('i', { class: 'jl-cursor' }), h('span', { class: 'jl-wait' })));
   const down = h('button', { class: 'btn btn-small jl-down', type: 'button', hidden: true, onclick: () => { place.follow = true; missed = 0; settle(); } });
-  let missed = 0, only = null, lanesAt = 0;
-  const v = { run, box, wrap: h('div', { class: 'jl-wrap' }, box, down), shown: false, drawAll, add, tick, place };
+  let missed = 0, role = null, only = null, lanesAt = 0;   // (role, only: the helper whose lines alone are shown, and its number)
+  const v = { run, box, wrap: h('div', { class: 'jl-wrap' }, box, down), shown: false, made: Date.now(), gone: () => size.disconnect(), drawAll, add, tick, place };
   const settle = () => {
     const put = () => { box.scrollTop = place.follow ? box.scrollHeight : place.top; mark(); };
     if (box.isConnected) put(); else requestAnimationFrame(put);
@@ -157,11 +167,13 @@ function makeView(run, where, status, els = {}) {
     mark();
   }, { passive: true });
   // (the window or a panel changed the width: other line breaks, the same end)
-  new ResizeObserver(() => { if (place.follow && box.isConnected) box.scrollTop = box.scrollHeight; }).observe(box);
+  const size = new ResizeObserver(() => { if (place.follow && box.isConnected) box.scrollTop = box.scrollHeight; }); size.observe(box);
   const hidden = p => only != null && p.who?.i !== only;
   const node = p => { const n = lineNode(p, page); n.hidden = hidden(p); return n; };
 
   function drawAll() {
+    // (the helpers may be counted anew, a log cut or started over: the lanes too, and the one picked by its name)
+    els.lanes?.replaceChildren(); only = run.helpers.get(role)?.i ?? null;
     box.replaceChildren(...(run.cut ? [h('div', { class: 'jl-cut', text: t('(the start of a long log is left out)') })] : []), ...run.lines.map(node), now);
     if (!run.lines.length && (run.err || run.loaded)) box.prepend(h('div', { class: 'jl-cut', text: run.err ? ts(run.err) : t('Nothing in this log yet.') }));
     around(true); settle();
@@ -196,31 +208,32 @@ function makeView(run, where, status, els = {}) {
   const missedLanes = () => laneLines !== run.lines.length;
   function drawLanes() {
     laneLines = run.lines.length; laneOn = run.running;
+    els.lanes.classList.toggle('picked', only != null);
     const xs = helpers(run), span = Math.max(60, upTo(run) - run.t0);
     const at = s => Math.max(0, Math.min(BINS - 1, Math.floor((s - run.t0) / span * BINS)));
     xs.forEach((x, k) => {
       let el = els.lanes.children[k];
       if (!el) {
-        el = h('button', { type: 'button', class: `jl-lane ${x.main ? 'jl-main' : 'jh-' + x.colour}`, 'aria-pressed': 'false', title: t('Show only its lines; again: all'), onclick: () => pick(x.i) },
+        el = h('button', { type: 'button', class: `jl-lane ${x.main ? 'jl-main' : 'jh-' + x.colour}`, 'aria-pressed': String(x.i === only), title: t('Show only its lines; again: all'), onclick: () => pick(x) },
           h('i', { class: 'jl-dot' }), h('span', { class: 'jl-who' }, h('b', { text: x.label }), x.name ? ' ' + x.name : ''),
           h('span', { class: 'jl-when', 'aria-hidden': 'true', html: `<svg viewBox="0 0 ${BINS} 10" preserveAspectRatio="none"><path class="jl-base"/><path class="jl-marks"/></svg>` }),
           h('span', { class: 'jl-n' }));
         els.lanes.append(el);
       }
       const on = works(run, x), n = Array(BINS).fill(0), to = at(on ? upTo(run) : x.ended ?? x.last);
-      for (const s of x.at) n[at(s)]++;
+      for (const [s, c] of x.at) n[at(s * 10)] += c;
       const most = Math.max(...n);
       el.classList.toggle('on', on);
       el.querySelector('.jl-base').setAttribute('d', `M${at(x.first)} 9H${to + 1}V10H${at(x.first)}z`);
       // (a lone step is still seen; the busiest stretch fills the lane)
       el.querySelector('.jl-marks').setAttribute('d', n.map((c, b) => { if (!c) return ''; const y = +(3 + 7 * c / most).toFixed(1); return `M${b} 10v-${y}h1v${y}z`; }).join(''));
       const num = el.querySelector('.jl-n');
-      num.textContent = x.at.length.toLocaleString(LOCALE);
-      num.title = (on ? t('working') : t('done|helper')) + ', ' + tn(x.at.length, '{n} step', '{n} steps');
+      num.textContent = x.n.toLocaleString(LOCALE);
+      num.title = (on ? t('working') : t('done|helper')) + ', ' + tn(x.n, '{n} step', '{n} steps');
     });
   }
-  function pick(i) {
-    only = only === i ? null : i;
+  function pick(x) {
+    only = only === x.i ? null : x.i; role = only == null ? null : x.role;
     helpers(run).forEach((x, k) => els.lanes.children[k]?.setAttribute('aria-pressed', String(only === x.i)));
     els.lanes.classList.toggle('picked', only != null);
     for (const n of box.children) if (n.dataset.h != null) n.hidden = only != null && n.dataset.h !== String(only);
@@ -265,7 +278,7 @@ export async function render(center, _app, args) {
     try { const st = await getJSON('/api/jobs'); id = st.current?.log?.split(/[\\/]/).pop().replace(/\.log$/, '') || st.reports.find(r => r.log)?.log; } catch {}
     if (mine !== drawn || app.view !== 'log') return;
     if (!id) { center.replaceChildren(h('div', { class: 'view joblog-view' }, h('div', { class: 'jl-cut', text: t('No background run has left a log yet.') }))); return; }
-    history.replaceState(null, '', hrefTo('log', id));
+    history.replaceState(history.state, '', hrefTo('log', id)); app.args = [id];
   }
   const run = runOf(id), status = h('span', { class: 'jl-status' }), lanes = h('div', { class: 'jl-lanes' }), time = h('b', { class: 'jl-clock' }), sum = h('span', { class: 'jl-sum' });
   const report = h('button', { class: 'btn btn-small', id: 'logReport', hidden: true, onclick: () => openDock('report', id + '.md') }, icon('page'), t('Report'));
@@ -282,4 +295,5 @@ export async function render(center, _app, args) {
       h('button', { class: 'btn btn-small', id: 'logBeside', title: t('Keep it in the side panel and go back to the lesson'), onclick: () => { go('learn'); openDock('joblog', id); } }, icon('right'), t('Beside the lesson'))),
     lanes, v.wrap));
 }
-export const update = args => render(document.querySelector('#center'), app, args);
+// (the same address again: what is shown, with the helper picked and the place, stays)
+export const update = args => { if (!args[0] || document.querySelector('#logPage')?.dataset.id !== args[0]) render(document.querySelector('#center'), app, args); };
