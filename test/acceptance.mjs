@@ -10492,6 +10492,98 @@ s.on('upgrade', (q, sock) => { if (process.env.HANGS === '0') process.exit(1); }
     }
   });
 
+  // the Learn page's own buttons and links that no other test presses (web/js/learn.js and learn-*.js)
+  const pageTopic = async (slug, entries) => {
+    const T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/demo'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+    const put = es => api('/api/append', { topic: slug, entries: es });
+    return { put, ids: (await put(entries)).map(e => e.id),
+      J: () => fs.readdirSync(path.join(T, 'journal')).sort().flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))),
+      load: (at = 'learn') => page.nav(`${BASE}/?load=${Date.now()}#/${slug}/${at}`, 1200),
+      async drop() { await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; localStorage.removeItem('learn:topic'); localStorage.removeItem('learn:qcollapsed'); localStorage['learn:dockTab'] = '"glossary"'; localStorage['learn:composerMode'] = '"answer"'; for (const k of Object.keys(localStorage)) if (/^learn:\w+:/.test(k) && k.includes('${slug}')) localStorage.removeItem(k)`).catch(() => {});
+        await page.nav(`${BASE}/?back=${Date.now()}#/demo/learn`, 900); fs.rmSync(T, { recursive: true, force: true }); } };
+  };
+  await test('a message\'s own buttons: pin it, open it, ask about it (and take that back), its skill, a foundation, what a question was about, a level change, the versions between the first and the last; the conversation\'s: a page later, the latest, all sessions', async () => {
+    const at = min => new Date(Date.now() - 6 * 3600e3 + min * 60e3).toISOString();
+    const t = await pageTopic('pagebuttons', [
+      { role: 'tutor', kind: 'message', text: 'Wording ONE of the first message.', skills: ['3.2', 'linalg'], ts: at(0) },
+      ...Array.from({ length: 150 }, (_, i) => ({ role: 'tutor', kind: 'message', text: `Line ${i + 1} of the lesson.`, ts: at(i + 1) })),
+      { role: 'tutor', kind: 'level', skill: '3.2', from: 1, to: 2, reason: 'for the test', ts: at(160) }]);
+    const first = t.ids[0], M = id => `[id="m-${id}"]`, press = sel => page.eval(`document.querySelector(${JSON.stringify(sel)}).click()`);
+    const body = () => page.eval(`document.querySelector('${M(first)} .msg-body').innerText`);
+    try {
+      for (const n of ['TWO', 'THREE']) await t.put([{ role: 'tutor', kind: 'correction', target: first, newText: `Wording ${n} of the first message.`, note: 'for the test' }]);
+      const [ask] = await t.put([{ role: 'user', kind: 'ask', text: '> Wording THREE of the first message.\n\nWhy three?', quote: first }]);
+      await t.load();
+      // the end of the conversation: the level change, what the question was about
+      await press('#thread .sysline .linkish');
+      await page.waitFor(`document.body.classList.contains('dock-open') && /3\\.2/.test(document.querySelector('#dock').innerText)`, { timeout: 4000 });
+      await press(`${M(ask.id)} .quote-ref`);
+      await page.waitFor(`document.querySelector('#dock .msg[data-id="${first}"]')`, { timeout: 4000 });
+      // a page further down, and the end, from a window around an old message
+      await t.load('learn/m/' + first);
+      const last = () => page.eval(`[...document.querySelectorAll('#thread > .msg')].at(-1).dataset.id`);
+      const was = await last(), n = await page.eval(`document.querySelectorAll('#thread > .msg').length`);
+      assert(was !== ask.id, 'an old message did not open in a window of its own');
+      await press('#thread > .later button');
+      assert(await page.eval(`document.querySelectorAll('#thread > .msg').length`) === n + 60 && await last() !== was, 'not a page further');
+      // its buttons
+      assert(/THREE/.test(await body()), 'the last wording: ' + await body());
+      await press(`${M(first)} .prev-version`); assert(/TWO/.test(await body()), 'the version before: ' + await body());
+      const by = text => page.eval(`[...document.querySelectorAll('${M(first)} .corrected-line button')].find(b => b.textContent === '${text}').click()`);
+      await by('Older'); assert(/ONE/.test(await body()), 'an older one: ' + await body());
+      await by('Newer'); assert(/TWO/.test(await body()), 'a newer one: ' + await body());
+      await press(`${M(first)} .cur-version`);
+      await press(`${M(first)} .head-actions .icon-btn`);
+      await page.waitFor(`(() => { const b = [...document.querySelectorAll('#dock .dock-head .seg button')].find(b => /· 1$/.test(b.textContent)); b?.click(); return !!b; })()`, { timeout: 4000 });
+      await page.waitFor(`document.querySelector('#dock .pin-card .msg[data-id="${first}"]')`, { timeout: 4000 });
+      await press(`${M(first)} .head-actions .icon-btn`);
+      await page.waitFor(`!document.querySelector('#dock .pin-card')`, { timeout: 4000 });
+      await press(`${M(first)} .chip-skill:not(.chip-found)`);
+      await page.waitFor(`!document.querySelector('#dock .msg[data-id="${first}"]') && /3\\.2/.test(document.querySelector('#dock').innerText)`, { timeout: 4000 });
+      await press(`${M(first)} .msg-id`);
+      await page.waitFor(`document.querySelector('#dock .msg[data-id="${first}"]')`, { timeout: 4000 });
+      await press(`${M(first)} .head-actions .writes`);
+      await page.waitFor(`/Wording THREE/.test(document.querySelector('#composer .quote-chip')?.innerText || '') && document.activeElement?.id === 'askBox'`, { timeout: 4000 });
+      await press('#composer .quote-chip .icon-btn[title="Remove quote"]');
+      assert(await page.eval(`!document.querySelector('#composer .quote-chip')`), 'the quote stays');
+      await press('#thread > .later button:last-child');
+      assert(await last() === ask.id && await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return !document.querySelector('#thread > .later') && s.scrollHeight - s.scrollTop - s.clientHeight < 4; })()`), 'not at the latest');
+      await press('#thread > .earlier a');
+      await page.waitFor(`location.hash === '#/pagebuttons/notebook/sessions'`, { timeout: 4000 });
+      await t.load('learn/m/' + first);
+      await press(`${M(first)} .chip-found`);
+      await page.waitFor(`location.hash === '#/pagebuttons/tree/linalg'`, { timeout: 4000 });
+    } finally { await t.drop(); }
+  });
+  await test('the box\'s own buttons: "Go to question" brings its message back, a button under the box and the recap after a gap send their message with nothing typed lost; a side question begun in the Ask box comes into the one box as "?" lines', async () => {
+    const at = min => new Date(Date.now() - 48 * 3600e3 + min * 60e3).toISOString();
+    const t = await pageTopic('boxbuttons', [{ role: 'tutor', kind: 'message', question: true, text: 'Before you go on.\n\n:::question\nWhat does the box ask?\n:::', ts: at(0) },
+      ...Array.from({ length: 40 }, (_, i) => ({ role: 'tutor', kind: 'message', text: `Line ${i + 1}, after the question.`, ts: at(i + 1) }))]);
+    const q = t.ids[0], box = () => page.eval(`document.querySelector('#composer textarea').value`);
+    const sent = async (re, press) => { const n = t.J().length; await page.eval(press); return until(() => t.J().slice(n).find(e => e.role === 'user' && e.kind === 'action' && re.test(e.text)), 'sent: ' + re); };
+    try {
+      await t.load();
+      await page.click('#answerBox'); await page.type('half an answer');
+      // the question's copy hidden: the button in its place leads to it
+      await page.click('#composer .hideq');
+      await page.eval(`document.querySelector('#composer .goq').click()`);
+      await page.waitFor(`(() => { const r = document.querySelector('[id="m-${q}"] .callout-question').getBoundingClientRect(), s = document.querySelector('#threadScroll').getBoundingClientRect(); return r.top >= s.top - 1 && r.bottom <= s.bottom + 1; })()`, { timeout: 4000 });
+      const wb = await sent(/^welcome back \(2 days away\): recap/, `document.querySelector('.welcome-back .asks-tutor').click()`);
+      assert(wb.replyTo === q, 'the recap: ' + JSON.stringify(wb));
+      await page.waitFor(`!document.querySelector('.welcome-back')`, { timeout: 4000 });
+      const ex = await sent(/^example$/, `document.querySelector('#composer .quick-ask button:nth-of-type(2)').click()`);
+      assert(ex.replyTo === q && await box() === 'half an answer', 'the example: ' + JSON.stringify([ex, await box()]));
+      // two boxes to one: what was begun as a side question
+      await page.eval(`localStorage['learn:draft:ask:boxbuttons'] = JSON.stringify('why this?\\n> shorter\\nand that?')`);
+      await page.eval(`localStorage['learn:oneBox'] = 'true'`);
+      await t.load();
+      assert(await box() === 'half an answer\n? why this?\n> shorter\n? and that?', 'the one box: ' + JSON.stringify(await box()));
+    } finally { await t.drop(); }
+  });
+
   section('Language');
   // The learner's language (config.json "language"; docs/formats.md): asked on the new-topic page
   // while there is no topic, the page in it at once, kept after the first topic (the topics, notes
