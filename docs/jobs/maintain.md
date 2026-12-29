@@ -1,6 +1,6 @@
 # Maintenance
 
-One session while the learner is away: asks what in the whole system cost the learner or the
+One session beside the learner's own, mostly while they are away: asks what in the whole system cost the learner or the
 agents time or quality since the last run, looks at everything that is waiting, does the small
 things itself and hands larger work to subagents, reviews and merges what they did, and writes one
 report.
@@ -137,6 +137,37 @@ is what lets you judge the whole; reading everything yourself spends it.
   that it is stuck, and out of curiosity (2026-12-03). So name agents by their work ("builder:
   feedback #142") and give commands a plain description; for a milestone, `bin/learn away log
   "merged the builder's branch, running the full suite"` (optional; `--as <role>` in a subagent).
+
+## They may be here
+
+The first lines of your prompt say which run this is. "The learner said they're away": land things
+as they are ready. "The tutor started it": they may be in the middle of an answer, and you decide the
+timing (#308: they turned down a timer, and asked for "intelligence commanding it all" with a tool
+that shows when they are active). `bin/learn activity` has their last days, the pauses, and whether
+they are here now; most of a run disturbs nobody, so start on that and keep the rest for a pause.
+What was found by reading what each thing does (2026-12-29):
+
+- Harmless at any time: reading, worktrees, reports, `bin/learn` commands on the data (they lock, and
+  the page takes updates in place), `docs/` (the next session reads them), tests beside a lesson if few: a
+  full run is four browsers on the machine the tutor and the page use, so `--parallel 2` then.
+- `web/` landing in this checkout: an open page reloads by itself after 90 seconds without a key, click or
+  scroll, unless a half-written text has the focus; before that it offers a button. It comes back to
+  the same place, but a reader does see it blink. One merge is one blink; ten commits are ten.
+- `app/` landing here: the server waits for the end of the run to restart into it, a second or two in
+  which sends are retried. So between the two, new pages talk to the old server: land `web/` and
+  `app/` together, and late.
+- Files the tutor is writing too: its topic's `progress.md`, `topic.json`, the pages and term pages of
+  the skill the lesson is on. The last writer wins, silently. Leave `progress.md` to it, use the
+  commands for notes, levels and terms, take the chapters the lesson isn't on, and read a page again
+  right before you change it.
+- The quota: many helpers at once can use up the limit the tutor lives on, and then the lesson stops.
+  Two or three at a time while they are here.
+
+So: prepare in worktrees, review and test there, then land in one go when `bin/learn activity --quiet
+20` succeeds (nothing from them for 20 minutes; silences inside a sitting are nearly always shorter:
+`activity` prints theirs). `timeout 540 sh -c 'until bin/learn activity --quiet 20; do sleep 60; done'`
+waits for one; repeat it while there is other work to do. If no pause comes, land it anyway at the
+end, in one merge: they accept a small inconvenience, and work left on a branch is worse.
 
 ## What stays, and why
 

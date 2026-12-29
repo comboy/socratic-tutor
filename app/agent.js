@@ -274,8 +274,8 @@ function generic(spec) {
 // a line of stdout that isn't JSON (a wrapper's) is kept as a line of its own.
 function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
   let rest = '', result = null, lastText = '', plain = '';
-  const agents = new Map(), ended = new Set(), bg = new Set();   // Agent tool_use id -> description; agents whose end was logged; started in the background
-  const clip = (s, n = 160) => { s = String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  const agents = new Map(), ended = new Set(), bg = new Set(), shells = new Map();   // Agent tool_use id -> description; agents whose end was logged; started in the background; Bash tool_use id -> { role, what }
+  const clip = (s, n = 300) => { s = String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
   const file = p => { if (!p) return ''; const r = path.relative(cwd, String(p)); return r && !r.startsWith('..') && !path.isAbsolute(r) ? r : String(p).replace(os.homedir(), '~'); };
   const roleOf = parent => (parent ? agents.get(parent) || 'agent' : role);
   const host = u => { try { return new URL(u).host; } catch { return ''; } };
@@ -308,9 +308,14 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
     const out = [], who = roleOf(d.parent_tool_use_id);
     if (d.type === 'system') {
       if (d.subtype === 'init' && !d.parent_tool_use_id) out.push({ role, text: `started${d.model ? ` (model ${d.model})` : ''}` });
-      else if (d.subtype === 'task_started' && d.tool_use_id && !agents.has(d.tool_use_id)) {
-        agents.set(d.tool_use_id, clip(d.description || 'agent', 50)); if (d.is_backgrounded) bg.add(d.tool_use_id);
+      // (a shell command that runs on is a task too, and its description can be the command itself, which
+      // must not reach the log: only an agent's is taken, and a command's end by the words it was given)
+      else if (d.subtype === 'task_started' && d.tool_use_id && !agents.has(d.tool_use_id) && !shells.has(d.tool_use_id) && /agent/.test(d.task_type || '')) {
+        agents.set(d.tool_use_id, clip(d.description || 'agent', 90)); if (d.is_backgrounded) bg.add(d.tool_use_id);
         out.push({ role: who, text: `agent started${d.is_backgrounded ? ' in the background' : ''}: ${agents.get(d.tool_use_id)}` });
+      } else if (d.subtype === 'task_notification' && shells.has(d.tool_use_id)) {
+        const s = shells.get(d.tool_use_id); shells.delete(d.tool_use_id);
+        if (s.bg) out.push({ role: s.role, text: `background command ${/^(completed|done)$/.test(d.status || 'done') ? 'done' : d.status}: ${s.what}` });
       } else if (d.subtype === 'task_notification') out.push(...agentEnd(d.tool_use_id, d.status || 'done'));
       else if (/retry/i.test(d.subtype || '')) out.push({ role: who, text: `the API did not answer, retrying${d.attempt ? ` (attempt ${d.attempt})` : ''}` });
     } else if (d.type === 'rate_limit_event') {
@@ -320,8 +325,8 @@ function streamReader({ role = 'job', cwd = process.cwd() } = {}) {
       for (const b of d.message?.content || []) {
         if (b.type === 'text') { const t = clip(String(b.text || '').split('\n').find(l => l.trim()) || ''); if (t) out.push({ role: who, text: t }); if (!d.parent_tool_use_id && b.text?.trim()) lastText = b.text.trim(); }
         else if (b.type === 'tool_use' && (b.name === 'Agent' || b.name === 'Task')) {
-          if (!agents.has(b.id)) { agents.set(b.id, clip(b.input?.description || b.input?.subagent_type || 'agent', 50)); if (b.input?.run_in_background) bg.add(b.id); out.push({ role: who, text: `agent started${b.input?.run_in_background ? ' in the background' : ''}: ${agents.get(b.id)}` }); }
-        } else if (b.type === 'tool_use') { const t = tool(b); if (t) out.push({ role: who, text: t }); }
+          if (!agents.has(b.id)) { agents.set(b.id, clip(b.input?.description || b.input?.subagent_type || 'agent', 90)); if (b.input?.run_in_background) bg.add(b.id); out.push({ role: who, text: `agent started${b.input?.run_in_background ? ' in the background' : ''}: ${agents.get(b.id)}` }); }
+        } else if (b.type === 'tool_use') { if (b.name === 'Bash') shells.set(b.id, { role: who, what: tool(b), bg: !!b.input?.run_in_background }); const t = tool(b); if (t) out.push({ role: who, text: t }); }
       }
     } else if (d.type === 'user') {
       for (const b of Array.isArray(d.message?.content) ? d.message.content : []) if (b.type === 'tool_result' && agents.has(b.tool_use_id) && !bg.has(b.tool_use_id)) out.push(...agentEnd(b.tool_use_id, b.is_error ? 'failed' : 'done'));

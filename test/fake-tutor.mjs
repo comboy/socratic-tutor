@@ -54,6 +54,10 @@ if (process.argv[2] === '-p') {
     said([{ type: 'tool_use', id: 'tu2', name: 'Agent', input: { description: 'builder: feedback items', subagent_type: 'general-purpose', prompt: 'do the work' } }]);
     ev({ type: 'system', subtype: 'task_started', tool_use_id: 'tu2', description: 'builder: feedback items', is_backgrounded: false });
     said([{ type: 'tool_use', id: 'tu3', name: 'Edit', input: { file_path: path.join(process.cwd(), 'app', 'jobs.js'), old_string: 'SECRET-TOKEN-123', new_string: 'x' } }], 'tu2');
+    // a helper's shell command that runs on: a task whose description is the command itself
+    said([{ type: 'tool_use', id: 'tu4', name: 'Bash', input: { command: 'serve --key SECRET-TOKEN-123', run_in_background: true } }], 'tu2');
+    ev({ type: 'system', subtype: 'task_started', tool_use_id: 'tu4', task_type: 'local_bash', description: 'serve --key SECRET-TOKEN-123' });
+    ev({ type: 'system', subtype: 'task_notification', tool_use_id: 'tu4', status: 'completed' });
     try { execFileSync(process.execPath, [path.resolve(path.dirname(new URL(import.meta.url).pathname), '../bin/learn'), 'away', 'log', 'Merged the fake branch'], { env: process.env }); } catch {}
     setTimeout(() => {
       ev({ type: 'user', parent_tool_use_id: null, message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'tu2', content: [{ type: 'text', text: 'done' }] }] } });

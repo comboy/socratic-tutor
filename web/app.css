@@ -1387,7 +1387,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .away-wait { display: flex; gap: 8px; align-items: baseline; padding: 2px 0; }
 .away-count { min-width: 22px; text-align: right; font-weight: 700; font-variant-numeric: tabular-nums; color: var(--accent); }
 .away-run { display: flex; gap: 10px; align-items: center; padding: 8px 10px; border: 1px solid var(--accent-line); background: var(--accent-soft); border-radius: 6px; margin: 4px 0 8px; }
-/* the switch "Start by itself…": the whole row is the target */
+/* the switch "Let the tutor start it…": the whole row is the target */
 .away-auto-row { margin-top: 10px; }
 .away-auto { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 4px 0; border: 0; background: none; color: var(--fg); font: inherit; text-align: left; cursor: pointer; }
 .away-auto-k { flex: none; position: relative; width: 30px; height: 17px; border: 1px solid var(--btn-line); border-radius: 9px; background: var(--well); }
@@ -1405,7 +1405,7 @@ svg text { -webkit-user-select: none; user-select: none; }
 .away-rep-row { display: flex; border-bottom: 1px solid var(--line-soft); }
 .away-rep-row:last-child { border-bottom: 0; }
 .away-rep-row .away-rep { flex: 1; min-width: 0; border-bottom: 0; }
-.away-rep-log { flex: none; border: 0; border-left: 1px solid var(--line-soft); background: var(--card); color: var(--muted); font: inherit; font-size: 12px; padding: 0 10px; cursor: pointer; }
+.away-rep-log { flex: none; display: flex; align-items: center; border: 0; border-left: 1px solid var(--line-soft); background: var(--card); color: var(--muted); font: inherit; font-size: 12px; padding: 0 10px; cursor: pointer; }
 .away-rep-log:hover { background: var(--hover); color: var(--fg); }
 /* the running job's newest progress line, live, with its age */
 .away-live { border: 1px solid var(--line); border-radius: 6px; background: var(--well); padding: 6px 8px 5px; margin: -2px 0 8px; }
@@ -1416,21 +1416,72 @@ svg text { -webkit-user-select: none; user-select: none; }
 .away-live-f { display: flex; align-items: center; gap: 8px; margin-top: 4px; }
 .away-age { font-variant-numeric: tabular-nums; }
 .report { padding: 0; }
-/* a run's progress log in the dock (joblog.js): newest at the bottom, follows while scrolled there */
-.jl-head { display: flex; align-items: baseline; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
+/* A run's progress log (joblog.js), in the dock and on a page of its own: newest at the bottom, follows while
+   scrolled there. Each helper has a colour (--jc: its hue, mixed with the text's colour so it reads on both
+   themes); the run's own lines have the accent. */
+.jl-main { --jc: var(--accent); }
+.jh-0 { --jh: 150; } .jh-1 { --jh: 55; } .jh-2 { --jh: 325; } .jh-3 { --jh: 195; } .jh-4 { --jh: 28; } .jh-5 { --jh: 295; }
+.jh-6 { --jh: 105; } .jh-7 { --jh: 350; } .jh-8 { --jh: 172; } .jh-9 { --jh: 78; } .jh-10 { --jh: 310; } .jh-11 { --jh: 130; }
+[class*="jh-"] { --jc: color-mix(in oklab, oklch(.66 .17 var(--jh)) 74%, var(--fg)); }
+.jl-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--line); font-size: 13px; }
 .jl-status { margin-left: auto; font-size: 12px; color: var(--muted); }
 .jl-status.on { color: var(--accent); }
-.joblog { height: calc(100vh - 46px - 40px - 46px - 36px); overflow: auto; background: var(--card); padding: 6px 0; font: 12px/1.5 var(--mono); }
-.jl-line { display: flex; gap: 6px; padding: 1px 12px; align-items: baseline; }
+.jl-wrap { position: relative; }
+.joblog { height: calc(100vh - 46px - 40px - 46px - 45px); overflow: auto; background: var(--card); padding: 6px 0; font: 12px/1.5 var(--mono); outline-offset: -2px; }
+.jl-line { padding: 1px 12px 1px 9px; border-left: 3px solid var(--jc, transparent); overflow-wrap: anywhere; }
 .jl-line:hover { background: var(--hover); }
-.jl-time { flex: none; color: var(--faint); font-variant-numeric: tabular-nums; }
-.jl-role { flex: none; max-width: 38%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-.jl-role::before { content: '['; color: var(--faint); } .jl-role::after { content: ']'; color: var(--faint); }
-.jl-main .jl-role { color: var(--accent); }
+.jl-time { color: var(--faint); font-variant-numeric: tabular-nums; margin-right: 6px; }
+.jl-role { color: var(--jc, var(--muted)); margin-right: 8px; }
+.jl-text { white-space: pre-wrap; color: var(--fg); }
+.jl-look .jl-text, .jl-plain .jl-text { color: var(--muted); }
 .jl-runner .jl-role, .jl-runner .jl-text { color: var(--faint); }
-.jl-text { flex: 1; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; color: var(--fg); }
-.jl-plain .jl-text { color: var(--muted); }
-.jl-cut { padding: 4px 12px; color: var(--muted); font-style: italic; font-family: var(--sans, inherit); }
+/* an agent starting and ending, the way emerge says it */
+.jl-start .jl-text, .jl-end .jl-text { font-weight: 650; }
+.jl-start .jl-text::before, .jl-end .jl-text::before { content: '>>> '; color: var(--good); }
+.jl-end .jl-text::before { content: ' *  '; }
+.jl-bad .jl-text { color: var(--bad); } .jl-bad .jl-text::before { content: '!!! '; }
+.jl-cut { padding: 4px 12px; color: var(--muted); font-style: italic; font-family: var(--sans); }
+.jl-now:hover { background: none; }
+.jl-now .jl-text { color: var(--muted); }
+.jl-cursor { display: inline-block; width: .6em; height: 1.15em; vertical-align: text-bottom; margin-right: 8px; background: var(--accent); animation: jl-blink 1.1s steps(1) infinite; }
+@keyframes jl-blink { 50% { opacity: 0; } }
+.jl-new { animation: jl-in .28s ease-out backwards; }
+@keyframes jl-in { from { opacity: 0; } }
+.jl-down { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); box-shadow: var(--shadow-pop); }
+/* the page */
+.joblog-view .jl-status { margin-left: 0; }
+.jl-clock { font: 600 15px/1 var(--mono); font-variant-numeric: tabular-nums; color: var(--fg-strong); }
+.jl-sum { color: var(--muted); font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.jl-lanes { flex: none; max-height: 36%; overflow: auto; padding: 5px 0; background: var(--well); border-bottom: 1px solid var(--line); }
+.jl-lanes:empty { display: none; }
+.jl-lane { display: grid; grid-template-columns: 9px minmax(0, 5fr) minmax(0, 7fr) 5ch; align-items: center; gap: 10px; width: 100%; padding: 2px 14px; border: 0; background: none; color: var(--muted); font: 12px/1.4 var(--mono); text-align: left; cursor: pointer; }
+.jl-lane:hover { background: var(--hover); }
+.jl-lane[aria-pressed="true"] { background: var(--sel); }
+.picked .jl-lane[aria-pressed="false"] { opacity: .55; }
+.jl-who { overflow-wrap: anywhere; } .jl-who b { color: var(--jc); font-weight: 650; }
+.jl-lane.on .jl-who { color: var(--fg); }
+.jl-dot { width: 9px; height: 9px; border-radius: 50%; border: 1.5px solid var(--jc); opacity: .6; }
+.jl-lane.on .jl-dot { background: var(--jc); opacity: 1; animation: away-pulse 1.6s ease-in-out infinite; }
+.jl-lane svg { display: block; width: 100%; height: 14px; }
+.jl-marks { fill: var(--jc); } .jl-base { fill: var(--jc); opacity: .4; }
+.jl-n { text-align: right; font-variant-numeric: tabular-nums; }
+.joblog-view { container-type: inline-size; }
+.joblog-view .jl-wrap { flex: 1; min-height: 0; }
+html.phone #logBeside { display: none; }
+.joblog-view .joblog { height: 100%; box-sizing: border-box; padding: 8px 0 14px; font-size: 12.5px; }
+/* narrow (a phone): a lane's marks under its name */
+@container (max-width: 520px) {
+  .jl-lane { grid-template-columns: 9px minmax(0, 1fr) auto; row-gap: 1px; }
+  .jl-when { grid-area: 2 / 2 / 3 / 4; } .jl-n { grid-area: 1 / 3; }
+  .jl-lane svg { height: 9px; }
+}
+/* wide enough: time, name and text in columns, a wrapped line under its own text */
+@container (min-width: 640px) {
+  .joblog-view .jl-line { display: grid; grid-template-columns: 8ch 19ch minmax(0, 1fr); column-gap: 14px; padding: 1px 16px 1px 13px; }
+  .joblog-view .jl-line > span { margin-right: 0; }
+  .joblog-view .jl-text { grid-column: 3; }
+}
+@media (prefers-reduced-motion: reduce) { .jl-cursor, .jl-new, .jl-lane.on .jl-dot { animation: none; } }
 
 /* ---------------------------------------------------------------- new topic page */
 .nt-wrap { max-width: 760px; margin: 24px auto; display: flex; flex-direction: column; gap: 14px; padding: 0 16px; }

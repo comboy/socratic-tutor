@@ -31,7 +31,7 @@ let cmd = 'start';   // `bin/learn`, `bin/learn <topic>`, `bin/learn -c` all sta
 const commands = {};
 for (const [file, names] of Object.entries({
   help:       'help',
-  run:        'serve demo test away pill doctor second-opinion update share readonly start status allow',
+  run:        'serve demo test away activity pill doctor second-opinion update share readonly start status allow',
   resume:     'resume',
   wait:       'wait handoff hook',
   post:       'post grade',

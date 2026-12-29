@@ -39,6 +39,9 @@ bin/learn readonly [dir] [--topic a,b] [--learner]   a read-only copy of your le
                                          web server, nothing in it can change anything (default ~/learn-readonly; --learner: your profile too)
 bin/learn away [jobs…] | --list | --snapshot   learner is away: one maintenance session looks at everything and decides
                                          (about weekly an open one instead); or run these jobs: maintain, open, builder, reviewer, wiki, visuals, janitor, task
+bin/learn away start "why"               (the tutor) the same run when there is work for it, if the learner lets the tutor start it; the why is shown to them
+bin/learn activity [--days n] | --quiet <min>   when the learner was active and how long the pauses were, and whether they are here now
+                                         (--quiet: exit 0 once they have done nothing for that many minutes)
 bin/learn away did <job> "what"          (the maintenance session) a kind of work done without a run of its own, e.g. a review
 bin/learn away log [--as <role>] "what"  (a background job) a line of your own in the run's progress log, which the learner sees live
 

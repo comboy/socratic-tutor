@@ -25,6 +25,7 @@ import { loaded as componentsLoaded } from './components.js';
 import * as system from './system.js';
 import * as questions from './questions.js';
 import * as waiting from './waiting.js';
+import * as joblog from './joblog.js';
 import { shortcutFor } from './keys.js';
 import { bigBack } from '../viz/big.js';
 import { startDrafts, draftsChanged, pull as pullDrafts } from './drafts.js';
@@ -38,9 +39,9 @@ export const app = {
 };
 // system: the toolbar's gear page (settings, feedback, instructions, status). `tell` was
 // its name when it had two tabs: old links and bookmarks go on working.
-const VIEWS = { learn, map: mapView, tree, wiki, notebook, questions, system, tell: system, waiting };
+const VIEWS = { learn, map: mapView, tree, wiki, notebook, questions, system, tell: system, waiting, log: joblog };
 // a read-only copy has no settings to change, nothing waiting and no tutor: those pages are not in it
-if (RO) { delete VIEWS.system; delete VIEWS.tell; delete VIEWS.waiting; }
+if (RO) { delete VIEWS.system; delete VIEWS.tell; delete VIEWS.waiting; delete VIEWS.log; }
 
 // ---------------------------------------------------------------- data
 // Every request the learner may wait on has a deadline. A browser keeps at most 6 connections to
@@ -332,7 +333,7 @@ async function route() {
   // the top bar's views are links to this topic's (#212: Ctrl/⌘-click opens one in a new tab)
   $$('.views a').forEach(b => { b.classList.toggle('on', b.dataset.view === view); b.setAttribute('href', hrefTo(b.dataset.view)); });
   $('#systemBtn')?.classList.toggle('on', VIEWS[view] === system);
-  $('#awayBtn')?.classList.toggle('here', view === 'waiting');
+  $('#awayBtn')?.classList.toggle('here', view === 'waiting' || view === 'log');
   document.body.dataset.view = view;
   // (a phone: what the address leads to is in the middle, under a panel that would hide it)
   if (phoneLayout()) closeOverlays();
@@ -778,16 +779,22 @@ for (const ev of ['keydown', 'mousedown', 'wheel', 'touchstart']) addEventListen
 const IDLE_MS = 90e3;
 function canReloadNow() {
   if (document.querySelector('.popover, .hovercard')) return false;
+  // a text begun in the box they are in: 90 seconds without a key is thinking. The words would survive a
+  // reload, the caret and the thought may not; the button is there meanwhile (#308: runs go on beside lessons)
+  const el = document.activeElement;
+  if (!document.hidden && el?.matches('textarea, input') && el.value?.trim()) return false;
   return document.hidden || Date.now() - lastInput > IDLE_MS;
 }
 function uiChanged() {
   reloadPending = true;
-  if (canReloadNow()) return reloadKeepingPlace();
+  if (canReloadNow()) return reloadByItself();
   const b = $('#reloadBtn');
   if (b) b.hidden = false;
 }
-setInterval(() => { if (reloadPending && canReloadNow()) reloadKeepingPlace(); }, 5000);
-document.addEventListener('visibilitychange', () => { if (reloadPending && document.hidden) reloadKeepingPlace(); });
+setInterval(() => { if (reloadPending && canReloadNow()) reloadByItself(); }, 5000);
+document.addEventListener('visibilitychange', () => { if (reloadPending && document.hidden) reloadByItself(); });
+// (not the learner's doing: drafts.js tells the server so)
+function reloadByItself() { try { sessionStorage.setItem('learn:itself', '1'); } catch {} reloadKeepingPlace(); }
 // The conversation comes back to the entry (and paragraph) being read, in the thread being read:
 // a scroll offset alone lands elsewhere once drawings and images lay out again, and the address
 // may still hold an old message link that would be revealed instead (app.restore, learn.render).

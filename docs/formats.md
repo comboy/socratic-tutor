@@ -36,7 +36,7 @@ never contains any. Layout:
 | `feedback.md` | queue of remarks about the app and process, for the builder job | UI "Change the app" page, `bin/learn feedback`, builder |
 | `reports/*.md` | reports from background jobs (`bin/learn away`) | the jobs |
 | `config.json` | optional settings (below) | the learner |
-| `state/` | runtime only (inbox, session, jobs, `drafts.json`: what is written and not sent, `presence.json`: when the learner last did something in the app), gitignored | the app |
+| `state/` | runtime only (inbox, session, jobs, `drafts.json`: what is written and not sent, `presence.json`: when the learner last did something in the app (`bin/learn activity`)), gitignored | the app |
 
 The data home is versioned apart from the code: its own git repo, normally a real `data/` folder in
 the checkout (a symlink works, but the agent's permissions then prompt on every file). `learner/`
@@ -810,10 +810,9 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   `handoffMessages`: the same, by tutor message count, for agents without a context meter.
 - `awayJobs`: fixed jobs for the "I'm going away" button / `bin/learn away`, instead of the one
   maintenance session (`docs/jobs/maintain.md`) that decides. Unset by default.
-- `awayAuto`: `true` lets the away run start by itself (the switch in the "I'm away" popover writes
-  it; off by default), when the learner has done nothing for `awayAutoHours` hours (default 3, at
-  least 1), there is something new since the last run and that run started 20 hours ago or more.
-  Reading without a click or a key isn't seen as doing something. The conditions: `app/autorun.js`.
+- `awayAuto`: `true` lets the tutor start the away run (`bin/learn away start "why"`) when it knows of
+  work for it; the switch in the "I'm away" popover writes it; off by default. At most one every 8
+  hours, whoever started the last (`app/autorun.js`).
 - `openEvery`: days between open runs (`docs/jobs/open.md`: no work list, a look at the whole
   system), which take the place of a maintenance run when due. Default 7; `0` turns them off.
 - `agentMcp`: `true` keeps the agent's MCP servers in tutor sessions (off by default: they cost
