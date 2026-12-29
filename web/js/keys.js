@@ -39,7 +39,7 @@ export const SHORTCUTS = [
   ] },
   { group: t('Writing'), note: t('in the box you write in'), items: [
     { keys: ['Mod+Enter'], what: t('Send'), more: t('for a child (config.json "audience"), only the button sends, unless config.json "childSendKey" allows the shortcut'), at: [['js/util.js', 'Enter']] },
-    { keys: ['Esc'], what: t('Hide the box to read (a / q bring it back); closes an open popup first'), at: [['js/learn.js', 'Escape'], ['js/learn-bar.js', 'Escape'], ['js/learn-composer.js', 'Escape']] },
+    { keys: ['Esc'], what: t('Hide the box to read (a / q bring it back); closes an open popup first'), at: [['js/learn-asks.js', 'Escape'], ['js/learn-bar.js', 'Escape'], ['js/learn-composer.js', 'Escape']] },
     { keys: ['Tab'], what: t('Put in the glossary term that is suggested while you type'), at: [['js/complete.js', 'Tab']] },
     { keys: ['↑', '↓'], what: t('Choose among several suggested terms'), at: [['js/complete.js', 'ArrowDown'], ['js/complete.js', 'ArrowUp']] },
     { keys: ['Ctrl+Space'], what: t('Find term: search the glossary by what a term means'), more: t('there, Enter or Tab puts the term in and Esc goes back'), at: [['js/complete.js', ' '], ['js/complete.js', 'Enter'], ['js/complete.js', 'Escape']] },

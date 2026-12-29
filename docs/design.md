@@ -37,7 +37,7 @@ a minimalist "modern web" page.
   own questions; in the button's colour where it is filled), and its tooltip ends "Sends a message
   to the tutor". Where a press is mostly a look around (the Notebook, the map, the side panel, the
   sidebar), it asks once more in a small popover that says what will be sent, Esc or Cancel to
-  leave it (`learn.js` `tutorButton`, the way to make such a button). Not where the press already
+  leave it (`learn-asks.js` `tutorButton`, the way to make such a button). Not where the press already
   is the decision: the welcome-back and phone bars over the box, a popover about the very thing
   (two threads, the away run). Unmarked: what only puts words in the box (Explain this, Ask about
   this, Answer this: nothing goes until they send). The box's own quick buttons (Just tell me,
