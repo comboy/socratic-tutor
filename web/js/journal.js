@@ -308,7 +308,7 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //  - a queued question marked hold is revealed only at such a moment too (a send, nothing open),
 //    so a prepared question doesn't appear in b while they read a's; one without (posted before
 //    this) goes as it always went, the moment its thread had nothing open.
-//  - on the phone only thread b counts. The phone shows b alone (learn.js phoneLine), so a's
+//  - on the phone only thread b counts. The phone shows b alone (learn-threads.js phoneLine), so a's
 //    question, left at the desk, is not on the screen the learner has in hand: it held b's
 //    queued reviews and the replies to the phone's own asks back, and the phone's "Review
 //    questions" did nothing anyone could see (physics 12-09, #220). On the phone from their last
@@ -561,7 +561,7 @@ export function phoneHere(J) {
 // question twice in a row (2026-12-04, #166): the box had been left on "a reply in
 // thread b" and didn't take the review question the send itself revealed. The question stayed
 // open, the queue behind it stopped, and the tutor could only withdraw an answered question. The
-// box is fixed (learn.js pendingChoice); this is the net for whatever else sends one unlinked:
+// box is fixed (learn-threads.js pendingChoice); this is the net for whatever else sends one unlinked:
 // `post --grade-of` closes this question with the grade, and `wait` names it. Not guessed when the
 // learner sent it in reply to something else, or when another question was open in the thread.
 // -> the question entry, or null

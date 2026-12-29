@@ -39,7 +39,7 @@ export const forBrowser = (e, shiftToo = true) => !!(e.button || e.ctrlKey || e.
 //   its short side.
 // - the context (onPhone): that layout on a touch screen. It goes with every message as via:
 //   "phone", so the tutor knows the learner is out with a small screen, and picks the phone's own
-//   line (learn.js). A desktop window made narrow is not a phone.
+//   line (learn-threads.js). A desktop window made narrow is not a phone.
 export const phoneWanted = () => matchMedia('(max-width: 600px)').matches || (matchMedia('(pointer: coarse)').matches && Math.min(screen.width, screen.height) <= 500);
 export const phoneLayout = () => document.documentElement.classList.contains('phone');
 export const onPhone = () => phoneLayout() && matchMedia('(pointer: coarse)').matches;

@@ -360,7 +360,7 @@ button.badge { cursor: pointer; }
 .queue-tag { background: var(--well); color: var(--muted); border: 1px solid var(--line); }
 .queue-tag.open { background: var(--answer-soft); color: var(--answer); border-color: transparent; }
 /* two open questions in one thread (its own and a revealed review question): pick which one the box answers */
-/* the draft's question was withdrawn after it was begun (learn.js curPending) */
+/* the draft's question was withdrawn after it was begun (learn-threads.js curPending) */
 .q-withdrawn-note { display: flex; align-items: center; gap: 8px; padding: 5px 12px; font-size: 12.5px; color: var(--muted); background: var(--band); border-bottom: 1px solid var(--line-soft); }
 .q-withdrawn-note .qw-text { flex: 1; min-width: 0; }
 /* a text of theirs from another machine, offered over the box (drafts.js): one line, the same everywhere */

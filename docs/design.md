@@ -80,7 +80,7 @@ a minimalist "modern web" page.
   arriving in the second thread retargeted the box and took the text out of it, 2026-12-01, and
   the learner's tutor stopped using the feature). So: one draft per thread and mode, never per
   question; the first character pins the answer to the question on screen then, and it stays
-  there while that question is open, whatever arrives (`learn.js`, `curPending`), and if the tutor
+  there while that question is open, whatever arrives (`learn-threads.js`, `curPending`), and if the tutor
   withdraws it, the draft stays with it, marked "withdrawn", until the learner sends it there or
   moves it with one click to the open question; a reply that
   arrives while the box has the focus and text in it is offered by the "New message" pill
@@ -111,7 +111,7 @@ a minimalist "modern web" page.
   by default both threads are one column in time order, each message marked A or B (a letter by
   who wrote it, B filled), and the thread "on screen" is the one the box writes in: the thread of
   the question it answers. The box keeps the question it shows until the learner sends or picks
-  another (a question arriving in either thread never takes it: `learn.js`, `firstChoice`); after
+  another (a question arriving in either thread never takes it: `learn-threads.js`, `firstChoice`); after
   a send it goes to the other thread's question, and the view goes to the start of the other
   thread's reply only if they haven't seen it (seen: its top was on screen by their own scrolling,
   not while they were writing). They pick another question with the strip above the box, "Answer
