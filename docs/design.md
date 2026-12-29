@@ -201,6 +201,14 @@ a minimalist "modern web" page.
   instead of a number (the owner asked for "maybe a dot on settings, then a button there",
   2026-12-02); it opens Status once, where the incoming changes are listed above "Update now".
   A checkout the learner can't update (diverged) gets no dot.
+- **A run can be watched, and that is a pleasure of its own.** The progress log of a background run
+  (`web/js/joblog.js`) is a line in the away popover, a side panel beside the lesson, and a page
+  (#314: the learner, a Gentoo user for years, likes "to have this flowing knowing computer is doing
+  something for me"). So the page may be a little beautiful, and what moves in it still says
+  something: a lane per helper with when it was busy, a dot that pulses while it works, a cursor
+  where the next line will be, lines coming in one by one. Nothing on it is cut off: a helper has a
+  short whole name in the lines and its full one on its lane. Only opacity is animated (it may stay
+  open for hours), and with reduced motion nothing is.
 - **Show only what is measured.** The Status tab is what trust in the delivery rests on ("25
   messages sent, all picked up, none had to be delivered again"), so every number on it comes from
   a file that records it (the journal, the agent's transcript, `state/server.log`,

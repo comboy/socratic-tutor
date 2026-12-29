@@ -245,6 +245,7 @@ export default {
   'Nothing in this log yet.': 'W tym dzienniku jeszcze nic nie ma.',
   'running, follows new lines': 'trwa, nowe wiersze na bieżąco',
   'ended|log': 'zakończone',
+  'running|log': 'trwa',
   // from the server (ts)
   'no such log': 'nie ma takiego dziennika',
   'bad log name': 'zła nazwa dziennika',

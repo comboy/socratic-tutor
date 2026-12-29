@@ -294,7 +294,7 @@ function tail(id) {
 // a log from byte `from` on (the viewer asks for what is new); a long one from its last 512 KB
 function readLog(id, from = 0) {
   let f; try { f = logId(id); } catch { return null; }
-  let size; try { size = fs.statSync(f).size; } catch { return null; }
+  let size, at; try { const x = fs.statSync(f); size = x.size; at = x.mtime.toISOString(); } catch { return null; }
   from = Math.max(0, Math.min(Number(from) || 0, size));
   const cut = size - from > 512 * 1024;
   if (cut) from = size - 512 * 1024;
@@ -303,7 +303,7 @@ function readLog(id, from = 0) {
     const buf = Buffer.alloc(size - from); fs.readSync(fd, buf, 0, buf.length, from);
     let text = buf.toString('utf8'); if (cut) text = text.slice(text.indexOf('\n') + 1);
     const st = readState();
-    return { id, text, size, cut, running: running(st) && currentLogId(st.current) === id };
+    return { id, text, size, at, cut, running: running(st) && currentLogId(st.current) === id };
   } finally { fs.closeSync(fd); }
 }
 const currentLogId = cur => (cur?.log ? path.basename(cur.log, '.log') : null);

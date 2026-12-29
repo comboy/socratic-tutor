@@ -6,9 +6,9 @@
 // so the learner doesn't. One switch, off by default: the tutor may start the run when it knows of work
 // (#306, #308). Server side: app/jobs.js, app/autorun.js, docs/jobs/*.md (maintain.md, open.md).
 // While a run goes, its newest progress line is shown live with its age, and the whole progress log
-// opens in the dock (joblog.js): the learner asked to see that something is happening, or that it
+// opens on a page of its own or in the dock (joblog.js): the learner asked to see that something is happening, or that it
 // is stuck, and what it works on (2026-12-03).
-import { h, $, store, fmtTime, fmtDate } from './util.js';
+import { h, $, store, fmtTime, fmtDate, navLink } from './util.js';
 import { t, tn, ts } from './i18n.js';
 import { icon, tutorMark } from './icons.js';
 import { app, go, hrefTo, getJSON, fetchT, waitingCount, waitingAny } from './app.js';
@@ -29,7 +29,7 @@ export async function onJobs() {
   try { st = await getJSON('/api/jobs'); loadErr = ''; } catch (e) { st = null; loadErr = e.message; }
   renderAwayBtn();
   if (pop) fill();
-  onLogChange();
+  if (st) onLogChange(null, curLog());
 }
 // the running job's log id ("2026-12-03-1402-maintain"), from state/jobs.json's current.log
 const curLog = () => (st?.current?.log ? st.current.log.split(/[\\/]/).pop().replace(/\.log$/, '') : null);
@@ -47,8 +47,11 @@ function liveNode() {
   return h('div', { class: 'away-live', id: 'awayLive' },
     h('div', { class: 'away-live-l' }, h('span', { class: 'away-live-role' }), h('span', { class: 'away-live-t' })),
     h('div', { class: 'away-live-f' }, h('span', { class: 'away-age pop-hint' }), h('span', { class: 'spacer' }),
-      h('button', { class: 'btn btn-small', id: 'awayLog', title: t('The whole progress log of this run, following new lines'), onclick: () => { const id = curLog(); if (id) { close(); openDock('joblog', id); } } }, t('Full log'))));
+      h('button', { class: 'btn btn-small', id: 'awayLogSide', title: t('The progress log in the side panel, beside the lesson'), onclick: () => { close(); openDock('joblog', curLog()); } }, t('Beside the lesson')),
+      logLink(curLog(), { class: 'btn btn-small', id: 'awayLog', title: t('The whole progress log of this run, following new lines') }, t('Full log'))));
 }
+// (before the first course there are no pages: the button beside it is all there is)
+const logLink = (id, attrs, label) => (app.topic ? navLink(hrefTo('log', id), { ...attrs, onclick: () => { close(); go('log', id); } }, label) : '');
 function showLive() {
   const el = pop?.querySelector('#awayLive');
   if (!el) return;
@@ -189,7 +192,7 @@ function fill() {
           close(); renderAwayBtn(); openDock('report', r.file);
         } }, r.file > s0 ? h('span', { class: 'badge badge-best', text: t('new|report') }) : h('span', { class: 'muted small', text: fmtDate(r.at) }), h('span', { class: 'away-rep-t', text: r.title, title: r.title }));
         // the last run's progress log, next to its report (what it did, step by step)
-        return i === 0 && r.log ? h('div', { class: 'away-rep-row' }, b, h('button', { class: 'away-rep-log', id: 'awayLastLog', title: t('The progress log of this run, step by step'), onclick: () => { close(); openDock('joblog', r.log); } }, t('Log|joblog'))) : b;
+        return i === 0 && r.log ? h('div', { class: 'away-rep-row' }, b, logLink(r.log, { class: 'away-rep-log', id: 'awayLastLog', title: t('The progress log of this run, step by step') }, t('Log|joblog'))) : b;
       })));
   }
   const hist = (st.history || []).filter(x => x.exit !== 0).slice(0, 3);

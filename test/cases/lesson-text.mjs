@@ -601,9 +601,9 @@ export default async function () {
     await page.shot('away-running');
     await page.dark(false); await sleep(200); await page.shot('away-running-light'); await page.dark(true);
     // the whole log in the dock, while it runs: one line per step, a subagent's under its description, no command bodies
-    await page.click('#awayLog');
+    await page.click('#awayLogSide');
     await page.waitFor(`document.querySelectorAll('#jobLog .jl-line').length >= 6`, { timeout: 4000 });
-    const live = await page.eval(`[...document.querySelectorAll('#jobLog .jl-line')].map(l => '[' + (l.querySelector('.jl-role')?.textContent || '') + '] ' + l.querySelector('.jl-text').textContent).join('\\n')`);
+    const live = await page.eval(`[...document.querySelectorAll('#jobLog .jl-line')].map(l => '[' + (l.querySelector('.jl-role')?.title || '') + '] ' + l.querySelector('.jl-text').textContent).join('\\n')`);
     assert(/\[runner\][^\n]*maintain starts/.test(live) && /\[maintain\][^\n]*Check the feedback queue/.test(live) && /\[builder: feedback items\][^\n]*Edit app\/jobs\.js/.test(live) && /Looking at what is waiting\./.test(live) && !/Second line|SECRET|curl/.test(live), 'the log so far: ' + live);
     assert(/running/.test(await page.eval(`document.querySelector('.jl-status').textContent`)), 'says it runs');
     await page.shot('away-log-running');
@@ -639,7 +639,7 @@ export default async function () {
     await page.waitFor(`document.querySelector('#awayLastLog')`, { timeout: 3000 });
     await page.shot('away-after');
     await page.click('#awayLastLog');
-    await page.waitFor(`/report reports\\/[\\w-]+-maintain\\.md/.test(document.querySelector('#jobLog')?.innerText || '') && /ended/.test(document.querySelector('.jl-status').textContent)`, { timeout: 4000 });
+    await page.waitFor(`/report reports\\/[\\w-]+-maintain\\.md/.test(document.querySelector('#logPage')?.innerText || '') && /ended/.test(document.querySelector('.jl-status').textContent)`, { timeout: 4000 });
     await page.shot('away-log');
     await page.dark(false); await sleep(200); await page.shot('away-log-light'); await page.dark(true);
     // a maintenance run has ended well and no open run ever did: the next away run is the open one, and the popover says so
@@ -740,6 +740,81 @@ export default async function () {
       assert(JSON.stringify(cfg()) === JSON.stringify(before), 'and off again: ' + JSON.stringify(cfg()));
       await page.key('Escape');
     } finally { await page.dark(true); await page.size(1400, 900); fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify(before)); fs.writeFileSync(jobsF, jobs0); }
+  });
+  // #314: "let me be able to see it like as the main page … it scratches something nice to have this flowing"
+  await test('the progress log on a page of its own: nothing cut, a colour and a lane per helper, one helper alone, follows new lines unless scrolled up, over midnight, a reload and Back keep it, still for reduced motion, a phone\'s width', async () => {
+    const id = '2026-01-02-2350-maintain', f = path.join(HOME, 'state/jobs', id + '.log'), jobsF = path.join(HOME, 'state/jobs.json'), jobs0 = fs.readFileSync(jobsF, 'utf8');
+    const names = ['builder: the start of a run and a log page (#308, #314), with tests for both of them', 'builder: single organs in the 3D body (#317)', 'wiki: circulation, kidneys, blood, lungs', "reviewer: the day's lessons with a fact-check", 'independent review of the whole diff'];
+    const long = 'Compared every line of the old command\'s output with the new one\'s, topic by topic, and found the only difference in the order of two notes with the same date, which the old code left to chance. ' + 'END-OF-LINE';
+    const L = [], at = s => { const x = (23 * 3600 + 50 * 60 + s) % 86400, z = n => String(n).padStart(2, '0'); return `${z(Math.floor(x / 3600))}:${z(Math.floor(x / 60) % 60)}:${z(x % 60)}`; };
+    const put = (s, who, text) => L.push(`${at(s)} [${who}] ${text}`);
+    put(2, 'runner', 'maintain starts (claude, model opus)'); put(3, 'maintain', 'started (model fake)'); put(40, 'maintain', long);
+    names.forEach((n, i) => put(60 + i, 'maintain', `agent started: ${n}`)); put(66, 'maintain', 'agent started: timeout 900 a shell command');
+    const what = ['Read app/jobs.js', 'Edit web/js/joblog.js', 'runs a command', 'Run the sections touched', 'Search for "autorun" in app', 'The switch now says what the tutor did last.'];
+    for (let i = 0; i < 260; i++) put(70 + i * 9, names[(i * 7 + (i >> 3)) % 5], what[(i * 5) % 6]);
+    put(2420, 'maintain', `agent done: ${names[2]}`); put(2425, 'maintain', `agent failed: ${names[3]}`); put(2430, names[0], 'Edit app/server.js');
+    fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, L.join('\n') + '\n');
+    // this test's own process stands for the runner: the log is that of a run that is going
+    const going = on => fs.writeFileSync(jobsF, JSON.stringify({ ...JSON.parse(jobs0), runner: on ? { pid: process.pid, startedAt: new Date().toISOString() } : null, current: on ? { name: 'maintain', startedAt: new Date().toISOString(), log: `state/jobs/${id}.log` } : null }));
+    const atEnd = `(b => b.scrollHeight - b.scrollTop - b.clientHeight < 24)(document.querySelector('#logPage'))`;
+    try {
+      going(true); assert((await api('/api/jobs')).running, 'taken for a run that goes');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+      await page.click('#awayBtn'); await page.waitFor(`document.querySelector('#awayLog')`, { timeout: 4000 });
+      assert(/\/log\/2026-01-02-2350-maintain$/.test(await page.eval(`document.querySelector('#awayLog').getAttribute('href')`)), 'a real link');
+      await page.click('#awayLog');
+      await page.waitFor(`document.querySelectorAll('#logPage .jl-line:not(.jl-now)').length === ${L.length}`, { timeout: 6000 });
+      assert(await page.eval(`!document.querySelector('.away-pop') && ${atEnd}`), 'at the newest line');
+      // the whole line, and a short whole name for each helper; the lanes have the long ones
+      const r = await page.eval(`(() => { const rows = [...document.querySelectorAll('#logPage .jl-line')], t = rows.find(x => /END-OF-LINE/.test(x.textContent)), b = document.querySelector('#logPage'); return JSON.stringify({
+        cut: [...document.querySelectorAll('#logPage span, .jl-lane span')].filter(x => x.scrollWidth > x.clientWidth + 1 && getComputedStyle(x).overflow !== 'visible').length, wide: b.scrollWidth - b.clientWidth, long: !!t,
+        roles: [...new Set(rows.map(x => x.querySelector('.jl-role').textContent))], lanes: [...document.querySelectorAll('.jl-lane')].map(x => [x.querySelector('.jl-who').textContent, x.classList.contains('on'), x.querySelector('.jl-n').textContent, x.querySelector('.jl-marks').getAttribute('d').length > 9]),
+        colours: new Set([...document.querySelectorAll('.jl-lane b')].map(x => getComputedStyle(x).color)).size, clock: document.querySelector('.jl-clock').textContent, sum: document.querySelector('.jl-sum').textContent }); })()`), o = JSON.parse(r);
+      assert(o.cut === 0 && o.wide <= 0 && o.long, r);
+      assert(['runner', 'maintain', 'builder', 'builder 2', 'wiki', 'reviewer', 'independent review'].every(x => o.roles.includes(x)), r);
+      assert(o.lanes.length === 6 && o.lanes[1][0] + '' && o.lanes.some(x => x[0] === 'builder the start of a run and a log page (#308, #314), with tests for both of them' && x[1]) && o.lanes.filter(x => !x[1]).map(x => x[0].split(' ')[0]).sort().join() === 'reviewer,wiki' && o.lanes.every(x => x[3]), r);
+      assert(o.colours === 6 && /^0:4\d:\d\d$/.test(o.clock) && /· 2 of 5 helpers done$/.test(o.sum), 'over midnight: ' + r);
+      await sleep(1300); await page.shot('log-page-running');
+      await page.dark(false); await sleep(200); await page.shot('log-page-running-light'); await page.dark(true);
+      // new lines: followed at the bottom; scrolled up, nothing moves and a button counts them
+      fs.appendFileSync(f, `${at(2440)} [${names[1]}] NEW-1\n${at(2441)} [${names[0]}] NEW-2\n`);
+      await page.waitFor(`/NEW-2/.test(document.querySelector('#logPage').textContent) && ${atEnd}`, { timeout: 5000 });
+      await page.eval(`document.querySelector('#logPage').scrollTop = 300`); await sleep(200);
+      fs.appendFileSync(f, `${at(2442)} [${names[1]}] NEW-3\n`);
+      await page.waitFor(`document.querySelector('.jl-down').textContent === '↓ 1 new line' && !document.querySelector('.jl-down').hidden`, { timeout: 5000 });
+      assert(await page.eval(`document.querySelector('#logPage').scrollTop`) === 300, 'stays where they read');
+      // a reload keeps the place, Back leads to the lesson and Forward here again
+      await page.eval('location.reload()'); await sleep(1200);
+      await page.waitFor(`document.querySelectorAll('#logPage .jl-line').length > 200`, { timeout: 5000 }); await sleep(200);
+      assert(await page.eval(`document.querySelector('#logPage').scrollTop`) === 300, 'the place after a reload');
+      await page.click('.jl-down'); assert(await page.eval(`${atEnd} && document.querySelector('.jl-down').hidden`), 'to the newest');
+      await page.eval('history.back()'); await page.waitFor(`document.body.dataset.view === 'learn'`, { timeout: 3000 });
+      await page.eval('history.forward()'); await page.waitFor(`document.querySelector('.jl-lane')`, { timeout: 3000 });
+      // one helper alone, and all again
+      const lane = () => page.eval(`[...document.querySelectorAll('.jl-lane')].find(x => x.querySelector('b').textContent === 'builder 2').click()`);
+      await lane();
+      assert(await page.eval(`(s => s.size === 1 && s.has('builder 2'))(new Set([...document.querySelectorAll('#logPage .jl-line:not([hidden]):not(.jl-now)')].map(x => x.querySelector('.jl-role').textContent)))`), 'its lines alone');
+      await page.shot('log-page-one'); await lane();
+      assert(await page.eval(`!document.querySelector('#logPage .jl-line[data-h][hidden]')`), 'all again');
+      // a phone: the same, one column, nothing wider than the screen
+      await page.size(390, 800); await sleep(500);
+      assert(await page.eval(`document.documentElement.scrollWidth <= 390 && (b => b.scrollWidth <= b.clientWidth && b.clientHeight > 300)(document.querySelector('#logPage'))`), 'fits a phone');
+      await page.shot('log-page-phone'); await page.size(1400, 900); await sleep(300);
+      // beside the lesson: the same log in the panel, and back to the page from there
+      await page.click('#logBeside');
+      await page.waitFor(`document.body.dataset.view === 'learn' && document.querySelectorAll('#jobLog .jl-line').length > 200`, { timeout: 4000 });
+      await sleep(300); await page.shot('log-beside');
+      await page.click('#logFull'); await page.waitFor(`document.body.dataset.view === 'log'`, { timeout: 3000 });
+      await page.eval(`document.querySelector('#dockBtn').classList.contains('on') && document.querySelector('#dockBtn').click()`);
+      // it ends: the cursor and the clock stop
+      going(false);
+      await page.waitFor(`/ended/.test(document.querySelector('.joblog-view .jl-status').textContent) && document.querySelector('.jl-now').hidden && !document.querySelector('.jl-lane.on') && !document.querySelector('#logReport').hidden`, { timeout: 6000 });
+      assert(await page.eval(`document.querySelector('.jl-clock').textContent`) === '0:40:40', await page.eval(`document.querySelector('.jl-clock').textContent`));
+      await page.shot('log-page-ended');
+      // without an id: the last run's, under its own address; an unknown one says so
+      await page.nav(`${BASE}/#/demo/log`, 900); assert(/#\/demo\/log\/[\w-]+$/.test(await page.eval('location.hash')), await page.eval('location.hash'));
+      await page.nav(`${BASE}/#/demo/log/2020-01-01-0000-nothing`, 900); assert(/no such log/.test(await page.eval(`document.querySelector('#logPage').textContent`)), 'unknown');
+    } finally { await page.dark(true); await page.size(1400, 900); fs.writeFileSync(jobsF, jobs0); fs.rmSync(f, { force: true }); }
   });
   await test('new topic from the browser: START queued, topic-switch handoff, fresh tutor answers', async () => {
     const before = sessions().length;
