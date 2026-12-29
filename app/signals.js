@@ -130,6 +130,13 @@ const NOT_THERE = new RegExp([
   String.raw`\b(?:zero|no|lack|lacking) (?:\w+ )?(?:intuition|understanding|idea why|idea how)\b`,
   String.raw`\bcounter-?int(?:ui|ei)tive\b`, String.raw`\b(?:did(?:n['’]?t| not)|not) land\b`,
   String.raw`\bgot lost\b`, String.raw`\bi['’]?m (?:lost|confused)\b`, String.raw`\bevades me\b`,
+  // the reply explained beside the question: they ask for the answer itself, or hold that they had it
+  // (2026-12-29: six asks on one box, and only the first and last said "still don't know", "I'm lost";
+  // between them "so I had everything correctly, but", "so say it clearly", "the original question still unanswered")
+  String.raw`\bsay it (?:clearly|plainly|directly|simply)\b`, String.raw`\banswer (?:it |me |(?:the|my) question )?(?:clearly|plainly|directly)\b`,
+  String.raw`\b(?:clear|direct|straight) answer\b`, String.raw`\bstill (?:unanswered|not answered)\b`,
+  String.raw`\byou (?:still )?(?:did(?:n['’]?t| not)|have(?:n['’]?t| not)) (?:\w+ )?answer(?:ed)?\b`,
+  String.raw`\bso i (?:had|got|was) (?:(?:it|that|them|all|everyth\w*) )*(?:right|correct\w*)\b`, String.raw`\bas (?:i|my answer) (?:said|wrote|stated)\b`,
 ].join('|'), 'i');
 const STUCK = { asks: 3, said: 2 };
 const ownWords = e => String(e.text || '').split('\n').filter(l => !/^\s*>/.test(l)).join('\n');
@@ -148,7 +155,9 @@ function runOn(J, q, reply, meta) {
 // again that it hasn't landed. Quiet when the reply asks a new question in that thread (the open one
 // is replaced: the tutor has already changed course).
 // Measured on the real journals (2026-12-26, the ones its words were read from, so expect a little
-// worse): 6 of 1401 tutor messages, 6 of 333 replies to an ask, on 3 questions in five topics.
+// worse): 6 of 1401 tutor messages, 6 of 333 replies to an ask, on 3 questions in five topics. With the phrases
+// for "answer the question" (2026-12-29): 10 of 384 replies on 4 questions, where it had been 7 on the same 4; the
+// three new ones are all in the run they came from, which it now names at the third ask, not the sixth.
 // -> { q, asks, said } or null
 function stuckNudge(slug, msg, { J } = {}) {
   if (!msg?.replyTo || msg.queue || msg.meta) return null;

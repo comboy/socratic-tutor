@@ -200,6 +200,24 @@ export default async function () {
       assert(snap.includes(`still not getting it, to ${q} (6 asks)`), snap);
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('not landing: asking for the answer itself, or holding that they had it right, counts as a sign too (2026-12-29); post says to open with what was right and answer in one sentence', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-direct-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '', LEARN_HANDOFF_MESSAGES: '1' };
+    const run = (args, input = '') => spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 });
+    const node = code => execFileSync(process.execPath, ['-e', `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))}); ${code}`], { env: cenv, encoding: 'utf8' });
+    const ask = text => JSON.parse(node(`console.log(JSON.stringify(S.appendJournal('cells', [${JSON.stringify({ role: 'user', kind: 'ask', text })}])))`))[0].id;
+    const reply = text => { const r = run(['post', '--topic', 'cells', '--reply-to', ask(text), '--skill', '1.1'], 'An explanation.'); assert(r.status === 0, r.stderr); return r.stdout; };
+    try {
+      run(['post', '--topic', 'cells', '--skill', '1.1', '--expect', 'x'], 'The gate.\n\n:::question\nWhy does the gate stay shut?\n:::');
+      assert(!/^not landing/m.test(reply('is it the same in plants?')), 'curiosity');
+      assert(!/^not landing/m.test(reply('so I had everything correctly, but you say no?')), 'two asks');
+      const out = reply('so say it clearly, is it shut or not?');
+      assert(/^not landing: 3 asks .*Open with what in their words was right; then the literal question .* in one sentence; only then/m.test(out), out);
+      assert(/^not landing: 4 asks/m.test(reply('and the original question still unanswered')), 'again');
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('bin/learn taught (#319): the sentence that says a fact in other words, by a term\'s other name, in a fold; as corrected; not app talk, question boxes or the learner\'s quoted words; what was graded near it, the page; "nothing close" for the rest', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-taught-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });

@@ -237,6 +237,7 @@ yours:
 | `untaught:` · `mentioned, not taught:` | the box leans on a glossary term no lesson explained; your `--expect` leans on one this message gives only in a passing table cell or a fold | any other untaught term in `--expect` (one the message never gives, or uses without explaining); a fact or a mechanism step that is no term; a term the text above the box uses without explaining it; whether the box hands over the answer (it warns only of a linked glossary card that does) |
 | `asked before:` | the box shares its words with one they answered 3 hours or more ago, and did not miss | a repeat within 3 hours; the same idea in a new dress |
 | `other box:` | this reply gives away much of the rubric of the other thread's open question or a held review | a box posted without `--expect`; an answer in other words |
+| `not landing:` | 3 or more asks about an open question, 2 of them saying they don't get it, or asking for the answer itself | which of their words were right: open with those |
 | `no grade:` | 2 or more of the last 8 answered questions closed without a grade | which fact was missing: that is the question to ask |
 | `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
 | `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
