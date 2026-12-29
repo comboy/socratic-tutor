@@ -3619,7 +3619,10 @@ async function main() {
       const s0 = sess(); fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s0, topic: null, instead: undefined }));
       const r3 = await ask('demo', 'first words to an idle tutor');
       assert(r3.agent === 'claude' && sess().model === 'haiku' && sess().id !== s0.id, 'the chosen one answered: ' + JSON.stringify(sess()));
-      const got = fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.event === 'replied' && l.id === r3.replyTo);
+      const replied = () => fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.event === 'replied' && l.id === r3.replyTo);
+      // (the reply is posted, then logged: seen between the two, the log had none yet)
+      await until(() => replied().length, 'the reply logged');
+      const got = replied();
       assert(got.length === 1 && got[0].session === sess().id, 'answered once, by the new session: ' + JSON.stringify(got));
 
       // ---- a launcher from before this: the page says so, the choice is kept
