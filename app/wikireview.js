@@ -8,8 +8,9 @@
 //    than "tagged with the skill": see teaches() and the fog check below
 //  - a link to a skill never taught, outside fog (the text around it may be ahead of the lessons)
 //  - broken links (the same check as `bin/learn check`)
-//  - pages that may be one page: close titles, a chapter page and a term page of one name, two
-//    chapter pages over the same skills; and one long paragraph or table standing on three pages or more
+//  - what a lesson explained and no page tells (app/taught.js untold), on the page it is nearest to
+//  - one long paragraph or table pasted on three pages or more. (Two pages on one subject are no flag:
+//    each is to stand on its own, so close titles and shared skills, listed until 2026-12-29, are wanted, #318)
 //  - size: long pages (split?), stubs
 //  - term pages whose term was taught again since, chapter pages whose skills had lessons since
 // and what isn't there: taught skills no chapter page covers, a chapter taught at length with no
@@ -33,8 +34,6 @@ const STOP = new Set('a an and are as at by for from how in into is it its of on
 
 const words = t => (String(t).replace(/```[\s\S]*?```/g, ' ').match(/[\p{L}\p{N}][\p{L}\p{N}'’-]*/gu) || []).length;
 const noCode = t => String(t).replace(/```[\s\S]*?```|~~~[\s\S]*?~~~|`[^`\n]*`/g, m => m.replace(/[^\n]/g, ' '));
-const titleWords = t => new Set(String(t).toLowerCase().match(/[\p{L}\p{N}]+/gu)?.filter(w => !STOP.has(w) && w.length > 2).map(w => w.replace(/(ies|es|s)$/, '')) || []);
-const jaccard = (a, b) => { let n = 0; for (const x of a) if (b.has(x)) n++; return n ? n / (a.size + b.size - n) : 0; };
 const clip = (s, n = 90) => { s = String(s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
 
 // the text split into what is inside `:::fog` blocks and what is outside (same line numbers)
@@ -125,13 +124,16 @@ function pageFiles(slug, args) {
   return out;
 }
 function markRead(slug, args, now = new Date().toISOString()) {
-  const files = pageFiles(slug, args);
-  if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, a name, glossary.md#<term>, cheatsheet.md)');
+  // a message id: what it explains belongs on no page (`untold` above), kept as msg:<id>
+  const ids = args.map(a => String(a).trim().replace(/^msg:/, '')).filter(a => /^\d{4}-\d\d-\d\d\.\d+$/.test(a));
+  if (ids.length) { const J = S.readJournal(slug); for (const id of ids) if (!J.some(e => e.id === id && e.role === 'tutor' && e.kind === 'message')) throw new Error(`${id}: no lesson message of ${slug}`); }
+  const files = [...pageFiles(slug, args.filter(a => !ids.includes(String(a).trim().replace(/^msg:/, '')))), ...ids.map(id => `msg:${id}`)];
+  if (!files.length) throw new Error('usage: wiki <topic> --read <file>… (pages/<name>.md, terms/<name>.md, a name, glossary.md#<term>, cheatsheet.md, or the id of a message whose untold passages belong on no page)');
   const dir = S.topicDir(slug), stamps = readStamps(slug);
   for (const f of files) stamps[f] = now;
   // (a page that is gone leaves its line, and so does a card whose term is)
   const terms = new Set(S.readGlossary(slug).map(t => t.term));
-  const here = f => { const i = f.indexOf('#'); return i < 0 ? fs.existsSync(path.join(dir, f)) : fs.existsSync(path.join(dir, f.slice(0, i))) && (!f.startsWith('glossary.md#') || terms.has(f.slice(i + 1))); };
+  const here = f => { if (f.startsWith('msg:')) return true; const i = f.indexOf('#'); return i < 0 ? fs.existsSync(path.join(dir, f)) : fs.existsSync(path.join(dir, f.slice(0, i))) && (!f.startsWith('glossary.md#') || terms.has(f.slice(i + 1))); };
   const kept = Object.fromEntries(Object.entries(stamps).filter(([f]) => here(f)).sort(([a], [b]) => a.localeCompare(b)));
   S.writeJSON(path.join(dir, READ_FILE), kept);
   return files;
@@ -143,8 +145,7 @@ const { teaches } = require('../web/js/kept.js');
 // languages are shorter), no link targets, no numbers, plurals folded.
 const STOP4 = new Set('about after also because been before between does each every from have here into just know later lesson like more most much only other over same skill some such than that their them then there these they this those what when where which while will with would your'.split(' '));
 const keyWords = t => new Set((noCode(t).replace(/\]\([^)\s]*\)/g, ']').toLowerCase().match(/\p{L}[\p{L}'’-]{3,}/gu) || []).filter(w => !STOP4.has(w)).map(w => w.replace(/ies$/, 'y').replace(/([^s])s$/, '$1')));
-// A long block (a paragraph, a table, a list) said in the same words on several pages. The other
-// `dup` checks compare titles and skills, and miss a table pasted onto five term pages.
+// A long block (a paragraph, a table, a list) said in the same words on several pages.
 const DUP_WORDS = 40, DUP_PAGES = 3;
 const blocksOf = text => String(text).split(/\n\s*\n/).map(b => b.trim()).filter(b => !/^(```|~~~)/.test(b) && words(b) >= DUP_WORDS);
 const CHAPTER_LESSONS = 10;   // lessons on a top-level chapter's skills from which it is owed a chapter page of its own
@@ -324,22 +325,21 @@ function reviewTopic(slug) {
     }
   }
 
-  // pages that may be one page
   const pages = docs.filter(d => d.kind === 'page'), terms = docs.filter(d => d.kind === 'term');
-  const tw = new Map(pages.map(d => [d, titleWords(d.title)]));
-  for (let i = 0; i < pages.length; i++) for (let j = i + 1; j < pages.length; j++) {
-    const a = pages[i], b = pages[j];
-    const t = jaccard(tw.get(a), tw.get(b));
-    const sa = new Set(a.skills), sb = new Set(b.skills), shared = a.skills.filter(x => sb.has(x));
-    let why = null;
-    if (t >= 0.5) why = `its title is close to ${b.file} ("${clip(b.title, 60)}")`;
-    else if (shared.length >= 2 && jaccard(sa, sb) >= 0.6) why = `links much the same skills as ${b.file} (${shared.join(', ')})`;
-    if (why) a.findings.push({ type: 'dup', text: `${why}: one page, or a clearer split?` });
-  }
-  const termBySlug = new Map(terms.map(d => [d.name, d]));
-  for (const p of pages) {
-    const t = termBySlug.get(p.name) || terms.find(d => d.term && S.termSlug(d.term.term) === S.termSlug(p.title.split(/[:(]/)[0]));
-    if (t) p.findings.push({ type: 'dup', text: `a term page has the same subject (${t.file}): does one repeat the other? (a chapter tells the story, the term page says what the thing is)` });
+
+  // what the lessons explained and no page tells, each passage on the page an editor would write it
+  // into: a chapter page linking the lesson's skill before others, else the page that comes closest.
+  // Said to belong on no page (`--read <message id>`): quiet, until that lesson is corrected.
+  const byFile = new Map(docs.map(d => [d.file, d])), untoldAt = [];
+  for (const u of require('./taught').untold(slug, { J, G })) {
+    const stamp = stamps[`msg:${u.e.id}`];
+    if (typeof stamp === 'string' && stamp > (u.e.corrected?.ts || u.e.ts)) continue;
+    const on = lessonSkills.get(u.e.id) || [], all = [...u.near.values()].reduce((n, w) => n + w, 0);
+    const score = d => (u.near.get(d.file) || 0) + (d.kind === 'page' && d.skills.some(id => on.includes(id)) ? all || 1 : 0);
+    const d = [...byFile.values()].filter(x => x.kind !== 'lead').map(x => [x, score(x)]).filter(([, n]) => n > 0).sort((x, y) => y[1] - x[1])[0]?.[0] || null;
+    const x = { id: u.e.id, skills: on, fold: u.where === 'fold', gap: Math.round(u.gap * 10) / 10, share: u.share, text: clip(u.text, 160), page: d?.file || null };
+    untoldAt.push(x);
+    if (d) d.findings.push({ type: 'untold', weight: x.gap, text: `no page tells this of ${x.id}${on.length ? ` (skill ${on.join(', ')})` : ''}${x.fold ? ', folded there' : ''}: "${x.text}"` });
   }
 
   // one long block, word for word, on three pages or more (said once on each page, with the others)
@@ -351,7 +351,7 @@ function reviewTopic(slug) {
     const key = `block ${++nBlock}`;   // one block, however many pages hold it: counted once
     for (const d of ds) {
     const others = ds.filter(x => x !== d).map(x => x.file);
-    d.findings.push({ type: 'dup', key, text: `${/^\s*\|/.test(b) ? 'a table' : 'a paragraph'} of ${words(b)} words stands word for word on ${ds.length} pages (also ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}): "${clip(b, 70)}". Say it on one and link to it?` });
+    d.findings.push({ type: 'dup', key, text: `${/^\s*\|/.test(b) ? 'a table' : 'a paragraph'} of ${words(b)} words stands word for word on ${ds.length} pages (also ${others.slice(0, 3).join(', ')}${others.length > 3 ? ` and ${others.length - 3} more` : ''}): "${clip(b, 70)}". Pasted: tell it from each page's own side (and check that they still agree)` });
     }
   }
 
@@ -391,7 +391,7 @@ function reviewTopic(slug) {
     const key = !q.expect && q.answerKey?.length ? (c => q.answerKey.map(l => `${l}) ${c?.options.find(o => o.letter === l)?.text || '?'}`).join('; '))(S.CHOICE.choiceOf(q.text)) : '';
     return { id: q.id, how, skills: q.skills || [], box, expect: q.expect || (key ? `the right option: ${key}` : ''), pages: on.map(d => d.file) };
   });
-  return { slug, title: meta.title, docs, pages, terms, lead: docs.find(d => d.kind === 'lead') || null, uncovered, lonely, noPage, openQuestions, cards, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
+  return { slug, title: meta.title, docs, pages, terms, untold: untoldAt, lead: docs.find(d => d.kind === 'lead') || null, uncovered, lonely, noPage, openQuestions, cards, level: id => skills.get(id)?.level || 0, lastLesson: lessons.at(-1)?.ts || null };
 }
 
 // ---------- what the wiki owes the lessons, while they go on
@@ -573,7 +573,8 @@ function cheatsheetLine(c) {
     + ' Add what they made worth a glance (docs/protocol.md, "The cheat sheet").';
 }
 
-const ORDER = ['link', 'old', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
+const ORDER = ['link', 'old', 'untold', 'orphan', 'fog', 'ahead', 'dup', 'size', 'behind', 'stale', 'nofog'];
+const UNTOLD_LINES = 3;   // per page, in the full report
 function report(r, { all = false, limit = 40 } = {}) {
   const L = [];
   const total = r.docs.reduce((n, d) => n + d.words, 0);
@@ -601,17 +602,24 @@ function report(r, { all = false, limit = 40 } = {}) {
       if (q.pages.length) L.push(`      pages near it: ${q.pages.slice(0, 10).join(', ')}${q.pages.length > 10 ? ` (+${q.pages.length - 10})` : ''}`);
     }
   }
+  const nowhere = (r.untold || []).filter(x => !x.page);
+  if (nowhere.length) L.push('', `Explained in the lessons, on no page, and no page near it (${nowhere.length}):`, ...nowhere.slice(0, all ? Infinity : 5).map(x => `  ${x.id}${x.skills.length ? ` (skill ${x.skills.join(', ')})` : ''}${x.fold ? ', folded there' : ''}: "${x.text}"`));
   const flagged = r.docs.filter(d => d.findings.length).map(d => ({ d, rank: Math.min(...d.findings.map(f => ORDER.indexOf(f.type))) }))
     .sort((a, b) => a.rank - b.rank || weight(b.d) - weight(a.d) || b.d.findings.length - a.d.findings.length || a.d.file.localeCompare(b.d.file));
   const n = counts(r.docs);
-  const NAMES = { link: 'broken links', old: 'what a corrected lesson said before', orphan: 'pages no term owns', fog: 'fog lines that may have lifted', ahead: 'links to untaught skills outside fog', dup: 'possible duplicates (a block on several pages counted once)', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'terms taught again since', nofog: 'term pages without fog' };
+  const NAMES = { link: 'broken links', old: 'what a corrected lesson said before', orphan: 'pages no term owns', fog: 'fog lines that may have lifted', ahead: 'links to untaught skills outside fog', untold: 'passages of lessons no page tells', dup: 'blocks pasted on three pages or more', size: 'long or stub', behind: 'chapter pages behind the lessons', stale: 'terms taught again since', nofog: 'term pages without fog' };
   L.push('', flagged.length ? `To look at: ${flagged.length} of ${r.docs.length} pages (${ORDER.filter(t => n[t]).map(t => `${n[t]} ${NAMES[t]}`).join(', ')})` : `Nothing flagged in ${r.docs.length} pages.`);
   const shown = all ? flagged : flagged.slice(0, limit);
   for (const { d } of shown) {
     L.push(`  ${d.file}${d.kind === 'term' && d.term ? ` ("${d.term.term}")` : ''} · ${d.words} w · ${d.mtime.slice(0, 10)}${d.read ? ` (read ${d.read.slice(0, 10)})` : ''}`);
-    for (const f of d.findings.slice().sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type))) L.push(`    · ${f.text}`);
+    let n = 0;
+    const left = d.findings.filter(f => f.type === 'untold').length - UNTOLD_LINES;
+    for (const f of d.findings.slice().sort((a, b) => ORDER.indexOf(a.type) - ORDER.indexOf(b.type) || (a.type === 'untold' ? b.weight - a.weight : 0))) {
+      if (f.type === 'untold' && !all && ++n > UNTOLD_LINES) { if (n === UNTOLD_LINES + 1) L.push(`    · … ${left} more passages no page tells (--only untold)`); continue; }
+      L.push(`    · ${f.text}`);
+    }
   }
-  if (shown.length < flagged.length) L.push(`  … ${flagged.length - shown.length} more pages (the least pressing kinds last): --all lists every one, --only old|fog|ahead|link|dup|size|behind|stale|nofog one kind`);
+  if (shown.length < flagged.length) L.push(`  … ${flagged.length - shown.length} more pages (the least pressing kinds last): --all lists every one, --only old|untold|fog|ahead|link|dup|size|behind|stale|nofog one kind`);
   return L.join('\n');
 }
 
@@ -629,8 +637,8 @@ function cli(argv, { flags, topicOf }) {
   const out = [];
   for (const slug of topics) {
     const r = reviewTopic(slug);
-    if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); if (!want.has('old')) r.cards = []; }
-    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, cards: r.cards.map(x => ({ card: x.card, file: x.file, id: x.id, correction: x.c.id, ts: x.c.ts, note: x.c.note, phrases: x.phrases })), pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
+    if (f.only) { const want = new Set(f.only.split(',')); for (const d of r.docs) d.findings = d.findings.filter(x => want.has(x.type)); if (!want.has('old')) r.cards = []; if (!want.has('untold')) r.untold = []; }
+    if (f.json) out.push({ topic: slug, lead: !!r.lead, cheatsheet: cheatsheetState(slug), uncovered: r.uncovered, lonely: r.lonely, noPage: r.noPage, openQuestions: r.openQuestions, untold: r.untold, cards: r.cards.map(x => ({ card: x.card, file: x.file, id: x.id, correction: x.c.id, ts: x.c.ts, note: x.c.note, phrases: x.phrases })), pages: r.docs.map(d => ({ file: d.file, kind: d.kind, title: d.title, words: d.words, mtime: d.mtime, skills: d.skills.map(id => ({ id, level: r.level(id) })), findings: d.findings })) });
     else out.push(report(r, { all: f.all || !!f.only }));
   }
   console.log(f.json ? JSON.stringify(out, null, 1) : out.join('\n\n'));

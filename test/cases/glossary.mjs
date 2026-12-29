@@ -388,7 +388,7 @@ export default async function () {
       await served(t => t.meta.skills.length === 4 && t.pages.length === 3);
     }
   });
-  await test('bin/learn wiki: the pages for their reviewer (skills and levels, fog that may have lifted, untaught skills outside fog, broken links, likely duplicates, size); resume and the planner say what is owed', async () => {
+  await test('bin/learn wiki: the pages for their reviewer (skills and levels, fog that may have lifted, untaught skills outside fog, broken links, size); resume and the planner say what is owed', async () => {
     const T = path.join(HOME, 'topics/demo'), made = [];
     const put = (f, text, old = true) => { const p = path.join(T, f); fs.writeFileSync(p, text); if (old) fs.utimesSync(p, new Date('2026-01-05T12:00:00Z'), new Date('2026-01-05T12:00:00Z')); made.push(p); };
     try {
@@ -409,8 +409,8 @@ export default async function () {
       assert(/links skill 3\.3 \(Decoding strategies: level 0, no lesson tagged\) outside fog, line 3/.test(sec) && !/links skill 4\.1 \(/.test(sec), 'ahead of the lessons:\n' + sec);
       assert(/broken link term:no-such-term \(not in the glossary\)/.test(sec) && /its term was taught again in \d+ lessons? since this page was written/.test(sec), 'broken link, stale:\n' + sec);
       assert(/terms\/sampling\.md[^\n]*\n(    · [^\n]*\n)*    · a stub: 1 words/.test(out), 'stub:\n' + out);
-      assert(/pages\/notes-on-softmax\.md[^\n]*\n(    · [^\n]*\n)*    · its title is close to pages\/zz-softmax-more\.md/.test(out), 'close titles:\n' + out);
-      assert(!/terms\/temperature\.md/.test(out.split('To look at')[1]), 'a page with nothing to say about is not listed:\n' + out);
+      assert(!/title is close|same subject|much the same skills/.test(out), 'two pages on one subject are wanted (#318), no flag:\n' + out);
+      assert(!/terms\/temperature\.md/.test(learn('wiki', 'demo', '--only', 'old,fog,ahead,link,dup,size,behind,stale,nofog').split('To look at')[1]), 'a page with nothing to say about is not listed:\n' + out);
       const only = learn('wiki', 'demo', '--only', 'link');
       assert(/To look at: 1 of 7 pages \(1 broken links\)/.test(only) && !/fog names/.test(only), only);
       const j = JSON.parse(learn('wiki', 'demo', '--json'))[0];
@@ -418,7 +418,7 @@ export default async function () {
       // the tutor's start: chapter pages are theirs, and what is owed is said; the planner sees what a wiki run would review
       const res = learn('resume', 'demo');
       assert(/## Wiki pages \(wiki:page\/<name>; you write and extend them/.test(res) && /Skills at level 2\+ that no chapter page links: [^\n]*3\.2 Softmax & temperature/.test(res) && /Main page lead: pages\/index\.md \(written/.test(res) && !/^index: /m.test(res), res.slice(res.indexOf('## Wiki pages'), res.indexOf('## Wiki pages') + 600));
-      assert(/- wiki to review: \d+ fog lines that may have lifted, 1 links to untaught skills outside fog, 1 broken links, 1 possible duplicates/.test(learn('away', '--snapshot')), learn('away', '--snapshot').match(/- wiki[^\n]*/g).join('\n'));
+      assert(/- wiki to review: \d+ fog lines that may have lifted, 1 links to untaught skills outside fog, 1 broken links/.test(learn('away', '--snapshot')), learn('away', '--snapshot').match(/- wiki[^\n]*/g).join('\n'));
       fs.renameSync(path.join(T, 'pages/index.md'), path.join(T, 'pages/index.md.off'));
       assert(/Main page lead: none \(pages\/index\.md/.test(learn('wiki', 'demo')) && /Main page lead: none yet\. pages\/index\.md is the opening prose/.test(learn('resume', 'demo')), 'no lead');
     } finally {
@@ -554,7 +554,7 @@ export default async function () {
       assert(/fog, line 10, names "temperature", whose page \(terms\/temperature\.md\) was begun after this page was written/.test(sec) && !/names "logits"/.test(sec), 'a term given a page since:\n' + sec);
       // the counts are of lines and blocks: the paragraph on three pages is one duplicate; a line found two ways one fog line
       const dupOnly = run('wiki', 'demo', '--only', 'dup');
-      assert(/To look at: 3 of \d+ pages \(1 possible duplicates/.test(dupOnly), 'a block on three pages counts once: ' + dupOnly.split('\n').find(l => /To look at/.test(l)));
+      assert(/To look at: 3 of \d+ pages \(1 blocks pasted on three pages or more/.test(dupOnly), 'a block on three pages counts once: ' + dupOnly.split('\n').find(l => /To look at/.test(l)));
       assert(/a paragraph of \d+ words stands word for word on 3 pages \(also terms\/sampling\.md, pages\/zz-chapter\.md|a paragraph of \d+ words stands word for word on 3 pages \(also pages\/zz-chapter\.md, terms\/sampling\.md/.test(sec)
         && (out.match(/stands word for word on 3 pages/g) || []).length === 3, 'a pasted paragraph, said on each of its pages:\n' + out);
       assert(/pages\/zz-chapter\.md[^\n]*\n(    · [^\n]*\n)*    · 3\d lessons on the skills it links came since it was written \(4\.1: \d, 6\.1: 3\d; review questions not counted\)/.test(out), 'a chapter page behind the lessons:\n' + out);
@@ -569,6 +569,36 @@ export default async function () {
       assert(/\(read \d{4}-\d\d-\d\d\)/.test(sec2) && !/fog, line|taught again/.test(sec2) && /stands word for word on 3 pages/.test(sec2) && !/pages\/zz-chapter\.md[^\n]*\n(    · [^\n]*\n)*    · \d+ lessons on the skills it links/.test(after), 'read: no since-flags, the duplicate stays:\n' + sec2);
       const bad = spawnSync(process.execPath, [BIN, 'wiki', 'demo', '--read', 'terms/no-such.md'], { env: cenv, encoding: 'utf8' });
       assert(bad.status === 1 && /no terms\/no-such\.md in demo/.test(bad.stderr) && Object.keys(JSON.parse(fs.readFileSync(path.join(T, 'wiki-read.json'), 'utf8'))).length === 2, 'an unknown page: ' + bad.stderr);
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
+  await test('bin/learn wiki: what a lesson explained and no page tells (#316): folded parts and replies too, on the page nearest to it; not what a page tells, app talk, the question box or health; --read <message id> quiets it until it is corrected', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-untold-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' }, T = path.join(copy, 'topics/demo');
+    const run = (...a) => spawnSync(process.execPath, [BIN, ...a], { env: cenv, encoding: 'utf8', timeout: 30000 });
+    const ferry = 'The old ferry crosses the harbour on a chain laid along the seabed, winched by a diesel engine, and drops the chain behind it so ships can pass above.';
+    const mill = 'A windmill turns its cap into the breeze with a small fantail rotor geared to a toothed ring, so no miller has to climb up and push the tail pole at night.';
+    const clock = 'A pendulum clock loses seconds in summer because its brass rod lengthens with warmth, and a jar of mercury hung as the bob rises just enough to cancel that.';
+    const lamp = 'The lighthouse lens is cut into stepped glass rings, each bending the lamp flame into one flat beam, which saved tonnes of crystal and heat on every tower.';
+    try {
+      const E = (n, o) => JSON.stringify({ id: `2026-01-09.${n}`, ts: `2026-01-09T10:0${n}:00.000Z`, role: 'tutor', kind: 'message', question: false, topic: 'demo', skills: ['4.1'], ...o });
+      const file = path.join(T, 'journal/2026-01-09.jsonl');
+      fs.writeFileSync(file, [
+        E(1, { text: `${ferry}\n\n:::nitty How the cap turns\n${mill}\n:::\n\n:::private\n${lamp.replace('lighthouse', 'private')}\n:::\n\n:::question\n${lamp}\n:::` }),
+        E(2, { text: clock }), E(3, { meta: true, text: lamp }),
+      ].join('\n') + '\n');
+      fs.writeFileSync(path.join(T, 'pages/zz-clocks.md'), '# Clocks\n\nBrass lengthens with warmth, so the rod of a pendulum clock grows in summer and the clock loses seconds. A jar of mercury as the bob cancels it: the mercury rises.\n');
+      const untold = () => JSON.parse(run('wiki', 'demo', '--json').stdout)[0].untold.filter(u => u.id.startsWith('2026-01-09'));
+      let u = untold();
+      assert(u.length === 2 && u.every(x => x.id === '2026-01-09.1') && u.some(x => !x.fold && /ferry/.test(x.text)) && u.some(x => x.fold && /windmill/.test(x.text)), JSON.stringify(u));
+      assert(u.every(x => x.page === 'pages/residual-stream.md'), 'the chapter page of its skill: ' + JSON.stringify(u));
+      const out = run('wiki', 'demo', '--only', 'untold').stdout;
+      assert(/passages of lessons no page tells/.test(out) && /no page tells this of 2026-01-09\.1 \(skill 4\.1\), folded there: "A windmill/.test(out), out);
+      assert(/- wiki to review: [^\n]*\d+ passages of lessons no page tells/.test(run('away', '--snapshot').stdout), 'the snapshot');
+      const rd = run('wiki', 'demo', '--read', '2026-01-09.1');
+      assert(rd.status === 0 && untold().length === 0, 'belongs on no page: ' + rd.stdout + rd.stderr);
+      assert(run('wiki', 'demo', '--read', '2026-01-09.77').status === 1, 'an unknown message');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {

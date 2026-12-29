@@ -859,7 +859,7 @@ territory there is a ```` ```viz skillmap ```` block (above, Visualizations): it
 live, where a drawing with the levels written in goes stale. Its `# ` title line is
 dropped (the topic's title is the title), and it isn't listed among the pages.
 `bin/learn wiki [topic]` lists the pages as an editor needs them (skills and levels, fog that
-may have lifted, likely duplicates, sizes: `docs/jobs/wiki.md`).
+may have lifted, what no page tells, sizes: `docs/jobs/wiki.md`).
 
 ### terms/<name>.md (optional): a page per glossary term
 
