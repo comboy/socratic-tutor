@@ -11,6 +11,8 @@ history has the details.
 - **The body in 3D: see one organ clearly.** "Only" next to its name shows it in full with everything
   around it see-through. The eye hides an organ that is in the way (the intestines in front of the
   liver); what you hid is named over the picture, one press from coming back.
+- **The 3D body no longer gets stuck on "Loading".** It shows how much has arrived, and if nothing comes
+  for a while it says so and lets you try again.
 - **Watch the agents work, full page.** The progress log has a page of its own: whole lines, a colour and
   a lane for each helper, and a running clock. "Full log" under the coffee cup opens it.
 - **Your tutor can start the agents.** The switch under the coffee cup no longer waits for you to be
