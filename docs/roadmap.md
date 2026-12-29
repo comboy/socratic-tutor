@@ -166,7 +166,7 @@ safe cleanup, or sat in code another agent was changing that hour. Roughly by wh
 
 - **Done (2026-12-29, #306): one test file was where agents collided.** The acceptance tests are a file per
   section in `test/cases/`, each passing on its own, and `bin/learn test --parallel` runs them at the
-  same time (8 minutes for 309 tests with four at a time, where one after the other took over 35). When
+  same time (8 minutes for 309 tests with four at a time, where one after the other took 32). When
   a section grows past the others it decides how long that takes: cut it where its subjects change (a
   file and a line in `test/cases/index.mjs`).
 - **`bin/learn` holds every command (~1200 lines; 1369 on 2026-11-29, 1558 on 12-01, 2400 on
