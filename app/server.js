@@ -399,7 +399,7 @@ const routes = {
       if (f) { e.form = f.form; if (f.read) e.formRead = f.read; } else log(`send ${b.topic}: the form does not fit question ${e.replyTo}; kept as text only`);
     }
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
-    // an answer sent with "Stay here" on at the desk (learn.js doSend): the other thread's question does not hold its reply back (journal.js queueState, #232)
+    // an answer sent with "Stay here" on at the desk (learn-send.js doSend): the other thread's question does not hold its reply back (journal.js queueState, #232)
     if (b.stay === true && e.kind === 'answer' && e.track) e.stay = true;
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);

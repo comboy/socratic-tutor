@@ -9,10 +9,11 @@ import { answerForm, reloadForms } from './answer.js';
 import { moveAttached, onAttached } from './attach.js';
 import { onDrafts, isMine, keptRows, noteRow, small, putDraft, joined } from './drafts.js';
 import { t } from './i18n.js';
-import { prefillAsk, drawComposer, oneBox, composer, thread, pinAnswer, markPending, sending, mode, jotLine, switchTrack } from './learn.js';
+import { prefillAsk, drawComposer, oneBox, composer, thread, pinAnswer, markPending, mode, jotLine, switchTrack } from './learn.js';
 import { curTrack, draftKey, merged, filled, rawDraftKey, curPending, draftTo, setPin, draftAway, otherTrack, phoneLine } from './learn-threads.js';
 import { forgetPicks, wireChoices } from './learn-picks.js';
 import { drawTrackBar } from './learn-bar.js';
+import { sending } from './learn-send.js';
 
 export let quote = null;
 // "Ask about this" goes to the thread of the message it quotes, not to the one the box happens to

@@ -291,7 +291,7 @@ export const PASSED_OVER = 3;   // from here on it is said aloud
 //    review question in b; #176: an "ask about this" in a with b's review question on screen). Only
 //    the first message that replies to it (and its burst); "skip" on a review question is no such
 //    request: the next one is what it brings. So is the reply to an answer sent with "Stay here" on
-//    at the desk ("stay": true, learn.js doSend): they stay in that thread and wait for it there, so
+//    at the desk ("stay": true, learn-send.js doSend): they stay in that thread and wait for it there, so
 //    the other thread's question doesn't hold it, only a review question the send showed in its own (#232);
 //  - what is held is shown at their next send, in either thread (any message of theirs: an
 //    instruction or an app remark too), right after it, in post order, its grade mark with it; or

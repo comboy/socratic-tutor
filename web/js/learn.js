@@ -13,6 +13,7 @@
 //   learn-bar.js       the two thread tabs and the panel behind them
 //   learn-picks.js     choice questions: the picks and their cards
 //   learn-drafts.js    the passage quoted, and drafts from another box or machine
+//   learn-send.js      sending, and what follows a send
 import { MOD, isSendKey, h, $, $$, store, phoneLayout, skillById, levelOf, lvClass, fmtDate, fmtTime, shortId, navLink } from './util.js';
 import { rich, linkTerms } from './rich.js';
 import { plain } from './md.js';
@@ -25,21 +26,21 @@ import { markParts, partsIn, answerParts, showParts } from './parts.js';
 import { choiceOf } from './choice.js';
 import { withoutForm } from './forms.js';
 import { answerForm, formReady, keepFormFocus } from './answer.js';
-import { attachBox, clearAttached, moveAttached } from './attach.js';
+import { attachBox, moveAttached } from './attach.js';
 import { RO } from './readonly.js';
-import { sending as draftSending, sendingDone, isMine } from './drafts.js';
+import { isMine } from './drafts.js';
 import { refreshSkillmaps } from '../viz/skillmap.js';
 import { t, tn, ts, SEND_KEY } from './i18n.js';
 import { curTrack, setPin, curPending, offersAnswerThis, draftKey, merged, openQs, curOpen, ordered, lessonEntry, seenKey, setTrack, prefsChanged,
-  visible, moved, trackNow, trackKey, filled, rawDraftKey, phoneLine, pref, pinOf, draftAway, wordsKey, pickKey, pendingChoice, boxQs, otherTrack,
-  lastLesson } from './learn-threads.js';
+  visible, moved, trackNow, trackKey, filled, rawDraftKey, phoneLine, pref, pinOf, draftAway, wordsKey, pickKey, pendingChoice, boxQs, otherTrack } from './learn-threads.js';
 import { wireChoices, loadPicks, prunePicks, pickedAnswer, pickable, madeAbove, unpick, choicesChanged, keepKeys } from './learn-picks.js';
 import { authorOf, messageNode, showCurrent, keepOpen } from './learn-message.js';
 import { drawTyping } from './learn-typing.js';
 import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, comeBack, putBack, reveal, onScroll,
   handOn, keepAnchor, expectInB, expecting, showNewPill, revealQuestion, expectReply } from './learn-place.js';
-import { NOTE_GAP, markSeen, showBarNote, trackState, newTrackBar, closeTracksPop, noteEl, drawTrackBar, trackBar, toggleTracksPop, tracksTip, staying } from './learn-bar.js';
-import { quote, moveQuote, takeUpQuote, takeOverDrafts, moveDraft, quoteTrack, quoteGoesTo, dropQuote, draftRows, boxTrack, quoteSent, setQuote } from './learn-drafts.js';
+import { NOTE_GAP, markSeen, showBarNote, trackState, newTrackBar, closeTracksPop, noteEl, drawTrackBar, trackBar, toggleTracksPop, tracksTip } from './learn-bar.js';
+import { quote, moveQuote, takeUpQuote, takeOverDrafts, moveDraft, quoteTrack, quoteGoesTo, dropQuote, draftRows, setQuote } from './learn-drafts.js';
+import { afterSendTo, dropAfterSend, sending, doSend, sendError, setSendError, quickAction } from './learn-send.js';
 
 // what the other views use of this page, wherever in it that lives
 export { prefsChanged } from './learn-threads.js';
@@ -372,7 +373,7 @@ export function onEntries(fresh) {
   const awaited = !!reply && !mine && !writing && forSend(reply);
   // one conversation, right after a send: the other thread's reply waiting there (afterSend)
   const other = mine && afterSendTo?.until > Date.now() && afterSendTo.slug === app.topic.slug ? afterSendTo.id : null;
-  if (other) { afterSendTo = null; scrollToStart(other, true); }
+  if (other) { dropAfterSend(); scrollToStart(other, true); }
   // ("Show it now" on held replies: the learner asked to see them)
   else if (reply && (mine || awaited || fresh.some(isReveal))) scrollToStart(reply.id, true);
   else if (mine) scrollBottom(true);
@@ -745,7 +746,7 @@ export function drawComposer(keepFocus) {
   // (send: what a choice card's Send and the key use; the key alone is turned into the hint, textBox)
   ta._c = { tint, parts, send: sendIt, hint: sendHint,
     input: () => { if (store.get(key, '') !== ta.value) { store.set(key, ta.value); pin(); } fit();   // (measured again, refit, is not written in)
-      parts(); tint(); unhint(); if (sendError) { sendError = ''; composer.querySelector('.send-error')?.remove(); }
+      parts(); tint(); unhint(); if (sendError) { setSendError(); composer.querySelector('.send-error')?.remove(); }
       if (choiceAsking) { choiceAsking = null; composer.querySelector('.choice-ask')?.remove(); } } };
   // "Answer or remark?" (sendIt): the words as they were when Send was pressed, for this question
   const asking = mode === 'answer' && pend && choiceAsking?.key === key && choiceAsking.q === pend.id && choiceAsking.text === ta.value.trim() ? choiceAsking : null;
@@ -967,8 +968,8 @@ function phoneBar() {
     phoneAsking = true;
     for (const b of ev?.currentTarget?.closest('.phone-bar')?.querySelectorAll('button') || []) b.disabled = true;
     expectReply(open ? 'b' : null);
-    try { await send('action', text, open ? { track: 'b' } : {}); sendError = ''; }
-    catch (e) { expectNone(); sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
+    try { await send('action', text, open ? { track: 'b' } : {}); setSendError(); }
+    catch (e) { expectNone(); setSendError(t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) })); }
     finally { phoneAsking = false; }
     drawComposer(true);
   };
@@ -1019,89 +1020,7 @@ function grip() {
   return g;
 }
 function refit() { for (const t of composer.querySelectorAll('textarea')) t.dispatchEvent(new Event('input')); }
-// While a message is on its way its text stays in the box (read-only, "Sending…"), and the draft
-// stays saved until the server has it: a send that fails or hangs never loses what was written.
-export let sending = null, sendError = '';
-export async function doSend(kind, text, extra, box, key) {
-  if (sending) return false;
-  const tk = extra?.quote ? boxTrack() : extra?.track || curTrack();
-  sending = key; sendError = '';
-  drawComposer(true);
-  expectReply(tk);   // (before the await: the reply may come before the send's own answer does)
-  // one conversation: the other thread's reply the learner hasn't seen is shown after this send
-  // (afterSend), and then their own reply isn't awaited any more (as when the tab switched)
-  afterSendTo = null;
-  const next = merged() && !staying() ? unseenReply(otherTrack(tk)) : null;
-  if (next) { expectNone(); afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
-  // (an answer with "Stay here" on at the desk: they wait here for its reply, so the other thread's
-  // question doesn't hold it for their next send: journal.js queueState, #232. The phone has its own rules.)
-  const stay = tk && kind === 'answer' && !phoneLine() && staying();
-  const from = draftSending(key), was = store.get(key, '');
-  try { await send(kind, text, { ...extra, ...(from ? { draft: from } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
-  catch (e) {
-    expectNone(); afterSendTo = null; sendingDone(key);
-    sending = null; sendError = t('Not sent: {error} Your text is still here; send it again when the server is back.', { error: ts(e.message) });
-    drawComposer(true);
-    return false;
-  }
-  sending = null;
-  if (extra?.quote) quoteSent();
-  if (store.get(key, '') === was) { store.set(key, ''); clearAttached(key); }   // (written on in another tab meanwhile: that stays)
-  sendingDone(key, true);
-  // sent: the next answer goes to the question shown then (one conversation with "Stay here": to
-  // this thread's next question, so the box doesn't go over to the other thread)
-  // (only questions of theirs, or only a note: it answered nothing, so the box stays on its question)
-  const sp = kind === 'answer' ? splitToTutor(text) : null, answered = !!sp && (!!sp.answer || !!extra?.files?.length || (!sp.asks.length && !sp.toTutor));   // (with files it is an answer: journal.js noteOnly)
-  if (answered) { store.set(pickKey(tk), merged() && staying() ? { id: '', auto: false, track: tk } : null); markPending(); }
-  drawComposer(true);
-  afterSend(tk);
-  return true;
-}
-// Two threads: the tutor now writes this thread's reply. If the other thread has something to
-// read (a reply that came while the learner was here, or its open question), go there. Otherwise
-// they stay, and if a review question was held ready here it is on screen already (onEntries).
 
-let afterSendTo = null;   // { slug, id, until }: one conversation, the reply shown after a send
-// a thread's reply the learner hasn't seen: the first tutor message after their last message there
-function unseenReply(tk) {
-  if (trackState(tk).key !== 'ready') return null;
-  const J = ordered().filter(e => lessonEntry(e) && trackOf(e) === tk);
-  let i = J.length; while (i > 0 && J[i - 1].role === 'tutor') i--;
-  return J[i] || null;
-}
-function afterSend(tk) {
-  if (!tk || !app.d.tracks.open) return;
-  // tabs: a question about a message of the other thread (from the side panel) went there, and the
-  // learner stays where they are, told where it went
-  if (!merged() && tk !== curTrack()) { showBarNote(t('Sent in {a}: the tutor writes that reply while you read {b}.', { a: tk.toUpperCase(), b: curTrack().toUpperCase() })); return; }
-  if (staying()) return;
-  const o = otherTrack(tk), st = trackState(o);
-  // One conversation: the box has gone to the other thread's question by itself (the pin went
-  // with the send: firstChoice). If a reply waits there that the learner hasn't seen, the view
-  // goes to its start, as the tab used to; their own reply is then not awaited any more.
-  // (Which reply was decided before the send: its own scroll to the bottom passes over the reply
-  // and would count it as seen. onEntries shows it if the message comes back after this.)
-  if (merged()) {
-    if (afterSendTo?.slug === app.topic.slug && afterSendTo.until > Date.now()) scrollToStart(afterSendTo.id, true);
-    drawTrackBar();
-    return;
-  }
-  if (st.key === 'ready' || st.key === 'turn') {
-    // the review question this very answer released was on screen for an instant only: not "seen"
-    const l = lastLesson(tk);
-    if (l?.queue && app.d.queue.includes(l)) store.set(seenKey(tk), '');
-    switchTrack(o, { toReply: true, auto: true, note: t('Sent in {a}: the tutor writes that reply while you read {b}.', { a: tk.toUpperCase(), b: o.toUpperCase() }) });
-  }
-}
-export async function quickAction(text) {
-  if (RO) return;
-  const tk = curTrack(), pend = curPending();
-  expectReply(tk);
-  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(tk ? { track: tk } : {}) }); sendError = ''; }
-  catch (e) { expectNone(); sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
-  drawComposer(true);
-  if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;
-}
 // ---------------------------------------------------------------- buttons that ask the tutor
 // A control that sends something to the tutor says so before it is pressed: the spark (icons.js
 // tutorMark) after its words. The learner pressed "Recap this chapter" in the Notebook while only
