@@ -53,7 +53,7 @@ const p75 = a => { const s = [...a].sort((x, y) => x - y); return s.length ? s[M
 // that taught nothing new, and the first, the commonest, is "Ask only for what can be deduced"
 // broken. In one evening 5 of 13 boxes ended that way ("with zero understanding of the problem
 // it's not like one can guess"), though method.md says it at length: read once at the start, it
-// isn't there when the next box is written. So `post` counts them (bin/learn postNudges) and the
+// isn't there when the next box is written. So `post` counts them (app/cli/postchecks.js postNudges) and the
 // maintenance snapshot shows the number per topic.
 // Counted: a tutor question box (lesson, not withdrawn) with a written answer (kind "answer", not
 // a button: "skip", "I'm lost" are actions; not imported, not instructions only) after which the
