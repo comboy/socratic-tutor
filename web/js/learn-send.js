@@ -8,11 +8,12 @@ import { clearAttached } from './attach.js';
 import { RO } from './readonly.js';
 import { sending as draftSending, sendingDone } from './drafts.js';
 import { t, ts } from './i18n.js';
-import { drawComposer, markPending, switchTrack } from './learn.js';
+import { markPending, switchTrack } from './learn.js';
 import { curTrack, merged, otherTrack, phoneLine, pickKey, ordered, lessonEntry, lastLesson, seenKey, curPending } from './learn-threads.js';
 import { expectReply, expectNone, scrollToStart } from './learn-place.js';
 import { staying, trackState, showBarNote, drawTrackBar } from './learn-bar.js';
 import { boxTrack, quoteSent } from './learn-drafts.js';
+import { drawComposer } from './learn-composer.js';
 
 // While a message is on its way its text stays in the box (read-only, "Sending…"), and the draft
 // stays saved until the server has it: a send that fails or hangs never loses what was written.

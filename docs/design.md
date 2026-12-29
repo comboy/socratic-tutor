@@ -219,7 +219,7 @@ a minimalist "modern web" page.
   learning more enjoyable and so I like to want it more then and it's more efficient". So a
   small touch that makes the tool pleasant is worth its care, as long as it stays quiet and
   carries meaning. That request: a line begun with `>` is said to the tutor, not part of the
-  answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn.js`) and
+  answer; it gets an amber tint while it is typed (a backdrop behind the text box, `learn-composer.js`) and
   is shown as an amber monospace slip under the answer, and the empty box's hint is the one place
   that says so (a `?` line, a question of theirs, the same in violet). The hint is drawn on that
   backdrop, its lines about the markup fainter and smaller than a placeholder: as a placeholder,

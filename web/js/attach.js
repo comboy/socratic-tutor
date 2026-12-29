@@ -7,7 +7,7 @@
 // the text, and goes with the next message sent from that box. Each box (mode and thread, as the
 // drafts) keeps its own files, in the store, so a redraw, a reload or a view change keeps them.
 //
-// learn.js uses: attachBox(key, slug) when it draws the box, clearAttached(key) once a message
+// The Learn page (learn-*.js) uses: attachBox(key, slug) when it draws the box, clearAttached(key) once a message
 // went, moveAttached(from, to) when a box's draft goes into another, and filesNode(e) under a
 // message that has files.
 import { h, store } from './util.js';

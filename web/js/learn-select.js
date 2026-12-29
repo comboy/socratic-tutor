@@ -5,10 +5,11 @@ import { h, $, store } from './util.js';
 import { icon } from './icons.js';
 import { RO } from './readonly.js';
 import { t } from './i18n.js';
-import { mode, pinAnswer, drawComposer, thread } from './learn.js';
+import { thread } from './learn.js';
 import { draftKey, curPending } from './learn-threads.js';
 import { setQuote } from './learn-drafts.js';
 import { sending } from './learn-send.js';
+import { mode, pinAnswer, drawComposer } from './learn-composer.js';
 
 // select text in any message -> "Ask about this"
 // What is quoted is what the learner saw selected: the words. A selection that runs over a drawing

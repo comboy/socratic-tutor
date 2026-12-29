@@ -9,9 +9,10 @@ import './answer-math.js';   // the other ways to answer, each registering itsel
 import './answer-point.js';
 import { RO } from './readonly.js';
 import { t } from './i18n.js';
-import { pickQuestion, drawComposer, composer, thread } from './learn.js';
+import { pickQuestion, thread } from './learn.js';
 import { boxQs, curPending, wordsKey } from './learn-threads.js';
 import { doSend } from './learn-send.js';
+import { drawComposer, composer } from './learn-composer.js';
 
 // A question whose options are a list (choice.js; md.js draws them as cards) is answered by a pick.
 // A tap picks (pick-several: ticks), and Send sends: never a send on a touch of a card. A tap that

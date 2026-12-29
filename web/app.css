@@ -470,7 +470,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-ask:focus-within { border-color: color-mix(in srgb, var(--ask) 55%, var(--line)); }
 .box-f { display: flex; align-items: center; gap: 8px; padding: 5px 8px 5px 12px; border-top: 1px solid var(--line-soft); background: color-mix(in srgb, var(--band) 35%, var(--card)); }
 .box-f .send-btn { flex: none; margin-left: auto; }
-/* child mode: the send shortcut points at the button instead of sending (learn.js sendHint) */
+/* child mode: the send shortcut points at the button instead of sending (learn-composer.js sendHint) */
 .box .send-hint { flex: none; padding: 4px 12px; text-align: right; font-size: 12.5px; color: var(--fg-strong); background: var(--card); }
 .box-f .send-btn.hinted { outline: 2px solid var(--accent-line); outline-offset: 2px; }
 /* mode switch in the box header: the active mode takes its colour (answer blue, ask violet) */
@@ -578,7 +578,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .msg-files .att-file:hover { border-color: var(--accent); }
 .quick { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; }
 .quick .btn { padding: 0 7px; gap: 5px; }
-/* the ones that send a message to the tutor as they are pressed: framed together, under one spark (learn.js QUICK) */
+/* the ones that send a message to the tutor as they are pressed: framed together, under one spark (learn-composer.js QUICK) */
 .quick-ask { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; min-width: 0; padding: 2px 3px 2px 7px; border: 1px solid color-mix(in srgb, var(--ask) 38%, var(--line)); border-radius: 8px; background: var(--ask-soft); }
 .quick-cap { display: inline-flex; align-items: center; gap: 4px; flex: none; margin-right: 3px; font-size: 11.5px; font-weight: 600; color: var(--ask); white-space: nowrap; cursor: default; }
 .quick-cap .tutor-mark { width: 13px; height: 13px; margin: 0; }
@@ -663,7 +663,7 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 /* an option of the tutor's that says "I don't know": an escape, not one of the answers */
 .choice.idk { border-style: dashed; color: var(--muted); }
 .choice-said { margin-top: 2px; font-size: 12.5px; color: var(--muted); }
-/* "are these words your answer?" (learn.js sendIt): between the text and Send, where the eye is after pressing it */
+/* "are these words your answer?" (learn-composer.js sendIt): between the text and Send, where the eye is after pressing it */
 .box .choice-ask { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 7px 12px; font-size: 13px; color: var(--fg); background: color-mix(in srgb, var(--answer) 8%, var(--card)); border-top: 1px solid var(--line-soft); }
 .choice-ask .ca-text { flex: 1 1 16em; min-width: 0; line-height: 1.4; }
 .choice-ask .ca-text span { color: var(--muted); }
