@@ -169,6 +169,8 @@ commands.latency = () => {
 // The wiki as its reviewer needs it (app/wikireview.js): pages with their skills and sizes, fog that
 // may have lifted, links to untaught skills, broken links, possible duplicates, what has no page.
 commands.wiki = () => require('../wikireview').cli(argv, { flags, topicOf });
+// was this said in the lessons, however it was put (app/taught.js, #319)
+commands.taught = () => require('../taught').cli(argv, { flags, topicOf, die, noStrayFlags });
 commands.signals = () => require('../signals').cli(argv, { flags, topicOf });
 commands.check = () => {
   const { checkTopic } = require('../check');

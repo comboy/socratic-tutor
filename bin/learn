@@ -41,7 +41,7 @@ for (const [file, names] of Object.entries({
   drawings:   'legend image visuals viz-check',
   threads:    'track question meta private',
   feedback:   'feedback ask-learner needs-you',
-  look:       'pending shown msgs recent show grep latency wiki signals check',
+  look:       'pending shown msgs recent show grep taught latency wiki signals check',
   data:       'commit push new import',
 })) for (const name of names.split(' ')) commands[name] = () => require('../app/cli/' + file).commands[name]();
 

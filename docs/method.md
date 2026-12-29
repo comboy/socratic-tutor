@@ -224,7 +224,8 @@ them against the learner in front of you.
   on one this message gives only in a passing table cell or a fold (`mentioned, not taught:`), and
   when recent boxes closed without a grade (`no grade:`). A rubric term the message never gives, or
   uses without explaining, and a missing fact that is no term, are yours to notice before the first
-  miss.
+  miss: `bin/learn taught "the fact" "another"` says where each was told, or that nothing close was
+  (`post` can't: a rubric also holds the conclusion, which no lesson says).
 - **A word the question leans on has to mean something physical to them.** Questions stalled on
   the tutor's own wording, not on the subject: a made-up quantity ("a weight 100 times bigger"),
   a loose verb ("the tagger fires"), a name used for days and never put on a drawing (it was

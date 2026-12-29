@@ -237,6 +237,7 @@ yours:
 | `untaught:` · `mentioned, not taught:` | the box leans on a glossary term no lesson explained; your `--expect` leans on one this message gives only in a passing table cell or a fold | any other untaught term in `--expect` (one the message never gives, or uses without explaining); a fact or a mechanism step that is no term; a term the text above the box uses without explaining it; whether the box hands over the answer (it warns only of a linked glossary card that does) |
 | `asked before:` | the box shares its words with one they answered 3 hours or more ago, and did not miss | a repeat within 3 hours; the same idea in a new dress |
 | `other box:` | this reply gives away much of the rubric of the other thread's open question or a held review | a box posted without `--expect`; an answer in other words |
+| `not landing:` | 3 or more asks about an open question, 2 of them saying they don't get it, or asking for the answer itself | which of their words were right: open with those |
 | `no grade:` | 2 or more of the last 8 answered questions closed without a grade | which fact was missing: that is the question to ask |
 | `glossary:` · `words:` | bold phrases, technical-looking names and words used in 3 lessons that have no term | which are terms and which emphasis. Add the real ones, a name given only for orientation too (`--context`), so the learner can look it up |
 | `auto-links:` | a short form ("chain") that opens a longer term's card, or another chapter's | which sense you meant: reword if another |
@@ -349,7 +350,15 @@ was never drawn).
     bin/learn track [t] open "a title" "b title" · track [t] rename a|b "title" · track [t] close   # two threads (docs/method.md)
     bin/learn latency [t] [--days n]               # how long the learner waited for replies
     bin/learn recent [n] · show <id> [--previous] · grep <regex> · pending · msgs --skill <id> · term show <name>
+    bin/learn taught [t] "a fact" ["another" …]    # was it said in the lessons, however it was put? (below)
     bin/learn show <id> --raw · recent [n] --full | --raw    # the exact source · recent without shortening
+
+`taught` finds the lesson sentences closest to a statement (endings and a term's other names don't
+matter; quite other words do), says if they stood
+only in a fold, which graded questions were near it and which page has it. Give it the facts your
+`--expect` rubric rests on (not the conclusion they are to draw) before you post a question on something
+not taught in this session, and any fact the learner says was never given, before you answer that. It
+compares words, so read the sentence it prints: two things named side by side also come up.
 
 `show`, `recent` and the entries `resume` prints give a message in its **reading view**: what was
 said, without what only the browser needs, since a tutor reading history should spend its attention

@@ -88,13 +88,16 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   lessons (a tutor connecting things, or an earlier wiki job writing from its own knowledge). If
   it was never taught, it belongs in fog or out; if it was taught and the level or the tags are
   what's behind, say so in the report rather than fogging true knowledge.
-- **Possible duplicates.** Close titles, a chapter page and a term page of one name, two
-  chapter pages linking the same skills. Often fine, and wanted (each page stands on its own, above).
-  It's a problem when the two disagree, or when a paragraph is pasted rather than told from this
-  page's side. Make them agree; don't replace one with a link. A paragraph or
-  table of 40 words or more that stands word for word on three pages or more is listed on each
-  of them with the others (a pasted table is the usual case); a block reworded a little on each
-  page is not found.
+- **Explained in a lesson, on no page** (`--only untold`; #316). Passages of the lessons, folds and
+  replies to side questions included, that no page, card or cheat sheet comes close to, the largest first,
+  each under the page nearest to it. This is the list to fill a page from. The match is by words: a
+  passage told in quite other words is listed too, one whose names all stand on a page without what
+  was said of them is not, so read the lesson, and still read the page's skills' lessons. One that belongs on no page (a remark
+  on the app, feedback on one answer): `--read <message id>` and it isn't listed again.
+- **Pasted blocks** (`dup`). A paragraph or table of 40 words or more that stands word for word on
+  three pages or more, listed on each of them with the others. Tell it from each page's own side. Two pages about
+  one subject aren't flagged: that is wanted (each stands on its own, above) as long as they agree,
+  which only reading shows.
 - **Chapter pages behind the lessons.** Three or more lessons (review questions aside) on the
   skills a chapter page links, since it was written. Tutors write term pages as they teach and
   rarely come back to a chapter, so this is where a chapter stops short of what was taught.

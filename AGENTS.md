@@ -73,7 +73,7 @@ Code and personal data are kept apart so the code can be shared:
   what only they can fix, `checklists.js`), launcher and handoff (`launcher.js`, `session.js`),
   agent adapter (`agent.js`), who teaches which course and which agents are ready (`tutors.js`), background jobs (`jobs.js`), when their run may start by itself (`autorun.js`), what the system cost the learner, measured (`signals.js`), topic checker (`check.js`), drawing
   checker (`vizcheck.js`), prepared visuals (`visuals.js`), the wiki as its reviewer sees it
-  (`wikireview.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
+  (`wikireview.js`), whether a fact was said in the lessons and what no page tells (`taught.js`), the portable summary per topic (`pill.js`), image downloads (`media.js`),
   files the learner attaches to a message (`uploads.js`), what they have written and not sent, for their other
   machines (`drafts.js`, with `web/js/drafts.js`, `draftsync.js`), the reading list's archive, so a book
   taken off the list isn't lost (`readinglist.js`), the System page's numbers (`sysstats.js`), setup checks (`doctor.js`), a newer version of the

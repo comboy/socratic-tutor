@@ -107,6 +107,9 @@ bin/learn feedback [--all] [--full] · feedback show <n> · feedback done <n> "w
 bin/learn pending [t] · recent [n] [--topic t] [--full|--raw] · msgs [t] --skill id · status · grep [-i|--case] <regex> [--topic t]
 bin/learn shown [t] [skill…]             per skill, each graded question and what its answer turns on: what the learner
                                          has shown, to check reviews against before posting them (all skills if none named)
+bin/learn taught [t] "a fact" ["another" …] [--all]   was it said in the lessons, however it was put? The closest sentences (id, when, in the open
+                                         or a fold), the graded questions near it, the page that has it, or "nothing close": for the facts a question needs,
+                                         before you ask it, and when the learner says it was never given
 bin/learn show [--topic t] <id> [--raw] [--previous] · show <topic>/<id>   a message in the reading view (drawings folded to a line); --raw: its exact source (for post --corrects). Ids repeat across topics
                                          (msgs and grep leave out app talk; --all includes it)
 bin/learn image [t] <Commons file/URL | file --author a --license l> · image search "words" · image list [t]
@@ -119,12 +122,13 @@ bin/learn visuals [t] want "what, and why" [--skill id] [--ref msg-id]   ask for
 bin/learn visuals [t] check <name>|--all [--mid] [--live 20] [--with "upto=2"]… · ready <name> --reviewed "…"   render every step (and each --with variant) to PNGs, --live: let it play · mark it reviewed
 bin/learn visuals [t] drive <name> [--with "step=2"] [--click "Next"]… [--drag "Push=0.75"]…   open it live, press and drag in that order, a PNG after each
 bin/learn check [t]                      validate topic files (JSON, skill ids, links, map) after editing
-bin/learn wiki [t] [--all] [--only old,fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
+bin/learn wiki [t] [--all] [--only old,untold,fog,ahead,link,dup,size,behind,stale,nofog] [--json]   the wiki for its reviewer: pages with their skills
                                          and sizes, fog that may have lifted (review questions don't count), untaught skills outside fog, broken
-                                         links, likely duplicates, chapter pages behind the lessons
+                                         links, what no page tells, pasted blocks, chapter pages behind the lessons
 bin/learn wiki <t> --read <file>…        pages read against the lessons and rightly left as they are: what came
                                          before no longer flags them (wiki-read.json in the topic); a glossary
-                                         card still true after a correction: glossary.md#<term>; cheatsheet.md
+                                         card still true after a correction: glossary.md#<term>; cheatsheet.md; a message id:
+                                         what no page tells of it belongs on none
 bin/learn commit "message" [-- path…]    commit the learning data (the data home and learner/, in whichever repo holds
                                          them); with paths, only those (relative to the data home), so a job and a
                                          tutor don't commit each other's files; then pushed in the background when the repo has a remote

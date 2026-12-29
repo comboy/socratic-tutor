@@ -123,6 +123,18 @@ export function findTerm(entries, name) {
     || (entries || []).find(t => nativeForms(t).some(a => a.toLowerCase() === n)) || null;
 }
 
+// The forms (longest first) as one alternation, branched on their first letters. As a flat list the
+// engine tried every form at every word: with 640 terms and 240,000 words of wiki that was 41 of the
+// 43 seconds `bin/learn wiki` took (2026-12-29), and more with each new term. All the forms that can
+// match at a place begin with the same letters, so the longest still wins.
+const byStart = (keys, at = 0) => {
+  const groups = new Map(), char = k => [...k][at];
+  for (const k of keys) { const c = char(k) ?? ''; if (!groups.has(c)) groups.set(c, []); groups.get(c).push(k); }
+  const rest = k => [...k].slice(at + 1).join('').split(' ').map(reEsc).join(SEP);
+  // (a form that ends here is shorter than those that go on: last)
+  return [...groups].sort(([a], [b]) => (a === '') - (b === '')).map(([c, ks]) => (c === '' ? '' : (c === ' ' ? SEP : reEsc(c)) + `(?:${at < 3 && ks.length > 1 ? byStart(ks, at + 1) : ks.map(rest).join('|')})`)).join('|');
+};
+
 const cache = new WeakMap(), looseCache = new WeakMap();
 // -> { find(text) -> [{ index, end, text, entry, form }], lookup(phrase) -> entry | null }
 // entries: [{ term, aliases }]. Cached per array, so pass the same glossary array to reuse it.
@@ -145,7 +157,7 @@ export function termMatcher(entries, { loose = false } = {}) {
   // native names: in the learner's own text only, in any case, and never over a real form
   if (loose) for (const entry of entries || []) for (const form of nativeForms(entry)) if (!byKey.has(key(form))) add(form, entry, true);
   const keys = [...byKey.keys()].sort((a, b) => b.length - a.length);
-  const re = keys.length ? new RegExp(`(?<![${W}\\-])(${keys.map(k => k.split(' ').map(reEsc).join(SEP)).join('|')})(?:e?s)?(?![${W}])`, 'giu') : null;
+  const re = keys.length ? new RegExp(`(?<![${W}\\-])(${byStart(keys)})(?:e?s)?(?![${W}])`, 'giu') : null;
   // the forms this text could be, in this context: a scoped form only in its scope, and first there
   const usable = (text, skills) => {
     const fs = byKey.get(key(text)) || [];
