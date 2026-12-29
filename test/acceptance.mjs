@@ -476,6 +476,19 @@ async function main() {
       await until(() => fetch(`http://127.0.0.1:${port}/api/ping`).then(() => false, () => true), 'its server is gone', 20000);
     } finally { try { c.kill('SIGTERM'); } catch {} }
   });
+  await test('second-opinion: the other model gets the brief and copies of the files, and its answer is printed; no brief is a usage line', async () => {
+    const d = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-second-test-'));
+    try {
+      const other = path.join(d, 'other.mjs'), brief = path.join(d, 'brief.md'), file = path.join(d, 'code.txt');
+      fs.writeFileSync(other, `#!/usr/bin/env node\nimport fs from 'node:fs';\nconsole.log('asked: ' + process.argv.join(' ').includes('Is it sound?') + '; read: ' + fs.readFileSync('code.txt', 'utf8'));\n`, { mode: 0o755 });
+      fs.writeFileSync(brief, 'Is it sound?'); fs.writeFileSync(file, 'the file itself');
+      const run = (...a) => spawnSync(process.execPath, [BIN, 'second-opinion', ...a], { env: { ...ENV, LEARN_CLAUDE: other }, encoding: 'utf8', timeout: 60000 });
+      const r = run(brief, file, '--agent', 'claude');
+      assert(r.status === 0 && /asked: true; read: the file itself/.test(r.stdout), `${r.status} ${r.stdout}${r.stderr}`);
+      const u = run();
+      assert(u.status === 1 && !u.stdout && /^learn: usage: bin\/learn second-opinion/.test(u.stderr), `${u.status} ${u.stdout}${u.stderr}`);
+    } finally { fs.rmSync(d, { recursive: true, force: true }); }
+  });
   section('Tutor commands');
   await test('resume prints the whole startup bundle in one go', async () => {
     const r = learn('resume', 'demo');
