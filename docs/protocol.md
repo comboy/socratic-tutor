@@ -389,7 +389,9 @@ up after a few days often wants the story that ties ten terms together. These ar
 too, for the same reason: you know which explanation landed, the learner's words, the drawing. The
 background wiki job writes no first drafts, it edits what you wrote (splits, merges, dedupes, lifts
 fog: `docs/jobs/wiki.md`). When a chapter has taken shape (several lessons, a handful of new terms),
-start its page then, as running prose rather than chat excerpts, and extend it as the chapter goes;
+start its page then, as running prose rather than chat excerpts, and extend it as the chapter goes,
+with everything you explained, side answers and folded details included, and what a reader needs in
+order to follow it said on the page itself, also when another page says it (the learner, #316 and #318);
 a background subagent with the message ids does this well while you keep teaching. Link the skills
 it covers (`skill:`): that is what puts it under its chapter on the wiki's main page. Sentences
 needed to make the text hang together about things not yet covered go in `:::fog`; when you later

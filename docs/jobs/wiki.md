@@ -20,11 +20,33 @@ thing it just wrote up is already told on two other pages, that a chapter page h
 seven thousand words, that a fog line written last week names something taught yesterday. You
 have the time and the whole picture, and no lesson to keep going. So that is where your run pays.
 
-What good looks like, from the learner's side: days later they open the main page, find the
-chapter, read it top to bottom, click a term and get an article that stands on its own. Each
-thing is told once, where they would look for it, and linked from the other places. Every page
-holds what they were taught, and shows the edge of it: what lies beyond is in `:::fog`, faded
-(`docs/formats.md`). Nothing on a page is news to them, and nothing they learned is missing.
+What good looks like, from the learner's side: days later they open any page and it answers them
+there. They said it twice on 2026-12-29: "I'd like wiki pages to contain at least most information
+that was shared, definitely everything that is expected to be retained but actually even the
+details that don't … basically anything that you explained in messages should find its place in
+wiki, possibly in a few places that relate to it" (#316), and "wiki page should stand on its own,
+be readable without moving to any different page, providing complete information on given
+subject" (#318; links to lessons are fine). They had opened the diabetes page: right, and thin
+beside the lessons it cites. This guide had caused some of that, by asking for each thing to be
+told once and linked from the other places. So:
+
+- **Complete.** Everything the lessons explained about the page's subject is on it: the mechanism
+  step by step, the numbers, the names, the worked cases and why the wrong answer was wrong, the
+  folded nitty-gritty and the replies to side questions (often the best explanations there are),
+  the picture. A sentence that sums up a lesson and cites it is an index entry, not the page.
+  Detail they aren't expected to keep goes lower down or in a `:::nitty`, not out.
+- **Standing on its own.** What a reader needs in order to follow is said on the page, in a sentence
+  or a paragraph, even when another page tells it too. A link is for going deeper, never for
+  finding out what this page meant.
+- **Told where it matters, more than once if it matters in several places**, each time from that
+  page's side: LDL receptors on the statin page, the cholesterol page and the liver page. What to
+  avoid is the same paragraph pasted, and two versions that disagree: correct one, `bin/learn grep`
+  for the others.
+- **Easy to find your way in.** Completeness makes pages long, so the first lines give the whole
+  picture and the headings say what is under them. Long is fine; two subjects on one page isn't.
+
+And, as before, the page shows the edge of what they were taught: what lies beyond is in `:::fog`,
+faded (`docs/formats.md`), and nothing outside it is news to them.
 
 ## Where to look
 
@@ -67,10 +89,9 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   it was never taught, it belongs in fog or out; if it was taught and the level or the tags are
   what's behind, say so in the report rather than fogging true knowledge.
 - **Possible duplicates.** Close titles, a chapter page and a term page of one name, two
-  chapter pages linking the same skills. Often fine (a chapter tells the story, the term page
-  says what the thing is; two chapters share a border). It's a problem when the same explanation
-  is written out twice, because the two drift apart and the learner can't tell which is current.
-  Then one place keeps the explanation and the other gets a sentence and a link. A paragraph or
+  chapter pages linking the same skills. Often fine, and wanted (each page stands on its own, above).
+  It's a problem when the two disagree, or when a paragraph is pasted rather than told from this
+  page's side. Make them agree; don't replace one with a link. A paragraph or
   table of 40 words or more that stands word for word on three pages or more is listed on each
   of them with the others (a pasted table is the usual case); a block reworded a little on each
   page is not found.
@@ -78,7 +99,7 @@ code; `bin/learn msgs --skill <id>`, `bin/learn grep "<term>" --topic <t>`):
   skills a chapter page links, since it was written. Tutors write term pages as they teach and
   rarely come back to a chapter, so this is where a chapter stops short of what was taught.
 - **Long pages and stubs.** A chapter past some thousands of words has usually become two
-  subjects; a term page that long has usually become a chapter, or repeats one. A stub either
+  subjects; if it is one subject told in full, leave it (`--read`). A stub either
   gets its article (below, "pages a tutor owed") or shows that the term needs none.
 - **Term pages whose term was taught again since** (a lesson on the term's skill that names
   it twice or more; a word in passing doesn't count), and **term pages without fog**: the least
@@ -122,8 +143,12 @@ open notes) are yours to notice while you read.
 - **Split** a page that holds two subjects, along the line the lessons took. Old messages link
   to pages (`wiki:page/<name>`) and can't be edited, so a name that was ever linked stays: keep
   the old page as the short overview that leads to its parts, rather than deleting it.
-- **Merge and dedupe**: keep the fuller, better-explained version, carry over every taught fact
-  and lesson link from the other, and leave a link where the copy stood.
+- **Fill**: the largest part of the work since #316. Take a page, read every lesson on its
+  subject (`bin/learn msgs --skill`, `grep`, then `show` each: the folds and the replies to asks
+  too), and write in what is missing. Working from the page's own citations finds only what was
+  already noticed.
+- **Merge** two pages that are one subject: keep the fuller, better-explained version, carry over
+  every taught fact and lesson link from the other.
 - **Fog**: lift it where the lessons have been, add it where a page runs ahead of them.
 - **Links**: mend broken ones; add the `term:`, `skill:` and `wiki:page/` links that let the
   learner move between a chapter and its terms.
@@ -155,7 +180,8 @@ open notes) are yours to notice while you read.
 A grown topic has hundreds of pages and the tool will flag many. The learner's time on the wiki
 goes to what they are learning now and what they return to, so start from the focus and the
 recently taught skills, the chapter pages (few, long, read most) and the kinds listed first.
-A run that leaves twenty pages right is worth more than one that touches two hundred. Say in
+A run that leaves twenty pages complete is worth more than one that touches two hundred (the
+learner on the existing pages: "it might take some time to improve existing ones I don't mind"). Say in
 the report what you left, so the next run starts there.
 
 ## Care

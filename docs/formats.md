@@ -882,6 +882,8 @@ listing it), "Pictures from your lessons" (images in messages whose caption name
   without clicking anything. Explain it in full sentences (the mechanism, the numbers, the
   picture); never put a link where the explanation should be ("explained [here](msg:…)" alone is
   a failure). Lesson links are small references after the sentence they back up (`([lesson](msg:…))`).
+  The same goes for chapter pages. And complete: what the lessons explained about it is here,
+  details included, even if another page tells it too (`docs/jobs/wiki.md`, "What good looks like").
 - Write only what the learner has actually covered, in their words where possible, connecting it
   to the other terms they know (`term:` links). Same markdown as messages: images (`media:`),
   `viz` blocks (re-use the lesson's drawing, so the page shows the picture they learned it from),

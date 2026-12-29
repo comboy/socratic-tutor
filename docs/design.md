@@ -78,7 +78,9 @@ a minimalist "modern web" page.
   expensive thing on the screen: they are holding a thought, and a box that empties, or quietly
   points at another question, costs the thought and then the trust (it happened: a question
   arriving in the second thread retargeted the box and took the text out of it, 2026-12-01, and
-  the learner's tutor stopped using the feature). So: one draft per thread and mode, never per
+  the learner's tutor stopped using the feature). The learner calls the box
+  surviving every move and refresh the thing that "never failed me and it's so rare in modern apps"
+  (#315, 2026-12-29), so weigh any change near it against that. So: one draft per thread and mode, never per
   question; the first character pins the answer to the question on screen then, and it stays
   there while that question is open, whatever arrives (`learn-threads.js`, `curPending`), and if the tutor
   withdraws it, the draft stays with it, marked "withdrawn", until the learner sends it there or
