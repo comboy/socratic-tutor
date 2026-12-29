@@ -149,6 +149,19 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     try { ws.send(JSON.stringify({ id: i, method, params })); } catch (e) { pending.delete(i); clearTimeout(timer); rej(new Error(`${method}: ${e.message}`)); }
   });
 
+  // What of the page's code ran (`bin/learn test --coverage`, coverage.mjs): counts are asked for before
+  // the document goes (a new one, or the browser closed), since the old one's scripts go with it.
+  const covDir = process.env.TEST_COVERAGE;
+  if (covDir) { await send('Profiler.enable'); await send('Profiler.startPreciseCoverage', { callCount: true, detailed: false }); }
+  const keepCoverage = async () => {
+    if (!covDir || dead) return;
+    try {
+      const { result } = await send('Profiler.takePreciseCoverage');
+      const ours = result.filter(r => /^http:\/\/[^/]+\/(js|viz|components)\//.test(r.url) && !r.url.includes('/vendor/'));
+      if (ours.length) fs.writeFileSync(path.join(covDir, `page-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`), JSON.stringify({ result: ours }));
+    } catch {}
+  };
+
   let closing = null;
   const page = {
     errors,
@@ -191,6 +204,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     async nav(url, settle = 1200) {
       const cur = await page.eval('location.href').catch(() => '');
       const was = await page.eval('performance.timeOrigin').catch(() => null);
+      await keepCoverage();
       const r = cur === url ? await send('Page.reload', { ignoreCache: true })   // same URL + hash would not reload
         : await send('Page.navigate', { url });
       if (cur === url || r?.loaderId) {
@@ -293,7 +307,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     },
     get dead() { return dead; },
     pid: proc.pid,
-    close() { died('the page was closed'); return (closing ||= clean()); },
+    close() { if (!covDir) died('the page was closed'); return (closing ||= (covDir && !dead ? keepCoverage() : Promise.resolve()).then(() => { died('the page was closed'); return clean(); })); },
   };
   try { await orGivenUp((async () => { await send('Runtime.enable'); await send('Page.enable'); await page.size(width, height); })()); }
   catch (e) { await page.close(); throw e; }
