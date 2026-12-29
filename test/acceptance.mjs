@@ -8247,6 +8247,96 @@ async function main() {
     await page.waitFor(`/open look/.test(document.querySelector('.away-next')?.innerText || '')`, { timeout: 4000 });
     await page.key('Escape');
   });
+  // #306: "either triggered by tutor or in some automatic fashion"
+  await test('the away run starting by itself: when it may and why not; a message, feedback or an answer counts as something new, an untouched day does not; a failed run is not tried again in a loop; the app started or woken counts as the learner being there', async () => {
+    const H = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-auto-'));
+    const env = { ...ENV, LEARN_HOME: H, LEARN_PORT: SPARE[205] };
+    // each case in a process of its own, as after a restart of the server: nothing is remembered but in files
+    const js = (code, more = {}) => JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/autorun'), J = require('./app/jobs'), S = require('./app/store'); console.log(JSON.stringify((() => { ${code} })()))`], { cwd: CODE, env: { ...env, ...more }, encoding: 'utf8' }));
+    try {
+      const h = 3600e3, base = { on: true, now: 100 * h, quietHours: 3, active: 90 * h, message: 90 * h, started: 60 * h, ended: 61 * h };
+      const cases = [[{}, 'due'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'],
+        [{ active: 98 * h }, 'quiet', 101], [{ active: 97 * h }, 'due'], [{ quietHours: 12 }, 'quiet', 102],
+        [{ message: 60 * h }, 'nothing'], [{ message: null }, 'nothing'], [{ message: 60 * h, feedback: true }, 'due'],
+        [{ started: 85 * h, ended: 86 * h }, 'recent', 105], [{ started: 80 * h, ended: 81 * h }, 'due'], [{ started: 79 * h, ended: 80 * h, active: 99 * h }, 'quiet', 102],
+        [{ started: 81 * h, ended: 82 * h, active: 99.5 * h }, 'quiet', 102.5], [{ started: 85 * h, ended: null }, 'recent', 105],   // (cut off by a crash: no end)
+        [{ started: null, ended: null }, 'due'], [{ started: null, ended: null, message: null, active: null }, 'nothing']];
+      const got = js(`return ${JSON.stringify(cases.map(([c]) => ({ ...base, ...c })))}.map(A.decide)`);
+      cases.forEach(([c, why, at], i) => assert(got[i].why === why && got[i].start === (why === 'due') && (at == null || got[i].at === at * h), `${JSON.stringify(c)}: ${JSON.stringify(got[i])}, expected ${why} ${at ?? ''}`));
+
+      // the same from files
+      fs.mkdirSync(path.join(H, 'topics/demo/journal'), { recursive: true }); fs.mkdirSync(path.join(H, 'state'), { recursive: true });
+      fs.cpSync(path.join(CODE, 'test/fixture/topics/demo/topic.json'), path.join(H, 'topics/demo/topic.json'));
+      const ago = n => new Date(Date.now() - n * h).toISOString(), write = (f, o) => fs.writeFileSync(path.join(H, f), typeof o === 'string' ? o : JSON.stringify(o)), read = f => JSON.parse(fs.readFileSync(path.join(H, f), 'utf8'));
+      const said = n => { fs.rmSync(path.join(H, 'topics/demo/journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(H, 'topics/demo/journal')); write(`topics/demo/journal/${ago(n).slice(0, 10)}.jsonl`, JSON.stringify({ id: `${ago(n).slice(0, 10)}.1`, ts: ago(n), role: 'user', kind: 'ask', text: 'hello' }) + '\n'); };
+      const there = (at, tick = 0.05) => write('state/presence.json', { at: ago(at), tick: ago(tick) });
+      const hist = (start, more = {}) => write('state/jobs.json', { runner: null, current: null, queue: [], history: [{ name: 'maintain', startedAt: ago(start), endedAt: ago(start - 1), exit: 0, ...more }] });
+      const why = () => { const d = js('return J.autoStart({ sandboxed: false })'); return d && d.why; };
+      const cfg = o => write('config.json', { agent: 'claude', ...o });
+      cfg({}); said(10); there(10); hist(30);
+      assert(why() === null, 'off by default');
+      // a test's or a demo's server never starts one, whatever its data says
+      cfg({ awayAuto: true, openEvery: 0 });
+      assert(js('return J.autoStart()').why === 'sandbox' && !fs.existsSync(path.join(H, 'reports')), 'this server is a test\'s');
+      const own = { LEARN_HOME: path.resolve('/no-such-home'), LEARN_PARENT_PID: '', LEARN_CLAUDE: '', LEARN_NO_GIT: '' };   // (only asked about, never made)
+      assert(js('return A.sandbox()', own) === false, 'a server of the learner\'s own');
+      for (const [k, v] of [['LEARN_PARENT_PID', '1'], ['LEARN_CLAUDE', 'x'], ['LEARN_NO_GIT', '1'], ['LEARN_HOME', H]]) assert(js('return A.sandbox()', { ...own, [k]: v }) === true, `a throwaway by ${k}`);
+      there(1); assert(why() === 'quiet', 'something clicked an hour ago');
+      // the server was off, or the computer asleep, until now: somebody is there
+      there(10, 9); assert(why() === 'quiet' && Date.now() - Date.parse(read('state/presence.json').at) < 60e3, 'woken just now');
+      there(10); hist(10); assert(why() === 'nothing', 'their message came before the last run ended');
+      said(8); assert(why() === 'recent', 'a run ten hours ago');
+      hist(10, { exit: 1 }); assert(why() === 'recent', 'a failed one ten hours ago');
+      // feedback: newer than the list was when the last run ended
+      said(40); hist(30, { mark: { feedback: 1, answers: 0 } });
+      write('feedback.md', `- [ ] ${ago(0).slice(0, 10)} (learner): left by the run\n`);
+      assert(why() === 'nothing', 'an item the run itself left is not new');
+      write('feedback.md', `- [ ] ${ago(0).slice(0, 10)} (learner): left by the run\n- [x] ${ago(0).slice(0, 10)} (learner): done since\n`);
+      assert(why() === 'nothing', 'a closed item is nothing to do');
+      fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (learner): new\n`);
+      const d = js('return J.status().auto'); assert(d.on === true && d.hours === 3, JSON.stringify(d));
+      // it starts: the button's run, told that nobody pressed the button; and not again, whatever is new
+      assert(why() === 'due', 'started');
+      await until(() => { const s = read('state/jobs.json'); return !s.runner && s.history.length === 2; }, 'the run ended', 60000);
+      const st = read('state/jobs.json'), ran = st.history.at(-1);
+      assert(ran.auto === true && ran.exit === 0 && ran.mark.feedback === 3 && Date.now() - Date.parse(st.autoAt) < 120e3, JSON.stringify(st));
+      const pf = fs.readdirSync(path.join(H, 'state')).find(f => /^fake-job-\w+\.txt$/.test(f)), prompt = fs.readFileSync(path.join(H, 'state', pf), 'utf8');
+      assert(/Nobody pressed "I'm going away": this run started by itself[^\n]*for 10 hours\. They may come back at any moment/.test(prompt) && !/The learner said they're away/.test(prompt), prompt.slice(0, 900));
+      said(4); there(4); fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (learner): newer\n`);
+      assert(why() === 'recent', 'not twice');
+      // even when the run left no trace but its start
+      write('state/jobs.json', { runner: null, current: null, queue: [], history: [], autoAt: ago(2) });
+      assert(why() === 'recent', 'a start that came to nothing');
+    } finally { await sleep(300); fs.rmSync(H, { recursive: true, force: true, maxRetries: 5 }); }
+  });
+  await test("I'm going away: the switch \"Start by itself\" is off by default, sticks after a reload, says what it waits for, keeps the rest of config.json, and goes off again", async () => {
+    const cfg = () => JSON.parse(fs.readFileSync(path.join(HOME, 'config.json'), 'utf8')), before = cfg();
+    const open = async () => { await page.nav(`${BASE}/#/demo/learn`, 900); await page.click('#awayBtn'); await page.waitFor(`document.querySelector('#awayAuto')`, { timeout: 4000 }); };
+    const on = () => page.eval(`document.querySelector('#awayAuto').getAttribute('aria-checked')`);
+    try {
+      await open();
+      assert(await on() === 'false' && !await page.eval(`!!document.querySelector('#awayAutoLine')`) && !('awayAuto' in before), 'off, nothing more said');
+      await page.click('#awayAuto');
+      await page.waitFor(`document.querySelector('#awayAuto').getAttribute('aria-checked') === 'true' && document.querySelector('#awayAutoLine')?.textContent.length > 10`, { timeout: 4000 });
+      assert(JSON.stringify(cfg()) === JSON.stringify({ ...before, awayAuto: true }), JSON.stringify(cfg()));
+      // the server heard the click: the learner is here
+      assert(Date.now() - Date.parse(JSON.parse(fs.readFileSync(path.join(HOME, 'state/presence.json'), 'utf8')).at) < 120e3, 'the click is a sign of the learner');
+      await page.eval('location.reload()'); await sleep(900);
+      await open();
+      assert(await on() === 'true', 'still on after a reload');
+      assert(/never starts by itself/.test(await page.eval(`document.querySelector('#awayAutoLine').textContent`)), 'a test server says so');
+      await page.shot('away-auto-on');
+      await page.dark(false); await sleep(200); await page.shot('away-auto-on-light'); await page.dark(true);
+      await page.size(390, 700); await open(); await page.eval(`document.querySelector('#awayAuto').scrollIntoView({ block: 'center' })`); await sleep(200);
+      await page.shot('away-auto-phone');
+      await page.dark(false); await sleep(200); await page.shot('away-auto-phone-light'); await page.dark(true);
+      await page.size(1400, 900); await open();
+      await page.click('#awayAuto');
+      await page.waitFor(`document.querySelector('#awayAuto').getAttribute('aria-checked') === 'false'`, { timeout: 4000 });
+      assert(JSON.stringify(cfg()) === JSON.stringify(before), 'and off again: ' + JSON.stringify(cfg()));
+      await page.key('Escape');
+    } finally { await page.dark(true); await page.size(1400, 900); fs.writeFileSync(path.join(HOME, 'config.json'), JSON.stringify(before)); }
+  });
   await test('new topic from the browser: START queued, topic-switch handoff, fresh tutor answers', async () => {
     const before = sessions().length;
     await page.nav(`${BASE}/#/new`, 900);
