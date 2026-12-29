@@ -7,8 +7,9 @@ import { app } from './app.js';
 import { trackOf, awaitingReply } from './journal.js';
 import { RO } from './readonly.js';
 import { t, tn } from './i18n.js';
-import { thread, shownTrack, switchTrack, tutorButton } from './learn.js';
+import { thread, switchTrack, tutorButton } from './learn.js';
 import { merged, curTrack, lastLesson, seenKey, openQs, mergedView, phoneLine } from './learn-threads.js';
+import { shownTrack } from './learn-drafts.js';
 
 // (one conversation: a thread's last reply is seen once its top has been on screen) -> whether that changed
 export function markSeen() {

@@ -149,7 +149,7 @@ document.addEventListener('drop', ev => {
 let attached = () => {};
 export function onAttached(fn) { attached = fn; }
 export function clearAttached(key) { save(key, []); going.delete(key); }
-// A box's files go into another box, with its text (learn.js takeOverDrafts: thread B's box when the
+// A box's files go into another box, with its text (learn-drafts.js takeOverDrafts: thread B's box when the
 // learner switches to one conversation, an Ask box's into the one box), uploads still on their way too.
 const movedTo = new Map();
 export function moveAttached(from, to) {

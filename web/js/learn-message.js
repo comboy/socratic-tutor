@@ -12,10 +12,11 @@ import { trackOf, questionText, splitToTutor, noteOnly } from './journal.js';
 import { echoForm } from './answer.js';
 import { filesNode } from './attach.js';
 import { t, tn, ts } from './i18n.js';
-import { pickQuestion, setQuote, thread } from './learn.js';
+import { pickQuestion, thread } from './learn.js';
 import { merged, curTrack, offersAnswerThis, curPending, ordered, lessonEntry, visible } from './learn-threads.js';
 import { wireChoices } from './learn-picks.js';
 import { takeAnchor, reveal } from './learn-place.js';
+import { setQuote } from './learn-drafts.js';
 
 // which agent and model wrote an entry (app/agent.js author; a session divider: which one started),
 // for a tooltip: "claude-opus-5-5", "codex · gpt-6.2-sol". Older entries have neither: ''.
