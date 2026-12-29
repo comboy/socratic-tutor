@@ -169,7 +169,13 @@ export async function openPage() {
     pageOpts = { headed: opt.headed, outDir: OUT, hosts: ['learn.test'] };
     page = await launch(pageOpts);   // (learn.test: another machine's view, over plain http)
   }
-  if (!page.dead) await asAtStart();   // (one that died is replaced by the next test)
+  // (a Chrome that opens and then answers nothing, on a loaded machine: a fresh one, once. One that died since is
+  // replaced by the next test)
+  if (!page.dead) try { await asAtStart(); } catch (e) {
+    console.log(`(the test browser did not answer: ${e.message}; a fresh one)`);
+    await page.close().catch(() => {});
+    page = await launch(pageOpts); await asAtStart();
+  }
   return true;
 }
 // (at the start of each section, whatever the one before left: the drafts' left the one box on, and six tests

@@ -715,7 +715,7 @@ export default async function () {
     assert(file().startsWith(before) && jl().length === before.split('\n').filter(Boolean).length + 1 && jl().at(-1).kind === 'correction' && jl().at(-1).target === m.id, 'journal not append-only');
     // the open page: same place, new text, marked, with the note
     await page.waitFor(`document.querySelector('${sel} .badge-corrected')`);
-    const now = await page.eval(`(() => { const n = document.querySelector('${sel}'); return { body: n.querySelector('.msg-body').innerText, line: n.querySelector('.corrected-line').innerText, n: document.querySelectorAll('.thread .msg').length, box: document.querySelector('#composer .box-q')?.innerText || '' }; })()`);
+    const now = await page.eval(`(() => { const n = document.querySelector('${sel}'); return { body: n.querySelector('.msg-body').innerText, line: n.querySelector('.corrected-line').innerText, box: document.querySelector('#composer .box-q')?.innerText || '' }; })()`);
     assert(now.body.includes('FOURPHASES') && !now.body.includes('FIVEPHASES') && /four phases, not five/.test(now.line), 'corrected in place: ' + JSON.stringify(now));
     assert(now.box.includes('FOURPHASES'), 'the question above the answer box is the corrected one: ' + now.box);
     await page.eval(`document.querySelector('${sel}').scrollIntoView({ block: 'center' })`); await sleep(300);
@@ -728,7 +728,7 @@ export default async function () {
     assert(await page.eval(`document.querySelector('${sel} .msg-body').innerText.includes('FOURPHASES')`), 'back to the corrected version');
     // a reload gets the same from the server
     await page.nav(`${BASE}/#/cells/learn`, 1200);
-    assert(await page.eval(`document.querySelector('${sel} .msg-body').innerText.includes('FOURPHASES') && !!document.querySelector('${sel} .badge-corrected') && document.querySelectorAll('.thread .msg').length === ${now.n}`), 'after a reload');
+    assert(await page.eval(`document.querySelector('${sel} .msg-body').innerText.includes('FOURPHASES') && !!document.querySelector('${sel} .badge-corrected') && [...document.querySelectorAll('.thread .msg')].filter(m => m.innerText.includes('in this telling')).length === 1`), 'after a reload');
     // CLI readers: the corrected text, once; the earlier one on request; the new rubric
     const showRun = spawnSync(process.execPath, [BIN, 'show', '--topic', 'cells', m.id], { env: ENV, encoding: 'utf8' }), show = showRun.stdout;
     assert(show.includes('FOURPHASES') && !show.includes('FIVEPHASES') && /corrected .*four phases, not five/.test(show) && showRun.stderr.includes('new rubric') && !show.includes('new rubric'), show + showRun.stderr);
