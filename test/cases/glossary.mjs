@@ -601,6 +601,24 @@ export default async function () {
       assert(run('wiki', 'demo', '--read', '2026-01-09.77').status === 1, 'an unknown message');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('glossary matching: where forms overlap the longest wins, hyphened, spaced or plural, as when every form was tried in turn (longest first)', async () => {
+    const { termMatcher } = await import(path.join(CODE, 'web/js/terms.js'));
+    const names = L => L.map(term => ({ term, aliases: [] })), hits = (G, t) => termMatcher(G).find(t).map(h => h.text);
+    const G = names(['b-cell lymphoma', 'b cell receptor', 'b-cell', 'cell', 'cells of the wall']);
+    assert(hits(G, 'a b-cell receptor, a B cell lymphoma, b-cells, cells of the wall, cells').join('|') === 'b-cell receptor|B cell lymphoma|b-cells|cells of the wall|cells', hits(G, 'a b-cell receptor, a B cell lymphoma, b-cells, cells of the wall, cells').join('|'));
+    // every pair and triple of a few short words, hyphened or not, against trying each form in turn
+    const W = ['a', 'ab', 'abc', 'b', 'bc', 'abs'], forms = [];
+    W.forEach((x, i) => W.forEach((y, j) => { if ((i + j) % 2) forms.push(`${x}${i % 2 ? '-' : ' '}${y}`); if ((i * j) % 5 === 1) forms.push(`${x} ${y}-${x}`); }));
+    forms.push('ab', 'abc', 'bc');
+    const M = termMatcher(names(forms)), keys = forms.map(f => f.replace(/-/g, ' ')).sort((x, y) => y.length - x.length);
+    let seed = 5; const rnd = n => (seed = (seed * 1103515245 + 12345) % 2147483648) % n;
+    for (let k = 0; k < 400; k++) {
+      const t = Array.from({ length: 7 }, () => W[rnd(W.length)]).join(rnd(2) ? '-' : ' ').replace(/ /g, () => (rnd(4) ? ' ' : '-'));
+      const re = new RegExp(`(?<![\\p{L}\\p{N}_\\-])(${keys.map(x => x.split(' ').join('[\\s-]+')).join('|')})(?:e?s)?(?![\\p{L}\\p{N}_])`, 'giu');
+      const want = [...t.matchAll(re)].map(m => m[0]).join('|'), got = M.find(t).map(h => h.text).join('|');
+      assert(got === want, `"${t}": ${got} instead of ${want}`);
+    }
+  });
   await test('term page: its own page (terms/<name>.md) with fog, terms linking here, page markers; in the wiki and the dock', async () => {
     await page.nav(`${BASE}/#/demo/wiki/term/temperature`, 900);
     const r = await page.waitFor(`(() => { const p = document.querySelector('.sheet .term-page .term-md'); if (!p || !p.querySelector('.viz svg')) return null;
