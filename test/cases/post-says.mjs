@@ -251,6 +251,46 @@ export default async function () {
       assert(run('taught', 'demo').status === 1 && /usage: taught/.test(run('taught', 'demo').stderr), 'nothing asked');
     } finally { fs.rmSync(copy, { recursive: true, force: true }); }
   });
+  await test('bin/learn taught, reviewed: a word nothing uses still leaves the nearest lesson; what stands only on hover or in a fold is said so, beside an open sentence too; a short name in capitals is not the everyday word; "doesn\'t" is no content; a table row after one of figures; a page that clears the bar over one that ranks higher', async () => {
+    const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-taught2-'));
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics'), path.join(copy, 'topics'), { recursive: true });
+    fs.cpSync(path.join(CODE, 'test', 'fixture', 'learner'), path.join(copy, 'learner'), { recursive: true });
+    const cenv = { ...ENV, LEARN_HOME: copy, LEARN_PORT: SPARE[348], LEARN_SESSION: '' }, T = path.join(copy, 'topics/demo');
+    const E = (n, text) => JSON.stringify({ id: `2026-01-09.${n}`, ts: `2026-01-09T10:0${n}:00.000Z`, role: 'tutor', kind: 'message', topic: 'demo', skills: ['4.1'], text });
+    const say = q => { const r = spawnSync(process.execPath, [BIN, 'taught', 'demo', q], { env: cenv, encoding: 'utf8', timeout: 30000 }); assert(r.status === 0, r.stderr); return r.stdout; };
+    const W = 'brindok cobvar dovmir fenlor gantup hawsok jaspim kelvor latmir mizlor nougup osprok quarvim'.split(' ');
+    const filler = Array.from({ length: 70 }, (_, i) => 'x' + String.fromCharCode(97 + i % 26, 97 + (i * 7) % 26) + 'q' + String.fromCharCode(97 + (i >> 2)));
+    try {
+      fs.appendFileSync(path.join(T, 'glossary.md'), '\n## nitrous gauge\naliases: NO\nskill: 4.1\n\nA dial.\n');
+      fs.writeFileSync(path.join(T, 'journal/2026-01-09.jsonl'), [
+        E(1, 'The harbour ferry crosses on a chain.'),
+        E(2, '[The brass dial](more:manometer) climbs when steam builds.'),
+        E(3, 'The clockmaker polishes the escapement.\n\n:::nitty\nHe files the verge pallets with a diamond lap.\n:::'),
+        E(4, 'There is no valve in the bagpipe drone.'),
+        E(5, 'Turpentine thins varnish.'),
+      ].join('\n') + '\n');
+      fs.writeFileSync(path.join(T, 'pages/zz-a.md'), `# A\n\n:::nitty\nThe ${W.slice(0, 8).join(' ')} ${filler.join(' ')}.\n:::\n`);
+      fs.writeFileSync(path.join(T, 'pages/zz-b.md'), `# B\n\nThe ${W.slice(0, 7).join(' ')}.\n`);
+      fs.writeFileSync(path.join(T, 'pages/zz-c.md'), `# C\n\nThe ${W.slice(7).join(' ')}.\n`);
+      fs.writeFileSync(path.join(T, 'pages/zz-d.md'), `# D\n\nThe ${W.slice(8).join(' ')}.\n`);   // (each word on two pages: they weigh the same)
+      let out = say('zorbling ferries cross');
+      assert(/nothing close \(nearest: 2026-01-09\.1, without zorbling\); no lesson uses "zorbling"/.test(out), 'the nearest: ' + out);
+      out = say('the manometer climbs when steam builds');
+      assert(/^  said  2026-01-09\.2 [^\n]*only on hover/m.test(out), 'on hover: ' + out);
+      out = say('the clockmaker files the verge pallets with a diamond lap');
+      assert(/^  said  2026-01-09\.3 [^\n]*only in a fold/m.test(out), 'in a fold: ' + out);
+      out = say('there is no valve in the bagpipe drone');
+      assert(/^  said  2026-01-09\.4 /m.test(out) && !/not there/.test(out), 'the everyday "no" is not the gauge: ' + out);
+      out = say('NO thins varnish');
+      assert(!/^  said/m.test(out) && /no lesson uses "NO"/.test(out), 'a name no lesson uses is not dropped: ' + out);
+      out = say(W.join(' '));
+      assert(/^  on    pages\/zz-a\.md/m.test(out), 'the page over the bar: ' + out);
+      const lib = JSON.parse(execFileSync(process.execPath, ['-e', `const T = require(${JSON.stringify(path.join(CODE, 'app', 'taught.js'))}); const x = T.load('demo');
+        console.log(JSON.stringify({ st: T.statement(x.lessons, "it doesn’t thin varnish and it's not brass, they weren't").map(p => p.word), rows: T.sentences('| Metal | Uses |\\n|---|---|\\n| 1 | 120 |\\n| [tin](more:stannum) | solder |\\n| lead | roofs |').map(s => [s.where, s.row]) }))`], { env: cenv, encoding: 'utf8' }));
+      assert(lib.st.join() === 'thin,varnish,brass', JSON.stringify(lib.st));
+      assert(JSON.stringify(lib.rows) === JSON.stringify([['open', 'head'], ['hover', 'row'], ['open', 'row'], ['open', 'row']]), JSON.stringify(lib.rows));
+    } finally { fs.rmSync(copy, { recursive: true, force: true }); }
+  });
   await test('the hand-over files behind the lesson (#298): resume and the hand-over steps say in one line which question "Resume here" calls open though it was answered, and that log.md has no entry for a long stretch; nothing when they are current', async () => {
     const copy = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-behind-'));
     fs.cpSync(path.join(CODE, 'test', 'fixture', 'topics', 'cells'), path.join(copy, 'topics', 'cells'), { recursive: true });
