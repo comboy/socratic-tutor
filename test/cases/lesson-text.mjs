@@ -655,13 +655,14 @@ export default async function () {
     // each case in a process of its own, as after a restart of the server: nothing is remembered but in files
     const js = (code, more = {}) => JSON.parse(execFileSync(process.execPath, ['-e', `const A = require('./app/autorun'), J = require('./app/jobs'), S = require('./app/store'); console.log(JSON.stringify((() => { ${code} })()))`], { cwd: CODE, env: { ...env, ...more }, encoding: 'utf8' }));
     try {
-      const h = 3600e3, base = { on: true, now: 100 * h, quietHours: 3, active: 90 * h, message: 90 * h, started: 60 * h, ended: 61 * h };
+      const h = 3600e3, base = { on: true, now: 100 * h, quietHours: 3, active: 90 * h, message: 90 * h, started: 60 * h, since: 60 * h };
       const cases = [[{}, 'due'], [{ on: false }, 'off'], [{ sandbox: true }, 'sandbox'], [{ running: true }, 'running'],
         [{ active: 98 * h }, 'quiet', 101], [{ active: 97 * h }, 'due'], [{ quietHours: 12 }, 'quiet', 102],
-        [{ message: 60 * h }, 'nothing'], [{ message: null }, 'nothing'], [{ message: 60 * h, feedback: true }, 'due'],
-        [{ started: 85 * h, ended: 86 * h }, 'recent', 105], [{ started: 80 * h, ended: 81 * h }, 'due'], [{ started: 79 * h, ended: 80 * h, active: 99 * h }, 'quiet', 102],
-        [{ started: 81 * h, ended: 82 * h, active: 99.5 * h }, 'quiet', 102.5], [{ started: 85 * h, ended: null }, 'recent', 105],   // (cut off by a crash: no end)
-        [{ started: null, ended: null }, 'due'], [{ started: null, ended: null, message: null, active: null }, 'nothing']];
+        [{ message: 60 * h }, 'nothing'], [{ message: null }, 'nothing'], [{ message: 60.5 * h }, 'due'], [{ message: 70 * h, started: 75 * h }, 'due'],   // (written while the last one worked; the last one failed)
+        [{ message: 60 * h, feedback: true }, 'due'],
+        [{ started: 85 * h }, 'recent', 105], [{ started: 80 * h }, 'due'], [{ started: 79 * h, active: 99 * h }, 'quiet', 102],
+        [{ started: 81 * h, active: 99.5 * h }, 'quiet', 102.5], [{ started: 85 * h }, 'recent', 105],
+        [{ started: null, since: null }, 'due'], [{ started: null, since: null, message: null, active: null }, 'nothing']];
       const got = js(`return ${JSON.stringify(cases.map(([c]) => ({ ...base, ...c })))}.map(A.decide)`);
       cases.forEach(([c, why, at], i) => assert(got[i].why === why && got[i].start === (why === 'due') && (at == null || got[i].at === at * h), `${JSON.stringify(c)}: ${JSON.stringify(got[i])}, expected ${why} ${at ?? ''}`));
 
@@ -696,6 +697,11 @@ export default async function () {
       assert(why() === 'nothing', 'a closed item is nothing to do');
       fs.appendFileSync(path.join(H, 'feedback.md'), `- [ ] ${ago(0).slice(0, 10)} (learner): new\n`);
       const d = js('return J.status().auto'); assert(d.on === true && d.hours === 3, JSON.stringify(d));
+      // they came back while the run worked: what they wrote then is new, though it ended later; what a failed run was for still waits
+      const during = (more, run = {}) => { write('state/jobs.json', { runner: null, current: null, queue: [], history: [{ name: 'maintain', startedAt: ago(30), endedAt: ago(21), exit: 0, ...run, mark: { feedback: 9, learner: 9, answers: 0, ...more } }] }); return js('return A.look(J_state(), { running: false, kinds: ["maintain"], sandboxed: false })'.replace('J_state()', JSON.stringify(read('state/jobs.json')))).why; };
+      assert(during({}) === 'nothing', 'nothing of theirs since'); assert(during({ learner: 2 }) === 'due', 'feedback given while it worked');
+      said(25); assert(during({}) === 'due', 'a message sent while it worked'); assert(during({}, { exit: 1 }) === 'due', 'a failed run left everything');
+      said(40); hist(30, { mark: { feedback: 2, learner: 2, answers: 0 } });
       // it starts: the button's run, told that nobody pressed the button; and not again, whatever is new
       assert(why() === 'due', 'started');
       await until(() => { const s = read('state/jobs.json'); return !s.runner && s.history.length === 2; }, 'the run ended', 60000);

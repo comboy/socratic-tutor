@@ -85,7 +85,16 @@ recipe:
   the body), add a view for it linked to its skill, so the Body tab offers it in one click and the
   tutor can put it in a lesson (`![…](body:<id>)`; `bin/learn anatomy views` lists what is there).
   Look at it before keeping it (the ready-made ones and system views may already do).
-- Tidying the code pays when it has grown a lot since the last pass and nothing more urgent waits.
+- Refactoring is work the learner asked for in its own right (#306: "do plan some refactorings from
+  time to time (assuring good e2e coverage …) … there's always something to do but … this pays to do
+  from time to time"), so it doesn't wait for a quiet run that never comes: about once a month, or when the
+  snapshot's code line shows a file that agents keep colliding in. One thing at a time, moves
+  apart from changes. What worked on 2026-12-29 (three files of 12,451, 2,754 and 2,331 lines split
+  in one run, no regression found by two reviews): `bin/learn test --coverage` first, tests for what no
+  test runs, text moved without rewriting it, then a comparison of the lines and of every command's
+  output, old against new. Left for a next time: `app/check.js`, `app/store.js`, `app/visuals.js`
+  (catalogue and check in one), and the functions of 300 lines inside `app/cli/` and
+  `web/js/learn-composer.js`, which need rewriting, not moving.
 - Doing little is fine when little is waiting. Say so.
 
 The learner expects the queue to be empty when this run ends, except what waits on their answer

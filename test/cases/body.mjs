@@ -240,8 +240,8 @@ export default async function () {
       for (const w of [/lowercase letters/, /no name/, /no organ or system "nowhere"/, /no skill 9/]) assert(st.problems.some(p => w.test(p)), `bad view: ${w} not in ${st.problems}`);
       fs.writeFileSync(path.join(tdir, 'anatomy.json'), JSON.stringify(withViews));
       // the tab offers the topic's view first (it follows the file without a reload), the ready-made ones after
-      await page.waitFor(`!!document.querySelector('.body-view[data-view="kidneys-back"]')`, { timeout: 6000 });
-      const offered = await page.eval(`[...document.querySelectorAll('.body-view')].map(b => b.dataset.view)`);
+      // (it may still be on the version before, the bad view's)
+      const offered = await page.waitFor(`(() => { const v = [...document.querySelectorAll('.body-view')].map(b => b.dataset.view); return v[0] === 'kidneys-back' && v; })()`, { timeout: 10000 });
       assert(offered[0] === 'kidneys-back' && offered.includes('heart-inside') && offered.includes('organs-side'), 'views offered: ' + offered);
       // (waited for: the list is drawn again when the file's change arrives)
       await page.waitFor(`document.querySelector('.body-view[data-view="kidneys-back"]')?.getAttribute('href') === '#/body/notebook/body/kidneys-back'`, { timeout: 4000 });

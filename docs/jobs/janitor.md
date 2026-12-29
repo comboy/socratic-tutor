@@ -27,6 +27,8 @@ ones.
    without `--parallel` it reads the working tree as it goes. A test that fails alone with `--only` but
    passes in its section leans on an earlier one: worth fixing when met. `--coverage` lists the
    functions no test ran: look there before a refactor.
-4. Bigger refactors: describe them in the report (what, why, rough plan) instead of doing them.
+4. Bigger refactors: as a small pass, describe them in the report (what, why, rough plan). When the
+   brief you were given is a refactor, do it: `docs/jobs/maintain.md` says what made the first ones safe
+   (coverage first, moves apart from changes, old and new compared).
 
 Report: commits made (one line each), then proposed refactors.

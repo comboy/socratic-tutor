@@ -156,7 +156,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
   const keepCoverage = async () => {
     if (!covDir || dead) return;
     try {
-      const { result } = await send('Profiler.takePreciseCoverage');
+      const { result } = await Promise.race([send('Profiler.takePreciseCoverage'), sleep(5000).then(() => { throw new Error('the page is stuck'); })]);
       const ours = result.filter(r => /^http:\/\/[^/]+\/(js|viz|components)\//.test(r.url) && !r.url.includes('/vendor/'));
       if (ours.length) fs.writeFileSync(path.join(covDir, `page-${process.pid}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}.json`), JSON.stringify({ result: ours }));
     } catch {}

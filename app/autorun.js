@@ -27,39 +27,47 @@ function seen(now = Date.now()) {
   if (Math.abs(now - noted) < 60e3) return;
   try { writePresence({ ...readPresence(), at: new Date(now).toISOString() }); noted = now; } catch {}
 }
+const fresh = (p, now) => Math.abs(now - Date.parse(p.tick)) < 3 * EVERY;   // (either way: a clock set back is no proof of quiet)
 function tick(now = Date.now()) {
   const p = readPresence(), iso = new Date(now).toISOString();
-  writePresence({ ...p, ...(now - Date.parse(p.tick) < 3 * EVERY ? {} : { at: iso }), tick: iso });
+  writePresence({ ...p, ...(fresh(p, now) ? {} : { at: iso }), tick: iso });
 }
 
 // May a run start now? Times in ms (null: never). -> { start, why, at? }: why not, and when at the earliest.
 //   on, sandbox (a demo's or a test's server), running (a run is going)
 //   active    the learner last did something
 //   message, feedback   their last message; is there feedback (or an answer to a decision) newer than the last run
-//   started, ended      the last run, whatever came of it: one that fails (no login, no quota) is
-//                       not tried again in a loop
-function decide({ on, sandbox = false, running = false, now, quietHours = QUIET, active = null, message = null, feedback = false, started = null, ended = null }) {
+//   since     when the last run that ended well began: what they wrote while it worked is new to it, and
+//             what a failed or stopped run was meant to do still waits
+//   started   the last run, whatever came of it: one that fails (no login, no quota) is tried again a
+//             day later, not in a loop
+function decide({ on, sandbox = false, running = false, now, quietHours = QUIET, active = null, message = null, feedback = false, since = null, started = null }) {
   if (!on) return { start: false, why: 'off' };
   if (sandbox) return { start: false, why: 'sandbox' };
   if (running) return { start: false, why: 'running' };
-  if (!feedback && !(message != null && message > (ended ?? -Infinity))) return { start: false, why: 'nothing' };
+  if (!feedback && !(message != null && message > (since ?? -Infinity))) return { start: false, why: 'nothing' };
   const quiet = (active ?? -Infinity) + quietHours * HOUR, gap = (started ?? -Infinity) + GAP * HOUR, at = Math.max(quiet, gap);
   return now >= at ? { start: true, why: 'due' } : { start: false, why: quiet >= gap ? 'quiet' : 'recent', at };
 }
 
 // A server that must never start a real run by itself: a demo's or a test's, or a throwaway data home.
 const sandbox = () => !!(process.env.LEARN_PARENT_PID || process.env.LEARN_CLAUDE || process.env.LEARN_NO_GIT) || S.inside(S.realish(S.ROOT), S.realish(os.tmpdir()));
-function quietHours() { const n = Number(S.config().awayAutoHours ?? QUIET); return Number.isFinite(n) && n >= 1 ? n : QUIET; }
+function quietHours() { const n = Number(S.config().awayAutoHours ?? QUIET); return n >= 1 ? Math.min(n, 720) : QUIET; }
 
 const answered = () => S.questions().filter(q => !q.open && q.answer?.by === 'learner').length;
-// How far the lists were when a run ended (kept with it in the history). Feedback items are numbered by
-// their line and only ever added, so a higher number is a newer item; they carry no time of day.
-function mark() { try { return { feedback: S.feedbackItems().at(-1)?.n || 0, answers: answered() }; } catch { return null; } }
+// How far the lists were (kept with a run in the history). Feedback items are numbered by their line and
+// only ever added, so a higher number is a newer item; they carry no time of day. Taken when a run begins
+// for what the learner adds (they may come back while it works), and when it ends for the rest: what
+// the run itself files is not new.
+const byLearner = f => /^learner\b/.test(f.source || '');
+function mark(begun = null) {
+  try { const n = S.feedbackItems().at(-1)?.n || 0; return begun ? { ...begun, feedback: n } : { feedback: n, learner: n, answers: answered() }; } catch { return null; }
+}
 function newFeedback(last) {
   const open = S.feedbackItems().filter(f => f.open);
   if (!last) return open.length > 0;
-  if (last.mark) return open.some(f => f.n > last.mark.feedback) || answered() > last.mark.answers;
-  return open.some(f => f.date > S.localDate(new Date(last.endedAt)));   // (a run from before marks were kept)
+  if (last.mark) return open.some(f => f.n > (byLearner(f) ? last.mark.learner ?? last.mark.feedback : last.mark.feedback)) || answered() > last.mark.answers;
+  return open.some(f => (byLearner(f) ? f.date >= S.localDate(new Date(last.endedAt)) : f.date > S.localDate(new Date(last.endedAt))));   // (a run from before marks were kept)
 }
 // The learner's last message, and the last sign of them (also a tutor they started), over all topics.
 function lastWords() {
@@ -81,13 +89,14 @@ function lastWords() {
 function look(st, { running, kinds, sandboxed = sandbox(), now = Date.now() }) {
   const on = S.config().awayAuto === true, hours = quietHours();
   if (!on) return { on, hours, ...decide({ on }) };
-  const last = st.history.filter(h => kinds.includes(h.name) && !h.via).at(-1) || null;
-  const times = [last?.startedAt, st.runner?.startedAt, st.autoAt].map(Date.parse).filter(Boolean);
-  const words = lastWords(), here = Date.parse(readPresence().at) || null;
+  const runs = st.history.filter(h => kinds.includes(h.name) && !h.via), last = runs.at(-1) || null, good = runs.filter(h => h.exit === 0).at(-1) || null;
+  const auto = Date.parse(st.autoAt) || null, times = [Date.parse(last?.startedAt), Date.parse(st.runner?.startedAt), auto].filter(Boolean);
+  // (the last look long ago: the server or the computer was off, and tick() is about to say so)
+  const p = readPresence(), here = fresh(p, now) ? Date.parse(p.at) || null : now, words = lastWords();
   const active = words.active || here ? Math.max(words.active || 0, here || 0) : null, started = times.length ? Math.max(...times) : null;
-  const d = decide({ on, sandbox: sandboxed, running, now, quietHours: hours, active, message: words.message, feedback: newFeedback(last), started, ended: Date.parse(last?.endedAt) || null });
+  const d = decide({ on, sandbox: sandboxed, running, now, quietHours: hours, active, message: words.message, feedback: newFeedback(good), since: Date.parse(good?.startedAt) || null, started });
   const iso = t => (t ? new Date(t).toISOString() : null);
-  return { on, hours, ...d, at: iso(d.at), active: iso(active), last: iso(started), byItself: running ? !!st.runner?.quiet : !!last?.auto };
+  return { on, hours, ...d, at: iso(d.at), active: iso(active), last: iso(started), byItself: running ? st.runner?.quiet != null : started != null && (started === auto || !!last?.auto) };
 }
 
 module.exports = { FILE, EVERY, decide, seen, tick, mark, look, sandbox };

@@ -45,7 +45,8 @@ export const canListen = (port, host) => new Promise(res => {
 export const picked = new Set();
 export async function freePort() {
   for (;;) {
-    const p = 20000 + Math.floor(Math.random() * 12000);
+    // (parts running at the same time each draw from a range of their own, TEST_PORTS from parts.mjs)
+    const k = Number(process.env.TEST_PORTS ?? -1), p = k < 0 ? 20000 + Math.floor(Math.random() * 12000) : 20000 + (k % 24) * 500 + Math.floor(Math.random() * 500);
     if (!picked.has(p) && await canListen(p, '127.0.0.1') && await canListen(p, '::1')) { picked.add(p); return String(p); }
   }
 }

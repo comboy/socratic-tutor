@@ -236,7 +236,10 @@ function snapshot({ needs = true } = {}) {
   try {
     const lastJ = lastRun('janitor')?.endedAt;
     const n = execFileSync('git', ['rev-list', '--count', ...(lastJ ? [`--since=${lastJ}`] : []), 'HEAD'], { cwd: S.CODE, encoding: 'utf8' }).trim();
-    out.push('', `## Code: ${n} commit(s) since the last janitor run`);
+    // (the files that grew past a sitting's reading: where the next refactoring pays, #306)
+    const files = execFileSync('git', ['ls-files', 'app', 'bin', 'web', 'components', 'test'], { cwd: S.CODE, encoding: 'utf8' }).split('\n').filter(f => /\.(m?js|css)$|^bin\/learn$/.test(f) && !/vendor|fixture|i18n/.test(f));
+    const big = files.map(f => [f, S.readText(path.join(S.CODE, f), '').split('\n').length]).filter(([, l]) => l > 900).sort((a, b) => b[1] - a[1]).slice(0, 6);
+    out.push('', `## Code: ${n} commit(s) since the last janitor run${big.length ? `; files over 900 lines: ${big.map(([f, l]) => `${f} ${l}`).join(', ')}` : ''}`);
   } catch {}
   const stray = strayWork();
   if (stray.length) out.push('', '## Code: work not on the current branch (a run that stopped early leaves it here: review, test and merge it, or drop it)', ...stray);
@@ -315,7 +318,7 @@ function logCli(argv) {
 function status() {
   const st = readState();
   const live = running(st);
-  return { running: live, current: live ? st.current : null, tail: live ? tail(currentLogId(st.current)) : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], auto: autoLook(st, live), history: st.history.slice(-12).reverse(),
+  return { running: live, current: live ? st.current : null, tail: live ? tail(currentLogId(st.current)) : null, queue: live ? st.queue : [], next: live ? null : defaultRun(st)[0], auto: (() => { try { return autoLook(st, live); } catch { return null; } })(), history: st.history.slice(-12).reverse(),
     available: available(), counts: counts(), reports: reports(), agent: (() => { try { return agent('job').name; } catch { return null; } })() };
 }
 
@@ -455,6 +458,7 @@ async function runAll(names, { quiet = null } = {}) {
     s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), report: path.basename(reportFile), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}) };
     writeState(s);
     S.ensureDir(LOGS); S.ensureDir(S.REPORTS);
+    const begun = Auto.mark();
     let exit = 1, out = '';
     try {
       const A = A0 || agent('job');
@@ -486,7 +490,7 @@ async function runAll(names, { quiet = null } = {}) {
     // which model ran and what it wrote, from its transcript (nothing when the agent keeps none)
     let ran = null, used = null;
     if (sid) { try { ran = A0.contextTokens(sid)?.model || null; } catch {} try { const u = A0.usage?.(sid, 2000); if (u && !u.partial) used = u.output + u.subagents.output; } catch {} }
-    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), mark: Auto.mark(), ...(quiet != null ? { auto: true } : {}), ...(early ? { early } : {}),
+    s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), mark: Auto.mark(begun), ...(quiet != null ? { auto: true } : {}), ...(early ? { early } : {}),
       ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
       ...(asked && ran && !modelMatches(asked, ran) ? { modelDiffers: true } : {}) });
     s2.history = trimHistory(s2.history);

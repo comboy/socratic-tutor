@@ -12,8 +12,8 @@ import { pick } from '../cases/index.mjs';
 
 const CODE = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..', '..');
 const ROOT = fs.mkdtempSync(path.join(os.tmpdir(), `learn-parts-${process.pid}-`)), OUT = path.join(CODE, 'test', 'out');
-// (what a run that was killed outright left there)
-for (const d of fs.readdirSync(os.tmpdir())) { const pid = Number(d.match(/^learn-parts-(\d+)-/)?.[1]); if (pid) try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true }); } }
+// (what a run that was killed outright left there; another user's is theirs to clear)
+for (const d of fs.readdirSync(os.tmpdir())) { const pid = Number(d.match(/^learn-parts-(\d+)-/)?.[1]); if (pid) try { process.kill(pid, 0); } catch (e) { if (e.code === 'ESRCH') try { fs.rmSync(path.join(os.tmpdir(), d), { recursive: true, force: true }); } catch {} } }
 const COV = opt.coverage && path.join(ROOT, 'coverage');
 const env = { ...process.env, ...(COV && { NODE_V8_COVERAGE: COV, TEST_COVERAGE: COV, NODE_OPTIONS: `${process.env.NODE_OPTIONS || ''} --require ${JSON.stringify(path.join(CODE, 'test/lib/coverage-preload.cjs'))}`.trim() }) };
 const pass = [...(opt.headed ? ['--headed'] : []), ...(opt.keep ? ['--keep'] : []), ...(opt.real ? ['--real'] : []), ...(opt.only ? ['--only', opt.only] : [])];
@@ -40,9 +40,9 @@ for (const [sig, code] of [['SIGINT', 130], ['SIGTERM', 143], ['SIGHUP', 129]]) 
 process.on('exit', () => fs.rmSync(ROOT, { recursive: true, force: true, maxRetries: 3 }));
 
 async function part(c, base) {
-  const code = path.join(ROOT, c.file), out = path.join(OUT, c.file), t0 = Date.now();
+  const code = path.join(ROOT, 'part-' + c.file), out = path.join(OUT, c.file), t0 = Date.now();
   fs.cpSync(base, code, { recursive: true, verbatimSymlinks: true });
-  const p = start(code, ['--section', c.file, ...pass], { TEST_OUT: out, TEST_DATA: path.join(CODE, 'data') }, ['ignore', 'pipe', 'pipe']);
+  const p = start(code, ['--section', c.file, ...pass], { TEST_OUT: out, TEST_PORTS: String(pick({ real: true }).findIndex(x => x.file === c.file)), TEST_DATA: path.join(CODE, 'data') }, ['ignore', 'pipe', 'pipe']);
   let text = ''; for (const s of [p.stdout, p.stderr]) s.setEncoding('utf8').on('data', d => text += d);
   const how = await ended(p), ms = Date.now() - t0;
   let results = null; try { results = JSON.parse(fs.readFileSync(path.join(out, 'results.json'), 'utf8')); } catch {}
@@ -51,13 +51,14 @@ async function part(c, base) {
   const failed = (results || []).filter(r => !r.ok).map(r => r.name);
   // (a part that broke off outside a test says so in its output; it counts as a failure whatever passed)
   if (!results || (how !== 0 && !failed.length)) failed.push(`(the part ended with ${how} before it was done)`);
+  else if (!results.length && !opt.only) failed.push('(it ran no test)');
   if (!stopped) console.log(`\n${'─'.repeat(100)}\n${text.trim()}\n(${c.file}: ${time(ms)})`);
   return { ...c, ms, n: results?.length || 0, failed };
 }
 
 async function parallel() {
   const t0 = Date.now(), queue = pick(opt).sort((a, b) => (b.seconds || 0) - (a.seconds || 0)), done = [];
-  fs.rmSync(OUT, { recursive: true, force: true });
+  for (const c of queue) fs.rmSync(path.join(OUT, c.file), { recursive: true, force: true });   // (only its own: another run may be writing the rest)
   const base = path.join(ROOT, 'code');
   copyCode(base);
   console.log(`learn acceptance · ${queue.length} sections, ${Math.min(opt.parallel, queue.length)} at the same time; each is printed when it ends`);
@@ -68,8 +69,8 @@ async function parallel() {
   console.log(`\n${'═'.repeat(100)}\n${done.sort((a, b) => b.ms - a.ms).map(d => `${time(d.ms).padStart(6)}  ${d.file}: ${d.n} tests${d.failed.length ? `, ${d.failed.length} failed` : ''}`).join('\n')}`);
   for (const d of bad) for (const f of d.failed) console.log(`\x1b[31m✗\x1b[0m ${d.file}: ${f}`);
   if (bad.length) console.log(`(one part alone: bin/learn test --section "${bad.map(d => d.file).join('|')}")`);
-  console.log(`\n${lost ? `${lost} failed, of ` : 'all passed: '}${n} tests in ${time(Date.now() - t0)} · output and screenshots in test/out/<section>/`);
-  return bad.length ? 1 : 0;
+  console.log(`\n${lost ? `${lost} failed, of ` : n ? 'all passed: ' : 'none ran: '}${n} tests in ${time(Date.now() - t0)} · output and screenshots in test/out/<section>/`);
+  return bad.length || !n ? 1 : 0;
 }
 
 if (COV) fs.mkdirSync(COV);
