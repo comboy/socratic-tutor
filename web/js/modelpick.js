@@ -17,25 +17,32 @@ const LEVELS = { none: t('None|effort'), minimal: t('Minimal'), low: t('Low|effo
 const ORDER = Object.keys(LEVELS);
 export const effortName = e => LEVELS[e] || e[0].toUpperCase() + e.slice(1);
 const agentOf = (agents, name) => agents.find(a => a.name === name);
-const modelIn = (a, id) => a?.models.find(m => m.id === id);
-const aliasName = (a, m) => t('Newest {model} (now {version})', { model: m.label, version: (modelIn(a, m.now)?.label || m.now).replace(m.label + ' ', '') });
+const modelIn = (a, id) => a?.models.find(m => m.id === id) || (id ? a?.models.find(m => m.id === id.replace(/\[1m\]$/i, '')) : undefined);
+const aliasName = (a, m) => { const now = modelIn(a, m.now)?.label || m.now; return t('Newest {model} (now {version})', { model: m.label, version: now.startsWith(m.label + ' ') ? now.slice(m.label.length + 1) : now }); };
 const modelName = (a, id) => { const m = modelIn(a, id); return m?.alias ? aliasName(a, m) : m?.label || id; };
 export const samePick = (a, b) => a.agent === b.agent && (a.model || null) === (b.model || null) && (a.effort || null) === (b.effort || null);
 // a pick, or what runs, in words: "Claude Code · Opus 5.6 · High"
 export const nameOf = (agents, x) => [x.label || agentOf(agents, x.agent)?.label || x.agent, x.model ? modelIn(agentOf(agents, x.agent), x.model)?.label || x.model : '', x.effort ? effortName(x.effort) : ''].filter(Boolean).join(' · ');
 
-const turned = { tutor: {}, job: {} };   // agent -> { model, effort }, turned to here and not saved
 // side: 'tutor' | 'job'. now: what is in force, value: what to show (both picks). custom: the name of a command
 // of config.json's, offered as the agent null. onchange(pick): at every turn of a menu.
+// memo: an object of the caller's, for what was turned to per agent and not saved. It holds for one `now`: a save, or
+// another course, starts it anew (a new object does too).
 // -> { el, keepEffort(model): the level in force, if that model has it }
-export function modelPick({ id, side, agents, now, value, last = {}, custom = null, onchange }) {
+export function modelPick({ id, side, agents, now, value, last = {}, custom = null, memo = {}, onchange }) {
+  const mine = JSON.stringify([now.agent, now.model || null, now.effort || null]);
+  if (memo.now !== mine) { memo.now = mine; memo.turned = {}; }
+  const turned = memo.turned;
   let v = { ...value };
   const el = h('div', { class: 'model-pick', id: id + 'Pick' });
-  const ready = agents.filter(a => (side === 'job' ? a.job.ready : a.ready));
+  const ready = agents.filter(a => (side === 'job' ? a.job?.ready : a.ready));
   const def = a => (side === 'job' ? a.jobDefault : a.default);
   const efforts = (a, model) => (model ? modelIn(a, model)?.efforts : def(a)?.efforts) || [];
-  const fits = (a, p) => { const m = p?.model && modelIn(a, p.model) ? p.model : null; return { agent: a.name, model: m, effort: p?.effort && efforts(a, m).includes(p.effort) ? p.effort : null }; };
-  const set = x => { v = x; if (v.agent) turned[side][v.agent] = { model: v.model, effort: v.effort }; draw(); onchange(v); };
+  // (what is in force is always there to go back to, listed or not)
+  const isNow = (a, model) => a.name === now.agent && (model || null) === (now.model || null);
+  const levelsOf = (a, model) => { const l = efforts(a, model); return isNow(a, model) && now.effort && !l.includes(now.effort) ? [now.effort, ...l] : l; };
+  const fits = (a, p) => { const m = p?.model && (modelIn(a, p.model) || isNow(a, p.model)) ? p.model : null; return { agent: a.name, model: m, effort: p?.effort && levelsOf(a, m).includes(p.effort) ? p.effort : null }; };
+  const set = x => { v = x; if (v.agent) turned[v.agent] = { model: v.model, effort: v.effort }; draw(); onchange(v); };
   const opt = (val, text, cur) => h('option', { value: val, text, selected: val === cur });
   const row = (key, label, sel) => h('label', { class: 'mp-row' }, h('span', { text: label }), Object.assign(sel, { id: id + key }));
   // (the menu that was turned keeps the keyboard: the others are drawn anew around it)
@@ -44,10 +51,10 @@ export function modelPick({ id, side, agents, now, value, last = {}, custom = nu
     const a = agentOf(agents, v.agent), rows = [];
     rows.push(row('Agent', t('Agent'), h('select', { onchange: e => {
       const name = e.target.value, b = agentOf(agents, name);
-      set(!b ? { agent: null, model: null, effort: null } : name === now.agent && !turned[side][name] ? { ...now } : fits(b, turned[side][name] || last[name]));
+      set(turned[name] ? fits(b, turned[name]) : name === (now.agent || '') ? { ...now } : !b ? { agent: null, model: null, effort: null } : fits(b, last[name]));
     } },
       // (what is in force but not on offer: an agent that lost its login)
-      v.agent && !ready.includes(a) ? opt(v.agent, a?.label || v.agent, v.agent) : null,
+      ...[...new Set([now.agent, v.agent])].filter(n => n && !ready.some(x => x.name === n)).map(n => opt(n, agentOf(agents, n)?.label || n, v.agent)),
       custom ? opt('', t('{who} (config.json)', { who: custom }), v.agent || '') : null,
       ...ready.map(x => opt(x.name, x.label, v.agent)))));
     if (a) {
@@ -65,17 +72,16 @@ export function modelPick({ id, side, agents, now, value, last = {}, custom = nu
         set({ agent: a.name, model: (g.find(y => y.effort === level) || g.find(y => y.effort === 'medium') || g[0]).id, effort: null });
       } },
         opt('', d?.model ? t('Default: {model}', { model: modelName(a, d.model) }) : t('Its default'), cur),
-        v.model && !m ? opt(v.model, v.model, cur) : null,
+        ...[...new Set([a.name === now.agent ? now.model : null, v.model])].filter(x => x && !a.models.some(y => y.id === x)).map(x => opt(x, x, cur)),
         ...(aliases.length || old.length
-          ? [h('optgroup', { label: t('Versions: stay as they are') }, ...list(plain.filter(x => !x.old))),
+          ? [plain.length > old.length ? h('optgroup', { label: t('Versions: stay as they are') }, ...list(plain.filter(x => !x.old))) : null,
             aliases.length ? h('optgroup', { label: t('Always the newest: changes by itself') }, ...aliases.map(x => opt(x.id, aliasName(a, x), cur))) : null,
             old.length ? h('optgroup', { label: t('Older versions') }, ...list(old)) : null]
           : [...of, ...list(plain)]))));
-      const levels = efforts(a, v.model);
+      const levels = levelsOf(a, v.model), given = efforts(a, v.model).includes(d?.effort) ? d.effort : null;   // (a level of config.json's that this model lacks isn't passed to it)
       if (m?.of) rows.push(row('Effort', t('Effort'), h('select', { onchange: e => set({ agent: a.name, model: e.target.value, effort: null }) }, ...groups.get(m.of).map(x => opt(x.id, effortName(x.effort), v.model)))));
-      else if (levels.length || v.effort) rows.push(row('Effort', t('Effort'), h('select', { title: t('How long it thinks before it answers: more is more thorough, slower, and uses your quota faster'), onchange: e => set({ ...v, effort: e.target.value || null }) },
-        opt('', d?.effort ? t('Default: {model}', { model: effortName(d.effort) }) : t('Its default'), v.effort || ''),
-        v.effort && !levels.includes(v.effort) ? opt(v.effort, effortName(v.effort), v.effort) : null,
+      else if (levels.length) rows.push(row('Effort', t('Effort'), h('select', { title: t('How long it thinks before it answers: more is more thorough, slower, and uses your quota faster'), onchange: e => set({ ...v, effort: e.target.value || null }) },
+        opt('', given ? t('Default: {model}', { model: effortName(given) }) : t('Its default'), v.effort || ''),
         ...levels.map(x => opt(x, effortName(x), v.effort)))));
     }
     el.replaceChildren(...rows);
@@ -94,6 +100,6 @@ export function newsLine(n, whom, { id, use, seen }) {
     h('div', { text: moved ? t('{whom}: “{model}” always means the newest version. That is {to} now; it was {from}.', { whom, model: n.label, to: n.toLabel, from: n.fromLabel })
       : t('{whom}: {to} is out. {from} stays until you change it.', { whom, to: n.toLabel, from: n.fromLabel }) }),
     h('div', { class: 'who-row' }, moved
-      ? [n.back ? go('', id + 'Use', t('Stay with {model}', { model: n.fromLabel }), () => use(n.from)) : null, go('', id + 'Seen', t('{model} is fine', { model: n.toLabel }), seen)]
-      : [go('btn-quiet', id + 'Seen', t('Not now'), seen), go('', id + 'Use', t('Use {model}', { model: n.toLabel }), () => use(n.to))]));
+      ? [n.back ? go('', id + 'Use', t('Stay with {model}', { model: n.fromLabel }), () => use(n.stay || n.from)) : null, go('', id + 'Seen', t('{model} is fine', { model: n.toLabel }), seen)]
+      : [go('btn-quiet', id + 'Seen', t('Not now'), seen), go('', id + 'Use', t('Use {model}', { model: n.toLabel }), () => use(n.use || n.to))]));
 }
