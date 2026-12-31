@@ -116,7 +116,7 @@ export function drawTrackBar() {
   stayBox.querySelector('input').checked = staying();
   const tabs = h('div', { class: 'track-tabs' }, tab('a'), tab('b')), old = trackBar.querySelector(':scope > .track-tabs');
   if (old) old.replaceWith(tabs); else trackBar.replaceChildren(tabs);
-  if (phoneLine()) stayBox.remove(); else if (stayBox.parentNode !== trackBar) trackBar.append(stayBox);
+  if (phoneLine() || RO) stayBox.remove(); else if (stayBox.parentNode !== trackBar) trackBar.append(stayBox);
 }
 // the small panel of the Two threads button (one thread open): what a second is for, and opening it
 let tpop = null;

@@ -418,7 +418,11 @@ const routes = {
     if (b.via === 'phone') e.via = 'phone';   // sent from a phone (web/js/util.js onPhone): `wait` tells the tutor
     // sent with "Stay here" on at the desk (learn-send.js stays): `wait` tells the tutor (#327), and the other
     // thread's question does not hold the reply to an answer back (journal.js queueState, #232)
-    if (b.stay === true && ['answer', 'ask', 'action'].includes(e.kind) && e.track) e.stay = true;
+    // ("a"/"b": they stay in that thread, and this question went to the other one)
+    if (e.track && ['answer', 'ask', 'action'].includes(e.kind)) {
+      if (b.stay === true || b.stay === e.track) e.stay = true;
+      else if (e.kind === 'ask' && (b.stay === 'a' || b.stay === 'b')) e.stay = b.stay;
+    }
     primeSeen(b.topic);
     const [saved] = S.appendJournal(b.topic, [e]);
     // its draft goes, on every machine (app/drafts.js); a failure there is not the message's

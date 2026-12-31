@@ -946,8 +946,22 @@ export default async function () {
       assert(n.in && n.word === 'Stay here' && n.hit && n.over <= 1 && n.h <= (w > 600 ? 36 : 84), `the header at ${w}px: ` + JSON.stringify(n));
       await page.shot('two-threads-' + w);
     }
+    await page.size(1160, 800); await sleep(300);
+    await page.eval(`import('/js/panels.js').then(m => m.setDock(true))`);
+    // a laptop with both panels open: the header itself 230 to 650 px wide, one line down to 400, nothing cut or over its neighbour, whatever the threads' states say
+    const seen = [];
+    await page.eval(`document.body.classList.contains('left-closed') && document.querySelector('#leftToggle').click()`);
+    for (let w = 1020; w <= 1440; w += 20) {
+      await page.size(w, 800); await sleep(150);
+      const n = await page.eval(`(() => { for (const x of document.querySelectorAll('.track-st-t')) x.textContent = 'reply after your send'; for (const d of document.querySelectorAll('.track-st .dots')) d.remove();
+        const hd = document.querySelector('.box-h'), r = hd.getBoundingClientRect(), kids = [...hd.querySelectorAll('.mode-seg, .track-tab, .track-stay, .hideq, .hide-composer')].map(x => [x.className.split(' ')[0], x.getBoundingClientRect()]).filter(x => x[1].width);
+        const bad = kids.filter(([, k], i) => k.right > r.right + 1 || (i && k.top < kids[i - 1][1].bottom && k.left < kids[i - 1][1].right - 1)).map(x => x[0]); return { w: Math.round(r.width), h: Math.round(r.height), n: kids.length, bad, over: hd.scrollWidth - hd.clientWidth }; })()`);
+      seen.push(n.w);
+      assert(!n.bad.length && n.over <= 1 && n.h <= (n.w < 400 ? 92 : 36) && n.n === 6, `the header ${n.w}px wide: ` + JSON.stringify(n));
+      if (w === 1160 || w === 1300) await page.shot('two-threads-long-status-' + w);
+    }
+    assert(seen.some(x => x <= 460) && seen.some(x => x > 480 && x < 540) && seen.some(x => x > 560 && x < 660), 'the widths this meant to try: ' + seen);
     await page.size(1280, 800); await sleep(400);
-    await page.eval(`import('/js/panels.js').then(m => m.setDock(true))`); await sleep(200);
     await page.eval(`document.querySelector('#threadScroll').scrollTop = 0`);
     await page.click('#qJump', 900);
     assert(await page.eval(`(() => { const q = [...document.querySelectorAll('.msg.pending-q .callout-question')].pop() || document.querySelector('.msg.pending-q'); const b = q.getBoundingClientRect(), s = document.querySelector('#threadScroll').getBoundingClientRect(); return b.top >= s.top - 2 && b.bottom <= s.bottom + 2 && document.querySelector('.msg.pending-q').classList.contains('flash'); })()`), 'the link on the question shows its message');
@@ -996,6 +1010,9 @@ export default async function () {
     assert(await page.eval(`document.activeElement === window.__c && window.__c.isConnected`), 'a redraw of the bar took the focus');
     await page.key(' ');
     assert(!await page.eval(`document.querySelector('#trackStay').checked`), 'Space did not turn it off');
+    await page.key('/');
+    await page.waitFor(`!!document.querySelector('.search-overlay')`, { timeout: 2000 }).catch(() => { throw new Error('"/" with the checkbox focused does not open the search'); });
+    await page.key('Escape');
     await page.click('.track-tab:not(.on)');
     await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 3000 });
     await page.waitFor(`(() => { const a = document.querySelector('.track-tab:not(.on)'); return a.classList.contains('st-idle') && /nothing waiting/.test(a.textContent); })()`, { timeout: 15000 });
@@ -1018,7 +1035,11 @@ export default async function () {
     // (asked from Settings: the bar holds what is used lesson by lesson)
     await page.nav(`${BASE}/#/demo/system/settings`, 900);
     await page.shot('settings-one-thread');
+    await page.eval(`localStorage['learn:trackStay:demo'] = 'true'`);
     await page.click('#oneThreadBtn'); await page.click('#askGo');
+    const fold = await until(() => journal().find(e => /^two threads: off/.test(e.text || '')), 'the request to fold b');
+    await page.eval(`localStorage.removeItem('learn:trackStay:demo')`);
+    assert(!('stay' in fold), 'folding the second thread is no staying in one: ' + JSON.stringify(fold));
     await page.waitFor(`document.body.dataset.view === 'learn'`, { timeout: 5000 });
     await page.waitFor(`document.querySelector('#tracksBar').hidden && !document.querySelector('#tracksPop') && document.querySelector('.track-chip') && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
@@ -1098,7 +1119,7 @@ export default async function () {
     const run = (args, input = '') => { const r = spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 }); assert(r.status === 0, args.join(' ') + ': ' + r.stderr); return r.stdout; };
     let min = 5;
     const says = more => {
-      const [e] = append([{ role: 'user', kind: 'answer', track: 'a', text: 'words of mine', ts: at(min += 8), ...more }]);
+      const [e] = append([{ role: 'user', kind: 'answer', track: 'a', text: 'words of mine', ts: at(min += 5), ...more }]);
       execFileSync(process.execPath, ['-e', `${store} S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(e)], { env: cenv });
       const out = run(['wait']); assert(out.includes(`id=${e.id}`), out);
       append([{ role: 'tutor', kind: 'message', track: e.track, question: true, text: 'next', replyTo: e.id, ts: at(min) }]);
@@ -1118,7 +1139,16 @@ export default async function () {
       assert(/── NO LONGER STAYING IN ONE THREAD ──/.test(says()), 'off is said');
       assert(!/STAYING/.test(says()), 'once');
       says({ stay: true });
-      assert(!/STAYING/.test(says({ kind: 'ask', track: 'b', quote: 'x' })), 'a question asked in the other thread is no sign of it');
+      // a question asked in the other thread meanwhile names the thread they stay in, and nobody takes it for the end of it
+      o = says({ kind: 'ask', track: 'b', quote: 'x', stay: 'a' });
+      assert(/── STAYING IN THREAD A ── \(as with their last message\)/.test(o) && /track=b/.test(o), 'a question to b, staying in a: ' + o);
+      const inA = () => assert(/STAYING IN THREAD A, as of/.test(run(['resume', 'cells'])), 'resume');
+      inA();
+      // nor app talk, which carries no field
+      append([{ role: 'user', kind: 'meta', meta: true, text: 'the font is small', ts: at(min += 1) }]); inA();
+      assert(/── NO LONGER STAYING IN ONE THREAD ──/.test(says()), 'off is said after both');
+      says({ stay: true }); assert(/── NO LONGER STAYING/.test(says({ kind: 'ask', track: 'b', quote: 'x' })), 'off, and a question to b: said');
+      says({ stay: true });
       assert(!/STAYING/.test(says({ via: 'phone' })), 'the phone');
       for (let i = 0; i < 12; i++) assert(!/THREAD B: ITS QUESTION/.test(o = says({ stay: true })), 'b left standing on purpose: ' + o);
       assert(/STAYING IN THREAD A, as of their last message: "Stay here" is on/.test(run(['resume', 'cells'])), 'resume');
@@ -1126,6 +1156,9 @@ export default async function () {
       append([{ role: 'user', kind: 'answer', track: 'a', stay: true, text: 'the last one', ts: at(min += 1) }]);
       o = run(['post', '--topic', 'cells', '--track', 'a'], 'Right.');
       assert(/^thread a: nothing for the learner to answer .*"Stay here" is on, so it is the only thread they see/m.test(o) && !/^thread b:/m.test(o) && !/track close/.test(o), 'post: ' + o);
+      append([{ role: 'user', kind: 'ask', track: 'b', quote: 'x', stay: 'a', text: 'a question to b', ts: new Date().toISOString() }]);
+      o = run(['post', '--topic', 'cells', '--track', 'b'], 'Its answer, in b.');
+      assert(/^thread a: nothing for the learner to answer .*"Stay here" is on/m.test(o) && !/^thread b:/m.test(o), 'post, after a question to b while staying in a: ' + o);
       assert(/NOTHING IS WAITING FOR THE LEARNER in thread a, where they stay/.test(run(['resume', 'cells'])), 'resume, nothing in a');
       append([{ role: 'user', kind: 'answer', track: 'a', text: 'not staying', ts: new Date().toISOString() }]);
       assert(!/STAYING IN|where they stay/.test(run(['resume', 'cells'])), 'resume, off');
@@ -1134,6 +1167,7 @@ export default async function () {
     // the server: the field only when on and in a thread, the text untouched; none from an older page
     const send = b => api('/api/send', { topic: 'demo', text: 'plain words FAKE-NOREPLY', ...b });
     for (const kind of ['answer', 'ask', 'action']) assert((await send({ kind, track: 'a', stay: true })).stay === true, kind + ' keeps it');
+    assert((await send({ kind: 'ask', track: 'b', stay: 'a' })).stay === 'a', 'the thread they stay in, on a question to the other');
     for (const b of [{ track: 'a' }, { track: 'a', stay: false }, { stay: true }, { track: 'a', stay: 'yes' }]) { const e = await send({ kind: 'ask', ...b }); assert(!('stay' in e) && e.text === 'plain words FAKE-NOREPLY', JSON.stringify(e)); }
   });
   await test('wait: the first message after hours away names the due reviews, in a session that was running all along (docs/method.md, one cold review)', async () => {

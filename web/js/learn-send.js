@@ -20,11 +20,14 @@ import { drawComposer } from './learn-composer.js';
 export let sending = null;
 export let sendError = '';
 export function setSendError(text = '') { sendError = text; }
-// "Stay here" on at the desk, said with each message in the thread they stay in: the tutor keeps to it
-// too (app/cli/wait.js, #327), and the other thread's question doesn't hold the reply to an answer for
-// their next send (journal.js queueState, #232). Not a question sent to the other thread (a quote from
-// there): they are not staying in that one. The phone has its own rules.
-const stays = (tk, kind) => !!tk && !phoneLine() && staying() && (kind === 'answer' || tk === curTrack());
+// "Stay here" on at the desk, said with each message: the tutor keeps to that thread too (app/cli/wait.js,
+// #327), and the other thread's question doesn't hold the reply to an answer for their next send
+// (journal.js queueState, #232). A question sent to the other thread (a quote from there) names the
+// thread they stay in. The phone has its own rules. -> true, "a"/"b", or null
+function stays(tk, kind) {
+  if (!tk || phoneLine() || !staying()) return null;
+  return kind === 'answer' || tk === curTrack() ? true : curTrack();
+}
 export async function doSend(kind, text, extra, box, key) {
   if (sending) return false;
   const tk = extra?.quote ? boxTrack() : extra?.track || curTrack();
@@ -38,7 +41,7 @@ export async function doSend(kind, text, extra, box, key) {
   if (next) { expectNone(); afterSendTo = { slug: app.topic.slug, id: next.id, until: Date.now() + 5000 }; }
   const stay = stays(tk, kind);
   const from = draftSending(key), was = store.get(key, '');
-  try { await send(kind, text, { ...extra, ...(from ? { draft: from } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay: true } : {}) }); }
+  try { await send(kind, text, { ...extra, ...(from ? { draft: from } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay } : {}) }); }
   catch (e) {
     expectNone(); afterSendTo = null; sendingDone(key);
     sending = null; sendError = t('Not sent: {error} Your text is still here; send it again when the server is back.', { error: ts(e.message) });
@@ -98,8 +101,9 @@ function afterSend(tk) {
 export async function quickAction(text) {
   if (RO) return;
   const tk = curTrack(), pend = curPending();
+  const stay = /^two threads:/.test(text) ? null : stays(tk, 'action');   // (folding the second thread is no staying in one)
   expectReply(tk);
-  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(tk ? { track: tk } : {}), ...(stays(tk, 'action') ? { stay: true } : {}) }); sendError = ''; }
+  try { await send('action', text, { ...(pend ? { replyTo: pend.id } : {}), ...(tk ? { track: tk } : {}), ...(stay ? { stay } : {}) }); sendError = ''; }
   catch (e) { expectNone(); sendError = t('Not sent (“{text}”): {error}', { text: ts(text).slice(0, 60), error: ts(e.message) }); }
   drawComposer(true);
   if (app.view !== 'learn') location.hash = `#/${app.topic.slug}/learn`;

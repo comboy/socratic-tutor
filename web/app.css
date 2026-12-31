@@ -485,10 +485,12 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-h .hideq .hq-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the thread tabs give way first: the other thread's title, then both titles, then the words of the state */
 @container (max-width: 660px) { .box-h .track-tab:not(.on) .track-title { display: none; } .box-h .track-tab.on { max-width: 190px; } }
-@container (max-width: 560px) { .box-h .track-title, .box-h .track-tab:not(.on) .track-st-t { display: none; } .box-h .track-tab, .box-h .tracks-bar, .box-h .track-tabs { flex-shrink: 0; } }
+@container (max-width: 560px) { .box-h .track-title, .box-h .track-tab:not(.on) .track-st-t { display: none; } .box-h .track-tab:not(.on) { flex-shrink: 0; } .box-h .track-tab.on { min-width: 27px; } }
 /* (the eye alone, as on a phone: beside "Stay here" its words were cut to a letter) */
 @container (max-width: 660px) { .box-h .hideq .ico { display: block; width: 14px; height: 14px; } .box-h .hideq .hq-label { display: none; } }
-@container (max-width: 420px) { .box-h .track-st-t { display: none; } }
+@container (max-width: 420px) { .box-h .track-st-t { display: none; } .box-h .track-tab { flex-shrink: 0; } }
+/* (a small laptop with both panels open: Answer and Ask without their icons, and a second row rather than a control cut off) */
+@container (max-width: 420px) { .box-h { flex-wrap: wrap; row-gap: 3px; } .box-h .mode-seg .ico { display: none; } .box-h .track-stay { padding: 0 2px; } }
 /* (a long state, "reply after your send", ends in … inside its tab, not over what is beside it) */
 .box-h .track-st { flex: 0 1 auto; min-width: 0; } .box-h .track-st-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-tab .track-st:empty, .track-st-t:empty { display: none; }
