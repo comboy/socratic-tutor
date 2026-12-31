@@ -338,7 +338,7 @@ that half cut away to see inside), `body=` (`male|female`: which of the two bodi
 learner's own, unless the view is about organs of one sex only: `body:uterus` opens the female
 body). An organ's id, or several with commas (`body:kidney-left,kidney-right`), shows where it is:
 in colour, with the bones and organs around it see-through (what "only" on an organ in the tab
-opens); `body:?show=liver` is that organ and nothing else. With no id, `show=` says it all
+opens, and what its search box adds to: the learner sees a chip per part, takes parts out and adds others); `body:?show=liver` is that organ and nothing else. With no id, `show=` says it all
 (`body:?show=kidneys,spine&faint=rib-cage&from=back`). An animation of the topic's (`anatomy.json`
 `animations`, below) is named the same way, with the step it opens on: `![One heartbeat](body:heart-beat?step=3)`;
 the card says the step, and "Watch it in 3D" opens the tab there with the step buttons. Organ and system ids:

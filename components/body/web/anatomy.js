@@ -189,16 +189,18 @@ export const GROUPS = [
   { name: 'Brain', ids: ['cerebrum', 'cerebellum'] },
   { name: 'Lymph nodes', ids: ['lymph-nodes-neck', 'lymph-nodes-axillary', 'lymph-nodes-chest', 'lymph-nodes-abdomen', 'lymph-nodes-pelvis'] },
 ];
-// organ and system ids -> their names, a whole group by its own ("Kidneys, Ureters", not "Left kidney, Right kidney, …")
-export function namesOf(ids) {
+// organ and system ids -> [{ name, ids }], a whole group as one ("Kidneys, Ureters", not "Left kidney, Right kidney, …")
+export function groupsOf(ids) {
   const left = [...new Set(ids)], out = [];
   while (left.length) {
     const g = GROUPS.find(g => g.ids.includes(left[0]) && g.ids.every(id => left.includes(id)));   // (the larger groups are listed first)
-    out.push(g ? g.name : (organById(left[0]) || SYSTEMS.find(s => s.id === left[0])).name);
-    for (const id of g ? g.ids : [left[0]]) left.splice(left.indexOf(id), 1);
+    const at = g || { name: (organById(left[0]) || SYSTEMS.find(s => s.id === left[0])).name, ids: [left[0]] };
+    out.push({ name: at.name, ids: [...at.ids] });
+    for (const id of at.ids) left.splice(left.indexOf(id), 1);
   }
   return out;
 }
+export const namesOf = ids => groupsOf(ids).map(g => g.name);
 
 export const organById = id => ORGANS.find(o => o.id === id) || null;
 const norm = s => String(s || '').trim().toLowerCase();
@@ -369,6 +371,35 @@ export function refWith(ref, changes) {
   const { id, params } = parseRef(ref), enc = x => encodeURIComponent(x).replace(/%2C/g, ',');
   const q = Object.entries({ ...params, ...changes }).filter(([, v]) => v != null).map(([k, v]) => `${enc(k)}=${enc(v)}`).join('&');
   return id + (q ? '?' + q : '');
+}
+// ---- what the learner has put in the picture, one part after another (#324)
+// A view of where parts are (body:<ids with commas>) or of one system is a list of picks: the tab shows
+// each as a chip, the search adds to them. -> its organ and system ids, or null for a picture that
+// someone composed (a named view, an animation, a ref with its own show, hl, faint or frame).
+export function picksOf(ref, links) {
+  const { id, params } = parseRef(ref);
+  if (!id || ['show', 'hl', 'faint', 'frame'].some(k => params[k])) return null;
+  if (animsOf(links).some(a => a.id === id) || viewsOf(links).some(v => v.id === id && !v.system)) return null;
+  const { ids, unknown } = expand(id);
+  return ids.length && !unknown.length ? [...new Set(idList(id))] : null;
+}
+const picksRef = (items, params, hide) => refWith(items.join(','), { ...params, hide: hide.length ? hide.join(',') : null });
+// the ref with these picked as well (ref '': these alone): what was hidden of them shows, and a half is no
+// longer cut away, nor the body asked for (either could leave out what was just picked)
+export function addPicks(ref, ids, links) {
+  let items = picksOf(ref, links) || [];
+  for (const id of ids) {
+    const mine = expand([id]).ids, have = expand(items).ids;
+    if (mine.every(x => have.includes(x))) continue;
+    items = [...items.filter(x => !expand([x]).ids.every(o => mine.includes(o))), id];   // (an organ of a system now picked whole goes into it)
+  }
+  const { params } = parseRef(ref), now = expand(ids).ids;
+  return picksRef(items, params.from ? { from: params.from } : {}, expand(params.hide).ids.filter(x => !now.includes(x)));
+}
+// … and without these, or null when nothing is left
+export function dropPicks(ref, ids, links) {
+  const items = (picksOf(ref, links) || []).filter(x => !ids.includes(x)), { params } = parseRef(ref), gone = expand(ids).ids;
+  return items.length ? picksRef(items, params, expand(params.hide).ids.filter(x => !gone.includes(x))) : null;
 }
 const angleOk = a => a == null || a === '' || ANGLES.includes(a) || /^-?\d+(\.\d+)?,-?\d+(\.\d+)?$/.test(String(a));
 const cutOk = c => c == null || c === '' || c === 'none' || CUTS.includes(c);

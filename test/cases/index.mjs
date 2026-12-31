@@ -25,7 +25,7 @@ const CASES = [
   { file: 'app', heading: 'Two threads, held replies & later: updates, themes, a copy to show', seconds: 30 },
   { file: 'language', heading: 'Language', seconds: 35 },
   { file: 'phone', heading: 'Phone', seconds: 110 },
-  { file: 'body', heading: 'Body (3D)', seconds: 80 },
+  { file: 'body', heading: 'Body (3D)', seconds: 115 },
   { file: 'chemistry', heading: 'Chemistry', seconds: 15 },
   { file: 'real-topics', heading: 'Real topics (read-only copy)', real: true },
 ];

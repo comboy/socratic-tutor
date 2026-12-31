@@ -30,6 +30,14 @@
 // is (body:<organ id>): it in full colour, the bones and the rest of its system see-through around
 // it, whatever systems were switched off, on the other body when only that one has it.
 //
+// Several parts together (#324: "I miss something to be able to display more than one thing like this
+// since I often want some context"): the picture is a list of what was picked, and that list is on
+// the bar over it, a chip each, its × taking it out. The search box adds to it ("Keep what is shown", on
+// its results, unticked: it alone, as before), "kidneys, aorta" finds both, and a see-through organ pressed in
+// the picture has "Keep it in the picture". It is the view body:<ids with commas> all along (anatomy.js
+// picksOf), so the address, a lesson's link and "only" (which makes it a list of one) are the same
+// thing. A picture someone composed (a named view, a lesson's with its own hl=) has no chips, and a search leaves it.
+//
 // Animations (#261, decision 13 on #256: "doing some animations showing that mechanics on it
 // should also be pretty doable"): a view in steps (anatomy.js, "animations"), played here with the
 // prepared visuals' controls (Back, Next, Play all, a numbered dot per step, the step's title and
@@ -46,9 +54,9 @@
 // from some online source"). Which organs are covered comes from the glossary and the topic's
 // anatomy.json (components/body/web/anatomy.js), kept by the maintenance run, never the tutor.
 import { h, store, navLink, levelOf, skillById, lvChip, app, go, hrefTo, icon, t, tn, rich, nativeName } from '../../../js/host.js';   // the app, as a component sees it (components/README.md)
-import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, animsOf, parseRef, refWith, VIEWS } from './anatomy.js';
+import { SYSTEMS, ORGANS, APPROX, APPROX_KIND, coverage, organById, resolveView, viewsOf, animsOf, parseRef, refWith, expand, groupsOf, picksOf, addPicks, dropPicks, VIEWS } from './anatomy.js';
 import { loadModel, retry, patience } from './load.js';
-import { places, search } from './find.js';
+import { places, searchAll } from './find.js';
 import { createViewer, VIEWS as ANGLES } from './body3d.js';
 
 let viewer = null, watch = 0, live = null;
@@ -320,10 +328,12 @@ function draw(box, model, initialView = null) {
     const has = b => ids.some(id => model.organs?.[b]?.has(id));
     return has('male') === has('female') ? null : has('male') ? 'male' : 'female';
   }
+  const PAD = 110;   // (millimetres of what is around a part, shown with it)
   const touch = (a, b) => !!a && [0, 1, 2].every(k => a[k] < b[k + 3] && b[k] < a[k + 3]);   // (their boxes: millimetres, near enough)
   const viewName = x => (x.own ? x.name : x.names ? x.names.map(n => t(n)).join(', ') : t(x.name));
   // a view on (its ref: an id, maybe with ?parameters, as a lesson's body: link has it), or off (null)
-  function setView(ref, { camera = true, glide = false, force = false } = {}) {
+  // turned: seen from there ({ yaw, pitch }), not from where the view is
+  function setView(ref, { camera = true, glide = false, force = false, turned = null } = {}) {
     const r = ref ? resolveView(ref, app.topic.anatomy) : null;
     if (!glide) stopPlay();
     // a view about the other body (body=female, or the uterus) opens on it, when it is built
@@ -333,18 +343,21 @@ function draw(box, model, initialView = null) {
     const was = V;
     if (!was || !ref || parseRef(was.ref).id !== parseRef(ref).id) before = null;
     V = r?.view ? { ...r.view, ref, hide: new Set(r.view.hide), show: new Set(r.view.show), faint: new Set(r.view.faint), hl: new Set(r.view.hl) } : null;
+    if (V) { V.picks = picksOf(ref, app.topic.anatomy); V.picked = new Set(expand(V.picks).ids); }
+    finder.querySelector('.body-find-q').placeholder = V?.picks ? t('Find another part…') : t('Find parts: liver, aorta…');
     // the address says the view, so a reload, a new tab or a copied link shows it too
     const at = hrefTo('notebook', 'body', ...(V ? [ref] : []));
     if (location.hash !== at && box.isConnected) { history.replaceState(history.state, '', at); if (app.args) app.args = ['body', ...(V ? [ref] : [])]; }
     // where a part is, is also what lies against it (the heart on the diaphragm, the liver under it): see-through too
     if (V?.organ) for (const o of organs) if (!inView(o) && !o.context && !o.wide && [...V.hl].some(id => touch(inModel.get(id)?.box, inModel.get(o.id).box))) V.faint.add(o.id);
     viewBar.hidden = !ref;
+    viewBar.classList.toggle('picks', !!V?.picks);
     // (the other sex's organs a view shows, the prostate in a female body, are not missing from it)
     // (where a part is: the part itself; what this body lacks of its pale surroundings is no loss to it)
     const missing = V ? (V.organ ? [...V.hl] : [...V.show, ...V.faint]).filter(id => !V.hide.has(id) && !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
     viewBar.replaceChildren(...(!ref ? [] : [
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
-        icon(V.anim ? 'pulse' : 'eye'), h('b', { class: 'body-viewbar-name', text: V.name ? viewName(V) : t('A view from the lesson') }),
+        icon(V.anim ? 'pulse' : 'eye'), ...(V.picks ? groupsOf(V.picks).map(pickChip) : [h('b', { class: 'body-viewbar-name', text: V.name ? viewName(V) : t('A view from the lesson') })]),
         V.anim?.schematic ? h('span', { class: 'chip body-schematic', title: t('The organs are real anatomy; their change of size here is a sketch of what happens, not a measurement') }, t('schematic')) : null,
         V.note ? h('span', { class: 'muted small body-viewbar-note', text: V.own ? V.note : t(V.note) }) : null,
         missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null,
@@ -353,6 +366,7 @@ function draw(box, model, initialView = null) {
         want && want !== model.body ? h('span', { class: 'muted small body-viewbar-other', 'data-body': want, text: model.have?.[want]
           ? (want === 'female' ? t('(about the female body: Female, above, shows it)') : t('(about the male body: Male, above, shows it)'))
           : (want === 'female' ? t('(about the female body, which is not on this computer: bin/learn anatomy fetch builds it)') : t('(about the male body, which is not on this computer: bin/learn anatomy fetch builds it)')) }) : null]),
+      V?.picks ? h('button', { class: 'btn btn-small', 'data-act': 'add-part', title: t('Find another part to show with these'), onclick: () => { store.set('bodyKeep', true); finder.querySelector('.body-find-q').focus(); } }, icon('plus'), t('Add')) : null,
       h('span', { class: 'spacer' }),
       h('button', { class: 'btn btn-small', 'data-act': 'leave-view', title: t('Back to your own choice: covered or everything, the systems you switched on'), onclick: leaveView }, icon('close'), t('Leave this view'))].filter(Boolean)));
     if (selected) select(null);
@@ -367,15 +381,15 @@ function draw(box, model, initialView = null) {
     const from = ms ? camOf(v.camera) : null;
     const a = V.from || 'front', deg = /^(-?[\d.]+),(-?[\d.]+)$/.exec(a);
     const [yaw, pitch] = deg ? [deg[1] * Math.PI / 180, deg[2] * Math.PI / 180] : ANGLES[a] || ANGLES.front;
-    v.angle(yaw, pitch);
-    if (V.organ) v.fitTo(frameOf(V), { pad: 110 }); else v.fitTo(frameOf(V));   // (where it is: with what is around it, however small it is)
+    if (turned) v.angle(turned.yaw, turned.pitch); else v.angle(yaw, pitch);
+    if (V.organ) v.fitTo(frameOf(V), { pad: PAD }); else v.fitTo(frameOf(V));   // (where it is: with what is around it, however small it is)
     v.cut(V.cut, V.cutAt.length ? V.cutAt : frameOf(V));
     v.home();
     glideCam(from, ms);
     scaleTo(size, ms);
     // what this step brings forward that the one before did not: it glows as it arrives
     if (steps) v.glow([...V.hl].filter(id => !was.hl.has(id)));
-    if (V.organ) v.glow([...V.hl]);
+    if (V.organ) v.glow([...V.hl].filter(id => !was?.picked?.has(id)));
     return ms;
   }
 
@@ -457,7 +471,7 @@ function draw(box, model, initialView = null) {
   function findBox() {
     const listId = 'body-find-list';
     let rows = [], on = -1;
-    const q = h('input', { class: 'input body-find-q', type: 'search', placeholder: t('Find a part of the body…'), 'aria-label': t('Find a part of the body'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    const q = h('input', { class: 'input body-find-q', type: 'search', placeholder: t('Find parts: liver, aorta…'), 'aria-label': t('Find a part of the body'), autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
       role: 'combobox', 'aria-expanded': 'false', 'aria-autocomplete': 'list', 'aria-controls': listId });
     const pop = h('div', { class: 'body-find-pop', id: listId, role: 'listbox', 'aria-label': t('Parts found'), hidden: true });
     // it closes when something else is pressed or focused, not when the field merely loses focus: a phone's
@@ -470,11 +484,15 @@ function draw(box, model, initialView = null) {
       if (on >= 0) { q.setAttribute('aria-activedescendant', rows[on].el.id); rows[on].el.scrollIntoView({ block: 'nearest' }); }
       else q.removeAttribute('aria-activedescendant');
     };
+    let together = [];   // the places named before the last comma: shown with the one picked
     const pick = r => {
+      const ids = [...together, r.p].flatMap(p => p.ref.split(','));
       q.value = ''; close(); q.blur();   // (a phone puts its keyboard away, off the picture)
-      if (r.p.ids.length === 1 && !r.p.system) return showPart(r.p.ref);
-      setView(r.p.ref, { force: true }); toPicture();
+      showFound([...new Set(ids)]);
     };
+    // what is shown stays, with what is picked now; unticked, it makes room (as they left it, the next time too)
+    const keepBox = () => h('label', { class: 'body-find-keep' }, h('input', { type: 'checkbox', checked: store.get('bodyKeep', true), onchange: e => store.set('bodyKeep', e.target.checked),
+      onkeydown: e => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); q.focus(); close(); } } }), h('span', { text: t('Keep what is shown: {names}', { names: pickedNames() }) }));
     const row = ({ place: p, via, inside }) => {
       const there = p.ids.some(id => inModel.has(id)), other = there ? null : onlyIn(p.ids), c = p.ids.some(id => cov[id]?.covered);
       const note = !there && !other ? t('not in the built model') : other === 'female' ? t('on the female body') : other === 'male' ? t('on the male body') : p.system ? t('the whole system') : c ? '' : t('not in your lessons yet');
@@ -487,20 +505,26 @@ function draw(box, model, initialView = null) {
     const draw = () => {
       rows = [];
       if (!q.value.trim()) { pop.replaceChildren(); close(); return; }
-      const r = search(places(app.topic.glossary, app.topic.anatomy, t), q.value, app.topic.glossary), say = text => h('div', { class: 'body-find-say', role: 'presentation', text });
+      const r = searchAll(places(app.topic.glossary, app.topic.anatomy, t), q.value, app.topic.glossary), say = text => h('div', { class: 'body-find-say', role: 'presentation', text });
+      const none = !r.near.length && !r.hits.length, names = r.together.map(p => p.name).join(', ');
+      together = none ? [] : r.together;
       pop.replaceChildren(...[
+        V?.picks ? keepBox() : null,
+        ...r.lost.map(name => say(t('“{name}” is not in this model: left out.', { name }))),
+        together.length ? say(t('Together with: {names}', { names })) : null,
         r.miss ? say(t('“{name}” is not a part of this model.', { name: r.miss.word }) + (r.near.length ? ' ' + (r.miss.how === 'text' ? t('Its definition names:') : t('The nearest that is:')) : '')) : null,
         ...r.near.map(row),
         r.miss && r.hits.length ? say(t('Also found:')) : null,
         ...r.hits.map(row),
-        !r.miss && !r.hits.length ? say(t('Nothing called “{name}” in this model. “Everything”, beside this box, lists all it has.', { name: q.value.trim() })) : null].filter(Boolean));
+        !r.miss && !r.hits.length && r.last.trim() ? say(t('Nothing called “{name}” in this model. “Everything”, beside this box, lists all it has.', { name: r.last.trim() })) : null,
+        // (nothing after the comma, yet or at all: those before it)
+        none && r.together.length ? row({ place: { ids: r.together.flatMap(p => p.ids), ref: r.together.map(p => p.ref).join(','), name: names } }) : null].filter(Boolean));
       document.addEventListener('pointerdown', outside, true);
       pop.hidden = false; q.setAttribute('aria-expanded', 'true');
       mark(0);
     };
     q.addEventListener('input', draw);
     q.addEventListener('focus', () => { if (q.value.trim()) draw(); });
-    q.addEventListener('blur', e => { if (e.relatedTarget && !root.contains(e.relatedTarget)) close(); });
     pop.addEventListener('mousedown', e => e.preventDefault());   // (the field keeps the focus)
     q.addEventListener('keydown', e => {
       if (e.isComposing) return;
@@ -510,7 +534,35 @@ function draw(box, model, initialView = null) {
       else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); if (!pop.hidden) close(); else if (q.value) q.value = ''; else q.blur(); }
     });
     const root = h('div', { class: 'body-find' }, icon('search'), q, pop);
+    root.addEventListener('focusout', e => { if (e.relatedTarget && !root.contains(e.relatedTarget)) close(); });
     return root;
+  }
+  // ---- the parts picked: the search adds to them, the bar's chips take them out
+  const keeps = () => !!V?.picks && store.get('bodyKeep', true);
+  const pickedNames = () => groupsOf(V.picks).map(g => t(g.name)).join(', ');
+  // found by the search (organ and system ids): with what is shown, seen from where the learner had turned to, or alone
+  function showFound(ids) {
+    const add = keeps();
+    setView(addPicks(add ? V.ref : '', ids, app.topic.anatomy), { force: true, turned: add && v ? camOf(v.camera) : null });
+    toPicture();
+    if (ids.length === 1 && organById(ids[0]) && V?.picked.has(ids[0]) && inModel.has(ids[0])) selectPlace(ids[0]);   // (else: opening the other body, which does this itself)
+  }
+  // the camera stays: only what was taken out changes
+  function dropPick(ids) {
+    const ref = dropPicks(V.ref, ids, app.topic.anatomy), keep = selected;
+    if (!ref) return leaveView();
+    setView(ref, { camera: false });
+    if (keep && !expand(ids).ids.includes(keep) && look(organById(keep)) !== 'hidden') select(keep);
+    viewBar.querySelector('.body-pick-x')?.focus({ preventScroll: true });
+  }
+  function keepPick(id) { setView(addPicks(V.ref, [id], app.topic.anatomy), { camera: false }); select(id); }
+  function pickChip(g) {
+    const here = expand(g.ids).ids.filter(id => inModel.has(id)), hidden = here.length && here.every(id => V.hide.has(id)), name = t(g.name), sys = SYSTEMS.find(s => s.id === g.ids[0]);
+    const press = () => { if (hidden) setGone(here, false); else if (here.length === 1) select(here[0], { frame: true }); else v?.fitTo(here); };
+    return h('span', { class: 'body-pick' + (hidden || !here.length ? ' gone' : ''), 'data-pick': g.ids.join(',') },
+      h('button', { class: 'body-pick-go', disabled: !here.length, title: !here.length ? t('Not in this body') : hidden ? t('Show {name} again', { name }) : t('Zoom to it'), onclick: press },
+        h('span', { class: 'body-sw small', style: { background: sys ? sys.color : colorOf(organById(g.ids[0])) } }), h('span', { class: 'body-viewbar-name', text: name })),
+      h('button', { class: 'body-pick-x', title: t('Take {name} out of the picture', { name }), 'aria-label': t('Take {name} out of the picture', { name }), onclick: () => dropPick(g.ids) }, icon('close')));
   }
   // (a phone: the picture is under the box and the bars, some of it off the screen)
   const toPicture = () => { if (document.documentElement.classList.contains('phone') && viewBar.isConnected) viewBar.scrollIntoView({ block: 'start' }); };
@@ -522,12 +574,14 @@ function draw(box, model, initialView = null) {
     v.clear(a.bottom - c.top);
     v.home();
   }
-  // one part: where it is, and its card
-  function showPart(id) { setView(id, { force: true }); toPicture(); if (V?.ref === id && inModel.has(id)) selectPlace(id); }   // (else: opening the other body, which does this itself)
-
   // what the camera fits: the view's frame, else what it brings forward, else what it shows, without the vessels and bones that run head to toe
   function frameOf(view) {
-    if (view.frame.length) return view.frame;
+    if (view.frame.length) {
+      // (picked with others, the aorta runs through their picture and does not widen it; but with the brain it would be out of it)
+      const box = id => inModel.get(id)?.box, on = view.frame.map(box).filter(Boolean);
+      const around = on.length ? [0, 1, 2].map(k => Math.min(...on.map(b => b[k])) - PAD).concat([3, 4, 5].map(k => Math.max(...on.map(b => b[k])) + PAD)) : null;
+      return view.picks ? [...view.frame, ...[...view.hl].filter(id => box(id) && !view.frame.includes(id) && !touch(around, box(id)))] : view.frame;
+    }
     const hl = [...view.hl].filter(id => !view.hide.has(id));
     if (hl.length) return hl;
     const all = [...view.show].filter(id => !view.hide.has(id) && organs.some(o => o.id === id)), core = all.filter(id => !organById(id)?.wide && organById(id)?.system !== 'skeleton');
@@ -554,7 +608,8 @@ function draw(box, model, initialView = null) {
       skills.length ? h('div', { class: 'chips body-skills' }, ...skills) : null,
       sourceLine(id),
       approxOf(o) ? h('details', { class: 'muted small body-approx-note' }, h('summary', { text: approxSummary(approxOf(o)) }), h('p', { text: t(APPROX[approxOf(o)] || '') })) : null,
-      h('div', { class: 'body-card-acts' }, term ? navLink(hrefTo('wiki', 'term', term.term), { class: 'btn btn-small', 'data-act': 'page', onclick: () => go('wiki', 'term', term.term) }, icon('book'), t('Open its page')) : null,
+      h('div', { class: 'body-card-acts' }, V?.organ && V.picks && !V.picked.has(id) && !o.context ? h('button', { class: 'btn btn-small', 'data-act': 'keep', title: t('Shown in full with the others; its × over the picture takes it out'), onclick: () => keepPick(id) }, icon('plus'), t('Keep it in the picture')) : null,
+        term ? navLink(hrefTo('wiki', 'term', term.term), { class: 'btn btn-small', 'data-act': 'page', onclick: () => go('wiki', 'term', term.term) }, icon('book'), t('Open its page')) : null,
         h('button', { class: 'btn btn-small', 'data-act': 'only', title: onlyOn(id) ? t('Back to the picture before') : t('This organ in full, what is around it see-through'), onclick: () => (onlyOn(id) ? showRest() : onlyThis(id, true)) }, icon('eye'), onlyOn(id) ? t('Show the rest') : t('Only this')),
         o.context ? null : h('button', { class: 'btn btn-small', 'data-act': 'hide', title: t('Take it out of the picture, to see what is behind it'), onclick: () => setGone([id], true) }, icon('eyeoff'), t('Hide this')),
         h('button', { class: 'btn btn-small', 'data-act': 'frame', title: t('Turn and zoom to it'), onclick: () => v?.look(id) }, icon('search'), t('Zoom to it')))].filter(Boolean));

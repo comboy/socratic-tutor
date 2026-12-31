@@ -118,6 +118,25 @@ html.phone .body-only { line-height: 26px; padding: 0 9px; font-size: 13px; }
 html.phone .body-viewbar { flex-wrap: wrap; }
 html.phone .body-viewbar-note { white-space: normal; flex-basis: 100%; order: 3; }
 
+/* the parts picked (#324): a chip each on the bar, its name zooming to it, its × taking it out */
+.body-viewbar.picks { flex-wrap: wrap; row-gap: 6px; }
+.body-pick { display: inline-flex; align-items: stretch; height: 26px; max-width: 100%; min-width: 0; border: 1px solid var(--btn-line); border-radius: 6px; background: var(--card); overflow: hidden; }
+.body-pick button { display: inline-flex; align-items: center; border: 0; background: none; color: var(--fg-strong); font: inherit; font-size: 13px; cursor: pointer; }
+.body-pick button:hover:not(:disabled) { background: var(--hover); }
+.body-pick button:focus-visible { outline-offset: -2px; }
+.body-pick-go { gap: 6px; padding: 0 8px; min-width: 0; font-weight: 600; }
+.body-pick-go:disabled { cursor: default; }
+.body-pick .body-pick-x { justify-content: center; width: 26px; flex: none; border-left: 1px solid var(--line); }
+.body-pick-x .ico { width: 12px; height: 12px; }
+.body-pick.gone .body-viewbar-name { color: var(--faint); text-decoration: line-through; }
+.body-pick.gone .body-sw { opacity: .3; }
+html.phone .body-viewbar.picks > .ico { display: none; }
+html.phone .body-viewbar .btn { height: 36px; }
+html.phone .body-pick { height: 36px; }
+html.phone .body-pick .body-pick-x { width: 40px; }
+html.phone .body-pick button { font-size: 14px; }
+html.phone .body-pick-x .ico { width: 14px; height: 14px; }
+
 /* ![caption](body:<view>) in a message (embed.js): a card of a fixed shape with a link to the Body tab */
 .viz.viz-embed.body-embed { margin: .9em 0; padding: 0; border: 0; background: none; }
 .body-embed-card { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--card); max-width: 640px; }
@@ -166,6 +185,10 @@ html.phone .body-anim .btn { height: 34px; }
 .body-find-note { text-align: right; }
 .body-find-row .spacer { flex: 1; }
 .body-find-say { padding: 7px 12px; color: var(--muted); line-height: 1.4; background: var(--well); }
+.body-find-keep { display: flex; align-items: center; gap: 8px; padding: 7px 12px; border-bottom: 1px solid var(--line-soft); cursor: pointer; line-height: 1.35; }
+.body-find-keep input { margin: 0; flex: none; }
+html.phone .body-find-keep { min-height: 42px; font-size: 15px; }
+html.phone .body-find-keep input { width: 20px; height: 20px; }
 .body-find-say + .body-find-row { border-top: 1px solid var(--line-soft); }
 html.phone .body-find { flex: 1 0 100%; }
 html.phone .body-find-q { height: 38px; font-size: 16px; }   /* (16 px: a phone zooms the page into a smaller field) */

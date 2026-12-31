@@ -166,6 +166,20 @@ export function search(all, query, glossary = [], max = 8) {
   return { hits: sort(found).slice(0, max).map(({ at, len, ...x }) => x), miss, near };
 }
 
+// Several at once, with commas ("kidneys, aorta, diaphragm", #324): what is before the last comma is taken
+// at its best match, the last one is searched as usual. together: those places; lost: the words for which
+// the model has nothing. (A name that has a comma of its own is that name.)
+export function searchAll(all, query, glossary = [], max = 8) {
+  const parts = String(query).split(/[,;]/), last = parts.pop(), whole = fold(query);
+  if (!parts.length || all.some(p => p.forms.some(x => x.f === whole && /[,;]/.test(x.text)))) return { together: [], lost: [], last: query, ...search(all, query, glossary, max) };
+  const together = [], lost = [];
+  for (const w of parts.map(s => s.trim()).filter(s => fold(s))) {
+    const r = search(all, w, glossary, 1), p = r.miss ? null : r.hits[0]?.place;
+    if (!p) lost.push(w); else if (!together.includes(p)) together.push(p);
+  }
+  return { together, lost, last, ...search(all, last, glossary, max) };
+}
+
 // the places a text names, as whole words, in the order it names them, the longest name first
 // ("small intestine", not "intestine")
 function named(all, text, { inside = false } = {}) {

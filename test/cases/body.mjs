@@ -399,6 +399,69 @@ export default async function () {
       await page.waitFor(`/Uterus/.test(document.querySelector('.body-viewbar:not([hidden])')?.innerText || '')`, { timeout: 8000 });
       const her = await page.eval(`({ which: !!document.querySelector('.body-which'), note: document.querySelector('.body-viewbar-other')?.textContent || '' })`);
       assert(!her.which && /female body, which is not on this computer: bin\/learn anatomy fetch/.test(her.note), 'a view about the female body on a male-only install: ' + JSON.stringify(her));
+      // ---- several parts together (#324): what the search finds is added to what is shown, a chip each; commas find several at once
+      const severalParts = async find => {
+        const at = () => page.eval(`({ hash: decodeURIComponent(location.hash).replace('#/body/notebook/body', ''), chips: [...document.querySelectorAll('.body-pick')].map(x => x.innerText.trim() + (x.classList.contains('gone') ? ' (hidden)' : '')).join(), card: document.querySelector('.body-card:not([hidden]) .body-card-name')?.textContent || '',
+          full: [...document.querySelectorAll('.body-organ:not(.fog):not(.gone)')].map(b => b.dataset.organ).filter(x => x !== 'skin').filter((x, i, a) => a.indexOf(x) === i).sort().join() })`);
+        const is = (a, hash, chips, what) => assert(a.hash === hash && a.chips === chips, `${what}: ${JSON.stringify(a)}`);
+        const drop = async id => { await page.click(`.body-pick[data-pick="${id}"] .body-pick-x`); await sleep(300); };
+        // (the box as it was left by the test before: unticked, and still so)
+        let f = await find('stomach'); assert(await page.eval(`!document.querySelector('.body-find-keep input').checked`), 'the tick is not kept');
+        await page.click('.body-find-keep input');
+        await page.key('Escape'); await page.click('.body-views [data-view="back"]'); await sleep(200);   // (the results lie over the buttons)
+        await find('stomach'); await page.key('Enter'); await sleep(500);
+        let a = await at(); is(a, '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'the stomach with the kidneys');
+        assert(a.card === 'Stomach' && a.full === 'kidney-left,kidney-right,stomach', 'all three in colour, the card of the one just found: ' + JSON.stringify(a));
+        // commas: the ones before the last at their best match, said over the results; the last one as usual
+        f = await find('lungs, diaphr');
+        assert(/Together with: Lungs/.test(f.text) && f.rows[0] === 'diaphragm' && f.on === 'diaphragm', 'a list: ' + JSON.stringify(f));
+        await page.shot('body-find-several');
+        await page.key('Enter'); await sleep(500);
+        a = await at(); is(a, '/kidney-left,kidney-right,stomach,lung-left,lung-right,diaphragm', 'Kidneys,Stomach,Lungs,Diaphragm', 'added by a list');
+        await sleep(1300); await page.shot('body-several');
+        await drop('lung-left,lung-right'); await drop('diaphragm');
+        a = await at(); is(a, '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'chips pressed away');
+        // the list's end not typed yet, a word that is nothing: said, the rest shown
+        f = await find('gizzard, liver, '); assert(/“gizzard” is not in this model: left out/.test(f.text) && f.rows.join() === 'liver', 'a word left out: ' + JSON.stringify(f));
+        await page.key('Escape'); await page.key('Escape');
+        // hidden with the eye: still picked, its chip struck through and bringing it back; found again, it shows
+        await page.eval(`document.querySelector('[data-eye="stomach"]').click()`); await sleep(300);
+        is(await at(), '/kidney-left,kidney-right,stomach?hide=stomach', 'Kidneys,Stomach (hidden)', 'hidden');
+        await page.click('.body-pick[data-pick="stomach"] .body-pick-go'); await sleep(300); is(await at(), '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'shown by its chip');
+        await page.eval(`document.querySelector('[data-eye="stomach"]').click()`); await sleep(300);
+        await find('stomach'); await page.key('Enter'); await sleep(400); is(await at(), '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'shown by finding it');
+        // only this, and back to all of them; a see-through one picked in the picture or the list, kept
+        const act = x => page.eval(`document.querySelector('[data-act="${x}"]').click()`).then(() => sleep(300));
+        await act('only'); is(await at(), '/stomach', 'Stomach', 'only this'); await act('only'); is(await at(), '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'the rest again');
+        await page.eval(`document.querySelector('.body-organ.fog[data-organ="ventricles"], .body-organ.fog[data-organ="lung-left"]').click()`); await sleep(400);
+        const extra = await page.eval(`document.querySelector('.body-organ.on').dataset.organ`);
+        await act('keep'); a = await at();
+        assert(a.hash === '/kidney-left,kidney-right,stomach,' + extra && a.full.includes(extra) && a.card && await page.eval(`!document.querySelector('[data-act="keep"]')`), 'kept: ' + JSON.stringify(a));
+        await drop(extra); await drop('stomach'); is(await at(), '/kidney-left,kidney-right', 'Kidneys', 'back to the kidneys');
+        // a system takes a part too, and the last chip away is the learner's own choice again; a composed picture has no chips and is left by a search
+        await page.eval(`document.querySelector('[data-act="leave-view"]').click()`); await sleep(200);
+        await page.eval(`document.querySelector('.body-mode [data-mode="all"]').click()`); await sleep(200);
+        await page.eval(`document.querySelector('[data-only="kidneys"]').click()`); await sleep(300);
+        const sys = (await at()).chips; await find('stomach'); await page.key('Enter'); await sleep(400);
+        is(await at(), '/kidneys,stomach', sys + ',Stomach', 'a system and a part');
+        await drop('kidneys'); await drop('stomach'); a = await at(); assert(a.hash === '' && !a.chips && await page.eval(`document.querySelector('.body-viewbar').hidden`), 'the last one away: ' + JSON.stringify(a));
+        await page.eval(`document.querySelector('.body-view[data-view="heart-inside"]').click()`); await sleep(300);
+        assert(!(await at()).chips, 'chips on a composed picture'); await find('stomach'); assert(!(await page.eval(`!!document.querySelector('.body-find-keep')`)), 'keep, with nothing picked');
+        await page.key('Enter'); await sleep(300); is(await at(), '/stomach', 'Stomach', 'from a composed picture');
+        // a phone: the chips wrap inside the page, big enough for a finger; the box's tick too
+        await page.phone(390, 844); await sleep(400);
+        await find('kidneys, lungs, liver, diaphragm'); await page.shot('body-find-several-phone');
+        assert(await page.eval(`document.querySelector('.body-find-keep').getBoundingClientRect().height`) >= 40, 'the tick\'s row on a phone');
+        await page.key('Enter'); await sleep(1800);
+        const ph = await page.eval(`({ w: document.documentElement.scrollWidth, x: [...document.querySelectorAll('.body-pick-x')].map(b => { const r = b.getBoundingClientRect(); return Math.min(r.width, r.height); }), chips: document.querySelectorAll('.body-pick').length, right: Math.max(...[...document.querySelectorAll('.body-pick')].map(b => b.getBoundingClientRect().right)) })`);
+        assert(ph.w <= 390 && ph.right <= 390 && ph.chips >= 4 && ph.x.every(n => n >= 32), 'the chips on a phone: ' + JSON.stringify(ph));
+        await page.shot('body-several-phone');
+        // (the box is off the screen above the picture: Add goes to it, and to keeping what is there)
+        await page.eval(`localStorage.setItem('learn:bodyKeep', 'false')`); await page.click('[data-act="add-part"]'); await sleep(300);
+        assert(await page.eval(`(() => { const q = document.querySelector('.body-find-q'), r = q.getBoundingClientRect(); return document.activeElement === q && r.top >= 0 && r.bottom <= innerHeight && localStorage.getItem('learn:bodyKeep') === 'true'; })()`), 'Add: the search box, in sight');
+        await page.size(1400, 900); await sleep(300);
+        await page.eval(`document.querySelector('.body-mode [data-mode="covered"]').click()`); await sleep(200);
+      };
       // ---- the search box (#305): a part by its name, shown where it is, whatever was switched off
       const find = async text => { await page.click('.body-find-q'); await page.eval(`(() => { const q = document.querySelector('.body-find-q'); q.value = ''; q.dispatchEvent(new Event('input')); })()`); await page.type(text); await sleep(200);
         return page.eval(`({ open: !document.querySelector('.body-find-pop').hidden, rows: [...document.querySelectorAll('.body-find-row')].map(r => r.dataset.place), on: document.querySelector('.body-find-row.on')?.dataset.place, text: document.querySelector('.body-find-pop').innerText })`); };
@@ -422,7 +485,10 @@ export default async function () {
       await page.key('ArrowUp'); await page.key('Escape');
       assert(await page.eval(`document.querySelector('.body-find-pop').hidden && document.querySelector('.body-find-q').value === 'kidney'`), 'Esc closes the list');
       await page.key('Escape'); assert(await page.eval(`document.querySelector('.body-find-q').value`) === '', 'Esc again empties the box');
-      f = await find('nerka'); await page.click('.body-find-row'); await sleep(400);
+      // (the diaphragm is shown: it stays with what is picked, unless that is unticked: #324)
+      f = await find('nerka'); assert(await page.eval(`(() => { const k = document.querySelector('.body-find-keep'); return /Keep what is shown: Diaphragm/.test(k.innerText) && k.querySelector('input').checked; })()`), 'the box says what stays');
+      await page.click('.body-find-keep input'); assert(await page.eval(`!document.querySelector('.body-find-pop').hidden`), 'the tick closed the list');
+      await page.click('.body-find-row'); await sleep(400);
       assert(await page.eval(`location.hash`) === '#/body/notebook/body/kidney-left%2Ckidney-right' && /Kidneys/.test(await page.eval(`document.querySelector('.body-viewbar').innerText`)), 'both kidneys, by the glossary\'s native name, clicked');
       // (what this body lacks of the surroundings, the bladder, is not something the kidneys miss; the part shown before is gone with its card)
       const after = await page.eval(`({ bar: document.querySelector('.body-viewbar').innerText, card: !document.querySelector('.body-card').hidden, on: [...document.querySelectorAll('.body-organ:not(.fog)')].map(b => b.dataset.organ) })`);
@@ -433,9 +499,11 @@ export default async function () {
       assert(await openNow(), 'the results went with the keyboard');
       await page.click('.body-find-q'); await page.click('.body-find-say');
       assert(await openNow() && await page.eval(`document.activeElement.classList.contains('body-find-q')`), 'a press on the list\'s own line closed it');
-      await page.click('.body-viewbar-name'); assert(!await openNow(), 'a press elsewhere left the list open');
+      await page.click('.body-sum'); assert(!await openNow(), 'a press elsewhere left the list open');
       f = await find('knee joint'); assert(!f.rows.length && !(await page.eval(`document.querySelector('.body-find-q').hasAttribute('aria-activedescendant')`)) && /Nothing called “knee joint”/.test(f.text), 'not there: ' + f.text);
       f = await find('eye'); assert(/“eye” is not a part of this model/.test(f.text) && f.rows.join() === 'optic-nerves', 'the nearest: ' + JSON.stringify(f));
+      await page.key('Escape'); await page.key('Escape');
+      await severalParts(find);
       // ---- "Show on the body" on a term's page and card, and on a wiki page about a part
       fs.mkdirSync(path.join(tdir, 'pages'), { recursive: true });
       fs.writeFileSync(path.join(tdir, 'pages', 'kidneys.md'), '# The kidneys: filter everything\n\nThe kidney cleans the blood.\n');
@@ -916,6 +984,15 @@ export default async function () {
     assert(F.search(inPl, 'whole large intestine').hits[0]?.place.ref === 'caecum,sigmoid-colon,large-intestine', 'a group by its English name in a Polish UI');
     assert(C.GROUPS.every(g => pl[g.name]), 'groups with no Polish name: ' + C.GROUPS.filter(g => !pl[g.name]).map(g => g.name));
     assert(C.resolveView('kidney-left,nowhere', null).problems[0]?.error, 'a list with an organ that is none');
+    // several at once (#324): the parts of a list, and the ref they make with what is shown
+    const m = q => { const r = F.searchAll(all, q, gl); return [r.together.map(p => p.ref).join(' '), r.lost.join(), r.hits[0]?.place.ref || ''].join('|'); };
+    for (const [q, r] of Object.entries({ 'kidneys, aorta, diaphr': 'kidney-left,kidney-right aorta||diaphragm', 'nerki; żołądek': 'kidney-left,kidney-right||stomach', 'ear, liver': '|ear|liver', 'liver, ': 'liver||', 'liver, liver, gut': 'liver||gut', liver: '||liver', ', liver': '||liver' })) assert(m(q) === r, `"${q}": ${m(q)}`);
+    const own = { views: [{ id: 'mine', name: 'x', show: ['liver'] }] };
+    assert(C.picksOf('liver,aorta?hide=aorta', own).join() === 'liver,aorta' && C.picksOf('gut', own).join() === 'gut' && ['mine', 'heart-inside', 'liver?hl=aorta', '?show=liver', 'nowhere', ''].every(r => C.picksOf(r, own) === null), 'what is a list of parts');
+    const adds = [['', ['liver'], 'liver'], ['liver', ['aorta'], 'liver,aorta'], ['liver,aorta', ['liver'], 'liver,aorta'], ['gut', ['liver', 'aorta'], 'gut,aorta'], ['liver,aorta', ['gut'], 'aorta,gut'], ['heart-inside', ['liver'], 'liver'],
+      ['gut?hide=liver,stomach&cut=left&from=back', ['liver', 'spleen'], 'gut,spleen?from=back&hide=stomach']];
+    for (const [ref, ids, want] of adds) assert(C.addPicks(ref, ids, own) === want, `${ref} + ${ids}: ${C.addPicks(ref, ids, own)}`);
+    assert(C.dropPicks('liver,aorta?hide=liver&from=back', ['liver'], own) === 'aorta?from=back' && C.dropPicks('liver', ['liver'], own) === null, 'taken out');
   });
   // The parathyroid glands (#264), drawn on the back of the drawn thyroid's lobes: four, two a side, the
   // upper pair at the cricoid's lower border, the lower near the lower poles, each touching its lobe

@@ -166,6 +166,16 @@ deep parts of the brain" show it in one click.
   names, the glossary and `anatomy.json` `terms`; no DOM. By hand only: what a system is also called
   (`SYSTEM_NAMES`) and what people look for that the model lacks, with the nearest it has (`NEAR`: a
   row to delete when the part is added, as muscles would be, #266).
+  Commas find several at once (`searchAll`): the words before the last comma at their best match, the last as usual.
+- What is shown, several parts together (#324: "I often want some context"): a list of picks, a chip each
+  on the bar over the picture, × takes one out. It is nothing new in the address: the view of where parts are,
+  `body:<ids with commas>` (a system's id too), which lessons already use; `picksOf`, `addPicks` and `dropPicks`
+  in `web/anatomy.js` read and change it. The search adds to the list ("Keep what is shown: …" on its results,
+  ticked until the learner unticks it: then a find replaces, as it did before), "Keep it in the picture" on the card of a
+  see-through organ adds that one, "only" makes it a list of one ("Show the rest" gives the list back), the eye
+  hides without unpicking (the chip struck through), "Leave this view" ends it. A composed picture (`VIEWS`, a
+  topic's own, a ref with its own `show`/`hl`/`faint`/`frame`) is no list: no chips, and a find leaves it, because its
+  cut and framing would hide or misplace what was added.
 - `web/body.js`: the tab, `web/body.css` its styles. One organ (#317): the eye on its row (or "Hide
   this" on its card) hides it, "only" is the view of where it is (`body:<organ id>`). The learner's own
   hidden organs are kept in the browser like the systems switched off (`bodyHidden`); in a view they

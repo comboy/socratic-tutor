@@ -11,6 +11,10 @@ history has the details.
 - **The body in 3D: see one organ clearly.** "Only" next to its name shows it in full with everything
   around it see-through. The eye hides an organ that is in the way (the intestines in front of the
   liver); what you hid is named over the picture, one press from coming back.
+- **The body in 3D: several parts together.** What you find in the search box now joins what is already shown, so
+  you can see the kidneys with the aorta and the diaphragm. Type them one by one or all at once, with
+  commas. Each has a label over the picture; its × takes it out. To see just the new one, untick "Keep what
+  is shown", or press "Only this".
 - **The 3D body no longer gets stuck on "Loading".** It shows how much has arrived, and if nothing comes
   for a while it says so and lets you try again.
 - **Watch the agents work, full page.** The progress log has a page of its own: whole lines, a colour and
