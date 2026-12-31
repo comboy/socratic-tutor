@@ -7,8 +7,14 @@ export const plainNames = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{
 
 // One line of markdown in plain words, for where it is shown as text (a title in a list, a terminal): a
 // link is its words, not its address; emphasis, code and formula marks go.
-export const plainLine = s => plainNames(s).replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1').replace(/[*`]/g, '')
-  .replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1').replace(/\$([^$\n]+)\$/g, '$1').replace(/\s+/g, ' ').trim();
+export function plainLine(s) {
+  const kept = [];   // (what is in code and formulas stays as written: a star there is no emphasis; the patterns are md.js's)
+  let t = String(s || '').replace(/`([^`\n]+)`|(?<!\\)\$([^\s$](?:[^$\n]*?[^\s$\\])?)\$(?!\d)|\\\((.+?)\\\)/g, (_, code, m, m2) => `\u0001${kept.push(code ?? m ?? m2) - 1}\u0002`);
+  t = plainNames(t).replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1');
+  for (let i = 0; i < 3; i++) t = t.replace(/(?<![\\*])(\*{1,3})(?![\s*])([^*\n]*[^*\s])\1(?!\*)/g, '$2')   // (one inside another: again)
+    .replace(/(?<![\p{L}\p{N}_\\])(_{1,3})(?![\s_])([^\n]*?[^\s_])\1(?![\p{L}\p{N}_])/gu, '$2');
+  return t.replace(/\\([*_`$[\]])/g, '$1').replace(/\u0001(\d+)\u0002/g, (_, i) => kept[+i]).replace(/\s+/g, ' ').trim();
+}
 
 // "real name | detail" of a more: note ([plain words](more:real name | detail)) -> [name, detail];
 // without a bar the whole note is the detail.

@@ -119,7 +119,20 @@ export default async function () {
     await page.waitFor(`location.hash.startsWith('#/demo/learn')`, { timeout: 5000 });
     await page.nav(`${BASE}/#/cells/learn`, 1200);   // (an opened fold is remembered)
     assert(!(await open()), 'the link opened the fold too');
+    // the link by the keyboard: it opens what it names, not the fold
+    const seenFold = `(() => { window.__folds = 0; document.querySelector('${nitty}').addEventListener('toggle', () => window.__folds++); document.querySelector('${nitty} a.ref-msg').focus(); document.activeElement.click(); return new Promise(r => setTimeout(() => r(window.__folds), 200)); })()`;
+    assert(await page.eval(seenFold) === 0, 'the link, pressed by the keyboard, opened the fold');
+    // HTML in a title is its text: nothing is lost, and the box holds
+    post('cells', [':::note List<T> in Java', 'One.', ':::', '', ':::details The </span></details><div> element, <code> <img src=x onerror=window.__hit=1', 'Two.', ':::', '', ':::nitty When a<b and c>d, *really*', 'Three.', ':::', '', 'After.'].join('\n'));
+    const hid = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const H = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${hid}"] .msg-body'); if (!m) return null; const T = s => m.querySelector(s)?.textContent;
+      return { n: T('.callout-note .callout-title'), d: T('.callout-details .callout-title'), x: T('.nitty-title'), em: !!m.querySelector('.nitty-title em'), bodies: [...m.querySelectorAll('.callout-body')].map(b => b.textContent.trim()).join('|'), top: m.querySelectorAll(':scope > .callout').length, img: !!m.querySelector('img'), hit: !!window.__hit }; })()`, { timeout: 5000 });
+    assert(H.n === 'List<T> in Java' && H.d === 'The </span></details><div> element, <code> <img src=x onerror=window.__hit=1' && H.x === 'When a<b and c>d, really' && H.em && H.bodies === 'One.|Two.|Three.' && H.top === 3 && !H.img && !H.hit, 'HTML in titles: ' + JSON.stringify(H));
     // where a title is text: its words
+    const { plainLine } = require(path.join(CODE, 'web', 'js', 'markup.js'));
+    for (const [md, words] of Object.entries({ 'costs $5 and $6': 'costs $5 and $6', '2 * 3 * 4': '2 * 3 * 4', 'ATP* and more': 'ATP* and more', '__bold__ _it_ ***both***': 'bold it both', '**a *b* c**': 'a b c', 'snake_case_name': 'snake_case_name', '`a*b*c` $x * y$': 'a*b*c x * y', '{{the pump|p}} [here](msg:1#"a (b)")': 'the pump here' }))
+      assert(plainLine(md) === words, `"${md}" in plain words: "${plainLine(md)}"`);
     const X = require(path.join(CODE, 'app', 'reading.js'));
     const short = X.shorten('Start.\n\n:::nitty The [relay](msg:2026-01-05.5#"a (b) c"), **slowly**\n' + 'word '.repeat(200) + '\n:::\n\nEnd.', 100);
     assert(/\[folded :::nitty "The relay, slowly", /.test(short), short);

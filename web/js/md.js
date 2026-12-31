@@ -63,7 +63,13 @@ function choiceHtml(run, multi) {
 // A container's title line, drawn as a line of its body is: links, emphasis, code, formulas (#322: a
 // "[from 12-21](msg:…)" in a :::refresh title was shown as its address). In one span: the label is a
 // flex row, where a link and the words around it would each be an item, their spaces lost.
-const titleHtml = (title, cls = 'callout-title') => `<span class="${cls}">${marked.parseInline(title, { renderer, gfm: true })}</span>`;
+// HTML is not read in it: "List<T> in Java" keeps its T, and a tag can't break the box out of its frame.
+// (By the tokenizer, not the renderer: after a <code> or <script> marked passes the text on unescaped.)
+let titleTokens = null;
+const titleHtml = (title, cls = 'callout-title') => {
+  titleTokens ||= Object.assign(Object.create(marked.defaults.tokenizer), { tag() {} });
+  return `<span class="${cls}">${marked.parseInline(title, { renderer, gfm: true, tokenizer: titleTokens })}</span>`;
+};
 // Turn ::: containers into HTML blocks marked will pass through (markdown inside still parsed).
 // question: the whole text is a question's body (the box above the answer box shows only that)
 function containers(src, { question = false } = {}) {
