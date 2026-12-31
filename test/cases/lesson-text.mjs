@@ -816,7 +816,7 @@ export default async function () {
       const act = (...a) => spawnSync(process.execPath, [BIN, 'activity', ...a], { env, encoding: 'utf8' });
       fs.rmSync(path.join(H, 'state/presence.json'), { force: true });
       write('topics/demo/journal/' + ago(0).slice(0, 10) + '.jsonl', [3, 2.9, 1].map((n, i) => JSON.stringify({ id: `x.${i}`, ts: ago(n), role: 'user', kind: 'ask', text: 'hi' })).join('\n') + '\n');
-      const a1 = act('--days', '3').stdout; assert(/The learner: not here: last did something in the app 1 h ago; last message 1 h ago \(demo\)/.test(a1) && /\(2\)\s+(\[1 h 54 min\]\s+)?/.test(a1), a1);
+      const a1 = act('--days', '3').stdout; assert(/The learner: not here: last did something in the app 1 h ago; last message 1 h ago \(demo\)/.test(a1) && (/\(2\)/.test(a1) || new Date(Date.now() - 3 * h).getDate() !== new Date(Date.now() - 2.9 * h).getDate()), a1);   // (one sitting, unless midnight fell in it: failed at 02:55 one night)
       assert(act('--quiet', '30').status === 0 && act('--quiet', '90').status === 1 && act('--quiet', 'x').status === 1, 'quiet for');
       write('state/presence.json', { at: ago(0.01) }); assert(/HERE NOW/.test(act().stdout) && act('--quiet', '30').status === 1, 'a click a moment ago');
     } finally { await sleep(300); fs.rmSync(H, { recursive: true, force: true, maxRetries: 5 }); }
