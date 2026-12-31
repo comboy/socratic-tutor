@@ -165,7 +165,7 @@ const legendLines = meta => (Array.isArray(meta.legend) ? meta.legend : []).map(
 // Said by `resume` when a session starts, and by `wait` with the message they come back with: a session
 // outlives their breaks (19 of 26 returns after 5 h or more met one already running), and `resume`
 // alone left those returns without a word: 28 review notes closed by 12-23, none in the eight days
-// after, while the due ones went from 3 to 11 (open run, 2026-12-31). -> the due reviews, oldest first
+// after, while the due ones went from 2 to 11 (open run, 2026-12-31). -> the due reviews, oldest first
 const AWAY_MS = 3 * 3600e3;
 function dueReviews(slug, day = S.localDate()) {
   return (S.readNotes(slug).items || []).filter(n => n.status !== 'done' && n.kind === 'review' && n.due && n.due <= day).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));

@@ -484,7 +484,7 @@ nobody will look for it, and one that lags gets shown things asked again.
   after a gap of hours or more, put the oldest due review first in the thread they are in,
   self-contained, one question, then go on. A complaint about repeats is about sameness, not about
   reviews: after two in one day ("be more creative than repeating the same questions") a course's
-  prepared reviews went from 14 that day to none in eight, the due notes piled up from 3 to 11, and
+  prepared reviews went from 14 that day to none in eight, the due notes piled up from 2 to 11, and
   the learner asked "am I learning anything or just running in circles": new material daily, and
   nothing that showed them what had stayed. Change the kind of question and keep asking. When a cold
   one comes back right, say in a clause that it was from days ago: that is their evidence too. Keep
