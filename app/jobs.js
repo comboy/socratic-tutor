@@ -110,7 +110,7 @@ function keptLine(slug, J, meta) {
   const n = v => checks.filter(c => c.grade.verdict === v).length;
   const rest = [[n('partial'), 'partial'], [n('wrong'), 'wrong'], [n('skipped'), "I don't know"]].filter(([c]) => c).map(([c, w]) => `${c} ${w}`).join(', ');
   return `- kept (answers to questions asked ${K.LATER_HOURS} h or more after the skill was last taught): ${n('correct')} of ${checks.length} fully right${rest ? ` (${rest})` : ''}`
-    + `${week.graded ? `; in the last ${KEPT.DAYS} days ${week.later} of ${week.graded} graded answers were such checks${week.later ? `, ${week.right} fully right` : ''}` : ''}`
+    + `${week.graded ? `; in the last ${KEPT.DAYS} days ${week.later} of ${week.graded} graded answers were clearly such checks${week.later ? `, ${week.right} fully right` : ''}` : ''}`
     + `${missed.length ? `; last such check not fully right: ${missed.join(', ')}` : ''}`
     + `${never.length ? `; ${never.length} taught skill(s) never checked that late: ${never.join(', ')}` : ''}`;
 }

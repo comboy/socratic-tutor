@@ -485,11 +485,11 @@ nobody will look for it, and one that lags gets shown things asked again.
   self-contained, one question, then go on. A complaint about repeats is about sameness, not about
   reviews: after two in one day ("be more creative than repeating the same questions") a course's
   prepared reviews went from 14 that day to none in eight, the due notes piled up from 2 to 11, and
-  the learner asked "am I learning anything or just running in circles": new material daily, and
-  nothing that showed them what had stayed. Change the kind of question and keep asking. When a cold
-  one comes back right, say in a clause that it was from days ago: that is their evidence too. Keep
-  it free-text with a "why": they considered pick-an-option answers and found that being made to
-  explain is what shows them the difference between having read something and understanding it.
+  the learner began to doubt they were learning at all: new material daily, and little that showed
+  them what had stayed. Change the kind of question and keep asking. When a cold one comes back
+  right, say in a clause that it was from days ago: that is their evidence too. Keep it free-text
+  with a "why": they considered pick-an-option answers and found that being made to explain is what
+  shows them the difference between having read something and understanding it.
 - **Spaced review:** re-test earlier skills without warning (that shows what was kept), from the
   `review` notes and the "due for review" list. A failed review that was no slip (below) lowers the
   level and puts the skill back in the loop.

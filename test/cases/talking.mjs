@@ -1099,12 +1099,22 @@ export default async function () {
       const out = send(), line = out.slice(out.indexOf('── BACK AFTER'));
       assert(/^── BACK AFTER 5 H, 4 REVIEWS DUE ──/.test(line) && out.indexOf('I am back') < out.indexOf('BACK AFTER'), 'said, below the message: ' + out);
       assert(/  n2 \[1\.1\] due 2026-01-03: The review of n2\n  n3 .*\n  n1 .*\n  … and 1 more/.test(line) && !/n5|n6/.test(line), 'the oldest three, not the done or the later one: ' + line);
-      assert(/In the last 7 days 1 of their 2 graded answers were to something taught half a day or more before \(1 fully right\)/.test(line), 'what the week showed: ' + line);
+      assert(/Of their 2 graded answers in the last 7 days, 1 was a clear later-day check \(.*\), 1 fully right/.test(line), 'what the week showed: ' + line);
       assert(!/BACK AFTER/.test(send()), 'said again at the next message');
       past(2); assert(!/BACK AFTER/.test(send()), 'said after two hours');
       past(); assert(!/BACK AFTER/.test(send({ via: 'phone' })), 'said to a tutor answering the phone');
-      past(); append([{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'A', b: 'B' }, ts: ago(4) }, { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: ':::question\nA prepared review\n:::', ts: ago(4) }]);
-      assert(!/BACK AFTER/.test(send({ track: 'a' })), 'said with a prepared review already waiting for them');
+      // none of these uses the return up: the answer after it still gets the line
+      for (const first of [{ via: 'phone' }, { kind: 'ask', text: '', toTutor: 'shorter please' }, { kind: 'action', text: 'fresh tutor: save your notes and hand off' }]) {
+        past(); append([{ role: 'user', kind: 'answer', text: 'first', ts: ago(0.02), ...first }]);
+        assert(/BACK AFTER 5 H/.test(send()), 'the return was used up by ' + JSON.stringify(first));
+      }
+      const queued = () => append([{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'A', b: 'B' }, ts: ago(4) }, { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: ':::question\nA prepared review\n:::', ts: ago(4) }])[1];
+      past(); queued(); assert(!/BACK AFTER/.test(send({ track: 'b' })), 'said with a prepared review waiting in their thread');
+      past(); { const q = queued(); assert(!/BACK AFTER/.test(send({ track: 'b', replyTo: q.id })), 'said on the answer to a prepared review'); }
+      past(); { const q = queued(), o2 = send({ track: 'a' }); assert(/BACK AFTER/.test(o2) && o2.includes(`A prepared review (${q.id}) waits in thread b`), 'one stuck in the other thread is named: ' + o2); }
+      // a session that has no topic yet
+      const sf = path.join(home, 'state/session.json'), sj = fs.readFileSync(sf, 'utf8');
+      past(); fs.writeFileSync(sf, JSON.stringify({ ...JSON.parse(sj), topic: null })); assert(/BACK AFTER 5 H/.test(send()), 'silent in a session with no topic yet'); fs.writeFileSync(sf, sj);
       past(); notes([review('n6', '2999-01-01')]); assert(!/BACK AFTER/.test(send()), 'said with nothing due');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });

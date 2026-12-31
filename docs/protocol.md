@@ -41,7 +41,8 @@ print what to do next with what they show you; this file says why, and what they
    hand: it may have been built for the question you are on) and job reports (a reviewer may
    have rewritten `progress.md` or the notes under you).
    A `── BACK AFTER … ──` block comes with their first message after three hours or more away, when
-   reviews are due: one of them is the next question after your reply (`docs/method.md`, "Levels").
+   reviews are due: one of them is the next question after your reply (`docs/method.md`, "Levels"). It is
+   not said on the phone, or while a prepared review already waits in their thread.
 
 **When `wait` goes wrong.** With an error (`wait failed: …`, `wait stopped …`), run it again: a
 message it had taken is back in the queue. `wait` never ends with exit code 0 and nothing printed,

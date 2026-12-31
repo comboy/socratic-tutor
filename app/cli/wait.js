@@ -325,7 +325,7 @@ commands.wait = async () => {
   // a thread whose question the learner isn't getting to, said when it crosses a step (below)
   for (const x of extra(() => qTopic ? unvisited(S.readJournal(qTopic), new Set(own.map(m => m.id))) : []) || []) out(x);
   // back after hours, in a session that was running all along: `resume` said this to a fresh one only
-  if (!handoff && mineSess?.topic) { const line = extra(() => backAfterHours(mineSess.topic, own)); if (line) out(line); }
+  if (!handoff && qTopic) { const line = extra(() => backAfterHours(qTopic, own)); if (line) out(line); }
   // still on the last reply: said before the next is written (app/signals.js stillReading; `post` says it after)
   for (const m of own) {
     const u = extra(() => require('../signals').stillReading(m, { J: S.readJournal(m.topic) }));
@@ -392,21 +392,27 @@ function unvisited(J, fresh) {
   return out;
 }
 // The first message after a break of hours (AWAY_MS since their last one here), while reviews are due:
-// which ones, and what the last week's checks came to, so the tutor sees what the rule is for. Not
-// from the phone (it asks for its reviews: PHONE_HOW), not while a prepared review is already open or
-// held for them, and not for a line that is only an instruction. -> the line, or null
+// which ones, and how many later-day checks the last week had, so the tutor sees what the rule is for.
+// A phone message (it asks for its reviews: PHONE_HOW), a line that is only an instruction and the
+// "fresh tutor" button neither get the line nor use the return up: the answer after them does. Silent
+// while a prepared review waits for them in the thread they are in, and when they come back with the
+// answer to one (that was the cold review). A prepared one stuck in the other thread is named: left
+// there it stalls (docs/method.md). -> the line, or null
 function backAfterHours(topic, msgs) {
-  const J = S.readJournal(topic), turn = e => e.role === 'user' && !e.meta && !e.imported && e.kind !== 'meta';
-  const m = msgs.find(x => x.topic === topic && turn({ role: 'user', ...x }) && !T.isPhoneOpen(x));
-  if (!m || m.via === 'phone' || S.noteOnly(m)) return null;
+  const J = S.readJournal(topic);
+  const turn = e => e.role === 'user' && !e.meta && !e.imported && e.kind !== 'meta' && e.via !== 'phone' && !S.noteOnly(e) && !T.isFreshTutorAction(e) && !T.isPhoneOpen(e);
+  const m = msgs.find(x => x.topic === topic && turn({ role: 'user', ...x }));
+  if (!m) return null;
   const i = J.findIndex(e => e.id === m.id), prev = (i >= 0 ? J.slice(0, i) : J).findLast(turn);
   const gap = prev ? Date.parse(m.ts || J[i]?.ts) - Date.parse(prev.ts) : 0;
   if (!(gap >= AWAY_MS)) return null;
-  const qs = S.queueState(J); if (qs.open.length + qs.held.length) return null;
+  if (m.replyTo && J.find(e => e.id === m.replyTo)?.queue) return null;
+  const qs = S.queueState(J), t = S.trackOf(m), ready = [...qs.open.filter(e => e.queue), ...qs.held];
+  if (ready.some(e => S.trackOf(e) === t)) return null;
   const due = dueReviews(topic); if (!due.length) return null;
   const KEPT = require('../kept'), w = KEPT.lately(KEPT.laterOf(topic, J));
-  const kept = w.graded ? ` In the last ${KEPT.DAYS} days ${w.later} of their ${w.graded} graded answers were to something taught half a day or more before${w.later ? ` (${w.right} fully right)` : ''}: the rest show what they follow, not what they keep.` : '';
-  return `── BACK AFTER ${ago(gap).replace(/ ago$/, '').toUpperCase()}, ${due.length} REVIEW${due.length > 1 ? 'S' : ''} DUE ── Reply to the above first. Then the next question in the thread they are in is one cold review, before new material (if a question is still open there, once that is answered):\n${due.slice(0, 3).map(n => `  ${n.id}${n.skill ? ` [${n.skill}]` : ''} due ${n.due}: ${firstLine(n.text, 140)}`).join('\n')}${due.length > 3 ? `\n  … and ${due.length - 3} more (\`bin/learn note list\`)` : ''}\nPick the one that fits, as a new case and another kind of question than the last; no telling just above it. One, then the lesson goes on; close or re-date its note after the grade.${kept}\n`;
+  const kept = w.graded ? ` Of their ${w.graded} graded answers in the last ${KEPT.DAYS} days, ${w.later} ${w.later === 1 ? 'was a' : 'were'} clear later-day check${w.later === 1 ? '' : 's'} (asked half a day or more after the lesson, with nothing taught in the same message)${w.later ? `, ${w.right} fully right` : ''}.` : '';
+  return `── BACK AFTER ${ago(gap).replace(/ ago$/, '').toUpperCase()}, ${due.length} REVIEW${due.length > 1 ? 'S' : ''} DUE ── Reply to the above first. Then the next question in the thread they are in is one cold review, before new material (if a question is still open there, once that is answered; if they asked for a recap with a review, that is the one):\n${due.slice(0, 3).map(n => `  ${n.id}${n.skill ? ` [${n.skill}]` : ''} due ${n.due}: ${firstLine(n.text, 140)}`).join('\n')}${due.length > 3 ? `\n  … and ${due.length - 3} more (\`bin/learn note list\`)` : ''}${ready.length ? `\nA prepared review (${ready[0].id}) waits in thread ${S.trackOf(ready[0])}, where they are not: ask that one here instead, as a new question, and withdraw it there.` : ''}\nPick the one that fits, as a new case and another kind of question than the last; no telling just above it. One, then the lesson goes on; close or re-date its note after the grade.${kept}\n`;
 }
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;
