@@ -20,7 +20,7 @@ import { setQuote } from './learn-drafts.js';
 
 // which agent and model wrote an entry (app/agent.js author; a session divider: which one started),
 // for a tooltip: "claude-opus-5-5", "codex · gpt-6.2-sol". Older entries have neither: ''.
-export const authorOf = e => (e.model ? (e.agent && e.agent !== 'claude' ? `${e.agent} · ${e.model}` : e.model) : e.agent || '');
+export const authorOf = e => (e.model ? (e.agent && e.agent !== 'claude' ? `${e.agent} · ${e.model}` : e.model) : e.agent || '') + (e.effort ? ` · ${t('effort {level}', { level: e.effort })}` : '');
 
 const KIND = { answer: [t('Answer|noun'), 'send'], ask: [t('Question'), 'ask'], action: [t('Button'), 'chev'], start: [t('New topic'), 'plus'] };
 const VERDICT = { correct: t('✓ Correct'), partial: t('◐ Partly right'), wrong: t('✗ Not quite'), skipped: t('↷ Skipped') };

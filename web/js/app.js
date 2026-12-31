@@ -242,7 +242,7 @@ async function onEvent(m) {
   else if (m.type === 'setup') { if (m.language !== LANG || (m.audience === 'child') !== (AUDIENCE === 'child')) location.reload(); }   // (chosen in another tab, before the first topic: newtopic.js)
   else if (m.type === 'topics') await topicGone();   // (a topic added or gone; the open one gone: off it)
   else if (m.type === 'learner') { app.learner = null; VIEWS[app.view]?.onLearner?.(); onJobs(); }
-  else if (m.type === 'tutors') onTutors();
+  else if (m.type === 'tutors') { onTutors(true); VIEWS[app.view]?.onTutors?.(); }
   else if (m.type === 'jobs') onJobs();
   else if (m.type === 'joblog') onJobLog(m);
   else if (m.type === 'needs') loadWaiting();
