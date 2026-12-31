@@ -39,8 +39,8 @@ only they lack is a `!` line: the tutor still starts, the jobs wait for the fix.
 
 Codex, Gemini CLI and Google's Antigravity CLI (`agy`) are built in. The learner chooses one per course in
 the app: a click on the tutor status (top right), "Tutor of this course". The menu has the agents
-that are ready on this machine (installed, logged in, able to run unattended: the doctor's checks) with the models they
-list; the others are named there with what is missing, and "Check again" looks once more after a fix. The course keeps
+that are ready on this machine (installed, logged in, able to run unattended: the doctor's checks), then the models they
+list, then the effort the model takes (where it has levels); the others are named there with what is missing, and "Check again" looks once more after a fix. The course keeps
 that tutor until another is chosen, also over `--agent`. The change comes once the tutor is between
 replies, or with the first message in a course that isn't being taught just then, and takes about a
 minute. A chosen tutor that can't start, or shows no life for five minutes, is replaced by the one before
@@ -48,8 +48,14 @@ it, and the thread and the menu say why. That one only stands in: the course sta
 which "Fresh tutor" or choosing it again tries once more. A `bin/learn` started before this existed (2026-12-26) keeps its one agent
 until it is quit and started again; the menu says that too.
 
+Claude's models are listed by version, from the list Claude Code keeps for its own menu
+(`app/models.js`). A version stays until it is changed; "always the newest" (`opus`) moves by itself
+when one comes out. Either way the app says so, with a blue dot on the tutor status and a line in its
+menu, and switches nothing. The maintenance agents have the same three menus in System → Settings,
+"Maintenance model"; they need their own permission mode (`"jobPermissionMode"`) where the tutor needs one.
+
 Without a choice: `bin/learn --agent codex` (optionally `--model <id>`) runs the
-tutor on it for this run; `"tutorAgent": "codex"` (and `"tutorModel"`) in `data/config.json`
+tutor on it for this run; `"tutorAgent": "codex"` (and `"tutorModel"`, `"tutorEffort"`) in `data/config.json`
 keeps it, and takes effect at the next "Fresh tutor". The background jobs ("I'm going away")
 stay on `"agent"` (Claude by default) unless `"jobAgent"` says otherwise, and `"model"` applies
 only to the agent named by `"agent"`. Each tutor message records the agent and model that wrote

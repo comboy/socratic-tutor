@@ -168,7 +168,7 @@ a minimalist "modern web" page.
   remark for the builder, who works through it while they're away, or with "Tell the tutor now"
   also sends it to the tutor, who answers in the conversation (the UI goes there). "How to teach
   me" is the learner's instructions to every tutor. "Settings" holds the few choices that are
-  taste (one box or two, how two threads are shown, term suggestions, theme). "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
+  taste (one box or two, how two threads are shown, term suggestions, theme), and the maintenance agents' model. "Shortcuts" lists the keys (below). "Status" shows what the machinery does: the tutor session and
   its light, tokens, reply times, delivery, jobs, the server (`app/sysstats.js`). "What's new" is
   `CHANGELOG.md`, a few plain lines a week (the learner asked for a skimmable changelog,
   2026-12-10), its tab dotted until opened after it changed; quiet, it can wait. A full page, not
@@ -202,7 +202,9 @@ a minimalist "modern web" page.
   (`app/update.js`) is news, not a problem: a small blue dot on the gear and the Status tab
   instead of a number (the owner asked for "maybe a dot on settings, then a button there",
   2026-12-02); it opens Status once, where the incoming changes are listed above "Update now".
-  A checkout the learner can't update (diverged) gets no dot.
+  A checkout the learner can't update (diverged) gets no dot. A newer version of the model in use is
+  the same kind of news: the same dot on the tutor status, a line in its menu with the button for it
+  and "Not now", which holds until the next version (#323: "silently upgrading … feels wrong").
 - **A run can be watched, and that is a pleasure of its own.** The progress log of a background run
   (`web/js/joblog.js`) is a line in the away popover, a side panel beside the lesson, and a page
   (#314: the learner, a Gentoo user for years, likes "to have this flowing knowing computer is doing

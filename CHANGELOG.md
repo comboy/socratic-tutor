@@ -21,6 +21,11 @@ history has the details.
 - **One question from earlier when you come back.** After a few hours away your tutor is reminded to ask
   one thing from past days before going on, in a new form. These had quietly stopped, so there was little to
   show what had stayed with you.
+- **Pick the exact model, and how hard it thinks.** "Tutor of this course" now has three menus: agent, model,
+  effort. Claude's models are listed by version, and each agent comes back as you last left it. The agents that
+  maintain the app have the same menus under the gear, Settings. (Restart `bin/learn` once for the tutor's effort to work.)
+- **No silent upgrades.** When a newer version of your model is out, a blue dot appears on the tutor's status, with
+  a button to switch or to leave it. "Always the newest" is there as a choice, and tells you when it moved.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
 

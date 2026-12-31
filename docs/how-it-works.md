@@ -201,7 +201,7 @@ The tutor and the background jobs are CLI agents. Claude Code is the default; Co
 CLI and Antigravity (`agy`) are built in, and any other agent that can run shell commands works through its command line
 in `data/config.json` (see `docs/formats.md`, "config.json", and `app/agent.js`). The tutor can
 run on one while the jobs stay on another, and each course can have its own: the learner chooses it
-from the tutor status, and a course without a choice goes on with whoever taught it last. One tutor
+from the tutor status (agent, model by version, effort; a newer version is said there and never taken by itself, `app/models.js`), and a course without a choice goes on with whoever taught it last. One tutor
 runs at a time, so writing in a course that another one teaches replaces the session, as a topic
 switch always did (`app/tutors.js`; `docs/setup.md`, "Another model as tutor"). Each tutor message records which agent and
 model wrote it. All instructions the tutor needs are in
