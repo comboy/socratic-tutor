@@ -333,6 +333,8 @@ async function route() {
   if (got === null) return;
   if (!got) { if (app.topics.some(t => t.slug === slug)) { app.topics = app.topics.filter(t => t.slug !== slug); return route(); } return; }
   if (switched) { store.set('topic', slug); renderLeft(); renderTopicSel(); app.dockStack = []; renderDock(); phoneOpened(); }
+  // (opened without one: the address names the course now, so Back returns to this one and not to the last one used)
+  if (!parts.length) history.replaceState(history.state, '', hrefTo(view));
   const prev = app.view;
   app.view = view; app.args = args;
   // the top bar's views are links to this topic's (#212: Ctrl/⌘-click opens one in a new tab)

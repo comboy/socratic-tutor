@@ -601,7 +601,7 @@ A learner can tick **"Stay here"**: they keep to one thread after a send, and `w
 each message sent that way ("sometimes two threads at once is too much, and sometimes I do like it
 and not waiting", 2026-12-30). It is a choice for now, not neglect: the other thread's open question
 simply waits, and a remark on it asks them to explain a checkbox. What it changes is your reply:
-they won't see the other thread meanwhile, so what you post here is all they have. That evening the
+they aren't taken to the other thread after a send, and mean to answer here. That evening the
 thread they were in had been left with no question. End with the next thing to do there, and don't
 pour new material into the other thread until they are back (`wait` says when it is off).
 

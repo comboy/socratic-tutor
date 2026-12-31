@@ -21,11 +21,27 @@ export function flash(n) { if (n) { n.classList.remove('flash'); void n.offsetWi
 export const places = new Map();
 export function leave() {
   if (!thread?.isConnected || !app.topic) return;
-  const p = place();
+  // (left while the app's own scroll was still on its way: where it was going, not a point of the glide;
+  // unless their hand took over)
+  const p = Date.now() < steerUntil && steerTo && handAt < steerAt ? { track: curTrack(), bottom: false, id: null, off: 0, el: -1, elOff: 0, ...steerTo } : place();
   if (!p) return;
-  const at = { ...p, last: ordered().filter(visible).at(-1)?.id || null };
+  noteRead();
+  const J = ordered().filter(visible), slug = app.topic.slug, at = { ...p, slug, last: J.at(-1)?.id || null };
+  // what they have read by now is not new at any of the places kept earlier either
+  const idx = new Map(J.map((e, i) => [e.id, i])), upTo = J.findLastIndex(e => read.has(slug + '/' + e.id));
+  for (const q of [...Object.values(spots), places.get(slug)]) if (q?.slug === slug && (idx.get(q.last) ?? upTo) < upTo) q.last = J[upTo].id;
   places.set(app.topic.slug, at);
   if (spot) setSpot(spot, at);
+}
+// The entries whose top has been on screen, since the page was loaded
+const read = new Set();
+function noteRead() {
+  const sc = $('#threadScroll');
+  if (!sc || !thread || !app.topic || Date.now() < steerUntil) return;   // (a glide passes over what nobody read)
+  const v = sc.getBoundingClientRect(), kids = thread.children;
+  let lo = 0, hi = kids.length - 1, i = -1;   // the last one that begins above the bottom edge, and up from it
+  while (lo <= hi) { const mid = (lo + hi) >> 1; if (kids[mid].getBoundingClientRect().top < v.bottom - 30) { i = mid; lo = mid + 1; } else hi = mid - 1; }
+  for (; i >= 0 && kids[i].getBoundingClientRect().bottom > v.top; i--) if (kids[i].id.startsWith('m-')) read.add(app.topic.slug + '/' + kids[i].id.slice(2));
 }
 // The same, for each history entry the conversation stood on: Back and Forward to an entry are to where
 // they read there, as often as they go. The address can't say it: one that names a message (a search
@@ -49,7 +65,7 @@ function setSpot(id, p) {
 export function arrive(again = false) {
   let id = history.state?.spot;
   if (!id) { id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); history.replaceState({ ...(history.state || {}), spot: id }, ''); }
-  const p = again ? null : spots[id] || null;
+  const p = again || spots[id]?.slug !== app.topic.slug ? null : spots[id];
   spot = id; setSpot(id, null);
   return p;
 }
@@ -72,7 +88,8 @@ export function comeBack(p) {
 // This is the one rule in every browser: native scroll anchoring is off (.thread-scroll).
 let anchor = null;
 export let steerUntil = 0;
-export function dropAnchor() { anchor = null; }
+let steerTo = null, steerAt = 0;
+export function dropAnchor() { anchor = null; steerDone(); }
 // the reply the learner's own send is waiting for: { slug, track }, until it comes or they move
 export let expecting = null;
 export function expectReply(tk) { if (app.topic) expecting = { slug: app.topic.slug, track: tk || null }; }
@@ -80,7 +97,7 @@ export function expectNone() { expecting = null; }
 // (the tutor opened thread b to answer it there)
 export function expectInB() { if (expecting?.slug === app.topic.slug) expecting.track = 'b'; }
 // the learner's own hand on the conversation: a reply that comes after it no longer moves the view
-export function handOn() { expecting = null; handAt = Date.now(); }
+export function handOn() { expecting = null; handAt = Date.now(); clearTimeout(settle); }
 document.addEventListener('keydown', e => { if (/^(Page(Up|Down)|Arrow(Up|Down)|Home|End| )$/.test(e.key) && !e.target.closest?.('textarea, input, select, [contenteditable]')) handOn(); }, true);
 // where the learner is reading, to come back to after a reload into new UI code (app.js)
 export function place() {
@@ -92,7 +109,9 @@ export function place() {
   return { track: curTrack(), bottom, id: anchor?.id || null, off: anchor?.off || 0,
     el: el && n ? [...n.querySelectorAll(':scope > .msg-body > *')].indexOf(el) : -1, elOff: anchor?.elOff || 0 };
 }
+let settle = 0;   // the second look of a putBack: dropped by any later move
 export function putBack(p) {
+  steerDone();
   const sc = $('#threadScroll');
   if (!sc) return;
   if (p.bottom || !p.id) return scrollBottom();
@@ -106,7 +125,7 @@ export function putBack(p) {
     takeAnchor();
   };
   apply();
-  setTimeout(apply, 150);   // (drawings and images settle; the anchor holds it from then on)
+  settle = setTimeout(apply, 150);   // (drawings and images settle; the anchor holds it from then on)
 }
 export function takeAnchor() {
   const sc = $('#threadScroll');
@@ -136,15 +155,23 @@ export function keepAnchor() {
   takeAnchor();
 }
 // a deliberate (smooth) scroll: don't hold the old place while it runs
-function steer(ms = 1000) { steerUntil = Date.now() + ms; }
+// (to: where it goes, as place() says it)
+function steerDone() { steerUntil = 0; steerTo = null; clearTimeout(settle); }   // (a move at once ends the glide)
+function steer(ms, to) { clearTimeout(settle); steerAt = Date.now(); steerUntil = steerAt + ms; steerTo = to; }
+// the place where el (a message, or a part of it) stands in the middle of the view
+function centred(id, el) {
+  const n = entryNode(id), sc = $('#threadScroll'), r = el.getBoundingClientRect();
+  return { id: 'm-' + id, off: n.getBoundingClientRect().top - r.top + (sc.clientHeight - r.height) / 2 };
+}
 
 export function scrollBottom(smooth) {
   const sc = $('#threadScroll');
+  steerDone();
   if (shownTo != null && thread) { drawThread(); markPending(); }   // (a window back in the conversation: to the latest)
-  if (sc) { if (smooth) steer(); sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); if (!smooth) takeAnchor(); }
+  if (sc) { if (smooth) steer(1000, { bottom: true }); sc.scrollTo({ top: sc.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); if (!smooth) takeAnchor(); }
   hideNewPill();
 }
-export function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor();   // (a scroll event still on its way when the view changed)
+export function onScroll() { const sc = $('#threadScroll'); if (!sc) return; takeAnchor(); noteRead();   // (a scroll event still on its way when the view changed)
   if (shownTo == null && sc.scrollHeight - sc.scrollTop - sc.clientHeight < 80) hideNewPill();
   // the learner's own scrolling (not a jump the app makes) fills in what is next, both ways
   if (Date.now() - handAt < 1500) {
@@ -168,7 +195,8 @@ export function scrollToStart(id, smooth, gap = 12) {
   const sc = $('#threadScroll'), n = thread && ensureShown(id);
   if (!sc || !n) return scrollBottom(smooth);
   const top = sc.scrollTop + n.getBoundingClientRect().top - sc.getBoundingClientRect().top - gap;
-  if (smooth) steer();
+  steerDone();
+  if (smooth) steer(1000, { id: 'm-' + id, off: gap });
   sc.scrollTo({ top: Math.max(0, top), behavior: smooth ? 'smooth' : 'auto' }); hideNewPill();
   if (!smooth) takeAnchor();
   // (one conversation: a reply the app brought on screen is seen once the scroll has settled; only
@@ -189,7 +217,7 @@ export function reveal(id) {
   if (e && curTrack() && shown(e) && !visible(e)) { setTrack(trackOf(e)); drawTrackBar(); drawThread(); drawComposer(); }
   const n = ensureShown(id);
   if (!n) return;
-  steer(1200);
+  steer(1200, centred(id, n));
   n.scrollIntoView({ block: 'center', behavior: 'smooth' });
   flash(n);
 }
@@ -198,5 +226,5 @@ export function reveal(id) {
 export function revealQuestion(id) {
   reveal(id);
   const q = [...(thread.querySelector(`[id="m-${CSS.escape(id)}"]`)?.querySelectorAll('.callout-question') || [])].pop();
-  if (q) { steer(1200); q.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
+  if (q) { steer(1200, centred(id, q)); q.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
 }

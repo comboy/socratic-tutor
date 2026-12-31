@@ -143,7 +143,8 @@ export function drawComposer(keepFocus) {
   if (!composer) return;
   if (RO) { composer.replaceChildren(); composer.hidden = true; return; }   // (a read-only copy: nothing to write)
   const act = document.activeElement, active = act?.id;
-  const caret = act && composer.contains(act) && 'selectionStart' in act ? [act.selectionStart, act.selectionEnd, act.scrollTop] : null;
+  // (a checkbox has the property too, null: "Stay here" with the focus on it)
+  const caret = act && composer.contains(act) && act.selectionStart != null ? [act.selectionStart, act.selectionEnd, act.scrollTop] : null;
   const choice = pendingChoice(), pend = choice.q, tk = curTrack(), one = oneBox();
   // one conversation: the box keeps the question it shows until it is answered or the learner
   // picks another; one arriving meanwhile, in either thread, doesn't take it (firstChoice)
