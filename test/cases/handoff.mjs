@@ -209,6 +209,40 @@ export default async function () {
       same(bad, [null, null, null, [false, false, false, false, false, true, true]], 'what tutor.json may say');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
+  // The versions (app/models.js): what Claude Code's own list gives, what stands in for it, and what is news
+  await test('models by version: Claude Code\'s list (not what this CLI is too old for), without it the known ones and those seen in sessions; a newer version and an alias that moved are news once', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-models-')), cat = path.join(home, 'claude/cache/model-catalog'), at = f => path.join(home, f);
+    fs.mkdirSync(cat, { recursive: true }); fs.mkdirSync(at('state'));
+    const q = code => JSON.parse(execFileSync(process.execPath, ['-e', `const M = require('./app/models'), Tu = require('./app/tutors'), A = require('./app/agent'), H = ${JSON.stringify(at('claude'))}; console.log(JSON.stringify((() => { ${code} })() ?? null))`], { env: { ...ENV, LEARN_HOME: home, CLAUDE_CONFIG_DIR: at('claude') }, cwd: CODE, encoding: 'utf8' }));
+    const same = (a, b, what) => assert(JSON.stringify(a) === JSON.stringify(b), what + ': ' + JSON.stringify(a));
+    try {
+      same(q(`return ['claude-opus-5-6', 'gpt-6.2-sol', 'gemini-4-neon-high', 'claude-haiku-4-5-20251001', 'opus'].map(M.parse)`), [{ family: 'claude opus', version: [5, 6] }, { family: 'gpt sol', version: [6, 2] }, { family: 'gemini neon high', version: [4] }, { family: 'claude haiku', version: [4, 5] }, null], 'versions');
+      same(q(`return [M.newer('claude-opus-5-10', 'claude-opus-5-9'), M.newer('claude-opus-6', 'claude-opus-5-9'), M.newer('gpt-6.3-astra', 'gpt-6.2-sol'), M.newer('claude-opus-5', 'claude-opus-5-0')]`), [true, true, false, false], 'newer');
+      // no list: the known ones, and a version seen in a session here; a broken file is no list either
+      fs.writeFileSync(path.join(cat, 'a-cc.json'), '{"catalog":');
+      fs.writeFileSync(at('state/sessions.json'), JSON.stringify({ list: [{ id: 'a', agent: 'claude', model: 'claude-opus-1-2', startedAt: '2026-01-01' }, { id: 'b', agent: 'claude', model: 'claude-opus-99', startedAt: '2026-01-02' }] }));
+      fs.writeFileSync(at('state/tutors.json'), JSON.stringify({ at: Date.now(), agents: [{ name: 'claude', label: 'Claude Code', ready: true, models: q(`return M.claudeModels(H)`) }] }));
+      const o = q(`return [Tu.stale(), Tu.offered()[0]]`);
+      const ids = o[1].models.map(m => m.id);
+      assert(o[0] === true && ids.includes('claude-opus-1-2') && ids.includes('claude-opus-99') && o[1].models.find(m => m.id === 'opus').now === 'claude-opus-99' && o[1].job.ready === false, 'a cache from before, no list: ' + JSON.stringify(o));
+      // the list, with one this CLI is too old for and one that is off
+      const m = (id, x = {}) => ({ id, name: id.toUpperCase(), section: 'main', runtime: { effort_levels: ['low', '--bad', 'max'] }, ...x });
+      fs.writeFileSync(path.join(cat, 'a-cc.json'), JSON.stringify({ fetchedAt: 5, catalog: { config: { models: [m('claude-opus-9-3', { min_claude_code_version: '3.0.0' }), m('claude-opus-9-2', { min_claude_code_version: '2.1.9' }), m('claude-opus-9-1', { section: 'overflow' }), m('claude-opus-9', { disabled: true })] } } }));
+      fs.writeFileSync(path.join(cat, 'a-cc.badges.json'), JSON.stringify({ fetchedAt: 9, catalog: { config: { models: [{ id: 'wrong' }] } } }));
+      same(q(`return M.claudeModels(H, () => '2.1.10')`), [{ id: 'claude-opus-9-2', label: 'CLAUDE-OPUS-9-2', efforts: ['low', 'max'] }, { id: 'claude-opus-9-1', label: 'CLAUDE-OPUS-9-1', efforts: ['low', 'max'], old: true }, { id: 'opus', label: 'Opus', alias: true, now: 'claude-opus-9-2', efforts: ['low', 'max'] }], 'its list');
+      const news = (model, ran, seen) => q(`const n = M.news('claude', '${model}', M.claudeModels(H), ${JSON.stringify(ran)}, ${JSON.stringify(seen || {})}); return n && [n.kind, n.from, n.to, n.back]`);
+      same([news('claude-opus-9-1', []), news('claude-opus-9-3', []), news('claude-opus-9-1', [], { 'claude|claude-opus-9-1': 'claude-opus-9-3' }), news('claude-opus-9-1', [], { 'claude|claude-opus-9-1': 'claude-opus-9-2' })],
+        [['newer', 'claude-opus-9-1', 'claude-opus-9-3', true], null, null, ['newer', 'claude-opus-9-1', 'claude-opus-9-3', true]], 'a pinned version');
+      same([news('opus', []), news('opus', ['claude-opus-9-1', 'claude-opus-9-3']), news('opus', ['claude-opus-9-1'], { 'claude|opus': 'claude-opus-9-3' }), news('opus', [], { 'claude|opus': 'claude-opus-9-2' })],
+        [null, ['moved', 'claude-opus-9-1', 'claude-opus-9-3', true], null, ['moved', 'claude-opus-9-2', 'claude-opus-9-3', true]], 'an alias');
+      // the level, on each side and each way to start
+      fs.writeFileSync(at('config.json'), JSON.stringify({ model: 'opus', effort: 'low', jobAgent: 'codex', jobEffort: 'high' }));
+      same(q(`const C = A.agent('job'), T = A.agent('tutor'), has = (l, s) => l.join(' ').includes(s); return [A.effortFor('tutor'), A.effortFor('job'), A.effortFor('tutor', A.PRESETS.agy),
+        has(T.interactive({ kind: 'fresh', id: 'i', prompt: 'P', model: 'opus', effort: 'low' }), '--model opus --effort low'), has(T.headless({ prompt: 'P', effort: 'max' }), '--effort max'), has(T.headless({ prompt: 'P' }), '--effort'),
+        has(C.interactive({ prompt: 'P', effort: 'high' }), '-c model_reasoning_effort="high"'), has(C.headless({ prompt: 'P', effort: 'high' }), '-c model_reasoning_effort="high"'), has(C.headless({ prompt: 'P' }), 'reasoning')]`),
+        ['low', 'high', null, true, true, false, true, true, false], 'the effort');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
   // The whole way, with its own launcher: stand-ins for claude, agy and codex (gemini not there)
   await test('choosing the tutor in the app: it takes over between replies and wins over --agent; a message to another tutor\'s course reaches that one unread by the first; one that cannot start leaves the lesson with a tutor and says why', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-switch-')), bin = path.join(home, 'bin');
@@ -219,10 +253,16 @@ export default async function () {
     const cli = (name, cases) => { const f = path.join(bin, name); fs.writeFileSync(f, `#!/bin/sh\ncase "$1" in\n${cases}\n*) exec "${process.execPath}" "${FAKE}" "$@";;\nesac\n`); fs.chmodSync(f, 0o755); return f; };
     // agy: signed in, lists its models; asked for gem-bad it dies at once, for gem-mute it sits at a question
     const agy = cli('agy', `--version) echo 8.8; exit;;\nlogin) exit 0;;\nmodels) printf 'Fetching...\\ngem-high\\tGem (High)\\ngem-bad\\tGem (Bad)\\ngem-mute\\tGem (Mute)\\n-evil\\tEvil\\n'; exit;;\n--no-server) case "$3" in gem-bad) exit 3;; gem-mute) exec sleep 600;; esac; exec "${process.execPath}" "${FAKE}" "$@";;`);
-    const codex = cli('codex', `--version) echo 'codex-cli 9.9'; exit;;\nlogin) echo 'Not logged in'; exit 1;;`);
+    const codex = cli('codex', `--version) echo 'codex-cli 9.9'; exit;;\nlogin) echo 'Not logged in'; exit 1;;\nsandbox) exit 0;;`);
     const port = await freePort(), base = `http://localhost:${port}`;
     const env = { ...ENV, LEARN_HOME: home, LEARN_PORT: port, CLAUDE_CONFIG_DIR: path.join(home, 'claude'), LEARN_AGY: agy, LEARN_CODEX: codex, CODEX_HOME: path.join(home, 'codex'), LEARN_SWITCH_MS: '4000', HOME: home };
     delete env.LEARN_GEMINI;
+    // the list Claude Code keeps for its own menu
+    const levels = l => ({ runtime: { effort_levels: l } });
+    fs.mkdirSync(path.join(home, 'claude/cache/model-catalog'), { recursive: true });
+    const catalog = (...more) => fs.writeFileSync(path.join(home, 'claude/cache/model-catalog/x-cc.json'), JSON.stringify({ fetchedAt: 1, catalog: { config: { models: [...more, { id: 'claude-opus-9-2', name: 'Opus 9.2', section: 'main', ...levels(['low', 'high']) }, { id: 'claude-sonnet-9', name: 'Sonnet 9', section: 'main', ...levels(['low', 'high']) },
+      { id: 'claude-opus-9-1', name: 'Opus 9.1', section: 'overflow' }, { id: 'claude-opus-8', name: 'Opus 8', section: 'deprecated', disabled: true }] } } }));
+    catalog();
     const call = async (p, body) => { const r = await fetch(base + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); const j = await r.json(); if (!r.ok) throw new Error(j.error); return j; };
     const refused = body => call('/api/tutor', body).then(() => 'accepted', e => e.message);
     const sess = () => { try { return JSON.parse(fs.readFileSync(path.join(home, 'state/session.json'), 'utf8')); } catch { return {}; } };
@@ -243,7 +283,7 @@ export default async function () {
       assert(!by.gemini && by.claude.ready && by.agy.ready && !by.codex.ready && by.codex.why === 'Not logged in' && /codex login/.test(by.codex.fix), 'ready or not, with the reason: ' + JSON.stringify(seen.agents));
       assert(by.agy.models.map(m => m.id).join() === 'gem-high,gem-bad,gem-mute' && !JSON.stringify(seen).includes(home), 'its models, none that would read as an option, no path of this machine: ' + JSON.stringify(by.agy));
       // only what is offered
-      for (const [body, re] of [[{ agent: 'codex' }, /not ready/], [{ agent: 'gemini' }, /unknown agent/], [{ agent: { cmd: 'sh' } }, /unknown agent/], [{ agent: 'agy', model: '--dangerously-skip-permissions' }, /unknown model/], [{ agent: 'agy', model: 'other' }, /unknown model/]])
+      for (const [body, re] of [[{ agent: 'codex' }, /not ready/], [{ agent: 'gemini' }, /unknown agent/], [{ agent: { cmd: 'sh' } }, /unknown agent/], [{ agent: 'agy', model: '--dangerously-skip-permissions' }, /unknown model/], [{ agent: 'agy', model: 'other' }, /unknown model/], [{ agent: 'claude', model: 'opus', effort: 'ultra' }, /unknown effort/], [{ agent: 'claude', model: 'claude-opus-9-1', effort: 'high' }, /unknown effort/], [{ agent: 'agy', model: 'gem-high', effort: 'high' }, /unknown effort/]])
         assert(re.test(await refused({ topic: 'demo', ...body })), 'refused: ' + JSON.stringify(body));
       assert(!fs.existsSync(path.join(home, 'topics/demo/tutor.json')), 'a refused choice was written');
       await ask('demo', 'hello');
@@ -251,9 +291,25 @@ export default async function () {
       // ---- in the popover, for the course being taught
       await page.nav(`${base}/#/demo/learn`, 1200);
       await page.click('#status', 300);
-      await page.waitFor(`document.querySelector('#tutorPick optgroup[label="Antigravity"]')`, { timeout: 10000 });
-      assert(await page.eval(`document.getElementById('tutorPick').value === 'claude|sonnet' && document.getElementById('tutorUse').hidden && /Codex/.test(document.querySelector('.who-not').textContent)`), 'the menu at first');
-      await page.eval(`(() => { const s = document.getElementById('tutorPick'); s.value = 'agy|gem-high'; s.dispatchEvent(new Event('change')); document.querySelector('.who-not').open = true; })()`);
+      await page.waitFor(`document.querySelector('#tutorAgent option[value="agy"]')`, { timeout: 10000 });
+      assert(await page.eval(`document.getElementById('tutorAgent').value === 'claude' && document.getElementById('tutorModel').value === 'sonnet' && document.getElementById('tutorUse').hidden && /Codex/.test(document.querySelector('.who-not').textContent)`), 'the menu at first');
+      const turn = (id, v) => page.eval(`(() => { const s = document.getElementById('${id}'); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event('change')); return s.value; })()`);
+      const menu = id => page.eval(`[...(document.getElementById('${id}')?.options || [])].map(o => o.value)`);
+      // Claude's versions by name, from the list Claude Code keeps, apart from the names that move by themselves
+      const M = await page.eval(`[...document.querySelectorAll('#tutorModel optgroup')].map(g => [g.label.split(':')[0], [...g.children].map(o => o.textContent)])`);
+      assert(JSON.stringify(M) === JSON.stringify([['Versions', ['Opus 9.2', 'Sonnet 9']], ['Always the newest', ['Newest Opus (now 9.2)', 'Newest Sonnet (now 9)']], ['Older versions', ['Opus 9.1']]]), 'versions: ' + JSON.stringify(M));
+      assert((await menu('tutorEffort')).join() === ',low,high', 'the levels of its model: ' + await menu('tutorEffort'));
+      await page.shot('tutor-models');
+      // the levels go with the model, and an agent comes back as it was left
+      await turn('tutorModel', 'claude-opus-9-1'); assert((await menu('tutorEffort')).length === 0, 'a model without levels has no menu for them');
+      await turn('tutorModel', 'claude-opus-9-2'); await turn('tutorEffort', 'high');
+      await turn('tutorAgent', 'agy'); await turn('tutorAgent', 'claude');
+      assert(await page.eval(`document.getElementById('tutorModel').value + document.getElementById('tutorEffort').value`) === 'claude-opus-9-2high', 'back as it was left');
+      await turn('tutorAgent', 'agy');
+      // (its models that are one model at several levels show as one)
+      await turn('tutorModel', 'of:Gem');
+      assert(await page.eval(`document.getElementById('tutorEffort').value`) === 'gem-high', 'a level of agy is a model of its own');
+      await page.eval(`document.querySelector('.who-not').open = true`);
       await sleep(300);
       await page.shot('tutor-choice');
       assert(starts().length === 1, 'a turn of the menu switches nothing');
@@ -271,7 +327,7 @@ export default async function () {
       assert(r2.agent === 'claude' && starts().length === n + 1 && sess().topic === 'cells', 'the other course\'s own tutor: ' + JSON.stringify([r2.agent, starts().length - n]));
 
       // ---- chosen from another course: nothing now
-      const later = await call('/api/tutor', { topic: 'demo', agent: 'claude', model: 'haiku' });
+      const later = await call('/api/tutor', { topic: 'demo', agent: 'claude', model: 'opus', effort: 'high' });
       await sleep(1500);
       assert(later.mode === 'later' && starts().length === n + 1, 'no restart for a course that is not being taught: ' + later.mode);
 
@@ -294,11 +350,62 @@ export default async function () {
       // ---- a tutor with no course yet gets a message of another tutor's course: back in the queue, unread
       const s0 = sess(); fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s0, topic: null, instead: undefined }));
       const r3 = await ask('demo', 'first words to an idle tutor');
-      assert(r3.agent === 'claude' && sess().model === 'haiku' && sess().id !== s0.id, 'the chosen one answered: ' + JSON.stringify(sess()));
+      assert(r3.agent === 'claude' && sess().model === 'opus' && sess().effort === 'high' && r3.effort === 'high' && sess().id !== s0.id, 'the chosen one answered: ' + JSON.stringify(sess()));
+      assert(/--model opus --effort high/.test(starts().at(-1).args.join(' ')), 'the level reaches the agent: ' + starts().at(-1).args);
       // (its reply is in the thread a moment before the tutor notes that it replied)
       const replied = () => fs.readFileSync(path.join(home, 'state/fake-claude.log'), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l)).filter(l => l.event === 'replied' && l.id === r3.replyTo);
       const got = await until(() => replied().length && replied(), 'the reply noted by the tutor');
       assert(got.length === 1 && got[0].session === sess().id, 'answered once, by the new session: ' + JSON.stringify(got));
+
+      // ---- a newer version: a dot, a line with the button, nothing by itself; "Not now" is for that version
+      const before = starts().length;
+      await ready('between replies'); assert((await call('/api/tutor', { topic: 'demo', agent: 'claude', model: 'claude-opus-9-2', effort: 'low' })).mode === 'switching', 'only another version: a switch');
+      await ready('9.2 teaches', () => sess().model === 'claude-opus-9-2' && sess().effort === 'low');
+      assert((await call('/api/tutors?topic=demo')).news === null, 'the newest: no news');
+      catalog({ id: 'claude-opus-9-10', name: 'Opus 9.10', section: 'main', ...levels(['low', 'high']) });
+      await call('/api/tutors/check', { topic: 'demo' });
+      const N = await until(async () => { const r = await call('/api/tutors?topic=demo'); return !r.checking && r.news; }, 'news', 30000);
+      assert(N.kind === 'newer' && N.from === 'claude-opus-9-2' && N.to === 'claude-opus-9-10', JSON.stringify(N));
+      await page.nav('about:blank', 100); await page.nav(`${base}/#/demo/learn`, 1200);
+      await page.waitFor(`document.getElementById('modelMark')`, { timeout: 10000 });
+      await page.shot('tutor-news-dot');
+      if (!await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 300);
+      await page.waitFor(`document.getElementById('tutorNewsUse')`, { timeout: 10000 });
+      await page.shot('tutor-news');
+      await page.click('#tutorNewsSeen', 300);
+      // (the maintenance agents run "opus", which moved with it: said too, until that is answered)
+      await until(() => page.eval(`!document.getElementById('tutorNews') && !!document.getElementById('modelMark') && /Opus 9.10/.test(document.getElementById('whoJobs')?.textContent)`), 'said no more of the tutor');
+      await page.click('#whoJobsSeen', 300);
+      await until(() => page.eval(`!document.getElementById('whoJobs') && !document.getElementById('modelMark')`), 'nor of the maintenance');
+      assert(starts().length === before + 1 && sess().model === 'claude-opus-9-2', 'nothing changed by itself');
+      catalog({ id: 'claude-opus-9-11', name: 'Opus 9.11', section: 'main', ...levels(['low', 'high']) });
+      // (a look is not repeated within 5 s)
+      await until(async () => { await call('/api/tutors/check', { topic: 'demo' }); return (await call('/api/tutors?topic=demo')).news?.to === 'claude-opus-9-11'; }, 'the next one is news again', 30000);
+
+      // ---- the maintenance agents: three keys of config.json, the rest and the tutor's side as they were
+      const cfg = () => JSON.parse(fs.readFileSync(path.join(home, 'config.json'), 'utf8')), cfg0 = cfg(), key0 = sess().pick;
+      await page.nav(`${base}/#/demo/system/settings`, 1000);
+      if (await page.eval(`!!document.querySelector('.tutor-pop')`)) await page.click('#status', 200);
+      await page.waitFor(`document.getElementById('jobsModel')`, { timeout: 10000 });
+      assert(await page.eval(`document.getElementById('jobsAgent').value === 'claude' && document.getElementById('jobsModel').value === '' && document.getElementById('jobsSave').hidden && ![...document.getElementById('jobsAgent').options].some(o => o.value === 'codex')`), 'as config.json has it');
+      await turn('jobsModel', 'claude-opus-9-1'); await turn('jobsModel', 'claude-sonnet-9'); await turn('jobsEffort', 'low');
+      await page.eval(`document.getElementById('setJobs').scrollIntoView({ block: 'center' })`); await sleep(200);
+      await page.shot('settings-jobs-model');
+      await page.click('#jobsSave', 300);
+      await until(() => cfg().jobModel, 'saved');
+      assert(JSON.stringify(cfg()) === JSON.stringify({ ...cfg0, jobAgent: 'claude', jobModel: 'claude-sonnet-9', jobEffort: 'low' }), 'config.json: ' + JSON.stringify(cfg()));
+      await page.waitFor(`/next run/.test(document.getElementById('jobsNote')?.textContent)`, { timeout: 5000 });
+      const jobRefused = body => call('/api/tutors/jobs', body).then(() => 'accepted', e => e.message);
+      for (const [body, re] of [[{ agent: { cmd: 'sh' } }, /unknown agent/], [{ agent: 'codex' }, /not ready/], [{ agent: 'claude', model: '--x' }, /unknown model/], [{ agent: 'claude', effort: 'full' }, /unknown effort/]]) assert(re.test(await jobRefused(body)), 'refused: ' + JSON.stringify(body));
+      await call('/api/tutors/jobs', { agent: 'claude', model: null, effort: null, jobPermissionMode: 'full' });
+      assert(JSON.stringify(cfg()) === JSON.stringify(cfg0) && sess().pick === key0, 'back to the default: the keys are gone');
+
+      // ---- a launcher from before the levels: only the model counts, and the page says what to do
+      const s9 = sess(), n9 = starts().length, { effort: _e, ...s8 } = s9; fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s8, pick: 'claude|claude-opus-9-2' }));
+      const old9 = await call('/api/tutor', { topic: 'demo', agent: 'claude', model: 'claude-opus-9-2', effort: 'high' });
+      assert(old9.mode === 'same' && old9.pick.isRunning && old9.running.noEffort, 'no restart it could do nothing with: ' + JSON.stringify([old9.mode, old9.pick]));
+      await sleep(1200); assert(starts().length === n9, 'nothing restarted');
+      fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify(s9));
 
       // ---- a launcher from before this: the page says so, the choice is kept
       const s1 = sess(); fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ ...s1, pick: undefined }));
@@ -316,7 +423,7 @@ export default async function () {
       await page.waitFor(`document.getElementById('sysTutor')`, { timeout: 10000 });
       // (the page redraws itself every few seconds: on a busy machine a click can fall on a button just replaced)
       await until(async () => { if (await page.eval(`!!document.querySelector('.tutor-pop')`)) return true; await page.eval(`document.getElementById('sysTutor')?.click()`); return false; }, 'the menu opened from the System page', 20000);
-      await page.waitFor(`document.getElementById('tutorPick')`, { timeout: 20000 });
+      await page.waitFor(`document.getElementById('tutorAgent')`, { timeout: 20000 });
       await page.shot('tutor-system');
 
       // ---- the next plain `bin/learn`, no choice: at once the one who taught the course they were last in
