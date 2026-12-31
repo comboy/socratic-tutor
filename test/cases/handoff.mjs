@@ -241,6 +241,17 @@ export default async function () {
         has(T.interactive({ kind: 'fresh', id: 'i', prompt: 'P', model: 'opus', effort: 'low' }), '--model opus --effort low'), has(T.headless({ prompt: 'P', effort: 'max' }), '--effort max'), has(T.headless({ prompt: 'P' }), '--effort'),
         has(C.interactive({ prompt: 'P', effort: 'high' }), '-c model_reasoning_effort="high"'), has(C.headless({ prompt: 'P', effort: 'high' }), '-c model_reasoning_effort="high"'), has(C.headless({ prompt: 'P' }), 'reasoning')]`),
         ['low', 'high', null, true, true, false, true, true, false], 'the effort');
+      // a level of config.json's reaches only a model that takes it, whichever way the model was picked
+      fs.writeFileSync(at('models_cache.json'), JSON.stringify({ models: [{ slug: 'gpt-a', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }, { effort: 'max' }] }, { slug: 'gpt-b', visibility: 'list', supported_reasoning_levels: [{ effort: 'low' }] }] }));
+      fs.mkdirSync(at('topics/one'), { recursive: true }); fs.writeFileSync(at('topics/one/topic.json'), '{"title":"one","skills":[]}'); fs.writeFileSync(at('topics/one/tutor.json'), JSON.stringify({ agent: 'codex', model: 'gpt-b' }));
+      const qc = (config, code) => { fs.writeFileSync(at('config.json'), JSON.stringify(config)); return q(`process.env.CODEX_HOME = ${JSON.stringify(home)}; ${code}`); };
+      same(qc({ agent: 'codex', effort: 'max' }, `const C = A.PRESETS.codex; return [Tu.pick('one').key, Tu.pick(null, { flags: { agent: 'codex', model: 'gpt-a' } }).key, Tu.pick(null, { flags: { agent: 'codex', model: 'gpt-b' } }).key, A.fitEffort(C, 'gpt-b', 'max'), A.fitEffort(C, 'gpt-a', 'max'), A.fitEffort(C, 'not-listed', 'max')]`),
+        ['codex|gpt-b', 'codex|gpt-a|max', 'codex|gpt-b', null, 'max', 'max'], 'an inherited level');
+      // an id written by hand is on offer as it is, with its model's levels, and what follows it keeps its [1m]
+      const byHand = qc({ jobModel: 'claude-opus-9-1[1m]', jobEffort: 'max' }, `require('fs').writeFileSync(${JSON.stringify(at('state/tutors.json'))}, JSON.stringify({ v: 2, at: Date.now(), agents: [{ name: 'claude', label: 'C', ready: true, job: { ready: true }, models: M.claudeModels(H) }] }));
+        const o = Tu.offered(), j = Tu.jobs(o), n = Tu.news(o, 'claude', j.runs.model); return [j.model, j.effort, o[0].models.find(m => m.id === j.model)?.efforts, n.to, n.use]`);
+      same(byHand, ['claude-opus-9-1[1m]', 'max', ['low', 'max'], 'claude-opus-99', 'claude-opus-99[1m]'], 'with [1m]');
+      same(qc({ agent: { cmd: 'mine', name: 'claude' }, jobAgent: 'claude' }, `Tu.writeJobs({ agent: 'claude', model: null, effort: null }); return A.agent('job').custom || false`), false, 'a command of one\'s own called claude does not get the jobs');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   // The whole way, with its own launcher: stand-ins for claude, agy and codex (gemini not there)
@@ -305,6 +316,23 @@ export default async function () {
       await turn('tutorModel', 'claude-opus-9-2'); await turn('tutorEffort', 'high');
       await turn('tutorAgent', 'agy'); await turn('tutorAgent', 'claude');
       assert(await page.eval(`document.getElementById('tutorModel').value + document.getElementById('tutorEffort').value`) === 'claude-opus-9-2high', 'back as it was left');
+      // what is in force stays there to go back to, signed out or no longer listed as it may be; a level the model lacks is not its default
+      const back = await page.eval(`(async () => {
+        const { modelPick } = await import('/js/modelpick.js'), out = [], d = { model: 'm1', effort: 'max', efforts: ['low', 'max'] };
+        const ags = [{ name: 'gone', label: 'Gone', ready: false, models: [], default: null }, { name: 'here', label: 'Here', ready: true, default: d, models: [{ id: 'm1', label: 'M1', efforts: ['low', 'max'] }, { id: 'm2', label: 'M2', efforts: ['low'] }] }];
+        for (const now of [{ agent: 'gone', model: 'x', effort: 'high' }, { agent: 'here', model: 'old', effort: 'high' }]) {
+          let v = null; const P = modelPick({ id: 'zz', side: 'tutor', agents: ags, now, value: now, onchange: x => { v = x; } }); document.body.append(P.el);
+          const turn = (k, x) => { const s = document.getElementById('zz' + k); s.value = x; s.dispatchEvent(new Event('change')); };
+          turn('Agent', 'here'); turn('Model', 'm2'); out.push(document.getElementById('zzEffort').options[0].textContent);
+          if (now.agent === 'gone') turn('Agent', 'gone'); else { turn('Model', 'old'); turn('Effort', 'high'); }
+          out.push([v.agent, v.model, v.effort].join()); P.el.remove();
+        }
+        return out; })()`);
+      assert(JSON.stringify(back) === JSON.stringify(['Its default', 'gone,x,high', 'Its default', 'here,old,high']), 'back to what is in force: ' + JSON.stringify(back));
+      // closed without saving: forgotten
+      await page.click('#status', 200); await page.click('#status', 300); await page.waitFor(`document.getElementById('tutorAgent')`, { timeout: 5000 });
+      await turn('tutorAgent', 'agy'); await turn('tutorAgent', 'claude');
+      assert(await page.eval(`document.getElementById('tutorModel').value === 'sonnet' && document.getElementById('tutorUse').hidden`), 'what was not saved is gone, what is in force is there');
       await turn('tutorAgent', 'agy');
       // (its models that are one model at several levels show as one)
       await turn('tutorModel', 'of:Gem');
@@ -375,7 +403,11 @@ export default async function () {
       await page.click('#tutorNewsSeen', 300);
       // (the maintenance agents run "opus", which moved with it: said too, until that is answered)
       await until(() => page.eval(`!document.getElementById('tutorNews') && !!document.getElementById('modelMark') && /Opus 9.10/.test(document.getElementById('whoJobs')?.textContent)`), 'said no more of the tutor');
-      await page.click('#whoJobsSeen', 300);
+      // answered, closed before the reply comes, opened again: the section is there
+      await page.eval(`(() => { const f = window.fetch; window.fetch = async (u, o) => { const r = await f(u, o); if (String(u).includes('/api/tutors/seen')) { await new Promise(x => setTimeout(x, 900)); window.fetch = f; window.__late = true; } return r; }; document.getElementById('whoJobsSeen').click(); document.getElementById('status').click(); })()`);
+      await page.waitFor(`window.__late`, { timeout: 8000 }); await sleep(300);
+      await page.click('#status', 300);
+      await until(() => page.eval(`!!document.getElementById('tutorAgent') && !document.getElementById('tutorWho').hidden`), 'the menus after a late reply', 8000);
       await until(() => page.eval(`!document.getElementById('whoJobs') && !document.getElementById('modelMark')`), 'nor of the maintenance');
       assert(starts().length === before + 1 && sess().model === 'claude-opus-9-2', 'nothing changed by itself');
       catalog({ id: 'claude-opus-9-11', name: 'Opus 9.11', section: 'main', ...levels(['low', 'high']) });
@@ -391,12 +423,22 @@ export default async function () {
       await turn('jobsModel', 'claude-opus-9-1'); await turn('jobsModel', 'claude-sonnet-9'); await turn('jobsEffort', 'low');
       await page.eval(`document.getElementById('setJobs').scrollIntoView({ block: 'center' })`); await sleep(200);
       await page.shot('settings-jobs-model');
+      await page.size(390, 700); await page.eval(`document.getElementById('jobsPick').scrollIntoView({ block: 'center' })`); await sleep(300);
+      await page.shot('settings-jobs-model-phone');
+      const box = await page.eval(`(() => { const a = document.querySelector('.set-models'), k = a.lastElementChild.getBoundingClientRect(), r = a.getBoundingClientRect(); return { slack: r.bottom - k.bottom, right: r.right, w: innerWidth }; })()`);
+      assert(Math.abs(box.slack) < 2 && box.right <= box.w, 'on a phone: as high as what is in it, and inside: ' + JSON.stringify(box));
+      await page.size(1400, 900); await sleep(200);
       await page.click('#jobsSave', 300);
       await until(() => cfg().jobModel, 'saved');
       assert(JSON.stringify(cfg()) === JSON.stringify({ ...cfg0, jobAgent: 'claude', jobModel: 'claude-sonnet-9', jobEffort: 'low' }), 'config.json: ' + JSON.stringify(cfg()));
       await page.waitFor(`/next run/.test(document.getElementById('jobsNote')?.textContent)`, { timeout: 5000 });
       const jobRefused = body => call('/api/tutors/jobs', body).then(() => 'accepted', e => e.message);
       for (const [body, re] of [[{ agent: { cmd: 'sh' } }, /unknown agent/], [{ agent: 'codex' }, /not ready/], [{ agent: 'claude', model: '--x' }, /unknown model/], [{ agent: 'claude', effort: 'full' }, /unknown effort/]]) assert(re.test(await jobRefused(body)), 'refused: ' + JSON.stringify(body));
+      // nobody looked yet, or the look failed: said, with a way to look again
+      await page.eval(`(() => { const f = window.fetch; window.fetch = async (u, o) => { if (!/\\/api\\/tutors$/.test(String(u))) return f(u, o); const j = await (await f(u, o)).json(); window.fetch = f; return new Response(JSON.stringify({ ...j, agents: [], checking: false, failed: true, jobs: { agent: 'claude', label: 'Claude Code', custom: false } }), { headers: { 'content-type': 'application/json' } }); }; import('/js/system.js').then(m => m.onTutors()); })()`);
+      await page.waitFor(`document.getElementById('jobsWait') && !document.getElementById('jobsAgent') && !document.getElementById('jobsCheck').disabled`, { timeout: 5000 });
+      await sleep(5100); await page.click('#jobsCheck', 300);
+      await page.waitFor(`document.getElementById('jobsModel')?.value === 'claude-sonnet-9'`, { timeout: 15000 });
       await call('/api/tutors/jobs', { agent: 'claude', model: null, effort: null, jobPermissionMode: 'full' });
       assert(JSON.stringify(cfg()) === JSON.stringify(cfg0) && sess().pick === key0, 'back to the default: the keys are gone');
 
