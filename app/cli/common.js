@@ -117,6 +117,15 @@ const keyLine = q => q.formKey ? `rubric: ${keyText(q)} (post --key: their answe
 // an answer form's --key (web/js/forms.js), JSON as given or in a file (@regions.json) -> the parsed value
 const answerForms = () => require('../components').answerForms();
 
+// The thread the learner keeps to on purpose ("Stay here" was on with their last message: its `stay`,
+// app/server.js), or null: off, one thread, or the last message came from a page or a phone without it
+function stayingIn(J) {
+  if (!S.tracksState(J).open) return null;
+  const e = J.findLast(x => x.role === 'user' && !x.meta && !x.imported);
+  return e?.stay ? S.trackOf(e) : null;
+}
+const STAY_HOW = t => `"Stay here" is on: they keep to this one thread on purpose, so don't remark on thread ${t === 'b' ? 'a' : 'b'}'s open question. They don't see that thread meanwhile: end your reply here with something for them to do next (docs/method.md "Two threads").`;
+
 // of these threads (null: the one there is), those with nothing for the learner -> [{ track, last }]
 function idleIn(J, tracks) {
   // as it will be once what is held is shown: a held reply asks nothing either, and now is the
@@ -174,7 +183,7 @@ module.exports = {
   AWAY_MS, dueReviews,
   BIN, argv, flags, die, noStrayFlags, readStdin, list, defaultTopic, topicOf, ago, standing, heldFor,
   heldReply, firstLine, RH_BEHIND, resumeHere, resumeHereLong, toTutorLine, filesLine, PHONE_HOW,
-  keyText, keyLine, answerForms, idleIn, belowList, roundSummary, quote, blockList, untoldOwn, markTold,
+  keyText, keyLine, answerForms, idleIn, stayingIn, STAY_HOW, belowList, roundSummary, quote, blockList, untoldOwn, markTold,
   OWN_HOW, readyLine, rel, legendLines,
   hostGiven: null,   // --host as typed, set by bin/learn before a command loads: `demo` listens there too
 };

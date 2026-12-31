@@ -6,7 +6,7 @@ const S = require('../store');
 const T = require('../session');
 const R = require('../reading');
 const { argv, flags, topicOf, ago, standing, heldFor, heldReply, firstLine, RH_BEHIND, resumeHere,
-  resumeHereLong, toTutorLine, filesLine, PHONE_HOW, keyLine, idleIn, roundSummary, quote, blockList,
+  resumeHereLong, toTutorLine, filesLine, PHONE_HOW, keyLine, idleIn, stayingIn, STAY_HOW, roundSummary, quote, blockList,
   untoldOwn, markTold, OWN_HOW, readyLine, legendLines, AWAY_MS, dueReviews } = require('./common');
 
 const commands = {};
@@ -53,7 +53,7 @@ commands.resume = () => {
   out.push(`→ ${advice}`);
   // (a phone message of yesterday says nothing about where they are now)
   if (lastUser?.via === 'phone' && Date.now() - Date.parse(lastUser.ts) < 6 * 3600e3) out.push(`→ ON THE PHONE: their last message (${lastUser.id}, ${ago(Date.now() - Date.parse(lastUser.ts))}) came from a phone. ${PHONE_HOW}`);
-  if (meta.skills?.length && lastUser && nothingWaits(J)) out.push(nothingLine(lastUser));
+  if (meta.skills?.length && lastUser && nothingWaits(J)) out.push(nothingLine(lastUser, stayingIn(J)));
   if (meta.goal) out.push(`Goal (learner's words): ${meta.goal}`);
   // the rest of what they wrote when they made the topic; a long answer is cut (every start reads this), the START message has it whole
   const theirs = t => { t = String(t).replace(/\s+/g, ' ').trim(); return t.length > 500 ? t.slice(0, 499) + `… (whole: ${S.shown(path.join(dir, 'topic.json'))})` : t; };
@@ -122,7 +122,7 @@ commands.resume = () => {
 
   const tracks = S.tracksState(J);
   if (tracks.open) sec('Two threads are open (experiment against latency: docs/method.md "Two threads")',
-    `a: ${tracks.titles.a || '(main)'}\nb: ${tracks.titles.b || '?'}\nEvery lesson post needs --track a|b (the thread of the message you answer; \`wait\` prints track=…). Close with \`bin/learn track close\`.`);
+    `a: ${tracks.titles.a || '(main)'}\nb: ${tracks.titles.b || '?'}\nEvery lesson post needs --track a|b (the thread of the message you answer; \`wait\` prints track=…). Close with \`bin/learn track close\`.${stayingIn(J) ? `\nSTAYING IN THREAD ${stayingIn(J).toUpperCase()}, as of their last message: ${STAY_HOW(stayingIn(J))}` : ''}`);
   else {
     // Two threads are the default (the learner asked, 2026-11-25); only their own "One thread" turns them off.
     const lastSwitch = J.filter(e => e.role === 'user' && /^two threads: (on|off)/.test(e.text || '')).pop();
@@ -338,9 +338,10 @@ commands.resume = () => {
 // learner wrote that nothing seemed to be waiting for them). A topic also rests, when they have gone:
 // so how long ago they wrote decides what is asked, and a goodbye is the tutor's to read.
 const HERE_MS = 3600e3;
-const nothingWaits = J => { const ts = S.tracksState(J).open ? ['a', 'b'] : [null]; return idleIn(J, ts).length === ts.length; };
-function nothingLine(lastUser) {
-  const gap = Date.now() - Date.parse(lastUser.ts), head = '→ NOTHING IS WAITING FOR THE LEARNER: no open question, nothing queued or held, no message of theirs to answer.';
+// ("Stay here" on: the thread they are in is the only one they see, whatever stands open in the other, #327)
+const nothingWaits = J => { const s = stayingIn(J), ts = s ? [s] : S.tracksState(J).open ? ['a', 'b'] : [null]; return idleIn(J, ts).length === ts.length; };
+function nothingLine(lastUser, stay) {
+  const gap = Date.now() - Date.parse(lastUser.ts), head = `→ NOTHING IS WAITING FOR THE LEARNER${stay ? ` in thread ${stay}, where they stay ("Stay here" is on)` : ''}: no open question, nothing queued or held, no message of theirs to answer.`;
   return gap < HERE_MS
     ? `${head} They wrote ${ago(gap)} (${lastUser.id}), so they are here, looking at a lesson that has stopped. Post the next step now, with a question ("Resume here" and the last messages below say what it is), also when your first prompt says to post nothing. Unless that last message says they are stopping (good night, back later): then leave it.`
     : `${head} They last wrote ${ago(gap)}, so the topic is resting: post nothing until they write. Then don't only answer: end your reply with the next question.`;

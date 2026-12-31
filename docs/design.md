@@ -123,7 +123,12 @@ a minimalist "modern web" page.
   this" on the message, a tab or `t`, and the text stays. Picking a thread always shows something of
   it: what waits there, else its last message (however old), marked, with a line saying that nothing
   is waiting; when only the tab changed, it read as a switch that didn't work (2026-12-23). One draft for both threads. Settings has
-  the tabs, for whoever prefers them. A reply that grades an answer carries what it grades (from
+  the tabs, for whoever prefers them. "Stay here" beside the tabs is a checkbox, one click, because it
+  is switched by mood in the middle of a lesson (#327: "Sometimes two threads at once is too much, and
+  sometimes I do like it and not waiting"); it was a button in a panel behind an info button, with
+  "One thread", which is rare and is in Settings now. What a control is for goes in its tooltip, not
+  behind an [i]. The tutor is told that it is on, so a thread left alone is not taken for a problem. A
+  phone has no checkbox: a send there never leaves its thread. A reply that grades an answer carries what it grades (from
   the grade, never typed by the tutor): a "re: …" handle in its header, open as a band with the
   question and the answer when they are not right above it (other messages between, or the
   question older than half an hour). Typed out above every grade it read heavy in an active

@@ -904,9 +904,10 @@ One JSON object per line, appended by `bin/learn` and the server, never edited (
 - `answer`, `ask`, `action`, `start`, `meta` (the learner; `text`, optional `replyTo`, `quote`, `track`,
   `toTutor`, `choice`, `idk`, `unsure`, `form`, `formRead`, `via`, `stay`). `form: {type, value}`: an
   answer given in another form (above, `web/js/forms.js`); `formRead`: what it comes to by the
-  question's `formKey`, for the tutor, never sent to a browser. `stay: true` (an answer, two threads): sent
-  with "Stay here" on at the desk: the learner waits in that thread for its reply, which the other
-  thread's question does not hold back
+  question's `formKey`, for the tutor, never sent to a browser. `stay: true` (an answer, a
+  question or a button, two threads; absent when off): sent with "Stay here" on at the desk, the learner
+  keeping to that `track`; `wait` and `resume` tell the tutor (#327), and the other thread's question does
+  not hold back the reply to an answer
   (`journal.js queueState`, #232). `choice` (an answer): the letters the learner picked in a choice question
   (above), kept by the server only when they name options of the question in `replyTo`; `idk:
   true`, an answer by the app's "I don't know" to a choice question (no `choice`); `unsure: true`,

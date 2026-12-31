@@ -53,7 +53,7 @@ export default {
   'Dark': 'Ciemny',
   'These are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the ': 'Te ustawienia są zapisane w tej przeglądarce, tak jak twoje szkice i rozmiary paneli. To, jak nauczyciele mają z tobą pracować, jest w zakładce ',
   ' tab; two threads are switched in the conversation, where they are used.': '; dwa wątki włącza się w rozmowie, tam gdzie się ich używa.',
-  ' tab; the second thread is opened and closed in the conversation, where it is used.': '; drugi wątek otwiera się i zamyka w rozmowie, tam gdzie się go używa.',
+  ' tab; the second thread is opened in the conversation, where it is used.': '; drugi wątek otwiera się w rozmowie, tam gdzie się go używa.',
   // ---- system.js: keyboard shortcuts (the list itself is web/js/keys.js, English, shown through ts: entries below)
   'Keyboard shortcuts': 'Skróty klawiszowe',
   'press ': 'naciśnij ',

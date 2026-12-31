@@ -27,6 +27,7 @@ import { completeOn, setCompleteOn } from './complete.js';
 import { healthOf, handoff, LIGHT, togglePopover, popoverOpen } from './tutor.js';
 import { SHORTCUTS } from './keys.js';
 import { prefsChanged } from './learn.js';
+import { oneThreadButton } from './learn-bar.js';
 
 export const routeAlways = true;
 const TABS = [['instructions', t('How to teach me'), 'hole'], ['app', t('Change the app'), 'feedback'], ['settings', t('Settings'), 'sliders'], ['keys', t('Shortcuts'), 'keys'], ['status', t('Status'), 'pulse'], ['news', t('What’s new'), 'news']];
@@ -97,12 +98,13 @@ function settingsTab(body) {
       setting(t('Two threads'),
         [t('When the tutor has two threads open: one conversation shows both in time order, each message marked A or B, and you pick in the box which question you answer. '),
           t('Tabs show one thread at a time; sending in one takes you to the other.')],
-        choice('setThreadsView', [['one', t('One conversation')], ['tabs', t('Tabs|view')]], store.get('threadsView', 'one') === 'tabs' ? 'tabs' : 'one', v => { store.set('threadsView', v); prefsChanged(); redraw(); }))),
+        h('span', { class: 'set-pair' },
+        choice('setThreadsView', [['one', t('One conversation')], ['tabs', t('Tabs|view')]], store.get('threadsView', 'one') === 'tabs' ? 'tabs' : 'one', v => { store.set('threadsView', v); prefsChanged(); redraw(); }), oneThreadButton()))),
     panel(t('Look'), null,
       setting(t('Theme'), [t('“Auto” follows your system’s light or dark setting. The toolbar’s sun/moon button switches the same thing.')],
         choice('setTheme', THEMES.map(v => [v, t(v[0].toUpperCase() + v.slice(1))]), getTheme(), v => { setTheme(v); redraw(); }))),
     h('p', { class: 'sys-foot' }, t('These are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the '),
-      h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, t('How to teach me')), t(' tab; the second thread is opened and closed in the conversation, where it is used.'))));
+      h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, t('How to teach me')), t(' tab; the second thread is opened in the conversation, where it is used.'))));
 }
 
 // ---------------------------------------------------------------- keyboard shortcuts

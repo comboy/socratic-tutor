@@ -675,7 +675,7 @@ const NO_TOPIC = ['keys'];   // what works on the first screen too
 document.addEventListener('keydown', e => {
   // a phone (or a window as narrow): Esc closes the panel that covers the screen
   if (e.key === 'Escape' && phoneLayout() && overlayOpen() && !document.querySelector('.popover, .search-overlay, .lightbox')) { e.preventDefault(); closeOverlays(); return; }
-  const typing = !!e.target.closest?.('input, textarea, select, [contenteditable]');
+  const typing = !!e.target.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable]');
   const s = shortcutFor(e, typing);
   if (!s || !ACTIONS[s.id]) return;
   if (!app.topic && !NO_TOPIC.includes(s.id)) return;

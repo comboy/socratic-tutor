@@ -926,16 +926,28 @@ export default async function () {
     await page.waitFor(`/Fake thread-b question/.test(document.querySelector('.box-q')?.innerText || '') && !/answer in A/.test(document.querySelector('#thread').innerText)`, { timeout: 3000 });
     assert(/the tutor writes that reply/.test(await page.eval(`document.querySelector('.track-note')?.textContent || ''`)), 'no note about the switch');
     await page.shot('two-threads');
-    // the tabs cost no row: they sit in the input's header, the conversation starts at the top; an info button says why there are two
-    const lay = await page.eval(`(() => { const bar = document.querySelector('#tracksBar'), i = document.querySelector('#trackInfo');
+    // the tabs cost no row: they sit in the input's header, the conversation starts at the top; the checkbox beside them says what it does and why there are two
+    const lay = await page.eval(`(() => { const bar = document.querySelector('#tracksBar'), i = document.querySelector('#trackStay')?.closest('label');
       return { inHeader: !!bar.closest('.box-h'), top: Math.round(document.querySelector('#threadScroll').getBoundingClientRect().top - document.querySelector('.learn').getBoundingClientRect().top), tip: i?.title || '', exp: /experiment/i.test(document.querySelector('.learn').innerText) }; })()`);
-    assert(lay.inHeader && lay.top === 0 && /^Why two threads/.test(lay.tip) && !lay.exp, 'tabs in the header, info button, no EXPERIMENT badge: ' + JSON.stringify(lay));
+    assert(lay.inHeader && lay.top === 0 && /^Stay in the thread you are in[^]*Why two threads/.test(lay.tip) && !lay.exp && !await page.eval(`!!document.querySelector('#trackInfo')`), 'tabs in the header, a checkbox and no info button, no EXPERIMENT badge: ' + JSON.stringify(lay));
     // a laptop screen: everything still fits in the header's one line, and the question's own link scrolls the conversation to it
     await page.size(1280, 800); await sleep(300);
     const lap = await page.eval(`(() => { const hd = document.querySelector('.box-h'), r = hd.getBoundingClientRect(); const tabs = [...document.querySelectorAll('.track-tab')].map(t => t.getBoundingClientRect());
       return { h: Math.round(r.height), fits: hd.scrollWidth <= hd.clientWidth + 1, tabsIn: tabs.every(t => t.width > 20 && t.right <= r.right), thread: Math.round(document.querySelector('#threadScroll').clientHeight), jump: !!document.querySelector('.box-q #qJump'), goq: !!document.querySelector('.box-h .goq') }; })()`);
     assert(lap.h <= 36 && lap.fits && lap.tabsIn && lap.jump && !lap.goq, 'laptop height: ' + JSON.stringify(lap));
     await page.shot('two-threads-laptop');
+    // narrower, down to a window as narrow as a phone: the checkbox keeps its words, inside the header
+    // (below 1000px the open side panel lies over it)
+    await page.eval(`import('/js/panels.js').then(m => m.setDock(false))`);
+    for (const w of [900, 700, 390]) {
+      await page.size(w, 800); await sleep(400);
+      const n = await page.eval(`(() => { const hd = document.querySelector('.box-h'), r = hd.getBoundingClientRect(), l = document.querySelector('.track-stay'), s = l.getBoundingClientRect(), hit = document.elementFromPoint(s.left + s.width / 2, s.top + s.height / 2);
+        return { in: s.left >= r.left && s.right <= r.right + 1 && s.bottom <= r.bottom + 1, word: l.innerText.trim(), hit: l.contains(hit), h: Math.round(r.height), over: hd.scrollWidth - hd.clientWidth }; })()`);
+      assert(n.in && n.word === 'Stay here' && n.hit && n.over <= 1 && n.h <= (w > 600 ? 36 : 84), `the header at ${w}px: ` + JSON.stringify(n));
+      await page.shot('two-threads-' + w);
+    }
+    await page.size(1280, 800); await sleep(400);
+    await page.eval(`import('/js/panels.js').then(m => m.setDock(true))`); await sleep(200);
     await page.eval(`document.querySelector('#threadScroll').scrollTop = 0`);
     await page.click('#qJump', 900);
     assert(await page.eval(`(() => { const q = [...document.querySelectorAll('.msg.pending-q .callout-question')].pop() || document.querySelector('.msg.pending-q'); const b = q.getBoundingClientRect(), s = document.querySelector('#threadScroll').getBoundingClientRect(); return b.top >= s.top - 2 && b.bottom <= s.bottom + 2 && document.querySelector('.msg.pending-q').classList.contains('flash'); })()`), 'the link on the question shows its message');
@@ -964,19 +976,26 @@ export default async function () {
     await page.waitFor(`document.querySelector('.track-tab.st-held:not(.on) .track-letter')?.textContent === 'B'`, { timeout: 8000 });
     assert(/^A reply in thread B is ready/.test(await page.eval(`document.querySelector('.held-note')?.innerText || ''`)), 'the line is about B\'s reply now, A\'s is shown');
     // "Stay here": sending doesn't take the learner to the other thread, though it has something ready
-    await page.click('#trackInfo');
-    await page.click('#trackStay');
-    assert(await page.eval(`document.querySelector('#trackStay').classList.contains('on') && document.querySelector('#trackInfo').classList.contains('staying')`), 'pin not on');
-    await page.key('Escape');
-    await page.click('#answerBox'); await page.type('closing A FAKE-NOREPLY');
+    // (one click, and the text box keeps the caret; the checkbox is the same element across the bar's redraws)
+    await page.click('#answerBox'); await page.type('closing A');
+    await page.click('.track-stay span');
+    assert(await page.eval(`document.querySelector('#trackStay').checked && document.activeElement?.id === 'answerBox'`), 'not on, or the caret left the box');
+    assert(await page.eval(`(() => { const c = document.querySelector('#trackStay'); return c.type === 'checkbox' && c.labels[0].innerText.trim() === 'Stay here' && c.tabIndex === 0; })()`), 'a labelled checkbox');
+    assert(await page.eval(`(() => { const s = document.querySelector('.track-stay').getBoundingClientRect().left; return [...document.querySelectorAll('.track-tab, .track-st-t')].every(x => x.getBoundingClientRect().right <= s); })()`), 'a tab\'s words run under the checkbox');
+    await page.shot('two-threads-stay');
+    await page.type(' FAKE-NOREPLY');
     await page.key('Enter', { meta: true });
     await sleep(700);
-    assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'pinned, but taken to the other thread');
-    await page.click('#trackInfo');
-    await page.click('#trackStay');
-    assert(!await page.eval(`document.querySelector('#trackStay').classList.contains('on')`), 'pin not off');
-    await page.key('Escape');
-    assert(!await page.eval(`!!document.querySelector('#tracksPop')`), 'Escape closes the panel');
+    assert(await page.eval(`document.querySelector('.track-tab.on .track-letter')?.textContent`) === 'A', 'staying, but taken to the other thread');
+    const stayed = await until(() => journal().find(e => e.role === 'user' && /^closing A/.test(e.text)), 'the message sent staying');
+    assert(stayed.stay === true && stayed.text === 'closing A FAKE-NOREPLY', 'the entry says so, its text as written: ' + JSON.stringify(stayed));
+    const toldStay = await until(() => fakeLog().filter(l => l.event === 'waited' && l.out.includes(`id=${stayed.id} `)).at(-1)?.out, 'wait printed it', 15000);
+    assert(/── STAYING IN THREAD A ── "Stay here" is on: [^\n]*don't remark on thread b's open question[^\n]*something for them to do next/.test(toldStay), 'wait tells the tutor: ' + toldStay);
+    // by keyboard: focused, a redraw later still focused, Space turns it off; the app's keys work from it
+    await page.eval(`document.querySelector('#trackStay').focus(); window.__c = document.querySelector('#trackStay'); import('/js/learn-bar.js').then(m => m.drawTrackBar())`); await sleep(200);
+    assert(await page.eval(`document.activeElement === window.__c && window.__c.isConnected`), 'a redraw of the bar took the focus');
+    await page.key(' ');
+    assert(!await page.eval(`document.querySelector('#trackStay').checked`), 'Space did not turn it off');
     await page.click('.track-tab:not(.on)');
     await page.waitFor(`document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 3000 });
     await page.waitFor(`(() => { const a = document.querySelector('.track-tab:not(.on)'); return a.classList.contains('st-idle') && /nothing waiting/.test(a.textContent); })()`, { timeout: 15000 });
@@ -996,8 +1015,11 @@ export default async function () {
     await page.waitFor(`[...document.querySelectorAll('.track-tab')].some(t => /Renamed second/.test(t.title))`, { timeout: 5000 });
     assert(/b: Renamed second/.test(learn('track', 'demo')) && journal().filter(e => e.kind === 'tracks').pop().rename, 'renamed in the journal');
     // back to one thread: the bar goes, B's messages stay, marked
-    await page.click('#trackInfo');
-    await page.click('#oneThreadBtn');
+    // (asked from Settings: the bar holds what is used lesson by lesson)
+    await page.nav(`${BASE}/#/demo/system/settings`, 900);
+    await page.shot('settings-one-thread');
+    await page.click('#oneThreadBtn'); await page.click('#askGo');
+    await page.waitFor(`document.body.dataset.view === 'learn'`, { timeout: 5000 });
     await page.waitFor(`document.querySelector('#tracksBar').hidden && !document.querySelector('#tracksPop') && document.querySelector('.track-chip') && /Fake thread-b question/.test(document.querySelector('#thread').innerText)`, { timeout: 8000 });
     assert(!journal().filter(e => e.kind === 'tracks').pop().open, 'closed');
     } finally { if (journal().filter(e => e.kind === 'tracks').pop()?.open) learn('track', 'demo', 'close'); }
@@ -1063,6 +1085,56 @@ export default async function () {
       const out2 = waitFor(ask), line2 = out2.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
       assert(line2.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /9 answers \(9 in thread a\) and 7 questions of theirs in thread b, under it went past it/.test(line2), 'their questions in b count, not the one in a: ' + out2);
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
+  await test('"Stay here" (#327): the server keeps it on answers, asks and buttons of a thread, only when on; wait says what it means at the first of a run, a word after, and when it goes off; the other thread\'s question isn\'t held up as unanswered; resume and post look at the thread they stay in', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-stay-'));
+    fs.cpSync(path.join(HOME, 'topics', 'cells'), path.join(home, 'topics', 'cells'), { recursive: true });
+    fs.rmSync(path.join(home, 'topics', 'cells', 'journal'), { recursive: true, force: true });
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: SPARE[345] };
+    delete cenv.LEARN_SESSION;
+    const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
+    const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
+    const t0 = Date.now() - 3 * 3600e3, at = min => new Date(t0 + min * 60e3).toISOString();
+    const run = (args, input = '') => { const r = spawnSync(process.execPath, [BIN, ...args], { env: cenv, input, encoding: 'utf8', timeout: 30000 }); assert(r.status === 0, args.join(' ') + ': ' + r.stderr); return r.stdout; };
+    let min = 5;
+    const says = more => {
+      const [e] = append([{ role: 'user', kind: 'answer', track: 'a', text: 'words of mine', ts: at(min += 8), ...more }]);
+      execFileSync(process.execPath, ['-e', `${store} S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(e)], { env: cenv });
+      const out = run(['wait']); assert(out.includes(`id=${e.id}`), out);
+      append([{ role: 'tutor', kind: 'message', track: e.track, question: true, text: 'next', replyTo: e.id, ts: at(min) }]);
+      return out;
+    };
+    const full = t => new RegExp(`── STAYING IN THREAD ${t} ── "Stay here" is on: .*don't remark on thread ${t === 'A' ? 'b' : 'a'}'s open question.*something for them to do next`);
+    try {
+      append([{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Second' }, ts: at(0) },
+        { role: 'tutor', kind: 'message', track: 'a', question: true, text: 'Thread a asks', ts: at(1) },
+        { role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nThe question of thread b\n:::', ts: at(2) }]);
+      assert(!/STAYING/.test(says()), 'no field (off, or an older page): nothing said');
+      let o = says({ stay: true });
+      assert(full('A').test(o) && o.indexOf('STAYING') < o.indexOf('words of mine'), 'on: ' + o);
+      o = says({ stay: true, kind: 'ask' });
+      assert(/── STAYING IN THREAD A ── \(as with their last message\)\n/.test(o) && !full('A').test(o), 'still on, in a word: ' + o);
+      assert(full('B').test(says({ stay: true, track: 'b' })), 'staying in the other one: the why again');
+      assert(/── NO LONGER STAYING IN ONE THREAD ──/.test(says()), 'off is said');
+      assert(!/STAYING/.test(says()), 'once');
+      says({ stay: true });
+      assert(!/STAYING/.test(says({ kind: 'ask', track: 'b', quote: 'x' })), 'a question asked in the other thread is no sign of it');
+      assert(!/STAYING/.test(says({ via: 'phone' })), 'the phone');
+      for (let i = 0; i < 12; i++) assert(!/THREAD B: ITS QUESTION/.test(o = says({ stay: true })), 'b left standing on purpose: ' + o);
+      assert(/STAYING IN THREAD A, as of their last message: "Stay here" is on/.test(run(['resume', 'cells'])), 'resume');
+      // their thread left with nothing: post and resume say so, though b has its question open
+      append([{ role: 'user', kind: 'answer', track: 'a', stay: true, text: 'the last one', ts: at(min += 1) }]);
+      o = run(['post', '--topic', 'cells', '--track', 'a'], 'Right.');
+      assert(/^thread a: nothing for the learner to answer .*"Stay here" is on, so it is the only thread they see/m.test(o) && !/^thread b:/m.test(o) && !/track close/.test(o), 'post: ' + o);
+      assert(/NOTHING IS WAITING FOR THE LEARNER in thread a, where they stay/.test(run(['resume', 'cells'])), 'resume, nothing in a');
+      append([{ role: 'user', kind: 'answer', track: 'a', text: 'not staying', ts: new Date().toISOString() }]);
+      assert(!/STAYING IN|where they stay/.test(run(['resume', 'cells'])), 'resume, off');
+      assert(/cells: ok/.test(run(['check', 'cells'])), 'check');
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+    // the server: the field only when on and in a thread, the text untouched; none from an older page
+    const send = b => api('/api/send', { topic: 'demo', text: 'plain words FAKE-NOREPLY', ...b });
+    for (const kind of ['answer', 'ask', 'action']) assert((await send({ kind, track: 'a', stay: true })).stay === true, kind + ' keeps it');
+    for (const b of [{ track: 'a' }, { track: 'a', stay: false }, { stay: true }, { track: 'a', stay: 'yes' }]) { const e = await send({ kind: 'ask', ...b }); assert(!('stay' in e) && e.text === 'plain words FAKE-NOREPLY', JSON.stringify(e)); }
   });
   await test('wait: the first message after hours away names the due reviews, in a session that was running all along (docs/method.md, one cold review)', async () => {
     const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-back-')), H = 3600e3;

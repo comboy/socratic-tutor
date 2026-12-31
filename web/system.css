@@ -40,6 +40,7 @@
 .set-title { font-weight: 650; color: var(--fg-strong); font-size: 14px; }
 .set-desc { margin-top: 4px; font-size: 13px; line-height: 1.6; color: var(--muted); }
 .set-seg { flex: none; }
+.set-pair { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; }
 .set-seg button { height: 28px; padding: 0 14px; }
 .set-seg button.on { background: var(--accent-soft); color: var(--fg-strong); box-shadow: inset 0 0 0 1px var(--accent-line); }
 
@@ -201,5 +202,6 @@
   .sys-table:not(.wide) .num { white-space: normal; }
   .sys-table:not(.wide) td:first-child { min-width: 150px; }
   .set-row { flex-direction: column; gap: 10px; }
+  .set-pair { align-items: flex-start; }
 }
 @media (max-width: 1250px) { .view.system .tab { padding: 0 7px; font-size: 12.5px; } }

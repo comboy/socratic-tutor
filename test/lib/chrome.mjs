@@ -264,7 +264,7 @@ export async function launch({ headed = false, width = 1400, height = 900, outDi
     // ctrl + alt together is what Windows sends for AltGr
     async key(key, { meta = false, ctrl = false, alt = false } = {}) {
       const code = key === 'Enter' ? 'Enter' : key;
-      const base = { key, code, modifiers: (meta ? 4 : 0) | (ctrl ? 2 : 0) | (alt ? 1 : 0), windowsVirtualKeyCode: key === 'Enter' ? 13 : 0 };
+      const base = { key, code, modifiers: (meta ? 4 : 0) | (ctrl ? 2 : 0) | (alt ? 1 : 0), windowsVirtualKeyCode: key === 'Enter' ? 13 : key === ' ' ? 32 : 0 };
       await send('Input.dispatchKeyEvent', { type: 'keyDown', ...base });
       await send('Input.dispatchKeyEvent', { type: 'keyUp', ...base });
     },
