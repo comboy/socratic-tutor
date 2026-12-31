@@ -66,6 +66,13 @@ function effortFor(role, A = null) {
   const e = side || (A.name === main ? c.effort : null);
   return Md.validEffort(e) ? e : null;
 }
+// The level as it can be passed to that model (null: the agent's own default): one that came from config.json or
+// an earlier choice may be one the model lacks, and Codex's API refuses that at every turn. Kept when the levels aren't known.
+function fitEffort(A, model, e) {
+  if (!A?.effortArgs || !e) return null;
+  let has = null; try { const id = model || A.modelOf({}); has = id ? A.levels(id) : null; } catch {}
+  return has && !has.includes(e) ? null : e;
+}
 // does a reported model id ("claude-opus-5-5") answer to the one asked for ("opus", "claude-opus-5-5", "opus[1m]")?
 function modelMatches(asked, got) {
   if (!asked || !got) return true;
@@ -111,6 +118,7 @@ const claude = {
   // of, effort: one level of the model `of` (agy, which has them as models of their own) }], and
   // Claude's with more (app/models.js, which says where that list comes from).
   models: () => Md.claudeModels(claudeHome(), () => (String(require('child_process').spawnSync(claude.cmd(), ['--version'], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout || '').match(/^\d+(\.\d+)+/) || [])[0] || null),
+  levels: id => Md.entry(Md.claudeModels(claudeHome()), id)?.efforts || null,
   efforts: Md.EFFORTS,   // (of a model it can't tell the levels of)
   // the model a session runs: the one its transcript reports, else the one it was started with
   modelOf: sess => contextTokens(sess?.id)?.model || sess?.model || null,
@@ -175,6 +183,7 @@ function codexEnv(env = {}) {
 // `wait` ended (a message), after up to 570 s, past the old 300 s ceiling; no poll came back empty,
 // so the idle stretches cost no turns. An hour-long idle stretch hasn't been seen yet.
 const CODEX_POLL_MS = 3600000;
+const codexList = () => JSON.parse(readText(path.join(codexHome(), 'models_cache.json')) || '{}').models || [];
 const codex = {
   name: 'codex',
   cmd: () => process.env.LEARN_CODEX || 'codex',
@@ -189,9 +198,11 @@ const codex = {
   bindThread: bindCodexThread,
   contextTokens: codexContext,
   // the list it keeps for its own model menu, in its order
-  models: () => (JSON.parse(readText(path.join(codexHome(), 'models_cache.json')) || '{}').models || [])
+  models: () => codexList()
     .filter(m => m.visibility === 'list').sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map(m => ({ id: m.slug, label: m.display_name || m.slug,
-      efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []).map(l => l?.effort).filter(Md.validEffort) })),
+      efforts: codex.levels(m.slug) || [] })),
+  // (of any it lists, the hidden ones too)
+  levels: id => { const l = codexList().find(m => m.slug === id)?.supported_reasoning_levels; return Array.isArray(l) ? l.map(x => x?.effort).filter(Md.validEffort) : null; },
   // asked for, else the default in its config.toml (a top-level `model = "…"`)
   modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
   // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
@@ -646,4 +657,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, effortFor, modelMatches, usernsProblem, PRESETS };
+module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, effortFor, fitEffort, modelMatches, usernsProblem, PRESETS };

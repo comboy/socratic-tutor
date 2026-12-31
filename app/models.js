@@ -35,8 +35,10 @@ const sameModel = (a, b) => { const x = parse(a), y = parse(b); return a === b |
 // is a newer than b, in the same family?
 const newer = (a, b) => { const x = parse(a), y = parse(b); return !!(x && y && x.family === y.family && order(x.version, y.version) > 0); };
 const newest = (ids, family) => ids.filter(id => parse(id)?.family === family).sort((a, b) => order(parse(b).version, parse(a).version))[0] || null;
-// the entry of a list a name stands for: its id, else its label (agy's settings hold that), else without "[1m]"
-const entry = (models, id) => (id ? models.find(m => m.id === id) || models.find(m => m.label === id) || models.find(m => m.id === id.replace(/\[.*\]$/, '')) : null) || null;
+const tag = id => (String(id || '').match(/\[1m\]$/i) || [''])[0];   // Claude's long context, asked for by hand
+// the entry of a list a name stands for: its id, else its label (agy's settings hold that), else without "[1m]" or a date
+const entry = (models, id) => (id ? models.find(m => m.id === id) || models.find(m => m.label === id) || models.find(m => m.id === id.replace(/\[.*\]$/, ''))
+  || models.find(m => !m.alias && sameModel(m.id, id)) : null) || null;
 
 // ---------- Claude's ----------
 const EFFORTS = ['low', 'medium', 'high', 'xhigh', 'max'];   // (`claude --help`, --effort; one a model lacks is ignored with a warning)
@@ -70,7 +72,7 @@ function claudeModels(home, cliVersion = () => null) {
     const cli = all.some(m => m.min_claude_code_version) ? cliVersion() : null, nums = v => String(v).split('.').map(Number);
     list = all.filter(m => !cli || !m.min_claude_code_version || order(nums(cli), nums(m.min_claude_code_version)) >= 0).map(m => {
       const e = m.runtime?.effort_levels || m.thinking?.effort_options?.map(o => o.id);
-      return { id: m.id, label: typeof m.name === 'string' && m.name ? m.name : claudeLabel(m.id), efforts: Array.isArray(e) ? e.filter(validEffort) : [], ...(m.section === 'main' ? {} : { old: true }) };
+      return { id: m.id, label: typeof m.name === 'string' && m.name ? m.name : claudeLabel(m.id), efforts: Array.isArray(e) ? e.filter(validEffort) : [], ...(!m.section || m.section === 'main' ? {} : { old: true }) };
     });
   } catch {}
   if (!list?.length) list = KNOWN.map(id => ({ id, label: claudeLabel(id), efforts: EFFORTS, guess: true }));
@@ -108,7 +110,9 @@ function news(agent, model, models, ran = [], seen = kept().seen) {
   const from = m?.alias ? known || ran.findLast(r => newer(to, r)) : m?.id || model;
   if (!from || !newer(to, from) || (known && !newer(to, known))) return null;
   const label = id => entry(models, id)?.label || (agent === 'claude' ? claudeLabel(id) : id);
-  return { kind: m?.alias ? 'moved' : 'newer', agent, model, label: label(model), from, fromLabel: label(from), to, toLabel: label(to), back: !!entry(models, from) };
+  return { kind: m?.alias ? 'moved' : 'newer', agent, model, label: label(model), from, fromLabel: label(from), to, toLabel: label(to), back: !!entry(models, from),
+    // what the buttons ask for: with the "[1m]" somebody had put on it
+    use: to + (tag(to) ? '' : tag(model)), stay: from + (tag(from) ? '' : tag(model)) };
 }
 
-module.exports = { parse, newer, sameModel, entry, claudeModels, claudeLabel, validEffort, EFFORTS, kept, picked, dismiss, news, FILE };
+module.exports = { parse, newer, sameModel, entry, tag, claudeModels, claudeLabel, validEffort, EFFORTS, kept, picked, dismiss, news, FILE };

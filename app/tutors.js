@@ -97,7 +97,7 @@ function lastUsed(slug) {
 // one word for who teaches, to compare; the level is in it only when there is one, so it reads as it did before there were levels
 const keyOf = (name, model, effort) => `${name}|${model || ''}${effort ? '|' + effort : ''}`;
 function made(A, model, why, at = null, effort = null) {
-  if (!A.effortArgs) effort = null;
+  effort = Ag.fitEffort(A, model, effort);
   return { agent: A, name: A.name, model: model || null, effort: effort || null, why, at, key: keyOf(A.name, model, effort) };
 }
 // Is this pick what the session runs? One started by a launcher from before the levels (session.json without
@@ -200,11 +200,16 @@ function usedModels(name, listed, before) {
   const seen = new Set(), real = listed.filter(m => !m.alias);
   const has = id => listed.some(m => m.id === id) || real.some(m => (Md.parse(id) ? Md.sameModel(m.id, id) : Ag.modelMatches(m.id, id)));
   const current = id => name !== 'claude' || (!!Md.parse(id) && (real.some(m => m.guess) || (real.some(m => Md.newer(id, m.id)) && !real.some(m => Md.newer(m.id, id)))));
-  const add = (agent, model, chosen = false) => { if (agent === name && validModel(model) && !has(model) && (chosen || current(model))) seen.add(model); };
+  const add = (agent, model) => { if (agent === name && validModel(model) && !has(model) && current(model)) seen.add(model); };
+  // what is in force somewhere, exactly as it was written ("claude-opus-5-6[1m]", one no longer listed): it must stay there to pick
+  const own = new Set(), keep = (agent, model) => { if (agent === name && validModel(model) && !listed.some(m => m.id === model)) own.add(model); };
   for (const r of before) add(r.agent, r.model);
-  for (const t of S.listTopics()) { const l = lastUsed(t), c = readChoice(t); if (l) add(l.agent, l.model); if (c) add(c.agent, c.model, true); }
-  try { add(Ag.agent('job').name, S.config().jobModel, true); } catch {}
-  return [...seen].slice(-6).map(id => (name === 'claude' ? { id, label: Md.claudeLabel(id), efforts: Md.EFFORTS } : { id, label: id }));
+  for (const t of S.listTopics()) { const l = lastUsed(t), c = readChoice(t); if (l) (l.asked ? keep : add)(l.agent, l.model); if (c) keep(c.agent, c.model); }
+  for (const role of ['tutor', 'job']) try { const A = Ag.agent(role); keep(A.name, Ag.modelFor(role, A)); } catch {}
+  if (mainAgent() === name) keep(name, S.config().model);
+  const plain = id => (name === 'claude' ? { id, label: Md.claudeLabel(id), efforts: Md.EFFORTS } : { id, label: id });
+  return [...[...seen].filter(id => !own.has(id)).slice(-6).map(plain),
+    ...[...own].map(id => { const m = Md.entry(listed, id); return m ? { ...m, id, label: Md.tag(id) ? `${m.label} ${Md.tag(id)}` : id } : plain(id); })];
 }
 // What the app offers: the agents as last looked at, each with its models and what it runs unasked, for the tutor and for the jobs.
 function offered() {
@@ -217,19 +222,19 @@ function offered() {
     const own = () => { try { return A.modelOf({}) || null; } catch { return null; } };
     const unasked = (model, effort) => { const id = model || own(), m = Md.entry(models, id); return { model: m?.id || id, effort, efforts: m ? m.efforts || [] : A.effortArgs ? A.efforts || [] : [] }; };
     const main = mainAgent() === a.name, c = S.config();
-    return { ...a, job: a.job || { ready: false, why: 'not looked at yet' }, models, default: unasked(defaultModel(A), defaultEffort(A)),
+    return { ...a, job: a.job || { ready: false, why: 'not looked at yet', unseen: true }, models, default: unasked(defaultModel(A), defaultEffort(A)),
       jobDefault: unasked(main && validModel(c.model) ? c.model : null, main && A.effortArgs && Md.validEffort(c.effort) ? c.effort : null) };
   }).filter(Boolean);
 }
 // What a browser asked for, checked against what is offered to that side ('tutor' | 'job'); throws, or
 // -> { agent, model, effort, actual: the model that comes to }
 async function checked(side, { agent, model = null, effort = null }) {
-  if (!cached()?.agents || (side === 'job' && cached().v !== FORMAT)) await probe();
+  if (!cached()?.agents || cached().v !== FORMAT) await probe();   // (a look by older code knows no versions)
   const a = offered().find(x => x.name === agent);
   if (!a) throw new Error('unknown agent');
   const st = side === 'job' ? a.job : a;
   if (!st.ready) throw Object.assign(new Error(`${a.label} is not ready on this computer: ${st.why}`), { status: 409 });
-  if (model != null && !(validModel(model) && a.models.some(m => m.id === model))) throw new Error('unknown model');
+  if (model != null && !(validModel(model) && (a.models.some(m => m.id === model) || (agent === 'claude' && Md.tag(model) && a.models.some(m => m.id === model.slice(0, -4)))))) throw new Error('unknown model');
   const def = side === 'job' ? a.jobDefault : a.default;
   if (effort != null && !(model ? Md.entry(a.models, model).efforts || [] : def.efforts).includes(effort)) throw new Error('unknown effort level');
   return { agent, model: model || null, effort: effort || null, actual: model || def.model, models: a.models };
@@ -242,14 +247,16 @@ function jobs(agents) {
   const c = S.config(), a = agents.find(x => x.name === A.name);
   if (A.custom || !a) return { agent: A.name, label: label(A.name), custom: !!A.custom };
   // (a model or level that is only what "model" and "effort" give both sides is the default, not a choice)
-  const model = validModel(c.jobModel) ? c.jobModel : null, effort = A.effortArgs && Md.validEffort(c.jobEffort) ? c.jobEffort : null;
-  return { agent: A.name, label: label(A.name), model, effort, runs: { model: model || a.jobDefault.model, effort: effort || a.jobDefault.effort }, custom: false };
+  const model = validModel(c.jobModel) ? c.jobModel : null, effort = Md.validEffort(c.jobEffort) ? Ag.fitEffort(A, model || a.jobDefault.model, c.jobEffort) : null;
+  return { agent: A.name, label: label(A.name), model, effort, runs: { model: model || a.jobDefault.model, effort: effort || Ag.fitEffort(A, model || a.jobDefault.model, a.jobDefault.effort) }, custom: false };
 }
 // Only these three keys are written: the rest of config.json, the permission modes above all, is for whoever is at the computer.
 function writeJobs({ agent, model, effort }) {
   let now; try { now = Ag.agent('job'); } catch {}
   if (now?.custom) throw Object.assign(new Error('config.json has a command of its own for the background jobs: change it there'), { status: 409 });
-  const same = agent === mainAgent() && !model && !effort;
+  // (not by name: an "agent" of one's own can be called "claude" too)
+  let main = null; try { main = Ag.agent('job', S.config().agent || 'claude'); } catch {}
+  const same = main === preset(agent) && !model && !effort;
   S.setConfig({ jobAgent: same ? undefined : agent, jobModel: model || undefined, jobEffort: effort || undefined });
 }
 

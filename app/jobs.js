@@ -38,7 +38,7 @@ const os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const S = require('./store');
 const T = require('./session');
-const { agent, agentEnv, modelFor, effortFor, modelMatches } = require('./agent');
+const { agent, agentEnv, modelFor, effortFor, fitEffort, modelMatches } = require('./agent');
 const Auto = require('./autorun');
 const Activity = require('./activity');
 
@@ -456,7 +456,7 @@ async function runAll(names, by = null) {
     const reportFile = path.join(S.REPORTS, id + '.md'), logFile = path.join(LOGS, id + '.log');
     // (a session id of our choosing, so its transcript tells which model ran and what it used)
     let A0 = null; try { A0 = agent('job'); } catch {}   // (a bad "agent" in config.json: the start below fails and says so in the report)
-    const sid = A0?.sessions ? require('crypto').randomUUID() : null, asked = A0 ? modelFor('job', A0) : null, effort = A0 ? effortFor('job', A0) : null;
+    const sid = A0?.sessions ? require('crypto').randomUUID() : null, asked = A0 ? modelFor('job', A0) : null, effort = A0 ? fitEffort(A0, asked, effortFor('job', A0)) : null;
     s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), report: path.basename(reportFile), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(effort ? { effort } : {}) };
     writeState(s);
     S.ensureDir(LOGS); S.ensureDir(S.REPORTS);
