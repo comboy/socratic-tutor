@@ -35,6 +35,7 @@ export function render(center, app, args) {
   const was = center.querySelector(`:scope > .view > .view-body > .map-canvas[data-topic="${CSS.escape(app.topic.slug)}"]`)?.parentElement;
   const again = was ? { zoom: atFit ? null : zoomNow, left: was.scrollLeft, top: was.scrollTop } : null;
   appRef = app;
+  const before = selected;
   selected = args[0] || null;
   const map = app.topic.map;
   const body = h('div', { class: 'view-body' });
@@ -57,6 +58,11 @@ export function render(center, app, args) {
   body.append(canvas);
   draw(canvas, map, app, again);
   if (again) { body.scrollLeft = again.left; body.scrollTop = again.top; }
+  // led to a node (a search result, a link): it is on the screen, also where the map is wider than the window
+  if (selected && (!again || selected !== before)) {
+    const n = canvas.querySelector(`.map-node[data-node="${CSS.escape(selected)}"]`), r = n?.getBoundingClientRect(), v = body.getBoundingClientRect();
+    if (r && (r.left < v.left || r.right > v.right || r.top < v.top || r.bottom > v.bottom)) { body.scrollLeft += r.left + r.width / 2 - v.left - v.width / 2; body.scrollTop += r.top + r.height / 2 - v.top - v.height / 2; }
+  }
   // (a phone: the node is shown on the map, which its card would cover; a tap on it opens the card)
   if (selected && !phoneLayout()) openDock('node', selected);
 }

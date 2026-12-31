@@ -24,6 +24,19 @@ export function leave() {
   const p = place();
   if (p) places.set(app.topic.slug, { ...p, last: ordered().filter(visible).at(-1)?.id || null });
 }
+// The same place on the history entry they leave by the app's own hand (app.js go), for the browser's
+// Back to it. An address that names a message (a search hit opened an hour ago, read on since) sent
+// Back to that message, and Back from a hit picked in the conversation went nowhere (#325). Taken
+// once: from then on the entry is what its address says.
+export function keepPlace() {
+  const p = thread?.isConnected && place();
+  if (p) history.replaceState({ ...(history.state || {}), place: { ...p, last: ordered().filter(visible).at(-1)?.id || null } }, '');
+}
+export function takePlace() {
+  const { place: p, ...rest } = history.state || {};
+  if (p) history.replaceState(rest, '');
+  return p || null;
+}
 // Back at the place; what came meanwhile is findable: from its start if they had read to the
 // end (it begins where they stopped), otherwise the "New message" pill leads to it.
 export function comeBack(p) {

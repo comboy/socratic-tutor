@@ -23,6 +23,9 @@ history has the details.
   show what had stayed with you.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
+- **Search opens in the middle.** Whatever you pick in the search box (a term, a skill, a wiki page, a place
+  on the map) opens as the main page, not in the side panel. Back returns you to the line you were reading,
+  with your half-written answer. Hold Shift to open it at the side instead.
 
 ## 21–27 December 2026
 

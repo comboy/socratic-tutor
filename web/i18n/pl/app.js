@@ -284,7 +284,7 @@ export default {
   'Nothing found.': 'Nic nie znaleziono.',
   'No message found. ': 'Nie znaleziono żadnej wiadomości. ',
   '{n} in Everything': '{n} w zakładce Wszystko',
-  '↑↓ move · Enter opens; a message is shown in the conversation (Shift+Enter: in the side panel) · Tab: what to search · Esc closes': '↑↓ wybór · Enter otwiera; wiadomość pokazuje się w rozmowie (Shift+Enter: w panelu bocznym) · Tab: gdzie szukać · Esc zamyka',
+  '↑↓ move · Enter opens, Back returns (Shift+Enter: in the side panel) · Tab: what to search · Esc closes': '↑↓ wybór · Enter otwiera, Wstecz wraca (Shift+Enter: w panelu bocznym) · Tab: gdzie szukać · Esc zamyka',
 
   // ---- waiting.js ("Waiting on you", behind the away button)
   // (whole phrases with "from": the name changes its form after "od")

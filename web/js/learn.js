@@ -34,7 +34,7 @@ import { curTrack, setPin, curPending, offersAnswerThis, draftKey, merged, openQ
 import { wireChoices, loadPicks, prunePicks } from './learn-picks.js';
 import { authorOf, messageNode, showCurrent, keepOpen } from './learn-message.js';
 import { drawTyping } from './learn-typing.js';
-import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, comeBack, putBack, reveal, onScroll,
+import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, takePlace, comeBack, putBack, reveal, onScroll,
   handOn, keepAnchor, expectInB, expecting, showNewPill } from './learn-place.js';
 import { NOTE_GAP, markSeen, showBarNote, trackState, newTrackBar, closeTracksPop, noteEl, drawTrackBar } from './learn-bar.js';
 import { quote, moveQuote, takeUpQuote, takeOverDrafts, moveDraft } from './learn-drafts.js';
@@ -45,7 +45,7 @@ import { refreshPhoneBar } from './learn-welcome.js';
 // what the other views use of this page, wherever in it that lives
 export { prefsChanged } from './learn-threads.js';
 export { messageNode } from './learn-message.js';
-export { place, leave, reveal } from './learn-place.js';
+export { place, leave, keepPlace, reveal } from './learn-place.js';
 export { shownTrack } from './learn-drafts.js';
 export { jotLine } from './learn-select.js';
 export { openComposer, prefillAsk } from './learn-composer.js';
@@ -147,7 +147,9 @@ export function render(center) {
   // Back from another view (the wiki, Questions, the map) or topic: where they were reading here
   // (leave()), unless the address names a message: a search hit, a link, the browser's Back to a
   // message they had opened (feedback #138: a look-up in the wiki cost them their place).
-  const left = app.args[0] === 'm' ? null : places.get(app.topic.slug);
+  // The browser's Back to an entry they left from the app (keepPlace) is to where they read then,
+  // whatever message its address names.
+  const kept = takePlace(), left = kept || (app.args[0] === 'm' ? null : places.get(app.topic.slug));
   const back = app.restore?.learn || left; app.restore = null;
   if (merged()) { /* (both threads are on screen) */ }
   else if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
@@ -178,6 +180,11 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) {
+  const kept = takePlace();   // (Back from a message opened from here: a search hit, a link)
+  if (kept) {
+    if (!merged() && kept.track && curTrack() && kept.track !== curTrack()) { setTrack(kept.track); drawTrackBar(); drawThread(); drawComposer(); }
+    return comeBack(kept);
+  }
   if (args[0] !== 'm' || !args[1]) return;
   reveal(args[1]);
   if (args[2]) requestAnimationFrame(() => showBlock(thread.querySelector(`[id="m-${CSS.escape(args[1])}"]`), args[2]));
