@@ -118,8 +118,8 @@ const keyLine = q => q.formKey ? `rubric: ${keyText(q)} (post --key: their answe
 const answerForms = () => require('../components').answerForms();
 
 // The thread the learner keeps to on purpose ("Stay here", #327), as their last message says it (its `stay`,
-// app/server.js: true, its own thread; "a"/"b", the thread they stay in while they asked something in
-// the other one) -> { track, e } or null: off, one thread, or it came from a phone. The one reading of it:
+// app/server.js: true, its own thread; "a"/"b", the thread they stay in while this message
+// went to the other one) -> { track, e } or null: off, one thread, or it came from a phone. The one reading of it:
 // `wait`, `post` and `resume` all ask here. App talk (meta) carries no `stay` and says nothing of it.
 function lastStay(J) {
   if (!S.tracksState(J).open) return null;
@@ -127,7 +127,7 @@ function lastStay(J) {
   return e?.stay ? { track: e.stay === true ? S.trackOf(e) : e.stay, e } : null;
 }
 const stayingIn = J => lastStay(J)?.track || null;
-const STAY_HOW = t => `"Stay here" is on: they keep to this one thread on purpose, so don't remark on thread ${t === 'b' ? 'a' : 'b'}'s open question. They don't see that thread meanwhile: always leave something for them to do next in thread ${t} (docs/method.md "Two threads").`;
+const STAY_HOW = t => `"Stay here" is on: after a send they aren't taken to thread ${t === 'b' ? 'a' : 'b'}, and mean to answer here, so don't remark on thread ${t === 'b' ? 'a' : 'b'}'s open question, and always leave something for them to do next in thread ${t} (docs/method.md "Two threads").`;
 
 // of these threads (null: the one there is), those with nothing for the learner -> [{ track, last }]
 function idleIn(J, tracks) {

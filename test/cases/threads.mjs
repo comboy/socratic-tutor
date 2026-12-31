@@ -479,13 +479,14 @@ export default async function () {
       // #232: a's answer with stay, b's question open: the reply and its grade come at once; without stay both wait
       + " { const qa = q('a', { hold: undefined }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { stay: true }), g = { id: id(), ts: '2026-01-01T01:00:00.000Z', role: 'tutor', kind: 'grade', track: 'a', target: an.id, questionId: qa.id, verdict: 'correct', hold: true }, r = m('a', { ts: g.ts, replyTo: an.id });"
       + "   const later = m('a', { ts: '2026-01-01T02:00:00.000Z' }); const s1 = S.queueState([T, qa, qb, an, g, r, later]), s2 = S.queueState([T, qa, qb, { ...an, stay: undefined }, g, r]);"
-      + "   out.stay = [s1.hidden.has(g.id), s1.hidden.has(r.id), s1.hidden.has(later.id), s2.hidden.has(g.id), s2.hidden.has(r.id)]; }"
+      + "   out.stay = [s1.hidden.has(g.id), s1.hidden.has(r.id), s1.hidden.has(later.id), s2.hidden.has(g.id), s2.hidden.has(r.id)]; out.stayOther = S.queueState([T, qa, qb, { ...an, stay: 'b' }, g, r]).hidden.has(r.id); }"
       // ... but a review question the same send showed in its own thread is theirs to answer first: the reply waits behind it
       + " { const qa = q('a', { hold: undefined }), rq = q('a', { queue: true }), qb = q('b', { hold: undefined }), an = u('a', 'answer', qa.id, { stay: true }), r = m('a', { replyTo: an.id, ts: '2026-01-01T04:00:00.000Z' }); const s3 = S.queueState([T, qa, rq, qb, an, r]);"
       + "   out.stayOwn = [s3.open.map(e => e.id).join() === rq.id, s3.hidden.has(r.id)]; }"
       + " process.stdout.write(JSON.stringify(out));";
     const r = JSON.parse(execFileSync(process.execPath, ['-e', code], { env: ENV, cwd: CODE, encoding: 'utf8' }));
     assert(r.stayOwn.join() === 'true,true', '"Stay here", a review shown in the same thread by the send: the reply waits behind it: ' + JSON.stringify(r));
+    assert(r.stayOther === true, 'an answer sent to the other thread than the one they stay in: its reply waits as usual');
     assert(r.stay.join() === 'false,false,true,true,true', '"Stay here": the reply to the answer and its grade come at once, a later message waits; without it both wait: ' + JSON.stringify(r));
   });
   // #239: the phone is noted in the journal only at its first touch (a glance released b's held replies
@@ -630,6 +631,92 @@ export default async function () {
       fs.rmSync(T, { recursive: true, force: true });
       await page.eval(`localStorage.removeItem('learn:topic')`).catch(() => {});
       await until(async () => !(await api('/api/topics')).some(t => t.slug === 'longread'), 'the topic is gone');
+      await page.nav(`${BASE}/#/demo/learn`, 900);
+    }
+  });
+  await test('the reader\'s place, harder: a message arrives with "Stay here" focused; Back over the bare address and over another course; left in the middle of a glide; two quick Backs; what was read since is not new; tabs: an answer for the other thread names the one they stay in', async () => {
+    const slug = 'hardplace', T = path.join(HOME, 'topics', slug);
+    fs.cpSync(path.join(HOME, 'topics/cells'), T, { recursive: true });
+    fs.rmSync(path.join(T, 'journal'), { recursive: true, force: true }); fs.mkdirSync(path.join(T, 'journal'));
+    const J = [{ id: '2026-02-05.1', ts: '2026-02-05T08:00:00.000Z', role: 'tutor', kind: 'tracks', open: true, titles: { a: 'Lesson', b: 'Second' } }];
+    for (let i = 1; i < 200; i++) J.push({ id: `2026-02-05.${i + 1}`, ts: `2026-02-05T${String(8 + Math.floor(i / 60)).padStart(2, '0')}:${String(i % 60).padStart(2, '0')}:00.000Z`, track: 'a',
+      ...(i % 2 ? { role: 'tutor', kind: 'message', text: `Reply ${i}.\n\n` + `A paragraph of reply ${i}, long enough to take a few lines on the page. `.repeat(4) } : { role: 'user', kind: 'ask', text: `Question ${i}?` }) });
+    J.push({ id: '2026-02-05.201', ts: '2026-02-05T12:00:00.000Z', role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nSecond QUESTION?\n:::' });
+    fs.writeFileSync(path.join(T, 'journal', '2026-02-05.jsonl'), J.map(e => JSON.stringify(e)).join('\n') + '\n');
+    const post = text => { execFileSync(process.execPath, [BIN, 'post', '--topic', slug, '--track', 'a', '--now', '--force'], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' }); return lastTutor(slug).id; };
+    const top = () => page.eval(`(() => { const t = document.querySelector('#threadScroll').getBoundingClientRect().top, m = [...document.querySelectorAll('#thread > .msg')].find(m => m.getBoundingClientRect().bottom > t + 1); return m && { id: m.id, off: Math.round(m.getBoundingClientRect().top - t) }; })()`);
+    const to = async id => { await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop += document.getElementById('m-${id}').getBoundingClientRect().top - s.getBoundingClientRect().top + 20; })()`); await sleep(300); return top(); };
+    const go = (...a) => page.eval(`import('/js/app.js').then(m => { m.go(...${JSON.stringify(a)}); })`);
+    const same = (a, b) => a?.id === b?.id && Math.abs(a.off - b.off) <= 3;
+    const load = async hash => { await page.nav('about:blank', 100); await page.nav(`${BASE}/?hard${hash}`, 1500); await page.waitFor(`document.querySelectorAll('#thread > .msg').length > 20`, { timeout: 8000 }); await sleep(600); };
+    const shown = id => page.eval(`(() => { const n = document.getElementById('m-${id}'), v = document.querySelector('#threadScroll').getBoundingClientRect(), r = n?.getBoundingClientRect(); return !!n && r.top >= v.top - 2 && r.bottom <= v.bottom + 2; })()`);
+    const pill = () => page.eval(`!!document.querySelector('.newpill')`);
+    try {
+      await until(async () => (await api('/api/topics')).some(t => t.slug === slug), 'the server lists the topic', 60000);
+      if (!(await page.eval('location.href')).startsWith(BASE)) await page.nav(`${BASE}/#/demo/learn`, 600);
+      await page.eval(`localStorage.removeItem('learn:threadsView'); localStorage.removeItem('learn:oneBox')`);
+      // ---- a message arrives while the checkbox has the focus: the whole page takes it in
+      await load(`#/${slug}/learn`); const p0 = await to(J[171].id);
+      await page.eval(`document.querySelector('#trackStay').focus()`);
+      for (const n of [1, 2]) {
+        const id = post(`A message that comes while the checkbox is focused, ${n}.`);
+        await page.waitFor(`!!document.getElementById('m-${id}') && !!document.querySelector('.newpill')`, { timeout: 5000 }).catch(() => { throw new Error('the update stopped half-way: ' + page.errors.join(' ')); });
+        await sleep(300);
+        assert(!page.errors.length && await page.eval(`document.activeElement?.id`) === 'trackStay' && same(await top(), p0), 'errors, or the focus or the place went: ' + page.errors.join(' ') + JSON.stringify([p0, await top()]));
+      }
+      // ---- the bare address: it names the course once that is known, and Back is to it, at the place
+      await page.eval(`localStorage['learn:topic'] = '"${slug}"'`);
+      await load('');
+      assert(await page.eval('location.hash') === `#/${slug}/learn` && await page.eval('location.search') === '?hard', 'the address names the course: ' + await page.eval('location.href'));
+      const p1 = await to(J[161].id);
+      const other = async () => { await page.eval(`(() => { const s = document.querySelector('#topicSel'); s.value = 'demo'; s.dispatchEvent(new Event('change', { bubbles: true })); })()`); await page.waitFor(`import('/js/app.js').then(m => m.app.topic.slug === 'demo' && !!document.querySelector('#thread > .msg'))`, { timeout: 5000 }); await sleep(500); };
+      const topicNow = () => page.eval(`import('/js/app.js').then(m => m.app.topic.slug)`);
+      await other(); await page.eval('history.back()'); await sleep(1500);
+      assert(await topicNow() === slug && same(await top(), p1), 'Back to the first course: ' + JSON.stringify([await topicNow(), p1, await top()]));
+      // an address with a course that is gone leads to the last one used, so to another one after a change: not at the first one's place
+      await page.eval(`location.hash = '#/no-such-course/learn'`); await sleep(900); await to(J[161].id);
+      await other();
+      const seen = await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 90; })()`);
+      await page.eval('history.back()'); await sleep(1500);
+      assert(seen && await topicNow() === 'demo' && await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 90; })()`), 'another course took the first one\'s place: ' + JSON.stringify(await top()));
+
+      // ---- left while the view still glides to a message: Forward is at the message
+      await load(`#/${slug}/learn`); const p2 = await to(J[171].id);
+      await go('learn', 'm', J[151].id); await sleep(120);
+      assert(!await shown(J[151].id), 'the glide was over before it could be left');
+      await page.eval('history.back()'); await sleep(1500);
+      assert(same(await top(), p2), 'Back from a glide: ' + JSON.stringify([p2, await top()]));
+      await page.eval('history.forward()'); await sleep(1500);
+      assert(await shown(J[151].id), 'Forward stopped where the glide was left: ' + JSON.stringify(await top()));
+      // ---- two Backs, the second before the first has settled
+      await go('learn', 'm', J[31].id); await sleep(1500);
+      await page.eval(`new Promise(r => { addEventListener('hashchange', () => setTimeout(() => { history.back(); r(); }, 40), { once: true }); history.back(); })`); await sleep(1500);
+      assert(same(await top(), p2), 'two quick Backs: ' + JSON.stringify([p2, await top()]));
+      // ---- a message that came after they left, read before they come back, is not offered as new; one not read is
+      await go('learn', 'm', J[31].id); await sleep(1500);
+      const r1 = post('Read before going back.');
+      await page.waitFor(`!!document.querySelector('.newpill')`, { timeout: 5000 });
+      await page.click('.newpill'); await sleep(1500);
+      assert(await shown(r1), 'the message is on screen');
+      await page.eval('history.back()'); await sleep(1300);
+      assert(same(await top(), p2) && !await pill(), 'a message already read is offered as new');
+      await go('learn', 'm', J[31].id); await sleep(1500);
+      post('Not read before going back.'); await page.waitFor(`!!document.querySelector('.newpill')`, { timeout: 5000 });
+      await page.eval('history.back()'); await sleep(1300);
+      assert(same(await top(), p2) && await pill(), 'a message not read yet is offered');
+
+      // ---- tabs, "Stay here" on in a: a draft begun for b's question is sent there, and says they stay in a
+      await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:track:${slug}'] = '"a"'; localStorage['learn:trackStay:${slug}'] = 'true'`);
+      await load(`#/${slug}/learn`);
+      await page.click('#answerBox'); await page.type('meant for b FAKE-NOREPLY'); await sleep(200);
+      await page.eval(`Promise.all([import('/js/learn-threads.js'), import('/js/util.js')]).then(([m, u]) => u.store.set('draftto:' + m.draftKey('answer', 'a'), { id: '2026-02-05.201', track: 'b' }))`);
+      await page.click('.send-btn');
+      const e = await until(() => fs.readdirSync(path.join(T, 'journal')).flatMap(f => fs.readFileSync(path.join(T, 'journal', f), 'utf8').split('\n').filter(Boolean).map(l => JSON.parse(l))).find(x => x.role === 'user' && /^meant for b/.test(x.text)), 'the answer is saved');
+      assert(e.kind === 'answer' && e.track === 'b' && e.stay === 'a', 'the thread they stay in: ' + JSON.stringify(e));
+    } finally {
+      await page.eval(`localStorage['learn:oneBox'] = 'false'; localStorage['learn:threadsView'] = '"tabs"'; for (const k of Object.keys(localStorage)) if (k.startsWith('learn:') && k.includes('${slug}')) localStorage.removeItem(k); localStorage.removeItem('learn:topic')`).catch(() => {});
+      fs.rmSync(T, { recursive: true, force: true });
+      await until(async () => !(await api('/api/topics')).some(t => t.slug === slug), 'the topic is gone', 60000);
       await page.nav(`${BASE}/#/demo/learn`, 900);
     }
   });

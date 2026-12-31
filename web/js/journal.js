@@ -512,8 +512,9 @@ export function queueState(J, meta = metaIds(J)) {
       if (e.kind === 'answer' && !e.imported) for (const x of was) if (x !== q && x !== closedBy.get(e.id)) past.set(x.id, (past.get(x.id) || 0) + 1);
       if (isSend(e)) sent(e, tracksOpen);
       if (tracksOpen && !e.imported && (e.kind === 'ask' || (e.kind === 'action' && !(q?.queue && /^skip\b/i.test(e.text || ''))))) awaited.set(e.id, t);
-      // (an answer sent with "Stay here" on, at the desk: they stay in this thread and wait for its reply, #232)
-      if (tracksOpen && !e.imported && e.kind === 'answer' && e.stay) stayed.set(e.id, t);
+      // (an answer sent with "Stay here" on, at the desk: they stay in this thread and wait for its reply, #232.
+      // A letter there names the other thread, where they work on meanwhile: the reply here is held by the usual rule)
+      if (tracksOpen && !e.imported && e.kind === 'answer' && e.stay === true) stayed.set(e.id, t);
       if (!tracksOpen || !isSend(e)) release(t, e);
     }
     // nothing open on the learner's screen any more: what is held comes now

@@ -1138,6 +1138,7 @@ export default async function () {
       assert(full('B').test(says({ stay: true, track: 'b' })), 'staying in the other one: the why again');
       assert(/── NO LONGER STAYING IN ONE THREAD ──/.test(says()), 'off is said');
       assert(!/STAYING/.test(says()), 'once');
+      says({ stay: true }); assert(!/STAYING/.test(says({ kind: 'action', text: 'two threads: off (fold the second thread back into the main one)' })), 'no notice above the request to fold b');
       says({ stay: true });
       // a question asked in the other thread meanwhile names the thread they stay in, and nobody takes it for the end of it
       o = says({ kind: 'ask', track: 'b', quote: 'x', stay: 'a' });
@@ -1155,7 +1156,7 @@ export default async function () {
       // their thread left with nothing: post and resume say so, though b has its question open
       append([{ role: 'user', kind: 'answer', track: 'a', stay: true, text: 'the last one', ts: at(min += 1) }]);
       o = run(['post', '--topic', 'cells', '--track', 'a'], 'Right.');
-      assert(/^thread a: nothing for the learner to answer .*"Stay here" is on, so it is the only thread they see/m.test(o) && !/^thread b:/m.test(o) && !/track close/.test(o), 'post: ' + o);
+      assert(/^thread a: nothing for the learner to answer .*"Stay here" is on: they mean to answer here/m.test(o) && !/^thread b:/m.test(o) && !/track close/.test(o), 'post: ' + o);
       append([{ role: 'user', kind: 'ask', track: 'b', quote: 'x', stay: 'a', text: 'a question to b', ts: new Date().toISOString() }]);
       o = run(['post', '--topic', 'cells', '--track', 'b'], 'Its answer, in b.');
       assert(/^thread a: nothing for the learner to answer .*"Stay here" is on/m.test(o) && !/^thread b:/m.test(o), 'post, after a question to b while staying in a: ' + o);
@@ -1167,6 +1168,7 @@ export default async function () {
     // the server: the field only when on and in a thread, the text untouched; none from an older page
     const send = b => api('/api/send', { topic: 'demo', text: 'plain words FAKE-NOREPLY', ...b });
     for (const kind of ['answer', 'ask', 'action']) assert((await send({ kind, track: 'a', stay: true })).stay === true, kind + ' keeps it');
+    assert((await send({ kind: 'answer', track: 'b', stay: 'a' })).stay === 'a', 'and on an answer that went to the other');
     assert((await send({ kind: 'ask', track: 'b', stay: 'a' })).stay === 'a', 'the thread they stay in, on a question to the other');
     for (const b of [{ track: 'a' }, { track: 'a', stay: false }, { stay: true }, { track: 'a', stay: 'yes' }]) { const e = await send({ kind: 'ask', ...b }); assert(!('stay' in e) && e.text === 'plain words FAKE-NOREPLY', JSON.stringify(e)); }
   });

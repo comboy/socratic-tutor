@@ -338,7 +338,7 @@ commands.resume = () => {
 // learner wrote that nothing seemed to be waiting for them). A topic also rests, when they have gone:
 // so how long ago they wrote decides what is asked, and a goodbye is the tutor's to read.
 const HERE_MS = 3600e3;
-// ("Stay here" on: the thread they are in is the only one they see, whatever stands open in the other, #327)
+// ("Stay here" on: they mean to answer in the thread they are in, whatever stands open in the other, #327)
 const nothingWaits = J => { const s = stayingIn(J), ts = s ? [s] : S.tracksState(J).open ? ['a', 'b'] : [null]; return idleIn(J, ts).length === ts.length; };
 function nothingLine(lastUser, stay) {
   const gap = Date.now() - Date.parse(lastUser.ts), head = `→ NOTHING IS WAITING FOR THE LEARNER${stay ? ` in thread ${stay}, where they stay ("Stay here" is on)` : ''}: no open question, nothing queued or held, no message of theirs to answer.`;

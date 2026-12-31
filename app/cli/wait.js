@@ -248,11 +248,12 @@ commands.wait = async () => {
       if (prev?.via === 'phone') text = `── BACK AT THE COMPUTER ── (their message before this one came from the phone): the full lesson again, at the desk's pace.\n` + text;
     }
     // "Stay here" (#327): the state as it is with this message, the why once a run of them; off is said when it was on before
+    // (not above "two threads: off": there is no other thread to go to after it)
     if (m.via !== 'phone' && m.kind !== 'meta') text = (extra(() => {
       const i = J.findIndex(e => e.id === m.id), before = i >= 0 ? J.slice(0, i) : J, was = lastStay(before), now = lastStay([...before, m]);
       const known = now && was?.track === now.track && !(mineSess?.startedAt && was.e.ts < mineSess.startedAt);
       return now ? `── STAYING IN THREAD ${now.track.toUpperCase()} ── ${known ? '(as with their last message)' : STAY_HOW(now.track)}\n`
-        : was && S.tracksState(J).open ? `── NO LONGER STAYING IN ONE THREAD ── ("Stay here" was on with their last message, not with this one): after a send they go to the other thread again.\n` : '';
+        : was && S.tracksState(J).open && !(m.kind === 'action' && /^two threads:/.test(m.text || '')) ? `── NO LONGER STAYING IN ONE THREAD ── ("Stay here" was on with their last message, not with this one): after a send they go to the other thread again.\n` : '';
     }) || '') + text;
     // lines the learner began with "?" (journal.js splitToTutor): questions of their own, listed so
     // each gets quoted and answered (an ASK that is one question needs no list)
