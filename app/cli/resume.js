@@ -7,7 +7,7 @@ const T = require('../session');
 const R = require('../reading');
 const { argv, flags, topicOf, ago, standing, heldFor, heldReply, firstLine, RH_BEHIND, resumeHere,
   resumeHereLong, toTutorLine, filesLine, PHONE_HOW, keyLine, idleIn, roundSummary, quote, blockList,
-  untoldOwn, markTold, OWN_HOW, readyLine, legendLines } = require('./common');
+  untoldOwn, markTold, OWN_HOW, readyLine, legendLines, AWAY_MS, dueReviews } = require('./common');
 
 const commands = {};
 
@@ -43,9 +43,8 @@ commands.resume = () => {
     // due review in the thread they are in (docs/method.md, the short list). This line used to say
     // only "no refresher", and on 2026-12-04 two sittings after 16 h and 4.5 h opened with none
     // while a chapter was graded only with its table in view (#155).
-    if (gapMs >= 3 * 3600e3) {
-      const today = S.localDate();
-      const due = (S.readNotes(slug).items || []).filter(n => n.status !== 'done' && n.kind === 'review' && n.due && n.due <= today).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+    if (gapMs >= AWAY_MS) {
+      const due = dueReviews(slug);
       if (due.length) advice += ` They were away ${ago(gapMs).replace(/ ago$/, '')}: before going on, ask one cold review in the thread they are in, self-contained: the oldest due is ${due[0].id}${due[0].skill ? ` [${due[0].skill}]` : ''} (due ${due[0].due}${due.length > 1 ? `; ${due.length} due in all` : ''}). Not a recap: one question.`;
     }
   }

@@ -102,13 +102,7 @@ function running(st = readState()) { return !!st.runner && isRunner(st.runner.pi
 // last lesson, and the taught skills that never had one, or whose last one missed. Where a review
 // pays: a same-day pass is weak evidence, a later pass is done (docs/method.md, #228).
 function keptLine(slug, J, meta) {
-  const K = require('../web/js/kept.js'), mi = S.metaIds(J);
-  // (skills as the page reads them: a message's own, and those tags.json adds; web/js/util.js)
-  const tags = S.readJSON(path.join(S.topicDir(slug), 'tags.json'), {}) || {};
-  const skillsOf = e => [...new Set([...(e.skills || []), ...(tags[e.id] || [])].map(String))];
-  // (what the learner hasn't been shown yet, a held reply or grade, left out as the page does: web/js/util.js derive)
-  const hidden = S.queueState(J, mi).hidden, Jv = J.filter(e => !mi.has(e.id) && !hidden.has(e.id));
-  const { checks, bySkill, taught } = K.laterChecks(Jv, S.finalGrades(Jv), { skillsOf });
+  const KEPT = require('./kept'), K = require('../web/js/kept.js'), all = KEPT.laterOf(slug, J), { checks, bySkill, taught } = all, week = KEPT.lately(all);
   const leaves = []; (function walk(a) { for (const s of a || []) if (s.children?.length) walk(s.children); else leaves.push(String(s.id)); })(meta.skills);
   const never = leaves.filter(id => taught.has(id) && !bySkill.has(id));
   const missed = leaves.filter(id => bySkill.has(id) && bySkill.get(id).at(-1) !== 'correct');
@@ -116,6 +110,7 @@ function keptLine(slug, J, meta) {
   const n = v => checks.filter(c => c.grade.verdict === v).length;
   const rest = [[n('partial'), 'partial'], [n('wrong'), 'wrong'], [n('skipped'), "I don't know"]].filter(([c]) => c).map(([c, w]) => `${c} ${w}`).join(', ');
   return `- kept (answers to questions asked ${K.LATER_HOURS} h or more after the skill was last taught): ${n('correct')} of ${checks.length} fully right${rest ? ` (${rest})` : ''}`
+    + `${week.graded ? `; in the last ${KEPT.DAYS} days ${week.later} of ${week.graded} graded answers were such checks${week.later ? `, ${week.right} fully right` : ''}` : ''}`
     + `${missed.length ? `; last such check not fully right: ${missed.join(', ')}` : ''}`
     + `${never.length ? `; ${never.length} taught skill(s) never checked that late: ${never.join(', ')}` : ''}`;
 }

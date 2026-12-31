@@ -10,7 +10,7 @@ const S = require('../store');
 const T = require('../session');
 const { viaServer } = require('../client');
 const { BIN, argv, flags, die, readStdin, defaultTopic, ago, firstLine, PHONE_HOW, keyText, quote,
-  untoldOwn, markTold, OWN_HOW } = require('./common');
+  untoldOwn, markTold, OWN_HOW, AWAY_MS, dueReviews } = require('./common');
 
 const commands = {};
 
@@ -324,6 +324,8 @@ commands.wait = async () => {
   }
   // a thread whose question the learner isn't getting to, said when it crosses a step (below)
   for (const x of extra(() => qTopic ? unvisited(S.readJournal(qTopic), new Set(own.map(m => m.id))) : []) || []) out(x);
+  // back after hours, in a session that was running all along: `resume` said this to a fresh one only
+  if (!handoff && mineSess?.topic) { const line = extra(() => backAfterHours(mineSess.topic, own)); if (line) out(line); }
   // still on the last reply: said before the next is written (app/signals.js stillReading; `post` says it after)
   for (const m of own) {
     const u = extra(() => require('../signals').stillReading(m, { J: S.readJournal(m.topic) }));
@@ -388,6 +390,23 @@ function unvisited(J, fresh) {
     }
   }
   return out;
+}
+// The first message after a break of hours (AWAY_MS since their last one here), while reviews are due:
+// which ones, and what the last week's checks came to, so the tutor sees what the rule is for. Not
+// from the phone (it asks for its reviews: PHONE_HOW), not while a prepared review is already open or
+// held for them, and not for a line that is only an instruction. -> the line, or null
+function backAfterHours(topic, msgs) {
+  const J = S.readJournal(topic), turn = e => e.role === 'user' && !e.meta && !e.imported && e.kind !== 'meta';
+  const m = msgs.find(x => x.topic === topic && turn({ role: 'user', ...x }) && !T.isPhoneOpen(x));
+  if (!m || m.via === 'phone' || S.noteOnly(m)) return null;
+  const i = J.findIndex(e => e.id === m.id), prev = (i >= 0 ? J.slice(0, i) : J).findLast(turn);
+  const gap = prev ? Date.parse(m.ts || J[i]?.ts) - Date.parse(prev.ts) : 0;
+  if (!(gap >= AWAY_MS)) return null;
+  const qs = S.queueState(J); if (qs.open.length + qs.held.length) return null;
+  const due = dueReviews(topic); if (!due.length) return null;
+  const KEPT = require('../kept'), w = KEPT.lately(KEPT.laterOf(topic, J));
+  const kept = w.graded ? ` In the last ${KEPT.DAYS} days ${w.later} of their ${w.graded} graded answers were to something taught half a day or more before${w.later ? ` (${w.right} fully right)` : ''}: the rest show what they follow, not what they keep.` : '';
+  return `── BACK AFTER ${ago(gap).replace(/ ago$/, '').toUpperCase()}, ${due.length} REVIEW${due.length > 1 ? 'S' : ''} DUE ── Reply to the above first. Then the next question in the thread they are in is one cold review, before new material (if a question is still open there, once that is answered):\n${due.slice(0, 3).map(n => `  ${n.id}${n.skill ? ` [${n.skill}]` : ''} due ${n.due}: ${firstLine(n.text, 140)}`).join('\n')}${due.length > 3 ? `\n  … and ${due.length - 3} more (\`bin/learn note list\`)` : ''}\nPick the one that fits, as a new case and another kind of question than the last; no telling just above it. One, then the lesson goes on; close or re-date its note after the grade.${kept}\n`;
 }
 const TO_TUTOR_HOW = '(The learner began these lines with ">": they are said to you, about how to go on. Act on them from this reply on; don\'t grade them or read them as part of the answer, and the stored answer doesn\'t contain them. A lasting preference about how they want to be taught: write it to ' + path.join(S.LEARNER, 'profile.md') + '. A wish about the app: `bin/learn feedback "…"`.)';
 const ASKS_HOW = answer => `(Quote each one in your reply, as a "> " line, and answer it right under its quote: the learner writes in a busy place and has missed answers to their own questions when they were woven into the rest. ${answer ? 'The other lines are their answer to the question it replies to: grade those, not the questions. ' : ''}A question that needs blocks they don't have yet: say so in a line and keep it with \`bin/learn note question\`.)`;

@@ -161,7 +161,17 @@ const rel = p => { const r = path.relative(process.cwd(), p); return r && !r.sta
 // The topic's visual language: one colour per recurring thing, in topic.json "legend".
 const legendLines = meta => (Array.isArray(meta.legend) ? meta.legend : []).map(x => `  ${String(x.key).padEnd(16)} ${String(x.color).padEnd(9)} ${x.label || ''}${x.term ? `  (term: ${x.term})` : ''}`).join('\n');
 
+// The learner is back after hours: one cold review before new material (docs/method.md, the short list).
+// Said by `resume` when a session starts, and by `wait` with the message they come back with: a session
+// outlives their breaks (19 of 26 returns after 5 h or more met one already running), and `resume`
+// alone left those returns without a word: 28 review notes closed by 12-23, none in the eight days
+// after, while the due ones went from 3 to 11 (open run, 2026-12-31). -> the due reviews, oldest first
+const AWAY_MS = 3 * 3600e3;
+function dueReviews(slug, day = S.localDate()) {
+  return (S.readNotes(slug).items || []).filter(n => n.status !== 'done' && n.kind === 'review' && n.due && n.due <= day).sort((a, b) => (a.due < b.due ? -1 : a.due > b.due ? 1 : 0));
+}
 module.exports = {
+  AWAY_MS, dueReviews,
   BIN, argv, flags, die, noStrayFlags, readStdin, list, defaultTopic, topicOf, ago, standing, heldFor,
   heldReply, firstLine, RH_BEHIND, resumeHere, resumeHereLong, toTutorLine, filesLine, PHONE_HOW,
   keyText, keyLine, answerForms, idleIn, belowList, roundSummary, quote, blockList, untoldOwn, markTold,

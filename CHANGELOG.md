@@ -18,6 +18,9 @@ history has the details.
 - **Your tutor can start the agents.** The switch under the coffee cup no longer waits for you to be
   quiet: your tutor, who knows when feedback or material is waiting, starts the run, also while you
   learn. What would disturb you is meant to wait for a pause.
+- **One question from earlier when you come back.** After a few hours away your tutor is reminded to ask
+  one thing from past days before going on, in a new form. These had quietly stopped, so there was little to
+  show what had stayed with you.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
 

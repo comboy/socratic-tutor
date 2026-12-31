@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
-import { BASE, BIN, CODE, ENV, HOME, PORT, SPARE, api, assert, fakeLog, journal, learn, page, sessions, setConfig, sleep, test, until } from '../lib/harness.mjs';
+import { BASE, BASE_CONFIG, BIN, CODE, ENV, HOME, PORT, SPARE, api, assert, fakeLog, journal, learn, page, sessions, setConfig, sleep, test, until } from '../lib/harness.mjs';
 
 export default async function () {
   // the buttons between the box and Send send a message as they are pressed, and say so before (#302)
@@ -1062,6 +1062,50 @@ export default async function () {
       const ask = append([{ role: 'user', kind: 'ask', track: 'b', text: 'the seventh question in b', ts: at(75) }])[0];
       const out2 = waitFor(ask), line2 = out2.split('\n').find(l => /NOT BEING ANSWERED/.test(l)) || '';
       assert(line2.startsWith(`── THREAD B: ITS QUESTION IS NOT BEING ANSWERED ── ${qb.id}`) && /9 answers \(9 in thread a\) and 7 questions of theirs in thread b, under it went past it/.test(line2), 'their questions in b count, not the one in a: ' + out2);
+    } finally { fs.rmSync(home, { recursive: true, force: true }); }
+  });
+  await test('wait: the first message after hours away names the due reviews, in a session that was running all along (docs/method.md, one cold review)', async () => {
+    const home = fs.mkdtempSync(path.join(os.tmpdir(), 'learn-back-')), H = 3600e3;
+    const cenv = { ...ENV, LEARN_HOME: home, LEARN_PORT: String(SPARE[333]), LEARN_SESSION: 'back-1' };
+    fs.mkdirSync(path.join(home, 'topics/cells/journal'), { recursive: true });
+    fs.mkdirSync(path.join(home, 'state'), { recursive: true });
+    fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify(BASE_CONFIG));
+    fs.writeFileSync(path.join(home, 'topics/cells/topic.json'), JSON.stringify({ title: 'Cells', skills: [{ id: '1.1', name: 'One', level: 0 }, { id: '1.2', name: 'Two', level: 0 }] }));
+    fs.writeFileSync(path.join(home, 'state/session.json'), JSON.stringify({ id: 'back-1', topic: 'cells', startedAt: new Date(Date.now() - 90 * H).toISOString() }));
+    const notes = items => fs.writeFileSync(path.join(home, 'topics/cells/notes.json'), JSON.stringify({ next: 9, items }));
+    const review = (id, due, more = {}) => ({ id, kind: 'review', skill: '1.1', text: `The review of ${id}`, created: '2026-01-01', status: 'open', due, ...more });
+    const store = `const S = require(${JSON.stringify(path.join(CODE, 'app', 'store.js'))});`;
+    const append = es => JSON.parse(execFileSync(process.execPath, ['-e', `${store} console.log(JSON.stringify(S.appendJournal('cells', JSON.parse(process.argv[1]))))`, JSON.stringify(es)], { env: cenv, encoding: 'utf8' }));
+    const ago = h => new Date(Date.now() - h * H).toISOString(), lesson = 'word '.repeat(40);
+    // the learner sends it now, h hours after their last message -> what wait printed
+    const send = (more = {}) => {
+      const [e] = append([{ role: 'user', kind: 'answer', text: 'I am back', ts: new Date().toISOString(), ...more }]);
+      execFileSync(process.execPath, ['-e', `${store} S.ensureDir(S.INBOX); S.enqueue(JSON.parse(process.argv[1]))`, JSON.stringify(e)], { env: cenv });
+      const w = spawnSync(process.execPath, [BIN, 'wait'], { env: cenv, encoding: 'utf8', timeout: 20000 });
+      assert(w.status === 0 && w.stdout.includes(`id=${e.id}`), `wait: ${w.status} ${w.stdout}${w.stderr}`);
+      return w.stdout;
+    };
+    const clear = () => { for (const f of fs.readdirSync(path.join(home, 'topics/cells/journal'))) fs.unlinkSync(path.join(home, 'topics/cells/journal', f)); };
+    // a skill taught 60 h ago and asked 40 h ago (a later-day check, right), one taught and asked at once
+    const past = (last = 5) => { clear(); const [, q, a] = append([
+      { role: 'tutor', kind: 'message', skills: ['1.1'], text: lesson, ts: ago(60) },
+      { role: 'tutor', kind: 'message', skills: ['1.1'], question: true, text: ':::question\nLater?\n:::', ts: ago(40) },
+      { role: 'user', kind: 'answer', text: 'kept', ts: ago(39.9) }]);
+      const [q2, a2] = append([{ role: 'tutor', kind: 'message', skills: ['1.2'], question: true, text: lesson + '\n\n:::question\nAt once?\n:::', ts: ago(last + 0.1) }, { role: 'user', kind: 'answer', text: 'followed', ts: ago(last) }]);
+      append([{ role: 'tutor', kind: 'grade', target: a.id, questionId: q.id, skill: '1.1', verdict: 'correct', ts: ago(39.8) }, { role: 'tutor', kind: 'grade', target: a2.id, questionId: q2.id, skill: '1.2', verdict: 'correct', ts: ago(last - 0.05) }]); };
+    try {
+      notes([review('n1', '2026-01-05'), review('n2', '2026-01-03'), review('n3', '2026-01-04'), review('n4', '2026-01-06'), review('n5', '2026-01-02', { status: 'done' }), review('n6', '2999-01-01')]);
+      past();
+      const out = send(), line = out.slice(out.indexOf('── BACK AFTER'));
+      assert(/^── BACK AFTER 5 H, 4 REVIEWS DUE ──/.test(line) && out.indexOf('I am back') < out.indexOf('BACK AFTER'), 'said, below the message: ' + out);
+      assert(/  n2 \[1\.1\] due 2026-01-03: The review of n2\n  n3 .*\n  n1 .*\n  … and 1 more/.test(line) && !/n5|n6/.test(line), 'the oldest three, not the done or the later one: ' + line);
+      assert(/In the last 7 days 1 of their 2 graded answers were to something taught half a day or more before \(1 fully right\)/.test(line), 'what the week showed: ' + line);
+      assert(!/BACK AFTER/.test(send()), 'said again at the next message');
+      past(2); assert(!/BACK AFTER/.test(send()), 'said after two hours');
+      past(); assert(!/BACK AFTER/.test(send({ via: 'phone' })), 'said to a tutor answering the phone');
+      past(); append([{ role: 'tutor', kind: 'tracks', open: true, titles: { a: 'A', b: 'B' }, ts: ago(4) }, { role: 'tutor', kind: 'message', track: 'b', question: true, queue: true, expect: 'x', text: ':::question\nA prepared review\n:::', ts: ago(4) }]);
+      assert(!/BACK AFTER/.test(send({ track: 'a' })), 'said with a prepared review already waiting for them');
+      past(); notes([review('n6', '2999-01-01')]); assert(!/BACK AFTER/.test(send()), 'said with nothing due');
     } finally { fs.rmSync(home, { recursive: true, force: true }); }
   });
   await test('two threads as one conversation (the default): both in one column in time order, each message marked A or B; the box answers one question, keeps it while another arrives, goes to the other thread\'s after a send; the strip, "Answer this", the tabs and t pick', async () => {
