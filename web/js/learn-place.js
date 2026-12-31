@@ -22,20 +22,36 @@ export const places = new Map();
 export function leave() {
   if (!thread?.isConnected || !app.topic) return;
   const p = place();
-  if (p) places.set(app.topic.slug, { ...p, last: ordered().filter(visible).at(-1)?.id || null });
+  if (!p) return;
+  const at = { ...p, last: ordered().filter(visible).at(-1)?.id || null };
+  places.set(app.topic.slug, at);
+  if (spot) setSpot(spot, at);
 }
-// The same place on the history entry they leave by the app's own hand (app.js go), for the browser's
-// Back to it. An address that names a message (a search hit opened an hour ago, read on since) sent
-// Back to that message, and Back from a hit picked in the conversation went nowhere (#325). Taken
-// once: from then on the entry is what its address says.
-export function keepPlace() {
-  const p = thread?.isConnected && place();
-  if (p) history.replaceState({ ...(history.state || {}), place: { ...p, last: ordered().filter(visible).at(-1)?.id || null } }, '');
+// The same, for each history entry the conversation stood on: Back and Forward to an entry are to where
+// they read there, as often as they go. The address can't say it: one that names a message (a search
+// hit opened an hour ago, read on since) sent Back to that message, and Back from a hit picked in the
+// conversation went nowhere (#325). The entry carries a name (history.state.spot), the place is kept
+// under it each time they leave; in the session's storage, since the page may reload for new code while
+// they are in the wiki.
+let spot = null;   // the entry the conversation on screen stands on
+let spots = {};
+try { spots = JSON.parse(sessionStorage.getItem('learn:spots')) || {}; } catch {}
+delete spots[history.state?.spot];   // (a reload of the entry itself is no Back to it)
+function setSpot(id, p) {
+  delete spots[id];
+  if (p) spots[id] = p;
+  const ids = Object.keys(spots);
+  if (ids.length > 60) delete spots[ids[0]];   // (more than the entries a tab keeps)
+  try { sessionStorage.setItem('learn:spots', JSON.stringify(spots)); } catch {}
 }
-export function takePlace() {
-  const { place: p, ...rest } = history.state || {};
-  if (p) history.replaceState(rest, '');
-  return p || null;
+// The conversation is shown on the current entry: the place they left it at, or null (a new entry).
+// again: the same address was asked for once more (the same search hit), so it is what it says.
+export function arrive(again = false) {
+  let id = history.state?.spot;
+  if (!id) { id = 's' + Date.now().toString(36) + Math.random().toString(36).slice(2, 7); history.replaceState({ ...(history.state || {}), spot: id }, ''); }
+  const p = again ? null : spots[id] || null;
+  spot = id; setSpot(id, null);
+  return p;
 }
 // Back at the place; what came meanwhile is findable: from its start if they had read to the
 // end (it begins where they stopped), otherwise the "New message" pill leads to it.

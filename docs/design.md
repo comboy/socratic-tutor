@@ -70,8 +70,8 @@ a minimalist "modern web" page.
   elsewhere keeps the place too: leaving the conversation for the wiki, Questions, the map or
   another topic and coming back lands on the paragraph they left, and what arrived meanwhile is
   offered by the pill, or shown from its start if they had read to the end (`learn-place.js` `leave`,
-  `comeBack`; a link to a message still goes to the message, but the browser's Back to an entry they
-  left from the app goes to the place they read there, whatever message its address names: `keepPlace`). A jump to an old message (a search
+  `comeBack`; a link to a message still goes to the message, but the browser's Back or Forward to an
+  entry they left goes to the place they read there, each time, whatever message its address names: `arrive`). A jump to an old message (a search
   hit, a link) draws a window of the conversation around it that fills in as they scroll, never
   everything since: a month of one topic is thousands of entries and a hundred drawings.
 - **While the learner is typing, nothing they didn't do moves anything.** Not the view, not the

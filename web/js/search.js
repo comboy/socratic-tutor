@@ -20,7 +20,7 @@
 // Every kind of result opens in the middle, from every page (#325: "I'd like the result to open in
 // the main content and not in the sidebar"; the panel's glossary has a search of its own): a term and
 // a skill their wiki page, a map node the map at it. Terms and skills went to the side panel so that
-// the conversation stayed where it was; Back does that now (learn-place.js keepPlace). Shift opens
+// the conversation stayed where it was; Back does that now (learn-place.js arrive). Shift opens
 // any of them beside the page instead.
 import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime, navLink } from './util.js';
 import { t } from './i18n.js';

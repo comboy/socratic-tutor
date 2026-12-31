@@ -972,12 +972,26 @@ export default async function () {
       await sleep(900); assert(!same(await at(), p0), 'the view went to it');
       await back(); await sleep(300);
       assert(await page.eval('location.hash') === '#/demo/learn' && same(await at(), p0), 'Back from the message: ' + JSON.stringify([p0, await at()]));
+      // Forward to the message and Back again: the same place, not the message
+      await page.eval('history.forward()'); await sleep(1200);
+      assert(!same(await at(), p0), 'Forward: at the message');
+      await back(); await sleep(300);
+      assert(same(await at(), p0), 'Back a second time: ' + JSON.stringify([p0, await at()]));
       // the address still names a message picked earlier, and they have read on since: Back is where they read
       await find('msg', 'Welcome'); await sleep(900);
       await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) * 0.7); })()`); await sleep(1300);
       const p1 = await at();
       await find('term', 'token'); await back();
       assert(same(await at(), p1) && await page.eval(`document.querySelector('#answerBox').value`) === 'half an answer', 'Back to an address with a message: ' + JSON.stringify([p1, await at()]));
+      // the map's node is on the screen also when its card's panel was closed and opens over the map's width
+      await page.eval(`localStorage['learn:mapZoom'] = '1.6'; import('/js/panels.js').then(m => m.setDock(false))`); await sleep(200);
+      for (const id of await page.eval(`import('/js/app.js').then(m => { const ns = m.app.topic.map.nodes; return [ns.reduce((a, b) => (b.col || 0) + (b.w || 1) > (a.col || 0) + (a.w || 1) ? b : a).id, ns.reduce((a, b) => (b.col || 0) < (a.col || 0) ? b : a).id, ns.reduce((a, b) => Math.abs((b.col || 0) - 3) < Math.abs((a.col || 0) - 3) ? b : a).id]; })`)) {
+        await page.eval(`import('/js/panels.js').then(m => m.setDock(false)); import('/js/app.js').then(m => m.go('learn'))`); await sleep(500);
+        await page.eval(`import('/js/app.js').then(m => m.go('map', '${id}'))`); await sleep(700);
+        const m = await page.eval(`(() => { const r = document.querySelector('.map-node.sel').getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return { r: [r.left, r.right, r.top, r.bottom].map(Math.round), v: [v.left, v.right, v.top, v.bottom].map(Math.round), dock: document.body.classList.contains('dock-open') }; })()`);
+        assert(m.dock && m.r[0] >= m.v[0] - 1 && m.r[1] <= m.v[1] + 1 && m.r[2] >= m.v[2] - 1 && m.r[3] <= m.v[3] + 1, `node ${id} behind the panel that opened: ` + JSON.stringify(m));
+      }
+      await page.eval(`localStorage.removeItem('learn:mapZoom'); import('/js/app.js').then(m => m.go('learn'))`); await sleep(600);
       // Shift: beside, the page stays
       const h0 = await page.eval('location.hash');
       for (const type of ['term', 'skill', 'node', 'msg']) {
