@@ -3,7 +3,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BASE, BASE_CONFIG, BIN, CODE, ENV, HOME, SPARE, api, assert, fakeLog, lastTutor, launcher, learn, page, sessTopic, sleep, test, until } from '../lib/harness.mjs';
+import { BASE, BASE_CONFIG, BIN, CODE, ENV, HOME, SPARE, api, assert, fakeLog, journal, lastTutor, launcher, learn, page, sessTopic, sleep, test, until } from '../lib/harness.mjs';
 
 export default async function () {
 
@@ -643,6 +643,9 @@ export default async function () {
       ...(i % 2 ? { role: 'tutor', kind: 'message', text: `Reply ${i}.\n\n` + `A paragraph of reply ${i}, long enough to take a few lines on the page. `.repeat(4) } : { role: 'user', kind: 'ask', text: `Question ${i}?` }) });
     J.push({ id: '2026-02-05.201', ts: '2026-02-05T12:00:00.000Z', role: 'tutor', kind: 'message', track: 'b', question: true, text: ':::question\nSecond QUESTION?\n:::' });
     fs.writeFileSync(path.join(T, 'journal', '2026-02-05.jsonl'), J.map(e => JSON.stringify(e)).join('\n') + '\n');
+    // (ids are per course: this one has a day the demo course has too)
+    const shared = journal().find(e => e.role === 'tutor' && e.kind === 'message' && /^2026-01-05\./.test(e.id)).id;
+    fs.writeFileSync(path.join(T, 'journal', '2026-01-05.jsonl'), JSON.stringify({ id: shared, ts: '2026-01-05T08:00:00.000Z', role: 'tutor', kind: 'message', text: 'An early message. '.repeat(60) }) + '\n');
     const post = text => { execFileSync(process.execPath, [BIN, 'post', '--topic', slug, '--track', 'a', '--now', '--force'], { env: ENV, stdio: 'pipe', input: text, encoding: 'utf8' }); return lastTutor(slug).id; };
     const top = () => page.eval(`(() => { const t = document.querySelector('#threadScroll').getBoundingClientRect().top, m = [...document.querySelectorAll('#thread > .msg')].find(m => m.getBoundingClientRect().bottom > t + 1); return m && { id: m.id, off: Math.round(m.getBoundingClientRect().top - t) }; })()`);
     const to = async id => { await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop += document.getElementById('m-${id}').getBoundingClientRect().top - s.getBoundingClientRect().top + 20; })()`); await sleep(300); return top(); };
@@ -674,7 +677,9 @@ export default async function () {
       await other(); await page.eval('history.back()'); await sleep(1500);
       assert(await topicNow() === slug && same(await top(), p1), 'Back to the first course: ' + JSON.stringify([await topicNow(), p1, await top()]));
       // an address with a course that is gone leads to the last one used, so to another one after a change: not at the first one's place
-      await page.eval(`location.hash = '#/no-such-course/learn'`); await sleep(900); await to(J[161].id);
+      await page.eval(`location.hash = '#/no-such-course/learn'`); await sleep(900);
+      await page.eval(`import('/js/learn.js').then(m => m.reveal('${shared}'))`); await sleep(1500);
+      assert((await to(shared)).id === 'm-' + shared, 'placed at the message both have');
       await other();
       const seen = await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 90; })()`);
       await page.eval('history.back()'); await sleep(1500);
@@ -692,6 +697,12 @@ export default async function () {
       await go('learn', 'm', J[31].id); await sleep(1500);
       await page.eval(`new Promise(r => { addEventListener('hashchange', () => setTimeout(() => { history.back(); r(); }, 40), { once: true }); history.back(); })`); await sleep(1500);
       assert(same(await top(), p2), 'two quick Backs: ' + JSON.stringify([p2, await top()]));
+      // (to the end of the conversation, which has no second look of its own to put it right)
+      await load(`#/${slug}/learn`); await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop = s.scrollHeight; })()`); await sleep(400);
+      await go('learn', 'm', J[185].id); await sleep(1400); await go('learn', 'm', J[175].id); await sleep(1400);
+      await page.eval(`new Promise(r => { addEventListener('hashchange', () => setTimeout(() => { history.back(); r(); }, 20), { once: true }); history.back(); })`); await sleep(1500);
+      assert(await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return s.scrollHeight - s.scrollTop - s.clientHeight < 80; })()`), 'two quick Backs to the end: ' + JSON.stringify(await top()));
+      await to(J[171].id); const p3 = await top();
       // ---- a message that came after they left, read before they come back, is not offered as new; one not read is
       await go('learn', 'm', J[31].id); await sleep(1500);
       const r1 = post('Read before going back.');
@@ -699,11 +710,11 @@ export default async function () {
       await page.click('.newpill'); await sleep(1500);
       assert(await shown(r1), 'the message is on screen');
       await page.eval('history.back()'); await sleep(1300);
-      assert(same(await top(), p2) && !await pill(), 'a message already read is offered as new');
+      assert(same(await top(), p3) && !await pill(), 'a message already read is offered as new');
       await go('learn', 'm', J[31].id); await sleep(1500);
       post('Not read before going back.'); await page.waitFor(`!!document.querySelector('.newpill')`, { timeout: 5000 });
       await page.eval('history.back()'); await sleep(1300);
-      assert(same(await top(), p2) && await pill(), 'a message not read yet is offered');
+      assert(same(await top(), p3) && await pill(), 'a message not read yet is offered');
 
       // ---- tabs, "Stay here" on in a: a draft begun for b's question is sent there, and says they stay in a
       await page.eval(`localStorage['learn:threadsView'] = '"tabs"'; localStorage['learn:track:${slug}'] = '"a"'; localStorage['learn:trackStay:${slug}'] = 'true'`);
