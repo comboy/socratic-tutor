@@ -74,6 +74,7 @@ function closePopover() { pop?.remove(); pop = null; who = null; picked = null; 
 function outside(e) { if (pop && !pop.contains(e.target) && !e.target.closest('#status')) closePopover(); }
 export function togglePopover() {
   if (pop) { closePopover(); return; }
+  who = null; picked = null; whoNote = ''; memo = {};
   // (three parts: every status event redraws the first and the last, and a menu open in the middle one must not close)
   popMain = h('div'); popFoot = h('div'); popWho = h('div', { class: 'pop-b tutor-who', id: 'tutorWho', hidden: true });
   pop = h('div', { class: 'popover tutor-pop' }, popMain, popWho, popFoot);
@@ -138,6 +139,7 @@ function fillPopover() {
 // the models they list themselves and the effort those take (modelpick.js); the others are named with what
 // is missing. Nothing changes on a turn of a menu, only on the button: a switch costs a minute.
 // A newer version of the model in use is said here, and by a dot on the status (#323): never taken by itself.
+let memo = {};   // (modelpick.js: turned to per agent, not saved)
 let who = null, picked = null, whoNote = '';   // the server's answer (GET /api/tutors); the menu's value while it differs; what the last choice did
 let hasNews = false, askedNews = { slug: null, at: 0 };
 const noteNews = r => { const on = !CHILD && !!(r.news || r.jobs?.news); if (on !== hasNews) { hasNews = on; renderStatus(); } };
@@ -150,7 +152,7 @@ async function lookForNews(now) {
 }
 export function onTutors(now = false) {
   if (!pop) { lookForNews(now); return; }
-  if (who && who.topic !== app.topic?.slug) { who = null; picked = null; whoNote = ''; popWho.hidden = true; }   // (another course on screen)
+  if (who && who.topic !== app.topic?.slug) { who = null; picked = null; whoNote = ''; memo = {}; popWho.hidden = true; }   // (another course on screen)
   loadTutors();
 }
 async function loadTutors(check = false) {
@@ -190,12 +192,22 @@ function drawWho() {
   // what the course has now, as a pick: the choice as it was made, else what it comes to
   const pa = p && who.agents.find(a => a.name === p.agent);
   const none = { agent: null, model: null, effort: null };
-  const now = who.choice ? { agent: who.choice.agent, model: who.choice.model, effort: who.choice.effort || null } : !p || p.custom ? none
-    : { agent: p.agent, model: p.why === 'config' || (pa && p.model === pa.default.model && !pa.models.some(m => m.id === p.model)) ? null : p.model, effort: p.why === 'config' ? null : p.effort };
+  const now = who.choice ? { agent: who.choice.agent, model: who.choice.model, effort: (p?.effort === who.choice.effort && p?.effort) || null } : !p || p.custom ? none
+    : { agent: p.agent, model: p.why === 'config' || (pa && p.model === pa.default?.model && !pa.models.some(m => m.id === p.model)) ? null : p.model, effort: p.why === 'config' ? null : p.effort };
+  if (picked && samePick(picked, now)) picked = null;   // (chosen meanwhile in another tab)
   const use = h('button', { class: 'btn btn-primary', id: 'tutorUse', hidden: !picked, onclick: () => { use.disabled = true; choose(picked); } }, t('Use this tutor'), tutorMark());
-  const P = modelPick({ id: 'tutor', side: 'tutor', agents: who.agents, now, value: picked || now, last: who.last?.tutor, custom: who.custom,
+  const P = modelPick({ id: 'tutor', side: 'tutor', agents: who.agents, now, value: picked || now, last: who.last?.tutor, custom: who.custom, memo,
     onchange: v => { picked = samePick(v, now) ? null : v; whoNote = ''; use.hidden = !picked; } });
-  const seen = async n => { try { who = await post('/api/tutors/seen', { topic: who.topic, agent: n.agent, model: n.model, to: n.to }); noteNews(who); } catch {} drawWho(); };
+  const seen = async n => {
+    try {
+      const r = await post('/api/tutors/seen', { topic: who.topic, agent: n.agent, model: n.model, to: n.to });
+      if (app.topic?.slug !== r.topic) return;
+      noteNews(r);
+      if (!pop) return;   // (closed meanwhile: the next opening asks anew)
+      who = r;
+    } catch {}
+    drawWho();
+  };
   const news = who.news, jobNews = who.jobs?.news;
   const later = p?.later && !i && !whoNote && who.running && app.status.phase !== 'handoff';
   const again = () => h('button', { class: 'btn btn-small', id: 'whoCheck', disabled: who.checking, onclick: () => loadTutors(true) }, who.checking ? t('Checking…') : t('Check again'));

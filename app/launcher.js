@@ -14,7 +14,7 @@ const { spawn } = require('child_process');
 const { randomUUID } = require('crypto');
 const S = require('./store');
 const T = require('./session');
-const { agent, agentEnv } = require('./agent');
+const { agent, agentEnv, fitEffort } = require('./agent');
 const Tu = require('./tutors');
 const { api, serverInfo, serverUp, openBrowser } = require('./client');
 const Acc = require('./access');
@@ -84,6 +84,7 @@ function withExtra(args, extra, prompt) {
 // without the --model typed after `bin/learn --` (as two words or `--model=x`): a model chosen in the app comes before it
 const isModel = a => /^(--model|-m)(=|$)/.test(a);
 const withoutModel = extra => extra.filter((a, i) => !isModel(a) && !(i && /^(--model|-m)$/.test(extra[i - 1])));
+const typedModel = extra => { const i = extra.findLastIndex(isModel); return i < 0 ? null : /=/.test(extra[i]) ? extra[i].replace(/^[^=]*=/, '') : extra[i + 1] || null; };
 // (the same for --effort, when the choice has one)
 const isEffort = a => /^--effort(=|$)/.test(a);
 const withoutEffort = extra => extra.filter((a, i) => !isEffort(a) && !(i && extra[i - 1] === '--effort'));
@@ -277,7 +278,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     if (!kind) kind = resume && A.sessions && (!prev?.agent || prev.agent === A.name) ? 'resume' : 'fresh';
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
     const extra = A.name !== baseName ? [] : who.why === 'choice' ? (who.effort ? withoutEffort : x => x)(withoutModel(claudeArgs)) : claudeArgs;
-    const model = extra.some(isModel) ? null : who.model, effort = extra.some(isEffort) ? null : who.effort;
+    const model = extra.some(isModel) ? null : who.model, effort = extra.some(isEffort) ? null : A.effortArgs ? fitEffort(A, typedModel(extra) || who.model, who.effort) : null;
     // env: what the agent's environment adds (a CLI whose commands may not inherit it sets it its own way: app/agent.js, codexEnv)
     const env = { LEARN_SESSION: id };
     const prompt = prompts(kind, topic, url, prevTokens, { quick, A });

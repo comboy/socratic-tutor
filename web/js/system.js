@@ -112,7 +112,7 @@ function settingsTab(body) {
 }
 // The background jobs' agent, model and effort. The menus are the ones of a course's tutor (modelpick.js);
 // it changes nothing until "Save", and then from the next run on.
-let jobsEl = null, jobsAt = null, jobsPicked = null, jobsNote = '';   // where it is drawn; the server's answer; the menus' value while it differs; what the last save did
+let jobsEl = null, jobsAt = null, jobsPicked = null, jobsNote = '', jobsMemo = {};   // where it is drawn; the server's answer; the menus' value while it differs; what the last save did
 async function loadJobsModel() {
   try {
     const r = await getJSON('/api/tutors');
@@ -135,15 +135,26 @@ function drawJobsModel() {
     jobsEl.replaceChildren(panel(t('Maintenance'), null, setting(t('Maintenance model'), desc, h('span', { class: 'muted small', text: j.error ? ts(j.error) : t('{who} (config.json)', { who: j.label }) }))));
     return;
   }
-  const now = { agent: j.agent, model: j.model, effort: j.effort };
+  const again = () => h('button', { class: 'btn btn-small', id: 'jobsCheck', disabled: jobsAt.checking, onclick: async () => {
+    try { jobsAt = await postJSON('/api/tutors/check', {}, { tries: 1 }); } catch {}
+    drawJobsModel();
+  } }, jobsAt.checking ? t('Checking…') : t('Check again'));
+  // (nobody has looked at the agents yet, or the look failed: nothing to choose from)
+  if (agents.every(a => a.job.unseen)) {
+    jobsEl.replaceChildren(panel(t('Maintenance'), t('for every browser'), setting(t('Maintenance model'), desc, h('div', { class: 'set-models' },
+      h('div', { class: 'pop-hint', id: 'jobsWait', text: jobsAt.checking ? t('Looking at which agents are ready on this computer…') : t('Could not find out which agents are ready on this computer.') }), again()))));
+    return;
+  }
+  const now = { agent: j.agent, model: j.model || null, effort: j.effort || null };
+  if (jobsPicked && samePick(jobsPicked, now)) jobsPicked = null;   // (saved meanwhile in another tab)
   const save = h('button', { class: 'btn btn-primary btn-small', id: 'jobsSave', hidden: !jobsPicked, onclick: () => { save.disabled = true; saveJobsModel(jobsPicked); } }, t('Save'));
-  const P = modelPick({ id: 'jobs', side: 'job', agents, now, value: jobsPicked || now, last: jobsAt.last.job,
+  const P = modelPick({ id: 'jobs', side: 'job', agents, now, value: jobsPicked || now, last: jobsAt.last.job, memo: jobsMemo,
     onchange: v => { jobsPicked = samePick(v, now) ? null : v; jobsNote = ''; save.hidden = !jobsPicked; note.hidden = true; } });
   const note = h('div', { class: 'pop-hint', id: 'jobsNote', hidden: !jobsNote, text: jobsNote });
   jobsEl.replaceChildren(panel(t('Maintenance'), t('for every browser'),
     setting(t('Maintenance model'), [...desc,
       not.length ? h('details', { class: 'who-not' }, h('summary', { text: t('Not ready on this computer: {names}', { names: not.map(a => a.label).join(', ') }) }),
-        ...not.map(a => h('div', {}, h('b', { text: a.label + ': ' }), ts(a.job.why) + (a.job.fix ? '. ' : ''), a.job.fix ? t('To fix it: {how}. ', { how: ts(a.job.fix) }) : ''))) : ''],
+        ...not.map(a => h('div', {}, h('b', { text: a.label + ': ' }), ts(a.job.why) + (a.job.fix ? '. ' : ''), a.job.fix ? t('To fix it: {how}. ', { how: ts(a.job.fix) }) : '')), again()) : ''],
     h('div', { class: 'set-models' },
       j.news ? newsLine(j.news, t('The maintenance runs'), { id: 'jobsNews', use: model => saveJobsModel({ agent: j.agent, model, effort: P.keepEffort(model) }),
         seen: async () => { try { jobsAt = await postJSON('/api/tutors/seen', { agent: j.news.agent, model: j.news.model, to: j.news.to }, { tries: 1 }); } catch {} drawJobsModel(); } }) : null,

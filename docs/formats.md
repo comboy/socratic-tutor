@@ -811,8 +811,8 @@ Decisions for the learner, one line each; `n` is a line's place among all of the
   job actually reported, in red when it isn't the one asked for.
 - `effort`: how hard the model thinks, for the same sides as `model`; `tutorEffort` / `jobEffort` set
   one. Claude Code takes `low` to `max` (`--effort`), Codex the levels its list has for the model
-  (`-c model_reasoning_effort=…`: an unknown one fails at every turn). Antigravity has it in the
-  model's name, Gemini CLI has none: ignored there. Unset: the CLI's own setting.
+  (`-c model_reasoning_effort=…`: an unknown one fails at every turn). A level the model's
+  list lacks is left out. Antigravity has it in the model's name, Gemini CLI has none: ignored there. Unset: the CLI's own setting.
 - `jobAgent`, `jobModel` and `jobEffort` are also what System → Settings, "Maintenance model" writes
   (and takes out again, for the default). The permission modes below are never written by the app.
 - `handoffTokens`: context size at which the tutor hands over to a fresh session.
