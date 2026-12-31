@@ -84,6 +84,9 @@ function withExtra(args, extra, prompt) {
 // without the --model typed after `bin/learn --` (as two words or `--model=x`): a model chosen in the app comes before it
 const isModel = a => /^(--model|-m)(=|$)/.test(a);
 const withoutModel = extra => extra.filter((a, i) => !isModel(a) && !(i && /^(--model|-m)$/.test(extra[i - 1])));
+// (the same for --effort, when the choice has one)
+const isEffort = a => /^--effort(=|$)/.test(a);
+const withoutEffort = extra => extra.filter((a, i) => !isEffort(a) && !(i && extra[i - 1] === '--effort'));
 
 // run.next() resolves with { exit: code } when the agent exits on its own, { handoff } when one is requested,
 // or { stuck } when it has shown no life `stuckMs` after its start and `giveUp()` agrees (asked once).
@@ -254,7 +257,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     return null;
   };
   // what the learner chose for the course, as one word to compare
-  const chosen = () => { const on = topic || guess, c = on && Tu.readChoice(on); return c ? `${c.agent}|${c.model || ''}` : null; };
+  const chosen = () => { const on = topic || guess, c = on && Tu.readChoice(on); return c ? Tu.keyOf(c.agent, c.model, c.effort) : null; };
   for (;;) {
     // The agent and its model, decided again for every fresh tutor: the course's own choice, then
     // --agent / --model, config.json, who taught it last (app/tutors.js). A choice that can't start
@@ -262,7 +265,7 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     let who, instead = null;
     const choice = chosen();
     try {
-      const want = who = Tu.pick(topic || guess, { flags, running: last && { agent: last.name, model: last.model, why: last.why } });
+      const want = who = Tu.pick(topic || guess, { flags, running: last && { agent: last.name, model: last.model, effort: last.effort, why: last.why } });
       // (looked at when the agent changes; one that has been running, or that `bin/learn` checked at its start, is not)
       const known = last ? last.name === want.name : ['config', 'flag'].includes(want.why);
       const failed = bad.get(want.key), why = (failed && !(Date.parse(want.at) > failed.at) ? failed : null) || (known ? null : Tu.problem(want.agent));
@@ -273,15 +276,15 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     // `-c`: only the agent that has the old session can continue it
     if (!kind) kind = resume && A.sessions && (!prev?.agent || prev.agent === A.name) ? 'resume' : 'fresh';
     const id = kind === 'resume' && prev?.id ? prev.id : randomUUID();
-    const extra = A.name !== baseName ? [] : who.why === 'choice' ? withoutModel(claudeArgs) : claudeArgs;
-    const model = extra.some(isModel) ? null : who.model;
+    const extra = A.name !== baseName ? [] : who.why === 'choice' ? (who.effort ? withoutEffort : x => x)(withoutModel(claudeArgs)) : claudeArgs;
+    const model = extra.some(isModel) ? null : who.model, effort = extra.some(isEffort) ? null : who.effort;
     // env: what the agent's environment adds (a CLI whose commands may not inherit it sets it its own way: app/agent.js, codexEnv)
     const env = { LEARN_SESSION: id };
     const prompt = prompts(kind, topic, url, prevTokens, { quick, A });
-    const args = withExtra(A.interactive({ kind, id, resumeId: prev?.id, model, env, prompt }), extra, prompt);
+    const args = withExtra(A.interactive({ kind, id, resumeId: prev?.id, model, effort, env, prompt }), extra, prompt);
     // (which agent and model, for the divider's tooltip in the thread: the model asked for, or the agent's own default when it says)
     const runs = model || (A.name === 'claude' ? null : A.modelOf?.({}) || null);
-    if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: instead ? T.insteadText(instead) : kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}) }]);
+    if (topic) S.appendJournal(topic, [{ role: 'system', kind: 'session', text: instead ? T.insteadText(instead) : kind === 'handoff' ? 'Fresh tutor took over' : 'Session started', ...(kind === 'handoff' ? { handoff: true } : {}), agent: A.name, ...(runs ? { model: runs } : {}), ...(effort ? { effort } : {}) }]);
     if (stopping) return;   // a quit that came while a handoff was under way: no new agent to orphan
     const startedAt = Date.now();
     // (one that has posted is alive, whether its `wait` was seen or not)
@@ -290,12 +293,12 @@ async function start({ topic: openTopic, resume, open = true, claudeArgs = [], a
     T.clearListened();
     const run = runOnce(A.cmd(), args, agentEnv(env, A), { stuckMs: STUCK_MS(), giveUp: () => who.key !== last?.key && !going() && !!other(who) });
     current = run.child;
-    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), ...(quick ? { quick: true } : {}),
+    T.writeSession({ id, launcherPid: process.pid, claudePid: run.child.pid, agent: A.name, topic, kind, startedAt: new Date().toISOString(), prevTokens, ...(model ? { model } : {}), effort: effort || null, ...(quick ? { quick: true } : {}),
       pick: who.key, why: who.why, flags, ...(instead ? { instead } : {}) });   // (for `wait` and the app: app/tutors.js mismatch)
     // Chosen while this one was being got ready (seconds: the agents are looked at): the app compared
     // the choice with the session before, so it is this side that sees it.
     if (chosen() !== choice && !T.readHandoff()) T.requestHandoff({ reason: 'the learner chose another tutor', topic, force: true, by: 'choice' });   // (at once: it has only just started)
-    const same = t => { try { return Tu.pick(topicNow(id) || t, { flags, running: { agent: who.name, model: who.model, why: who.why } }).key === who.key; } catch { return false; } };
+    const same = t => { try { return Tu.pick(topicNow(id) || t, { flags, running: { agent: who.name, model: who.model, effort: who.effort, why: who.why } }).key === who.key; } catch { return false; } };
     let r;
     for (;;) {
       r = await run.next();

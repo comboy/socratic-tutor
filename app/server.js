@@ -12,6 +12,7 @@ const Y = require('./sysstats');
 const U = require('./update');
 const F = require('./uploads');
 const Tu = require('./tutors');
+const Md = require('./models');
 const Ag = require('./agent');
 const D = require('./drafts');
 const Activity = require('./activity');
@@ -210,22 +211,29 @@ function lookAtTutors(gapMs = 60e3) {
 }
 function tutorsPayload(topic) {
   const sess = T.readSession(), live = T.launcherAlive(sess), slug = S.listTopics().includes(topic) ? topic : null;
-  const out = { topic: slug, checking: Tu.probing(), checkedAt: Tu.cached()?.at || null, failed: !!Tu.cached()?.failed, agents: Tu.offered(),
+  const agents = Tu.offered();
+  const out = { topic: slug, checking: Tu.probing(), checkedAt: Tu.cached()?.at || null, failed: !!Tu.cached()?.failed, agents,
+    // the last pick per agent; the background jobs' agent and model (System, Settings)
+    last: Md.kept().last, jobs: Tu.jobs(agents),
     custom: null,
     // old: a launcher started before the app could switch tutors (it wrote no `pick`): it starts the same one until it is restarted
     launcher: !live ? 'none' : sess.pick ? 'ok' : 'old',
-    running: live ? { agent: sess.agent, label: Tu.label(sess.agent), model: sess.model || null, topic: sess.topic || null } : null, pick: null, choice: null, instead: null };
+    running: live ? { agent: sess.agent, label: Tu.label(sess.agent), model: sess.model || null, effort: sess.effort || null, topic: sess.topic || null, noEffort: sess.effort === undefined } : null, pick: null, choice: null, instead: null };
+  // a newer version than the one in use, or an alias that moved: said, never acted on (app/models.js)
+  const news = (agent, model) => { try { return Tu.news(agents, agent, model); } catch { return null; } };
+  if (out.jobs.runs) out.jobs.news = news(out.jobs.agent, out.jobs.runs.model);
   if (!slug) return out;
   try {
     // (a command of one's own in config.json: on offer too, as "no choice")
     const A = Ag.agent('tutor'); if (A.custom) out.custom = Tu.label(A.name);
     const p = Tu.pick(slug, { flags: live ? sess.flags : null, running: live ? sess : null });
     out.choice = Tu.readChoice(slug);
-    out.pick = { agent: p.name, label: Tu.label(p.name), model: p.model, why: p.why, custom: !Tu.preset(p.name), isRunning: live && (sess.pick || `${sess.agent}|${sess.model || ''}`) === p.key };
+    out.pick = { agent: p.name, label: Tu.label(p.name), model: p.model, effort: p.effort, why: p.why, custom: !Tu.preset(p.name), isRunning: live && Tu.runs(sess, p) };
+    out.news = out.pick.custom ? null : news(p.name, p.model || agents.find(a => a.name === p.name)?.default.model);
     // a message here brings it: from another course by the topic switch, to a tutor with none by `wait` (not after an
     // edit of config.json, which waits for the next fresh tutor)
     out.pick.later = !!(live && sess.pick && !out.pick.isRunning && (sess.topic ? sess.topic !== slug : Tu.mismatch(sess, slug)));
-    if (live && sess.instead?.key === p.key) out.instead = sess.instead;
+    if (live && sess.instead && Tu.runs(sess, p, sess.instead.key)) out.instead = sess.instead;
   } catch (e) { out.error = e.message; }
   return out;
 }
@@ -514,8 +522,9 @@ const routes = {
   },
   // Who teaches this course, and who could (app/tutors.js). Answers at once with what the last look
   // at the agents found; a new look, when one is due, runs beside it and is announced when done.
+  // quiet: only for the mark on the tutor's status (every page asks): a look once a day will do.
   'GET /api/tutors': (_req, url) => {
-    if (Tu.stale()) lookAtTutors();
+    if (Tu.stale(url.searchParams.get('quiet') ? 24 * 3600e3 : undefined)) lookAtTutors();
     return tutorsPayload(url.searchParams.get('topic'));
   },
   'POST /api/tutors/check': async (req) => { const b = await readBody(req); lookAtTutors(5e3); return tutorsPayload(b.topic); },
@@ -524,27 +533,39 @@ const routes = {
   'POST /api/tutor': async (req) => {
     const b = await readBody(req);
     if (!S.listTopics().includes(b.topic)) throw Object.assign(new Error('unknown topic'), { status: 404 });
-    if (b.agent != null) {
-      if (!Tu.cached()?.agents) await Tu.probe();
-      const a = Tu.offered().find(x => x.name === b.agent);
-      if (!a) throw new Error('unknown agent');
-      if (!a.ready) throw Object.assign(new Error(`${a.label} is not ready on this computer: ${a.why}`), { status: 409 });
-      if (b.model != null && !(Tu.validModel(b.model) && a.models.some(m => m.id === b.model))) throw new Error('unknown model');
-    }
-    const c = Tu.writeChoice(b.topic, b.agent ?? null, b.model ?? null);
-    log(`tutor of ${b.topic}: ${c ? `${c.agent}${c.model ? ' ' + c.model : ''}, chosen by the learner` : 'no choice any more'}`);
-    try { S.commitData(`Tutor of ${b.topic}: ${c ? [c.agent, c.model].filter(Boolean).join(' ') : 'no choice'}`, [Tu.choicePath(b.topic)]); } catch (e) { log('tutor choice commit: ' + e.message); }
+    const x = b.agent != null ? await Tu.checked('tutor', b) : null;
+    const c = Tu.writeChoice(b.topic, x?.agent ?? null, x?.model, x?.effort);
+    if (x) Md.picked('tutor', x.agent, x.model, x.effort, x.models, x.actual);
+    log(`tutor of ${b.topic}: ${c ? `${[c.agent, c.model, c.effort].filter(Boolean).join(' ')}, chosen by the learner` : 'no choice any more'}`);
+    try { S.commitData(`Tutor of ${b.topic}: ${c ? [c.agent, c.model, c.effort].filter(Boolean).join(' ') : 'no choice'}`, [Tu.choicePath(b.topic)]); } catch (e) { log('tutor choice commit: ' + e.message); }
     const sess = T.readSession();
     let mode = 'saved';   // no launcher, or one from before this could be switched: its next start reads it
     if (T.launcherAlive(sess) && sess.pick) {
       let p = null; try { p = Tu.pick(b.topic, { flags: sess.flags, running: sess }); } catch (e) { log('tutor choice: ' + e.message); }   // (a broken config.json; the choice is kept)
       // between: the session's agent was stopped and the next is being got ready. The launcher looks at the choice again then.
       const between = !T.alive(sess.claudePid);
-      mode = !p ? 'saved' : sess.topic && sess.topic !== b.topic ? (p.key === sess.pick ? 'same' : 'later') : between ? 'switching' : p.key === sess.pick ? 'same' : 'switching';
+      mode = !p ? 'saved' : sess.topic && sess.topic !== b.topic ? (Tu.runs(sess, p) ? 'same' : 'later') : between ? 'switching' : Tu.runs(sess, p) ? 'same' : 'switching';
       if (mode === 'switching' && !between) freshTutor(b.topic, false, 'the learner chose another tutor', 'choice');
     }
     broadcast({ type: 'tutors' });
     return { mode, ...tutorsPayload(b.topic) };
+  },
+  // The background jobs' agent, model and level, from the next job on.
+  'POST /api/tutors/jobs': async (req) => {
+    const b = await readBody(req), x = await Tu.checked('job', b);
+    Tu.writeJobs(x);
+    Md.picked('job', x.agent, x.model, x.effort, x.models, x.actual);
+    log(`background jobs: ${[x.agent, x.model, x.effort].filter(Boolean).join(' ')}, chosen by the learner`);
+    broadcast({ type: 'tutors' }); broadcast({ type: 'jobs' });
+    return tutorsPayload(b.topic);
+  },
+  // "Not now" on a newer version: nothing more is said until the next one.
+  'POST /api/tutors/seen': async (req) => {
+    const b = await readBody(req), a = Tu.offered().find(x => x.name === b.agent);
+    if (!a || !Tu.validModel(b.model) || !a.models.some(m => m.id === b.to)) throw new Error('unknown model');
+    Md.dismiss(a.name, b.model, b.to);
+    broadcast({ type: 'tutors' });
+    return tutorsPayload(b.topic);
   },
   'POST /api/append': async (req) => {
     const b = await readBody(req);

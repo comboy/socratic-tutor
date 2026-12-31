@@ -331,7 +331,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
     week: { runs: wk.length, minutes: Math.round(wk.reduce((a, h) => a + mins(h), 0)), failed: wk.filter(h => h.exit !== 0).length },
     // (model, output: read from the run's transcript when it ended; runs from before that have neither)
     history: hist.slice(-8).reverse().map(h => ({ name: h.name, startedAt: h.startedAt, endedAt: h.endedAt, minutes: Math.round(mins(h) * 10) / 10, exit: h.exit, report: h.report || null,
-      model: h.model || null, asked: h.asked || null, output: h.output ?? null, modelDiffers: !!h.modelDiffers })),
+      model: h.model || null, asked: h.asked || null, effort: h.effort || null, output: h.output ?? null, modelDiffers: !!h.modelDiffers })),
   };
 
   const head = gitHead();
@@ -342,7 +342,7 @@ function system({ topic = null, status = {}, clients = 0, pendingRestart = null 
       agent: A.name, meter: !!A.usage,
       // asked: the model config.json asks for (app/agent.js modelFor), set when this session started
       // runs: the model of an agent without a transcript to report it (codex: asked for, or its config's default)
-      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null, runs: A.sessions ? null : (() => { try { return A.modelOf?.(sess) || null; } catch { return null; } })(),
+      session: sess && live ? { startedAt: sess.startedAt, kind: sess.kind, topic: sess.topic, turns: sessionTurns(sess), usage, asked: sess.model || null, effort: sess.effort || null, runs: A.sessions ? null : (() => { try { return A.modelOf?.(sess) || null; } catch { return null; } })(),
         modelDiffers: !!(sess.model && status.context?.model && !require('./agent').modelMatches(sess.model, status.context.model)),
         guideChangedAt: (g => g && g > sess.startedAt ? g : null)(guideChanged()) } : null,
       limits: { handoffTokens: status.context?.limit || T.HANDOFF_TOKENS, handoffMessages: T.HANDOFF_MESSAGES, warnAt: WARN_AT, nowAt: NOW_AT },

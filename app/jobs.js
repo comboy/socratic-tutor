@@ -38,7 +38,7 @@ const os = require('os');
 const { spawn, execFileSync } = require('child_process');
 const S = require('./store');
 const T = require('./session');
-const { agent, agentEnv, modelFor, modelMatches } = require('./agent');
+const { agent, agentEnv, modelFor, effortFor, modelMatches } = require('./agent');
 const Auto = require('./autorun');
 const Activity = require('./activity');
 
@@ -456,8 +456,8 @@ async function runAll(names, by = null) {
     const reportFile = path.join(S.REPORTS, id + '.md'), logFile = path.join(LOGS, id + '.log');
     // (a session id of our choosing, so its transcript tells which model ran and what it used)
     let A0 = null; try { A0 = agent('job'); } catch {}   // (a bad "agent" in config.json: the start below fails and says so in the report)
-    const sid = A0?.sessions ? require('crypto').randomUUID() : null, asked = A0 ? modelFor('job', A0) : null;
-    s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), report: path.basename(reportFile), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}) };
+    const sid = A0?.sessions ? require('crypto').randomUUID() : null, asked = A0 ? modelFor('job', A0) : null, effort = A0 ? effortFor('job', A0) : null;
+    s.current = { name, startedAt, log: path.relative(S.ROOT, logFile), report: path.basename(reportFile), ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(effort ? { effort } : {}) };
     writeState(s);
     S.ensureDir(LOGS); S.ensureDir(S.REPORTS);
     const begun = Auto.mark();
@@ -465,13 +465,13 @@ async function runAll(names, by = null) {
     try {
       const A = A0 || agent('job');
       const prompt = promptFor(name, reportFile, by);
-      logLine(logFile, 'runner', `${name} starts (${A.name}${asked ? `, model ${asked}` : ''})`);
+      logLine(logFile, 'runner', `${name} starts (${A.name}${asked ? `, model ${asked}` : ''}${effort ? `, effort ${effort}` : ''})`);
       const log = fs.openSync(logFile, 'a');
       // the agent's events become progress lines; an agent without such a stream: its output as it comes
       const R = A.progress ? A.progress({ role: name, cwd: S.CODE }) : null;
       const put = ls => { for (const l of ls) logLine(logFile, l.role, l.text); };
       const env = { LEARN_JOB: name, LEARN_HOME: S.ROOT };
-      const child = spawn(A.cmd(), A.headless({ prompt, id: sid, model: asked, env }), { cwd: S.CODE, env: agentEnv(env, A), stdio: ['ignore', 'pipe', log] });
+      const child = spawn(A.cmd(), A.headless({ prompt, id: sid, model: asked, effort, env }), { cwd: S.CODE, env: agentEnv(env, A), stdio: ['ignore', 'pipe', log] });
       fs.closeSync(log);   // (the child has its own copy)
       child.stdout.setEncoding('utf8');
       child.stdout.on('data', d => { if (R) put(R.feed(d)); else { out += d; fs.appendFileSync(logFile, d); } });
@@ -493,7 +493,7 @@ async function runAll(names, by = null) {
     let ran = null, used = null;
     if (sid) { try { ran = A0.contextTokens(sid)?.model || null; } catch {} try { const u = A0.usage?.(sid, 2000); if (u && !u.partial) used = u.output + u.subagents.output; } catch {} }
     s2.history.push({ name, startedAt, endedAt: new Date().toISOString(), exit, report: path.basename(reportFile), mark: Auto.mark(begun), ...by, ...(early ? { early } : {}),
-      ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
+      ...(sid ? { session: sid } : {}), ...(asked ? { asked } : {}), ...(effort ? { effort } : {}), ...(ran ? { model: ran } : {}), ...(used != null ? { output: used } : {}),
       ...(asked && ran && !modelMatches(asked, ran) ? { modelDiffers: true } : {}) });
     s2.history = trimHistory(s2.history);
     noteOutcome(name, exit);
