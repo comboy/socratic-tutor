@@ -122,7 +122,8 @@ is what lets you judge the whole; reading everything yourself spends it.
 - Code changes from more than one agent at once: give each its own worktree (the Agent tool's
   `isolation: "worktree"`) so they don't write over each other; then merge each branch, and
   remove the worktree and the branch.
-- Start them in the foreground (several in one message still run in parallel): this run ends with
+- Start them in the foreground (`run_in_background: false` where the tool has it: Claude Code starts
+  them in the background by default; several in one message still run in parallel): this run ends with
   your turn, and an agent still running then is work lost (it happened twice, preamble above).
 - Read what comes back critically: look at the diff, run the tests it touched. It is your work now.
 - When a kind of work that used to be a job of its own is done (a review of the sessions, a wiki

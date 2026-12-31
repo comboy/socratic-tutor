@@ -301,7 +301,7 @@ commands.wait = async () => {
   if (instr != null) out(`── INSTRUCTIONS CHANGED ── The learner just edited their instructions to every tutor (the "In my own words" section of the profile). They override everything derived; follow them from this reply on:\n${instr ? instr.replace(/^/gm, '  ') : '  (now empty)'}\n`);
   if (mineSess && !mineSess.topic && msgs[0]?.topic) {
     // (still a stand-in only if it is this course's own tutor that could not start)
-    const standsIn = mineSess.instead && extra(() => require('../tutors').pick(msgs[0].topic, { flags: mineSess.flags }).key) === mineSess.instead.key;
+    const standsIn = mineSess.instead && extra(() => { const Tu = require('../tutors'); return Tu.runs(mineSess, Tu.pick(msgs[0].topic, { flags: mineSess.flags }), mineSess.instead.key); });
     T.writeSession({ ...mineSess, topic: msgs[0].topic, instead: standsIn ? mineSess.instead : undefined });
     const at = new Date(Date.parse(msgs[0].ts || new Date().toISOString()) - 1).toISOString();
     S.appendJournal(msgs[0].topic, [{ role: 'system', kind: 'session', text: standsIn ? T.insteadText(mineSess.instead) : 'Session started', ts: at }]);

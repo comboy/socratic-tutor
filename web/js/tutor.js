@@ -5,9 +5,11 @@
 // watchdog still act by themselves. The colour is never alone: the pill says it in words, the
 // tooltip and the popover give the reason ("Context 310k of 400k").
 import { h, $ } from './util.js';
-import { t, ts } from './i18n.js';
+import { t, ts, CHILD } from './i18n.js';
 import { icon, tutorMark } from './icons.js';
-import { app, fetchT } from './app.js';
+import { app, fetchT, go } from './app.js';
+import { RO } from './readonly.js';
+import { modelPick, newsLine, samePick, nameOf as named } from './modelpick.js';
 
 const PHASES = {
   listening: ['on', t('Tutor ready'), t('The tutor is listening for your next message.')],
@@ -57,10 +59,12 @@ export function renderStatus() {
   el.className = 'status ' + cls + (lit ? ' light-' + hl.level : '') + (pop ? ' open' : '');
   el.dataset.light = ['listening', 'thinking'].includes(s.phase) && !s.offline ? hl.level : '';
   el.title = hl.level !== 'ok' && !s.offline ? t('{head}. {reasons} (click)', { head: LIGHT[hl.level].head[0].toUpperCase() + LIGHT[hl.level].head.slice(1), reasons: hl.reasons.map(r => ts(r.text)).join(' ') })
-    : t('Tutor status and memory (click)') + (c && !s.offline ? ' · ' + t('context {used} of {limit}', { used: k(c.tokens), limit: k(c.limit) }) : '');
+    : t('Tutor status and memory (click)') + (hasNews && !s.offline ? ' · ' + t('there is news about the model you use') : '') + (c && !s.offline ? ' · ' + t('context {used} of {limit}', { used: k(c.tokens), limit: k(c.limit) }) : '');
   el.replaceChildren(h('span', { class: 'dot' }), h('span', { text }),
     lit ? h('span', { class: 'light-tag' }, h('span', { class: 'long', text: LIGHT[hl.level].tag }), h('span', { class: 'short', text: LIGHT[hl.level].short })) : '',
-    c && !s.offline ? h('span', { class: 'ctx-mini ' + ctxLevel(c) }, h('i', { style: { width: Math.min(100, c.tokens / c.limit * 100) + '%' } })) : '');
+    c && !s.offline ? h('span', { class: 'ctx-mini ' + ctxLevel(c) }, h('i', { style: { width: Math.min(100, c.tokens / c.limit * 100) + '%' } })) : '',
+    // (a newer version of the model: news, not a problem, so the same small blue dot as the gear's)
+    hasNews && !s.offline ? h('span', { class: 'badge-dot', id: 'modelMark' }) : '');
   if (pop) fillPopover();
 }
 
@@ -131,11 +135,21 @@ function fillPopover() {
 // ---------- who teaches this course (#292) ----------
 // The choice is per course and stays until another is made (app/tutors.js has who teaches without
 // one, and when a change takes effect). Offered: the agents that are ready on this computer, with
-// the models they list themselves; the others are named with what is missing. Nothing changes on a
-// turn of the menu, only on the button: a switch costs a minute.
+// the models they list themselves and the effort those take (modelpick.js); the others are named with what
+// is missing. Nothing changes on a turn of a menu, only on the button: a switch costs a minute.
+// A newer version of the model in use is said here, and by a dot on the status (#323): never taken by itself.
 let who = null, picked = null, whoNote = '';   // the server's answer (GET /api/tutors); the menu's value while it differs; what the last choice did
-export function onTutors() {
-  if (!pop) return;
+let hasNews = false, askedNews = { slug: null, at: 0 };
+const noteNews = r => { const on = !CHILD && !!(r.news || r.jobs?.news); if (on !== hasNews) { hasNews = on; renderStatus(); } };
+// for the dot alone, with the menu closed: when a course is opened, when something changed, else every few hours
+async function lookForNews(now) {
+  const slug = app.topic?.slug;
+  if (!slug || CHILD || RO || (!now && askedNews.slug === slug && Date.now() - askedNews.at < 4 * 3600e3)) return;
+  askedNews = { slug, at: Date.now() };
+  try { const r = await (await fetchT('/api/tutors?quiet=1&topic=' + encodeURIComponent(slug))).json(); if (app.topic?.slug === slug) noteNews(r); } catch {}
+}
+export function onTutors(now = false) {
+  if (!pop) { lookForNews(now); return; }
   if (who && who.topic !== app.topic?.slug) { who = null; picked = null; whoNote = ''; popWho.hidden = true; }   // (another course on screen)
   loadTutors();
 }
@@ -146,7 +160,7 @@ async function loadTutors(check = false) {
     const r = check ? await post('/api/tutors/check', { topic: slug }) : await (await fetchT('/api/tutors?topic=' + encodeURIComponent(slug))).json();
     if (!pop || app.topic?.slug !== slug || !r.agents) return;
     if (who && JSON.stringify(who) === JSON.stringify(r)) return;   // (nothing new: an open menu stays open)
-    who = r;
+    who = r; noteNews(r);
   } catch { return; }   // (a server from before this: the popover is as it was)
   drawWho();
 }
@@ -156,15 +170,12 @@ async function post(url, body) {
   if (!r.ok) throw new Error(j.error);
   return j;
 }
-const VAL = (agent, model) => `${agent}|${model || ''}`;
-const modelName = (agent, model) => who.agents.find(a => a.name === agent)?.models.find(m => m.id === model)?.label || model;
-const nameOf = x => x.label + (x.model ? ' · ' + modelName(x.agent, x.model) : '');
-async function choose(value) {
-  const [agent, model] = value === 'default' ? [null, null] : [value.slice(0, value.indexOf('|')), value.slice(value.indexOf('|') + 1) || null];
+const nameOf = x => named(who.agents, x);
+async function choose({ agent, model, effort }) {
   try {
-    const r = await post('/api/tutor', { topic: who.topic, agent, model });
+    const r = await post('/api/tutor', { topic: who.topic, agent, model, effort });
     if (!pop || app.topic?.slug !== r.topic) return;   // (another course on screen by now: its own menu is there)
-    who = r; picked = null;
+    who = r; picked = null; noteNews(r);
     whoNote = r.launcher === 'old' ? ''   // (said in its own words below, for as long as it holds)
       : { switching: t('{who} takes over as soon as the tutor is between replies. That takes about a minute; messages you send meanwhile wait for it.', { who: nameOf(r.pick) }),
         later: t('Saved. {who} takes over when you write in this course.', { who: nameOf(r.pick) }),
@@ -176,32 +187,34 @@ function drawWho() {
   if (!pop || !who) return;
   popWho.hidden = false;
   const ready = who.agents.filter(a => a.ready), not = who.agents.filter(a => !a.ready), p = who.pick, i = who.instead;
-  // what the course has now, as a value of the menu: the choice as it was made, else what it comes to
+  // what the course has now, as a pick: the choice as it was made, else what it comes to
   const pa = p && who.agents.find(a => a.name === p.agent);
-  const now = who.choice ? VAL(who.choice.agent, who.choice.model) : !p ? '' : p.custom ? 'default' : VAL(p.agent, pa && p.model === pa.default && !pa.models.some(m => m.id === p.model) || p.why === 'config' ? '' : p.model);
-  const val = picked ?? now;
-  const go = h('button', { class: 'btn btn-primary', id: 'tutorUse', hidden: val === now, onclick: () => { go.disabled = true; choose(sel.value); } }, t('Use this tutor'), tutorMark());
-  const opt = (value, text) => h('option', { value, text, selected: value === val });
-  const known = new Set([...(who.custom ? ['default'] : []), ...ready.flatMap(a => ['', ...a.models.map(m => m.id)].map(m => VAL(a.name, m)))]);
-  const sel = h('select', { id: 'tutorPick', 'aria-label': t('Tutor of this course'), onchange: () => { picked = sel.value === now ? null : sel.value; whoNote = ''; go.hidden = sel.value === now; } },
-    // (what it has now but isn't on offer: an agent that lost its login, a model no longer listed)
-    p && !known.has(now) ? opt(now, nameOf(p)) : null,
-    who.custom ? opt('default', t('{who} (config.json)', { who: who.custom })) : null,   // (the way back to it from a choice, too)
-    ...ready.map(a => h('optgroup', { label: a.label }, opt(VAL(a.name), a.default ? t('{agent}, its default ({model})', { agent: a.label, model: a.default }) : t('{agent}, its default model', { agent: a.label })),
-      ...a.models.map(m => opt(VAL(a.name, m.id), `${a.label} · ${m.label}`)))));
+  const none = { agent: null, model: null, effort: null };
+  const now = who.choice ? { agent: who.choice.agent, model: who.choice.model, effort: who.choice.effort || null } : !p || p.custom ? none
+    : { agent: p.agent, model: p.why === 'config' || (pa && p.model === pa.default.model && !pa.models.some(m => m.id === p.model)) ? null : p.model, effort: p.why === 'config' ? null : p.effort };
+  const use = h('button', { class: 'btn btn-primary', id: 'tutorUse', hidden: !picked, onclick: () => { use.disabled = true; choose(picked); } }, t('Use this tutor'), tutorMark());
+  const P = modelPick({ id: 'tutor', side: 'tutor', agents: who.agents, now, value: picked || now, last: who.last?.tutor, custom: who.custom,
+    onchange: v => { picked = samePick(v, now) ? null : v; whoNote = ''; use.hidden = !picked; } });
+  const seen = async n => { try { who = await post('/api/tutors/seen', { topic: who.topic, agent: n.agent, model: n.model, to: n.to }); noteNews(who); } catch {} drawWho(); };
+  const news = who.news, jobNews = who.jobs?.news;
   const later = p?.later && !i && !whoNote && who.running && app.status.phase !== 'handoff';
   const again = () => h('button', { class: 'btn btn-small', id: 'whoCheck', disabled: who.checking, onclick: () => loadTutors(true) }, who.checking ? t('Checking…') : t('Check again'));
   popWho.replaceChildren(h('div', { class: 'pop-sec' },
     h('div', { class: 'pop-label' }, h('span', { text: t('Tutor of this course') })),
-    ready.length ? h('div', { class: 'who-row' }, sel, go) : h('div', { class: 'pop-hint', text: who.checking ? t('Looking at which agents are ready on this computer…') : t('Could not find out which agents are ready on this computer.') }),
+    news ? newsLine(news, t('This course'), { id: 'tutorNews', use: model => choose({ agent: news.agent, model, effort: P.keepEffort(model) }), seen: () => seen(news) }) : null,
+    ready.length ? h('div', {}, P.el, h('div', { class: 'who-row' }, use)) : h('div', { class: 'pop-hint', text: who.checking ? t('Looking at which agents are ready on this computer…') : t('Could not find out which agents are ready on this computer.') }),
     !ready.length && !not.length && !who.checking ? again() : null,
     i ? h('div', { class: 'pop-warn', id: 'whoInstead' }, h('b', { text: t('{who} could not start: ', { who: i.label }) }), ts(i.why) + '. ', i.fix ? t('To fix it: {how}. ', { how: ts(i.fix) }) : '',
       t('{who} teaches meanwhile. “Fresh tutor” tries again.', { who: i.by })) : null,
     who.launcher === 'old' ? h('div', { class: 'pop-warn', id: 'whoOld' }, t('The bin/learn that is running was started before tutors could be switched here, so it goes on with the same one ({who}). ', { who: nameOf(who.running) }),
       t('Your choice is kept, and works once bin/learn is restarted: quit it in its terminal and start it again (without --agent and --model, which are no longer needed).')) : null,
+    who.launcher === 'ok' && who.running?.noEffort && p?.effort ? h('div', { class: 'pop-warn', id: 'whoEffort' }, t('The bin/learn that is running was started before the effort could be chosen. Your choice is kept, and works once bin/learn is restarted: quit it in its terminal and start it again.')) : null,
     later ? h('div', { class: 'pop-hint', id: 'whoLater', text: t('{running} is running now. {who} takes over when you write here (about a minute).', { running: nameOf(who.running), who: nameOf(p) }) }) : null,
     whoNote ? h('div', { class: 'pop-note', id: 'whoNote', text: whoNote }) : null,
     h('div', { class: 'pop-hint', text: t('Each course keeps its tutor until you choose another. What you learned is in the course’s files, so any tutor goes on from there.') }),
+    jobNews && !(news && news.model === jobNews.model) ? h('div', { class: 'pop-hint', id: 'whoJobs' }, t('There is a newer version for the maintenance agents too: {model}.', { model: jobNews.toLabel }) + ' ',
+      h('button', { class: 'linkish', onclick: () => { closePopover(); go('system', 'settings'); } }, t('Settings')), ' · ',
+      h('button', { class: 'linkish', id: 'whoJobsSeen', onclick: () => seen(jobNews) }, t('Not now'))) : null,
     not.length ? h('details', { class: 'who-not', open: notOpen, ontoggle: e => { notOpen = e.target.open; } }, h('summary', { text: t('Not ready on this computer: {names}', { names: not.map(a => a.label).join(', ') }) }),
       ...not.map(a => h('div', {}, h('b', { text: a.label + ': ' }), ts(a.why) + (a.fix ? '. ' : ''), a.fix ? t('To fix it: {how}. ', { how: ts(a.fix) }) : '')),
       again()) : null));

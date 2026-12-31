@@ -4,7 +4,8 @@
 //    the "Tell" page. The button opens the tab used last, so the feedback box is where it was.
 //  - Settings: the few choices that are the learner's taste (one box or two, how two threads are
 //    shown, term suggestions, theme). Kept in this
-//    browser, like the drafts and the panel sizes.
+//    browser, like the drafts and the panel sizes. And one that is the app's, for every browser: the
+//    agent, model and effort of the maintenance runs (#323; config.json, app/tutors.js writeJobs).
 //  - Shortcuts: every keyboard shortcut, from the one list (keys.js) that also binds the global
 //    ones and that `?` shows anywhere.
 //  - Status: what the machinery is doing and has done (GET /api/system, app/sysstats.js):
@@ -25,12 +26,13 @@ import { rich } from './rich.js';
 import { instructionsTab, appTab, leaveTab, onLearner as tellLearner } from './tell.js';
 import { completeOn, setCompleteOn } from './complete.js';
 import { healthOf, handoff, LIGHT, togglePopover, popoverOpen } from './tutor.js';
+import { modelPick, newsLine, samePick } from './modelpick.js';
 import { SHORTCUTS } from './keys.js';
 import { prefsChanged } from './learn.js';
 
 export const routeAlways = true;
 const TABS = [['instructions', t('How to teach me'), 'hole'], ['app', t('Change the app'), 'feedback'], ['settings', t('Settings'), 'sliders'], ['keys', t('Shortcuts'), 'keys'], ['status', t('Status'), 'pulse'], ['news', t('What’s new'), 'news']];
-const TIPS = { instructions: t('Your instructions to every tutor'), app: t('Something awkward, missing or broken: tell the builder (or the tutor, now)'), settings: t('One box or two, how two threads are shown, term suggestions, theme'), keys: t('Every keyboard shortcut of the app (? shows this list anywhere)'), status: t('The tutor session and its light, tokens used, reply times, delivery, background jobs, the server'), news: t('What changed in the app, a week at a time') };
+const TIPS = { instructions: t('Your instructions to every tutor'), app: t('Something awkward, missing or broken: tell the builder (or the tutor, now)'), settings: t('One box or two, how two threads are shown, term suggestions, theme, the maintenance agents’ model'), keys: t('Every keyboard shortcut of the app (? shows this list anywhere)'), status: t('The tutor session and its light, tokens used, reply times, delivery, background jobs, the server'), news: t('What changed in the app, a week at a time') };
 const FILL = { instructions: instructionsTab, app: appTab, settings: settingsTab, keys: keysTab, status: statusTab, news: newsTab };
 let tab = null, timer = null;
 
@@ -81,6 +83,7 @@ function choice(id, options, current, pick) {
 function settingsTab(body) {
   const redraw = () => settingsTab(body);
   const k = s => h('kbd', { text: s });
+  jobsEl = h('div', { id: 'setJobs' });
   body.replaceChildren(page(
     panel(t('Writing'), null,
       setting(t('Suggest glossary terms while I type'),
@@ -101,8 +104,50 @@ function settingsTab(body) {
     panel(t('Look'), null,
       setting(t('Theme'), [t('“Auto” follows your system’s light or dark setting. The toolbar’s sun/moon button switches the same thing.')],
         choice('setTheme', THEMES.map(v => [v, t(v[0].toUpperCase() + v.slice(1))]), getTheme(), v => { setTheme(v); redraw(); }))),
-    h('p', { class: 'sys-foot' }, t('These are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the '),
+    jobsEl,
+    h('p', { class: 'sys-foot' }, t('All but the maintenance model are kept in this browser, like your drafts and panel sizes. How the tutors work with you is on the '),
       h('button', { class: 'linkish', onclick: () => go('system', 'instructions') }, t('How to teach me')), t(' tab; the second thread is opened and closed in the conversation, where it is used.'))));
+  drawJobsModel();
+  loadJobsModel();
+}
+// The background jobs' agent, model and effort. The menus are the ones of a course's tutor (modelpick.js);
+// it changes nothing until "Save", and then from the next run on.
+let jobsEl = null, jobsAt = null, jobsPicked = null, jobsNote = '';   // where it is drawn; the server's answer; the menus' value while it differs; what the last save did
+async function loadJobsModel() {
+  try {
+    const r = await getJSON('/api/tutors');
+    if (!r.jobs || JSON.stringify(r) === JSON.stringify(jobsAt)) return;   // (a server from before this has none; nothing new: an open menu stays open)
+    jobsAt = r;
+  } catch { return; }
+  drawJobsModel();
+}
+export function onTutors() { if (tab === 'settings' && jobsEl?.isConnected) loadJobsModel(); }
+async function saveJobsModel(v) {
+  try { jobsAt = await postJSON('/api/tutors/jobs', v, { tries: 1, timeout: 130e3 }); jobsPicked = null; jobsNote = t('Saved: from the next run on.'); }
+  catch (e) { jobsNote = t('Could not save that: {error}', { error: ts(e.message) }); }
+  drawJobsModel();
+}
+function drawJobsModel() {
+  if (!jobsEl?.isConnected || !jobsAt) return;
+  const j = jobsAt.jobs, agents = jobsAt.agents, not = agents.filter(a => !a.job.ready);
+  const desc = [t('The agents that look after the app, your notes and the wiki while you are away. They follow a choice of their own, apart from your tutors.')];
+  if (j.custom || j.error) {
+    jobsEl.replaceChildren(panel(t('Maintenance'), null, setting(t('Maintenance model'), desc, h('span', { class: 'muted small', text: j.error ? ts(j.error) : t('{who} (config.json)', { who: j.label }) }))));
+    return;
+  }
+  const now = { agent: j.agent, model: j.model, effort: j.effort };
+  const save = h('button', { class: 'btn btn-primary btn-small', id: 'jobsSave', hidden: !jobsPicked, onclick: () => { save.disabled = true; saveJobsModel(jobsPicked); } }, t('Save'));
+  const P = modelPick({ id: 'jobs', side: 'job', agents, now, value: jobsPicked || now, last: jobsAt.last.job,
+    onchange: v => { jobsPicked = samePick(v, now) ? null : v; jobsNote = ''; save.hidden = !jobsPicked; note.hidden = true; } });
+  const note = h('div', { class: 'pop-hint', id: 'jobsNote', hidden: !jobsNote, text: jobsNote });
+  jobsEl.replaceChildren(panel(t('Maintenance'), t('for every browser'),
+    setting(t('Maintenance model'), [...desc,
+      not.length ? h('details', { class: 'who-not' }, h('summary', { text: t('Not ready on this computer: {names}', { names: not.map(a => a.label).join(', ') }) }),
+        ...not.map(a => h('div', {}, h('b', { text: a.label + ': ' }), ts(a.job.why) + (a.job.fix ? '. ' : ''), a.job.fix ? t('To fix it: {how}. ', { how: ts(a.job.fix) }) : ''))) : ''],
+    h('div', { class: 'set-models' },
+      j.news ? newsLine(j.news, t('The maintenance runs'), { id: 'jobsNews', use: model => saveJobsModel({ agent: j.agent, model, effort: P.keepEffort(model) }),
+        seen: async () => { try { jobsAt = await postJSON('/api/tutors/seen', { agent: j.news.agent, model: j.news.model, to: j.news.to }, { tries: 1 }); } catch {} drawJobsModel(); } }) : null,
+      P.el, h('div', { class: 'who-row' }, note, save)))));
 }
 
 // ---------------------------------------------------------------- keyboard shortcuts
@@ -317,7 +362,7 @@ function tutorPanel(d) {
       h('span', { id: 'sysModel', class: s.modelDiffers ? 'sys-bad' : null, text: c?.model || s.runs || t('not reported yet') }),
       h('span', { class: 'muted', text: s.asked ? (s.modelDiffers ? t(' · “{model}” was asked for: this session runs another model. A fresh tutor starts with the one asked for.', { model: s.asked }) : t(' · as asked (“{model}”)', { model: s.asked }))
         : tu.agent === 'claude' ? t(' · Claude Code’s default') : t(' · the agent’s own default') }),
-      h('span', { class: 'muted', text: t(' · agent {agent}', { agent: tu.agent }) }),
+      h('span', { class: 'muted', text: (s.effort ? ' · ' + t('effort {level}', { level: s.effort }) : '') + t(' · agent {agent}', { agent: tu.agent }) }),
       app.topic ? h('button', { class: 'btn btn-small', id: 'sysTutor', title: t('Which agent and model teaches this course'), onclick: () => { if (!popoverOpen()) togglePopover(); } }, t('Change…')) : null]));
     if (s.guideChangedAt) rows.push(kv(t('Teaching guide'), t('changed {when}, after this session started: it still follows the older text. A fresh tutor reads the new one.', { when: when(s.guideChangedAt) })));
   }
@@ -377,7 +422,7 @@ function jobsPanel(d) {
     j.history.length ? table([[t('Ended'), ''], [t('Job'), ''], [t('Took'), 'num'], [t('Result'), ''], [t('Model'), ''], [t('Written|tokens'), 'num']],
       j.history.map(x => ({ cells: [x.endedAt ? when(x.endedAt) : '—', x.name, secs(x.minutes * 60), x.exit === 0 ? t('done|job') : h('span', { class: 'sys-bad', text: x.exit === 'stopped' ? t('stopped') : t('failed ({code})', { code: x.exit }) }),
         // (runs from before the model was read from their transcript have none: "not measured")
-        x.model ? h('span', { class: x.modelDiffers ? 'sys-bad job-model' : 'job-model', title: x.modelDiffers ? t('config.json asks for “{model}”; this run used another model', { model: x.asked }) : x.asked ? t('as asked (“{model}”)', { model: x.asked }) : t('Claude Code’s default'), text: x.model + (x.modelDiffers ? ' ≠ ' + x.asked : '') }) : NOT(),
+        x.model ? h('span', { class: x.modelDiffers ? 'sys-bad job-model' : 'job-model', title: x.modelDiffers ? t('config.json asks for “{model}”; this run used another model', { model: x.asked }) : x.asked ? t('as asked (“{model}”)', { model: x.asked }) : t('Claude Code’s default'), text: x.model + (x.modelDiffers ? ' ≠ ' + x.asked : '') + (x.effort ? ' · ' + x.effort : '') }) : NOT(),
         x.output != null ? h('span', { title: t('Tokens the job wrote (its helper agents included)'), text: tok(x.output) }) : NOT()] })), 'wide')
       : h('div', { class: 'empty-row', text: t('No background job has run yet (the coffee-cup button starts them).') }));
 }

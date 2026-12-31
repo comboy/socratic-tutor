@@ -22,6 +22,7 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const S = require('./store');
+const Md = require('./models');
 
 // Permissions. The tutor runs in a terminal nobody watches (the learner is in the browser) and jobs
 // run headless, so a permission prompt would stall either one. Both run in Claude Code's "auto"
@@ -54,6 +55,17 @@ function modelFor(role, A = null) {
   const m = side || ((A?.name || main) === main ? c.model : null);
   return typeof m === 'string' && m.trim() ? m.trim() : null;
 }
+// How hard the model thinks, for a CLI that takes a level (effortArgs below): config "tutorEffort" /
+// "jobEffort", and "effort" for the sides that run the main agent, as with the model. null: the
+// CLI's own setting. (agy has the level in the model's name; Gemini CLI has none.)
+function effortFor(role, A = null) {
+  const c = S.config(), side = role === 'job' ? c.jobEffort : c.tutorEffort;
+  let main = 'claude'; try { main = resolve(c.agent).name; } catch {}
+  if (!A) try { A = agent(role); } catch {}
+  if (!A?.effortArgs) return null;
+  const e = side || (A.name === main ? c.effort : null);
+  return Md.validEffort(e) ? e : null;
+}
 // does a reported model id ("claude-opus-5-5") answer to the one asked for ("opus", "claude-opus-5-5", "opus[1m]")?
 function modelMatches(asked, got) {
   if (!asked || !got) return true;
@@ -69,20 +81,21 @@ const claude = {
   sessions: true,
   // kind: fresh | resume | handoff. Without MCP servers: the tutor never uses them, and their tool
   // lists cost context in every session (config "agentMcp": true keeps them).
-  interactive({ kind, id, resumeId, prompt, model }) {
+  effortArgs: e => (e ? ['--effort', e] : []),
+  interactive({ kind, id, resumeId, prompt, model, effort }) {
     const lean = S.config().agentMcp ? [] : ['--strict-mcp-config'];
     const sess = kind === 'resume' ? (resumeId ? ['--resume', resumeId] : ['--continue']) : ['--session-id', id];
     const c = S.config();
     const p = c.tutorPermissions === 'ask' ? [] : perms(modeOf('tutor', 'claude'), c.tutorTools);
     // "--" ends the options: --allowedTools takes any number of values and would swallow the prompt.
-    return [...sess, ...modelArgs(model), ...lean, ...p, '--', prompt];
+    return [...sess, ...modelArgs(model), ...this.effortArgs(effort), ...lean, ...p, '--', prompt];
   },
   // id: a session id of our choosing, so the run's transcript (the model it used, its tokens) can be found
   // Output as a stream of JSON events (progress() below turns them into the run's progress log);
   // the final message is the `result` event's text, the same text plain output would print.
-  headless({ prompt, id, model }) {
+  headless({ prompt, id, model, effort }) {
     const c = S.config();
-    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...perms(modeOf('job', 'claude'), c.jobTools),
+    return ['-p', prompt, '--output-format', 'stream-json', '--verbose', ...(id ? ['--session-id', id] : []), ...modelArgs(model), ...this.effortArgs(effort), ...perms(modeOf('job', 'claude'), c.jobTools),
       ...(c.agentMcp ? [] : ['--strict-mcp-config'])];
   },
   progress: opts => streamReader(opts),
@@ -93,9 +106,12 @@ const claude = {
   contextTokens,
   lastActivity,
   answering,
-  // models(): the ones offered in the app (app/tutors.js), [{ id, label }], as the CLI itself names
-  // them, never from memory: ids come and go. Claude Code has no list; its aliases follow the newest.
-  models: () => ['opus', 'sonnet', 'haiku', 'fable'].map(id => ({ id, label: id[0].toUpperCase() + id.slice(1) })),
+  // models(): the ones offered in the app (app/tutors.js), as the CLI itself names them, not from
+  // memory: ids come and go. [{ id, label, efforts: the levels it takes (absent: none),
+  // of, effort: one level of the model `of` (agy, which has them as models of their own) }], and
+  // Claude's with more (app/models.js, which says where that list comes from).
+  models: () => Md.claudeModels(claudeHome(), () => (String(require('child_process').spawnSync(claude.cmd(), ['--version'], { encoding: 'utf8', timeout: 15000, stdio: ['ignore', 'pipe', 'ignore'] }).stdout || '').match(/^\d+(\.\d+)+/) || [])[0] || null),
+  efforts: Md.EFFORTS,   // (of a model it can't tell the levels of)
   // the model a session runs: the one its transcript reports, else the one it was started with
   modelOf: sess => contextTokens(sess?.id)?.model || sess?.model || null,
 };
@@ -163,16 +179,19 @@ const codex = {
   name: 'codex',
   cmd: () => process.env.LEARN_CODEX || 'codex',
   sessions: false,
-  interactive: ({ prompt, model, env }) => [...modelArgs(model), ...codexPerms('tutor'), ...codexEnv(env), '-c', `background_terminal_max_timeout=${CODEX_POLL_MS}`, ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  // (no flag of its own for it, codex-cli 0.177; an unknown level is refused by the API at every turn: only what its list has)
+  effortArgs: e => (e ? ['-c', `model_reasoning_effort=${JSON.stringify(e)}`] : []),
+  interactive: ({ prompt, model, effort, env }) => [...modelArgs(model), ...codex.effortArgs(effort), ...codexPerms('tutor'), ...codexEnv(env), '-c', `background_terminal_max_timeout=${CODEX_POLL_MS}`, ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   waitHint: `Codex: start \`bin/learn wait\` with exec_command (do your bookkeeping meanwhile if any is left), then poll it with write_stdin (chars "") and yield_time_ms ${CODEX_POLL_MS}, an hour, the longest this run allows; in an exec cell, give the cell the same (\`// @exec: {"yield_time_ms": ${CODEX_POLL_MS}}\`), and the same to any \`wait\` tool call on that cell. A poll returns the moment \`bin/learn wait\` ends, so the learner waits no longer; but every poll sends your whole context again against their quota: polls of a minute cost millions of tokens per idle hour.`,
   // `exec` prints its last message on stdout (the report) and its progress on stderr (the log)
-  headless: ({ prompt, model, env }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codexPerms('job'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
+  headless: ({ prompt, model, effort, env }) => ['exec', '--skip-git-repo-check', '--color', 'never', ...modelArgs(model), ...codex.effortArgs(effort), ...codexPerms('job'), ...codexEnv(env), ...dataDirs().flatMap(d => ['--add-dir', d]), prompt],
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined }),
   bindThread: bindCodexThread,
   contextTokens: codexContext,
   // the list it keeps for its own model menu, in its order
   models: () => (JSON.parse(readText(path.join(codexHome(), 'models_cache.json')) || '{}').models || [])
-    .filter(m => m.visibility === 'list').sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map(m => ({ id: m.slug, label: m.display_name || m.slug })),
+    .filter(m => m.visibility === 'list').sort((a, b) => (a.priority ?? 99) - (b.priority ?? 99)).map(m => ({ id: m.slug, label: m.display_name || m.slug,
+      efforts: (Array.isArray(m.supported_reasoning_levels) ? m.supported_reasoning_levels : []).map(l => l?.effort).filter(Md.validEffort) })),
   // asked for, else the default in its config.toml (a top-level `model = "…"`)
   modelOf: sess => sess?.model || (readText(path.join(codexHome(), 'config.toml')).split(/^\[/m)[0].match(/^\s*model\s*=\s*"([^"]+)"/m) || [])[1] || null,
   // the sandbox a tutor would get, tried on `true` (doctor): null when it works or isn't used, else why not
@@ -241,7 +260,11 @@ const agy = {
   env: () => ({ CLAUDECODE: undefined, CLAUDE_CODE_ENTRYPOINT: undefined, ...Object.fromEntries(AGY_ENV.map(k => ['ANTIGRAVITY_' + k, undefined])) }),
   bindThread: bindAgyThread,
   contextTokens: agyContext,
-  models: () => listed(agy.cmd(), ['models'], /^(\S+)\t(.+)$/),
+  // "gemini-4-neon-high	Gemini Neon (High)": a model per level; the app shows them as one with its levels
+  models: () => listed(agy.cmd(), ['models'], /^(\S+)\t(.+)$/).map(m => {
+    const e = (m.id.match(/-(none|minimal|low|medium|high|xhigh|max)$/) || [])[1], of = e && (m.label.match(/^(.+) \([^()]+\)$/) || [])[1];
+    return of ? { ...m, of, effort: e } : m;
+  }),
   lastActivity: id => { try { return fs.statSync(agyTranscript(id)).mtimeMs; } catch { return null; } },
   answering: agyAnswering,
   modelOf: sess => { const m = agyContext(sess?.id)?.model || sess?.model; if (m) return m; try { return JSON.parse(readText(path.join(agyDir(), 'settings.json')) || '{}').model || null; } catch { return null; } },
@@ -391,7 +414,7 @@ function author(sessionId = process.env.LEARN_SESSION) {
   if (!sess || sess.id !== sessionId) return null;
   const A = sessionAgent(sess);
   let model = null; try { model = A.modelOf ? A.modelOf(sess) : sess.model || null; } catch {}
-  return { agent: A.name, ...(model ? { model } : {}),
+  return { agent: A.name, ...(model ? { model } : {}), ...(sess.effort ? { effort: sess.effort } : {}),
     // for who teaches the course next (app/tutors.js lastUsed): the model it was started with ('': the agent's
     // own default), which is what starts the same one again, unless that was only config.json's; and whether it
     // only stands in for the course's own tutor, which could not start
@@ -623,4 +646,4 @@ function usage(id, budgetMs = 120) {
 }
 claude.usage = usage;
 
-module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, modelMatches, usernsProblem, PRESETS };
+module.exports = { answering, agent, agentEnv, sessionAgent, author, contextTokens, lastActivity, modelFor, effortFor, modelMatches, usernsProblem, PRESETS };

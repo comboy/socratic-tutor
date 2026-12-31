@@ -27,6 +27,11 @@ history has the details.
   show what had stayed with you.
 - **Links in the title of a reminder or a fold work.** They showed as a long address; now they are links, and
   pressing one opens what it names without opening the fold.
+- **Pick the exact model, and how hard it thinks.** "Tutor of this course" now has three menus: agent, model,
+  effort. Claude's models are listed by version, and each agent comes back as you last left it. The agents that
+  maintain the app have the same menus under the gear, Settings. (Restart `bin/learn` once for the tutor's effort to work.)
+- **No silent upgrades.** When a newer version of your model is out, a blue dot appears on the tutor's status, with
+  a button to switch or to leave it. "Always the newest" is there as a choice, and tells you when it moved.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
 

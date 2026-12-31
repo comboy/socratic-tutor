@@ -2,7 +2,8 @@
 //
 //   state/session.json   the current tutor session, written by the launcher:
 //                        { id, launcherPid, claudePid, topic, kind: fresh|resume|handoff, startedAt, prevTokens,
-//                          agent, model, pick, why, flags, instead }   (the last four: who was picked and why, app/tutors.js;
+//                          agent, model, effort, pick, why, flags, instead }   (the last four: who was picked and why, app/tutors.js;
+//                        effort: null when none was asked for; absent: written by a launcher from before it could be (2026-12-31);
 //                        instead: the one that should teach and couldn't start, { key, agent, model, label, why, fix, by })
 //   state/handoff.json   a request to replace the tutor with a fresh session:
 //                        { at, reason, topic, force | idle, by }   (written by `bin/learn handoff` or the UI; by: 'learner', 'choice' (another tutor chosen), …;
