@@ -3,7 +3,7 @@ import { spawn, spawnSync, execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { BASE, BIN, CODE, ENV, HOME, SPARE, api, assert, journal, lastTutor, learn, page, post, sessions, setConfig, sleep, test, until } from '../lib/harness.mjs';
+import { BASE, BIN, CODE, ENV, HOME, SPARE, api, assert, journal, lastTutor, learn, page, post, require, sessions, setConfig, sleep, test, until } from '../lib/harness.mjs';
 
 export default async function () {
   await test('formulas: keyed parts are coloured without hovering; tables are centred', async () => {
@@ -87,6 +87,44 @@ export default async function () {
     await page.dark(false); await sleep(250);
     await page.shot('refresh-light');
     await page.dark(true);
+  });
+  await test('a callout\'s title is markdown (#322): links, emphasis, code and formulas drawn in every kind of title; a link in a fold\'s title opens what it names and leaves the fold', async () => {
+    const link = 'msg:demo/2026-01-05.5';
+    post('cells', ['Titles with something in them.', '', `:::refresh The membrane ([from day 5](${link}))`, 'Ions stay out.', ':::', '', ':::note Why *a* < b & `mRNA` at $k_m$', 'A note.', ':::', '',
+      `:::details More on [the gate](${link}) here`, 'Inside the details.', ':::', '', `:::nitty The relay, [step by step](${link}), [in short](tip:six steps)`, 'Inside the relay.', ':::'].join('\n'));
+    const id = lastTutor('cells').id;
+    await page.nav(`${BASE}/#/cells/learn`, 1200);
+    const r = await page.waitFor(`(() => { const m = document.querySelector('[id="m-${id}"] .msg-body'), q = s => m.querySelector(s); if (!m || !q('.callout-nitty')) return null;
+      const n = q('.callout-note .callout-label');
+      return { refresh: q('.refresh-title').textContent, links: ['.refresh-title', '.callout-details > summary', '.nitty-title'].map(s => q(s + ' a.ref-msg')?.getAttribute('href')), raw: /msg:|%22|\\]\\(/.test(m.textContent),
+        note: !!n.querySelector('em') && !!n.querySelector('.katex') && n.querySelector('code')?.textContent, text: n.textContent, caps: getComputedStyle(n.querySelector('.katex')).textTransform + getComputedStyle(n.querySelector('code')).textTransform,
+        details: q('.callout-details > summary').innerText }; })()`, { timeout: 5000 });
+    assert(r.refresh === 'The membrane (from day 5)' && r.links.every(h => h === '#/demo/learn/m/2026-01-05.5') && !r.raw, JSON.stringify(r));
+    assert(r.note === 'mRNA' && /^Why a < b & mRNA/.test(r.text) && r.caps === 'nonenone' && /More on .*the gate here/.test(r.details), JSON.stringify(r));
+    await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
+    await page.shot('callout-titles');
+    await page.phone(390, 844); await sleep(500);
+    await page.eval(`document.querySelector('[id="m-${id}"]').scrollIntoView({ block: 'center' })`);
+    assert(await page.eval(`document.documentElement.scrollWidth`) <= 390, 'a title wider than the phone');
+    await page.shot('callout-titles-phone');
+    await page.size(1400, 900); await page.nav(`${BASE}/#/cells/learn`, 1200);
+    // a press on the note, then on the link: neither opens the fold; one on the words around them does
+    const nitty = `[id="m-${id}"] .callout-nitty`, open = () => page.eval(`document.querySelector('${nitty}').open`);
+    await page.eval(`document.querySelector('${nitty}').scrollIntoView({ block: 'center' })`);
+    await page.click(`${nitty} .tipref`); await sleep(200);
+    assert(await page.eval(`/six steps/.test(document.querySelector('.hovercard')?.textContent || '')`) && !(await open()), 'the note in a fold\'s title');
+    await page.click(`${nitty} .nitty-label`); await sleep(200); assert(await open(), 'the fold no longer opens');
+    await page.click(`${nitty} .nitty-label`); await sleep(200); assert(!(await open()), 'nor closes');
+    await page.click(`${nitty} a.ref-msg`);
+    await page.waitFor(`location.hash.startsWith('#/demo/learn')`, { timeout: 5000 });
+    await page.nav(`${BASE}/#/cells/learn`, 1200);   // (an opened fold is remembered)
+    assert(!(await open()), 'the link opened the fold too');
+    // where a title is text: its words
+    const X = require(path.join(CODE, 'app', 'reading.js'));
+    const short = X.shorten('Start.\n\n:::nitty The [relay](msg:2026-01-05.5#"a (b) c"), **slowly**\n' + 'word '.repeat(200) + '\n:::\n\nEnd.', 100);
+    assert(/\[folded :::nitty "The relay, slowly", /.test(short), short);
+    const { recapBlocks } = await import('file://' + path.join(CODE, 'web', 'js', 'recaps.js'));
+    assert(recapBlocks(':::recap The pump ([from day 5](msg:2026-01-05.5)), $k_m$ and snake_case_name\nx\n:::')[0].title === 'The pump (from day 5), k_m and snake_case_name', 'a recap\'s title');
   });
   await test('nitty-gritty: folded, its fold names what is inside and that nothing is to be remembered; not counted in a reply\'s length, folded first when shortened', async () => {
     const steps = Array.from({ length: 60 }, (_, i) => `step${i}`).join(' ');

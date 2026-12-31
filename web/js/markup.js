@@ -5,6 +5,11 @@
 // can't be drawn: a tooltip, a terminal, index.json, a portable summary.
 export const plainNames = s => String(s || '').replace(/\{\{([^{}|\n]+?)(?:\|[^{}\n]+?)?\}\}/g, '$1');
 
+// One line of markdown in plain words, for where it is shown as text (a title in a list, a terminal): a
+// link is its words, not its address; emphasis, code and formula marks go.
+export const plainLine = s => plainNames(s).replace(/!?\[([^\]\n]*)\]\((?:[^()\n]|\([^()\n]*\))*\)/g, '$1').replace(/[*`]/g, '')
+  .replace(/(?<![\p{L}\p{N}_])_([^_\n]+)_(?![\p{L}\p{N}_])/gu, '$1').replace(/\$([^$\n]+)\$/g, '$1').replace(/\s+/g, ' ').trim();
+
 // "real name | detail" of a more: note ([plain words](more:real name | detail)) -> [name, detail];
 // without a bar the whole note is the detail.
 export function splitMore(s) {

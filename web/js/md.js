@@ -60,6 +60,10 @@ function choiceHtml(run, multi) {
   });
   return `<div class="choices${multi ? ' multi' : ''}" role="group" data-n="${opts.length}">${opts.join('')}</div>`;
 }
+// A container's title line, drawn as a line of its body is: links, emphasis, code, formulas (#322: a
+// "[from 12-21](msg:…)" in a :::refresh title was shown as its address). In one span: the label is a
+// flex row, where a link and the words around it would each be an item, their spaces lost.
+const titleHtml = (title, cls = 'callout-title') => `<span class="${cls}">${marked.parseInline(title, { renderer, gfm: true })}</span>`;
 // Turn ::: containers into HTML blocks marked will pass through (markdown inside still parsed).
 // question: the whole text is a question's body (the box above the answer box shows only that)
 function containers(src, { question = false } = {}) {
@@ -92,16 +96,16 @@ function containers(src, { question = false } = {}) {
       const type = open[1], title = open[2].trim();
       stack.push(type);
       if (type === 'question') { choiceDone = false; multi = multiFrom(i + 1); }
-      if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${esc(title || tr('More'))}</summary><div class="callout-body">`, '');
+      if (type === 'details') out.push('', `<details class="callout callout-details"><summary>${title ? titleHtml(title) : esc(tr('More'))}</summary><div class="callout-body">`, '');
       // the nitty-gritty (the learner, 2026-12-04): how it really goes, step by step, for a peek; folded,
       // and saying on its fold that nothing in it is to be remembered, so skipping it costs nothing
-      else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">${esc(tr('Nitty-gritty'))}</span><span class="nitty-title">${esc(title)}</span><span class="nitty-note">${esc(tr('optional · nothing here to remember'))}</span></summary><div class="callout-body">`, '');
+      else if (type === 'nitty') out.push('', `<details class="callout callout-nitty"><summary><span class="nitty-label">${esc(tr('Nitty-gritty'))}</span>${titleHtml(title, 'nitty-title')}<span class="nitty-note">${esc(tr('optional · nothing here to remember'))}</span></summary><div class="callout-body">`, '');
       // personal health content: nothing on screen says so (display: contents); a shared view drops it (markup.js withoutPrivate)
       else if (type === 'private') out.push('', '<div class="private-part">', '');
       // a reminder (#228): what the learner already learned, restated because the new step leans on
       // it. Quiet, and saying so on its label, so they can tell what to learn now from what to recall
-      else if (type === 'refresh') out.push('', `<div class="callout callout-refresh"><div class="callout-label"><span class="refresh-label">${esc(tr('Reminder'))}</span>${title ? `<span class="refresh-title">${esc(title)}</span>` : ''}<span class="refresh-note">${esc(tr('learned earlier'))}</span></div><div class="callout-body">`, '');
-      else out.push('', `<div class="callout callout-${type}"><div class="callout-label">${esc(title || LABELS[type])}</div><div class="callout-body">`, '');
+      else if (type === 'refresh') out.push('', `<div class="callout callout-refresh"><div class="callout-label"><span class="refresh-label">${esc(tr('Reminder'))}</span>${title ? titleHtml(title, 'refresh-title') : ''}<span class="refresh-note">${esc(tr('learned earlier'))}</span></div><div class="callout-body">`, '');
+      else out.push('', `<div class="callout callout-${type}"><div class="callout-label">${title ? titleHtml(title) : esc(LABELS[type])}</div><div class="callout-body">`, '');
       continue;
     }
     if (/^:::\s*$/.test(line) && stack.length) {

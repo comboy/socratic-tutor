@@ -134,6 +134,10 @@ Give `--expect` as for any question: you grade the answer. One form per question
 {type, value}` beside it, from which the conversation draws it as they gave it. More forms, and what
 exists for which subject: `docs/subject-tools.md`.
 
+The title after a block's name is one line of the same markdown: a link, emphasis, `code` or a formula in
+it is drawn (`:::refresh The membrane ([from 12-21](msg:…))`), and a link in the title of a folded block
+opens what it names without opening the fold. Lists that show titles as text show the link's words.
+
 `details` is collapsed by default. Use it for deeper dives the learner can open. `aside` is a
 book's [i] box: something fun or interesting that is off the main line (where a name comes from,
 a bit of history, a surprising number), drawn smaller and dimmed so it reads as optional and the

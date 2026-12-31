@@ -21,6 +21,8 @@ history has the details.
 - **One question from earlier when you come back.** After a few hours away your tutor is reminded to ask
   one thing from past days before going on, in a new form. These had quietly stopped, so there was little to
   show what had stayed with you.
+- **Links in the title of a reminder or a fold work.** They showed as a long address; now they are links, and
+  pressing one opens what it names without opening the fold.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
 

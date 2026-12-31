@@ -9,7 +9,7 @@
 // What stays: prose, tables, `:::` blocks, formulas, `msg:` / `wiki:` / `skill:` links (addresses a
 // tutor uses), ordinary code blocks, and a small declarative drawing (a few bars, a short matrix:
 // its numbers are what the learner was looking at when they answered).
-const { plainNames } = require('../web/js/markup.js');
+const { plainNames, plainLine } = require('../web/js/markup.js');
 const { questionText } = require('../web/js/journal.js');
 
 const FENCE = /^ {0,3}(`{3,}|~{3,})[^\n]*\n[\s\S]*?^ {0,3}\1[ \t]*$/gm;
@@ -126,7 +126,7 @@ function shorten(text, budget) {
     if (b.kind === 'viz') { b.text = readingView(b.text, { fold: true, hint: '' }); b.kind = 'drawing'; }
     else if (b.kind === 'drawing') b.text = b.text.replace(/; [^;"\]]*\]$/, ']');
     // a folded part (the nitty-gritty, a deeper dive) is what the learner may never have opened: its line only
-    else if (b.kind === 'folded') { const [, k, t] = b.text.match(/^:::\s*([a-z]+)\s*(.*)/); b.text = `[folded :::${k}${t.trim() ? ` "${oneLine(t, 80)}"` : ''}, ${kb(b.text.length)} left out]`; }
+    else if (b.kind === 'folded') { const [, k, t] = b.text.match(/^:::\s*([a-z]+)\s*(.*)/); b.text = `[folded :::${k}${t.trim() ? ` "${oneLine(plainLine(t), 80)}"` : ''}, ${kb(b.text.length)} left out]`; }
   }
   // 2. the middle of long paragraphs: the longest give the most, down to a floor that still reads
   // (each pass cuts from the original, so a paragraph is never cut twice into "… … …")

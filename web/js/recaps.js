@@ -5,10 +5,12 @@
 // `resume` says per chapter when the last one was and what was taught since (app/cli/resume.js), which is
 // how a tutor knows the next one is due. Shared by the UI and the CLI (via require). No DOM.
 
+import { plainLine } from './markup.js';
+
 const OPEN = /^:::\s*recap\b[ \t]*(.*)$/;
 
 // The recap blocks of one message's text -> [{ title, titled, body, links: [skill ids linked inside] }].
-// title: the block's own (`:::recap The attention layer so far`; titled), else its first line in plain words.
+// title: the block's own (`:::recap The attention layer so far`; titled) in plain words, else its first line in plain words.
 // Fenced code is skipped; a block nested inside a recap is part of its body.
 export function recapBlocks(text) {
   const out = [], lines = String(text || '').split('\n');
@@ -28,7 +30,7 @@ export function recapBlocks(text) {
 function done({ own, body }) {
   const text = body.join('\n').replace(/^\s*\n|\s+$/g, '');
   const links = [...new Set([...text.matchAll(/\]\(skill:([^)\s#]+)\)/g)].map(m => m[1]))];
-  return { title: own || firstLine(text), titled: !!own, body: text, links };
+  return { title: plainLine(own) || firstLine(text), titled: !!own, body: text, links };
 }
 // the first line of a block in plain words, for a title: "**The attention layer so far** (one head…)"
 // is "The attention layer so far"; a list item loses its marker; a table or a drawing gives nothing

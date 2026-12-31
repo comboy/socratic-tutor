@@ -368,7 +368,8 @@ document.addEventListener('mouseover', e => {
 document.addEventListener('click', e => {
   // a tip has nothing to open: a click just shows its card right away
   const tip = e.target.closest?.('.tipref, .moreref');
-  if (tip) { clearTimeout(showT); clearTimeout(hideT); if (cards[levelOf(tip)]?.for !== tip) showCardFor(tip, levelOf(tip)); return; }
+  if (tip) { if (tip.closest('summary')) e.preventDefault();   // (in a fold's title: its note, not the fold)
+    clearTimeout(showT); clearTimeout(hideT); if (cards[levelOf(tip)]?.for !== tip) showCardFor(tip, levelOf(tip)); return; }
   const t = e.target.closest?.('.term, [data-ref]');
   if (!t) return;
   if (t.classList.contains('viz-term') && isControl(t)) return;   // a label that is a control in its drawing: the click is the drawing's
