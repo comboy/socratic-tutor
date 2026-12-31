@@ -70,7 +70,8 @@ a minimalist "modern web" page.
   elsewhere keeps the place too: leaving the conversation for the wiki, Questions, the map or
   another topic and coming back lands on the paragraph they left, and what arrived meanwhile is
   offered by the pill, or shown from its start if they had read to the end (`learn-place.js` `leave`,
-  `comeBack`; a link to a message still goes to the message). A jump to an old message (a search
+  `comeBack`; a link to a message still goes to the message, but the browser's Back or Forward to an
+  entry they left goes to the place they read there, each time, whatever message its address names: `arrive`). A jump to an old message (a search
   hit, a link) draws a window of the conversation around it that fills in as they scroll, never
   everything since: a month of one topic is thousands of entries and a hundred drawings.
 - **While the learner is typing, nothing they didn't do moves anything.** Not the view, not the
@@ -122,7 +123,12 @@ a minimalist "modern web" page.
   this" on the message, a tab or `t`, and the text stays. Picking a thread always shows something of
   it: what waits there, else its last message (however old), marked, with a line saying that nothing
   is waiting; when only the tab changed, it read as a switch that didn't work (2026-12-23). One draft for both threads. Settings has
-  the tabs, for whoever prefers them. A reply that grades an answer carries what it grades (from
+  the tabs, for whoever prefers them. "Stay here" beside the tabs is a checkbox, one click, because it
+  is switched by mood in the middle of a lesson (#327: "Sometimes two threads at once is too much, and
+  sometimes I do like it and not waiting"); it was a button in a panel behind an info button, with
+  "One thread", which is rare and is in Settings now. What a control is for goes in its tooltip, not
+  behind an [i]. The tutor is told that it is on, so a thread left alone is not taken for a problem. A
+  phone has no checkbox: a send there never leaves its thread. A reply that grades an answer carries what it grades (from
   the grade, never typed by the tutor): a "re: …" handle in its header, open as a band with the
   question and the answer when they are not right above it (other messages between, or the
   question older than half an hour). Typed out above every grade it read heavy in an active
@@ -289,7 +295,10 @@ a minimalist "modern web" page.
   the subject, not the wording, so match the exchange (their message with its reply), accept
   other forms of a word and typos, and rank those under the words as typed; a result has to be
   recognisable without opening it (who, when, which thread, the found words marked, how the reply
-  begins); picking it shows it in its place, not alone; and a scope that holds results says how
+  begins); picking it shows it in its place, not alone, and in the middle, whatever its kind and
+  whatever page they are on (#325: "I'd like the result to open in the main content and not in the
+  sidebar"), since Back brings them to the same paragraph with their half-written answer; Shift opens
+  it beside; and a scope that holds results says how
   many, or what is buried under another kind of result is not known to be there. Checked on a
   journal of 3000 messages in the test (well under a keystroke); if it ever gets slow, the place
   to look is `messages()` in search.js (lowercased once per journal state).

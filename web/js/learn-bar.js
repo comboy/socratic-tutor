@@ -1,6 +1,7 @@
 // The Learn page (learn.js): the two threads' tabs, what each thread holds for the learner
-// (trackState), the panel behind the info button, "Stay here", and the line that says why the thread
-// changed. Its state: the bar and its note (trackBar, noteEl, barNote) and the panel (tpop).
+// (trackState), the "Stay here" checkbox beside them, the panel of the Two threads button (one thread
+// open), and the line that says why the thread changed. Its state: the bar, its checkbox and its note
+// (trackBar, stayBox, noteEl, barNote) and the panel (tpop).
 import { h, $, store } from './util.js';
 import { icon } from './icons.js';
 import { app } from './app.js';
@@ -69,24 +70,33 @@ function tracksOff() {
 const TRACKS_TIP_TABS = t('Why two threads: while you read and answer one, the tutor writes the reply in the other, so you wait less. Sending in one takes you to the other when its reply is ready.');
 const TRACKS_TIP_ONE = t('Why two threads: while you read and answer one, the tutor writes the reply in the other, so you wait less. Both are shown as one conversation, each message marked A or B; after you send, the box goes to the other thread’s question. (Settings can show them as tabs.)');
 export const tracksTip = () => (mergedView() ? TRACKS_TIP_ONE : TRACKS_TIP_TABS);
-// "Stay here": the learner keeps both threads but isn't taken to the other one after sending (they
-// want to stay on one subject, or are taking breaks anyway so the wait costs nothing). Per topic,
-// on this device; the tabs, the t key and the "Thread B is ready" button still switch.
+// "Stay here": the learner keeps both threads but isn't taken to the other one after sending ("Sometimes
+// two threads at once is too much, and sometimes I do like it and not waiting", #327). A checkbox beside
+// the tabs, one click: it was a button in a panel behind an info button. Per topic, on this device; the
+// tabs, the t key and the "Thread B is ready" button still switch. Each message sent with it on says
+// so (learn-send.js), and the tutor is told what it means (app/cli/wait.js). A phone always stays in
+// its thread (phoneLine), so it has no checkbox.
 const stayKey = () => 'trackStay:' + app.topic.slug;
 export const staying = () => phoneLine() || !!store.get(stayKey(), false);
-function toggleStay() { store.set(stayKey(), !staying()); barNote = ''; drawTrackBar(); }
+const STAY_TIP = t('Stay in the thread you are in after sending, instead of being taken to the other one. Your tutor sees that it is on, and keeps to this thread. (To close the second thread: System, Settings.)');
 export let trackBar, noteEl;
+let stayBox = null;
 // (made anew with the page: learn.js render)
 export function newTrackBar() {
   trackBar = h('div', { class: 'tracks-bar', id: 'tracksBar', hidden: '' });
   noteEl = h('div', { class: 'track-note', role: 'status', hidden: '' });
+  // (a click while writing leaves the caret in the box: a press on it takes no focus, and a click on the
+  // label's words, which the browser would follow with the focus, is passed on without it)
+  stayBox = h('label', { class: 'track-stay', onmousedown: ev => ev.preventDefault(),
+    onclick: ev => { if (ev.target.id !== 'trackStay') { ev.preventDefault(); stayBox.querySelector('input').click(); } } },
+    h('input', { type: 'checkbox', id: 'trackStay', onchange: ev => { store.set(stayKey(), ev.target.checked); barNote = ''; drawTrackBar(); } }),
+    h('span', { text: t('Stay here') }));
 }
 let barNote = '';   // why the thread just changed, shown for a few seconds
 // The two thread tabs live in the input's header (and next to the corner buttons when the input is
 // hidden), not in a row of their own: on a laptop the height is what the conversation needs, and
-// the learner asked for it back. What used to sit in that row (why there are two threads, Stay
-// here, One thread, and "open it now" while there is one) is behind the info button next to the
-// tabs, or behind the Two threads button under the input while only one thread is open.
+// the learner asked for it back. Beside them, "Stay here"; what two threads are for is in the tooltips,
+// and in the panel of the Two threads button under the input while only one thread is open.
 export function drawTrackBar() {
   if (!trackBar) return;
   const tr = app.d.tracks, cur = shownTrack();   // (with a quote in the box, the thread its question goes to)
@@ -100,15 +110,18 @@ export function drawTrackBar() {
       h('span', { class: 'track-letter', text: tk.toUpperCase() }), h('span', { class: 'track-title', text: name }),
       h('span', { class: 'track-st' }, st.key === 'writing' ? h('span', { class: 'dots' }, h('i'), h('i'), h('i')) : null, h('span', { class: 'track-st-t', text: st.text })));
   };
-  trackBar.replaceChildren(
-    h('div', { class: 'track-tabs' }, tab('a'), tab('b')),
-    h('button', { class: 'icon-btn track-info' + (staying() ? ' staying' : ''), id: 'trackInfo', 'aria-label': t('About the two threads'),
-      title: tracksTip() + (staying() ? t(' ("Stay here" is on: you stay in this thread after sending.)') : '') + t(' Click for the options.'), onclick: ev => toggleTracksPop(ev.currentTarget) }, icon('info')));
+  // (the bar is drawn every few seconds, the checkbox made once: a click that straddles a redraw, or
+  // the keyboard's focus on it, was lost with the element)
+  stayBox.title = STAY_TIP + '\n\n' + tracksTip();
+  stayBox.querySelector('input').checked = staying();
+  const tabs = h('div', { class: 'track-tabs' }, tab('a'), tab('b')), old = trackBar.querySelector(':scope > .track-tabs');
+  if (old) old.replaceWith(tabs); else trackBar.replaceChildren(tabs);
+  if (phoneLine() || RO) stayBox.remove(); else if (stayBox.parentNode !== trackBar) trackBar.append(stayBox);
 }
-// the small panel behind the info button (two threads open) or the Two threads button (one thread)
+// the small panel of the Two threads button (one thread open): what a second is for, and opening it
 let tpop = null;
 export function closeTracksPop() { tpop?.remove(); tpop = null; document.removeEventListener('mousedown', outsideTracksPop, true); }
-function outsideTracksPop(e) { if (tpop && !tpop.contains(e.target) && !e.target.closest('#trackInfo, #twoThreadsBtn')) closeTracksPop(); }
+function outsideTracksPop(e) { if (tpop && !tpop.contains(e.target) && !e.target.closest('#twoThreadsBtn')) closeTracksPop(); }
 export function toggleTracksPop(anchor) {
   if (tpop) { closeTracksPop(); return; }
   tpop = h('div', { class: 'popover tracks-pop', id: 'tracksPop' });
@@ -127,26 +140,19 @@ document.addEventListener('keydown', e => { if (e.key === 'Escape' && tpop) clos
 window.addEventListener('hashchange', () => { if (tpop && !thread?.isConnected) closeTracksPop(); else if (tpop) setTimeout(() => { if (tpop && !thread?.isConnected) closeTracksPop(); }, 0); });
 function fillTracksPop() {
   if (!tpop) return;
-  if (!thread?.isConnected) { closeTracksPop(); return; }
-  const tr = app.d.tracks, off = tracksOff();
-  const asked = !tr.open && awaitingReply(app.topic.journal)?.text?.startsWith('two threads: on');
+  if (!thread?.isConnected || app.d.tracks.open) { closeTracksPop(); return; }   // (opened meanwhile: the tabs say it)
+  const off = tracksOff(), asked = awaitingReply(app.topic.journal)?.text?.startsWith('two threads: on');
   // (the tabs are redrawn every few seconds: the panel only when what it says changed, or a click
   // that straddles a redraw is lost and the keyboard focus with it)
-  const sig = [tr.open, off, !!asked, staying()].join();
+  const sig = [off, !!asked].join();
   if (tpop.dataset.sig === sig) return;
   tpop.dataset.sig = sig;
   tpop.replaceChildren(
     h('div', { class: 'pop-h' }, icon('threads'), h('b', { text: t('Two threads') }), h('span', { class: 'spacer' }), h('button', { class: 'icon-btn', title: t('Close'), onclick: closeTracksPop }, icon('close'))),
     h('div', { class: 'pop-b' },
       h('p', { class: 'pop-desc', text: tracksTip() }),
-      tr.open && !RO ? h('div', { class: 'tracks-pop-row' },
-        h('button', { class: 'btn btn-small track-stay' + (staying() ? ' on' : ''), id: 'trackStay', 'aria-pressed': String(staying()), onclick: toggleStay }, staying() ? icon('check') : null, t('Stay here')),
-        h('span', { class: 'pop-hint', text: staying() ? t('On: you stay in this thread after sending. Switch with the tabs or t.') : t('Stay in the thread you are in after sending, instead of being taken to the other one.') })) : null,
-      tr.open && !RO ? h('div', { class: 'tracks-pop-row' },
-        tutorButton({ id: 'oneThreadBtn', label: t('One thread'), title: t('Ask the tutor to fold the second thread back into the main one'), text: TWO_OFF, confirm: false, before: closeTracksPop }),
-        h('span', { class: 'pop-hint', text: t('Ask the tutor to fold the second thread back into the main one.') })) : null,
-      !tr.open ? h('p', { class: 'pop-hint tracks-pop-state', text: asked ? t('The tutor is opening the second thread…') : off ? t('You asked for one thread. It stays that way until you open the second one.') : t('One thread for now; the tutor opens a second when there is material for it.') }) : null,
-      !tr.open && !asked && !RO ? h('div', { class: 'tracks-pop-row' },
+      h('p', { class: 'pop-hint tracks-pop-state', text: asked ? t('The tutor is opening the second thread…') : off ? t('You asked for one thread. It stays that way until you open the second one.') : t('One thread for now; the tutor opens a second when there is material for it.') }),
+      !asked && !RO ? h('div', { class: 'tracks-pop-row' },
         tutorButton({ class: 'btn btn-small btn-primary', id: 'openThreadsBtn', label: t('Open it now'), title: t('Ask the tutor to open the second thread now'), text: TWO_ON, confirm: false, before: closeTracksPop }),
         off ? null : tutorButton({ id: 'keepOneBtn', label: t('Keep one thread'), title: t('Stay with one thread: the tutor does not open a second one on its own'), text: TWO_OFF, confirm: false, before: closeTracksPop })) : null));
 }
@@ -160,4 +166,8 @@ export function showBarNote(text) {
 }
 
 const TWO_OFF = 'two threads: off (fold the second thread back into the main one)';
+// Folding the second thread away, on the System page's Settings (#327: "Stay here" is what is wanted
+// lesson by lesson, so this rare one is not beside the tabs); null with one thread open
+export const oneThreadButton = () => !app.d?.tracks?.open || RO ? null
+  : tutorButton({ id: 'oneThreadBtn', label: t('One thread'), title: t('Ask the tutor to fold the second thread back into the main one'), text: TWO_OFF });
 const TWO_ON = 'two threads: on (open a second, closely related thread, so I can read and answer one while you write the other; docs/method.md "Two threads")';

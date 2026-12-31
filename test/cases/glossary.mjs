@@ -920,6 +920,86 @@ export default async function () {
     const b2 = await page.waitFor(`document.querySelector('#topicSel').value === 'cells' && { hash: location.hash, bar: !!document.querySelector('.came-from') }`, { timeout: 4000 });
     assert(b2.hash === `#/cells/learn/m/${src}` && !b2.bar, 'browser Back: ' + JSON.stringify(b2));
   });
+  await test('search opens in the middle (#325): a term, a skill, a page, a map node, a message, by Enter and by click, the side panel as it was; Shift: beside; Back is at the same paragraph with the half-written answer, also when the address named a message', async () => {
+    const clear = `for (const k of Object.keys(localStorage)) if (/^learn:draft/.test(k) && k.includes('demo')) localStorage.removeItem(k)`;
+    const find = async (type, q, { shift = false, click = false } = {}) => {
+      await page.eval(`document.querySelector('#searchBtn').click()`);
+      await page.waitFor(`!!document.querySelector('.search-input')`, { timeout: 3000 });
+      await page.eval(`(() => { const i = document.querySelector('.search-input'); i.value = ${JSON.stringify(q)}; i.dispatchEvent(new Event('input')); })()`);
+      const n = await page.waitFor(`(() => { const i = [...document.querySelectorAll('.sr')].findIndex(r => r.dataset.type === '${type}'); return i >= 0 && { i, id: document.querySelectorAll('.sr')[i].dataset.id, href: document.querySelectorAll('.sr')[i].getAttribute('href') }; })()`, { timeout: 3000 });
+      const hint = await page.eval(`document.querySelector('.search-hint').textContent`);
+      assert(/Enter opens, Back returns \(Shift\+Enter: in the side panel\)/.test(hint), 'the hint: ' + hint);
+      if (type === 'term' && !click && !shift) await page.shot('search-opens-in-the-middle');
+      const go = click ? `document.querySelectorAll('.sr')[${n.i}].dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, shiftKey: ${shift} }))`
+        : `(() => { const i = document.querySelector('.search-input'), k = (key, o) => i.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...o })); for (let j = 0; j < ${n.i}; j++) k('ArrowDown'); k('Enter', { shiftKey: ${shift} }); })()`;
+      await page.eval(go); await sleep(700);
+      return n;
+    };
+    const dock = () => page.eval(`import('/js/app.js').then(m => JSON.stringify([m.app.dockStack, document.body.classList.contains('dock-open')]))`);
+    // the entry at the top edge, and how far from it
+    const at = () => page.eval(`(() => { const v = document.querySelector('#threadScroll').getBoundingClientRect().top, m = [...document.querySelectorAll('#thread > [id]')].find(n => n.getBoundingClientRect().bottom > v); return { id: m.id, off: Math.round(m.getBoundingClientRect().top - v) }; })()`);
+    const same = (a, b) => a.id === b.id && Math.abs(a.off - b.off) <= 3;
+    const back = async () => { await page.eval('history.back()'); await page.waitFor(`document.body.dataset.view === 'learn'`, { timeout: 3000 }); await sleep(600); };
+    try {
+      await page.nav(`${BASE}/#/demo/learn`, 1000);
+      await page.eval(clear); await page.nav(`${BASE}/?again#/demo/learn`, 1000);
+      await page.click('#answerBox'); await page.type('half an answer');
+      // reading somewhere up in the conversation, not at the end
+      await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) / 2) + 7; })()`); await sleep(500);
+      const p0 = await at(), d0 = await dock();
+      assert(await page.eval(`(() => { const s = document.querySelector('#threadScroll'); return s.scrollTop > 100 && s.scrollHeight - s.scrollTop - s.clientHeight > 200; })()`), 'the fixture conversation is long enough to be in the middle of it');
+      const wants = { term: ['token', `!!document.querySelector('.view .sheet h2')`], skill: ['token', `!!document.querySelector('.view .sheet h2')`], page: ['', `!!document.querySelector('.page-md')`], node: ['token', `!!document.querySelector('.map-node.sel')`] };
+      wants.page[0] = await page.eval(`import('/js/app.js').then(m => m.app.topic.pages.find(p => p.name !== 'index').title)`);
+      for (const [type, [q, shown]] of Object.entries(wants)) for (const click of [false, true]) {
+        const n = await find(type, q, { click });
+        assert(await page.eval(`location.hash`) === n.href && await page.eval(shown), `a ${type} opens in the middle: ` + JSON.stringify([n, await page.eval('location.hash')]));
+        // (the map shows the node's card beside it, as a click on a node does)
+        if (type !== 'node') assert(await dock() === d0, `a ${type} leaves the side panel alone: ` + await dock());
+        else assert(await page.eval(`(() => { const r = document.querySelector('.map-node.sel').getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return r.left >= v.left - 1 && r.right <= v.right + 1 && r.top >= v.top - 1 && r.bottom <= v.bottom + 1; })()`), 'the node is on the screen');
+        await back();
+        const p = await at();
+        assert(same(p, p0) && await page.eval(`document.querySelector('#answerBox').value`) === 'half an answer', `Back from a ${type}: ` + JSON.stringify({ p0, p }));
+      }
+      // from another page: the wiki, to another of its pages
+      const w = await find('term', 'token'); await find('skill', 'token');
+      assert(/^#\/demo\/wiki\/skill\//.test(await page.eval('location.hash')), 'from the wiki, in the wiki');
+      await page.eval('history.back()'); await sleep(500);
+      assert(await page.eval('location.hash') === w.href, 'Back: the page before');
+      await back(); assert(same(await at(), p0), 'and back in the lesson: ' + JSON.stringify([p0, await at()]));
+      // a message: in the conversation; Back is where they were reading before it
+      const m = await find('msg', 'Welcome');
+      assert(await page.eval('location.hash') === `#/demo/learn/m/${m.id}`, 'a message in the conversation');
+      await sleep(900); assert(!same(await at(), p0), 'the view went to it');
+      await back(); await sleep(300);
+      assert(await page.eval('location.hash') === '#/demo/learn' && same(await at(), p0), 'Back from the message: ' + JSON.stringify([p0, await at()]));
+      // Forward to the message and Back again: the same place, not the message
+      await page.eval('history.forward()'); await sleep(1200);
+      assert(!same(await at(), p0), 'Forward: at the message');
+      await back(); await sleep(300);
+      assert(same(await at(), p0), 'Back a second time: ' + JSON.stringify([p0, await at()]));
+      // the address still names a message picked earlier, and they have read on since: Back is where they read
+      await find('msg', 'Welcome'); await sleep(900);
+      await page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop = Math.round((s.scrollHeight - s.clientHeight) * 0.7); })()`); await sleep(1300);
+      const p1 = await at();
+      await find('term', 'token'); await back();
+      assert(same(await at(), p1) && await page.eval(`document.querySelector('#answerBox').value`) === 'half an answer', 'Back to an address with a message: ' + JSON.stringify([p1, await at()]));
+      // the map's node is on the screen also when its card's panel was closed and opens over the map's width
+      await page.eval(`localStorage['learn:mapZoom'] = '1.6'; import('/js/panels.js').then(m => m.setDock(false))`); await sleep(200);
+      for (const id of await page.eval(`import('/js/app.js').then(m => { const ns = m.app.topic.map.nodes; return [ns.reduce((a, b) => (b.col || 0) + (b.w || 1) > (a.col || 0) + (a.w || 1) ? b : a).id, ns.reduce((a, b) => (b.col || 0) < (a.col || 0) ? b : a).id, ns.reduce((a, b) => Math.abs((b.col || 0) - 3) < Math.abs((a.col || 0) - 3) ? b : a).id]; })`)) {
+        await page.eval(`import('/js/panels.js').then(m => m.setDock(false)); import('/js/app.js').then(m => m.go('learn'))`); await sleep(500);
+        await page.eval(`import('/js/app.js').then(m => m.go('map', '${id}'))`); await sleep(700);
+        const m = await page.eval(`(() => { const r = document.querySelector('.map-node.sel').getBoundingClientRect(), v = document.querySelector('.view-body').getBoundingClientRect(); return { r: [r.left, r.right, r.top, r.bottom].map(Math.round), v: [v.left, v.right, v.top, v.bottom].map(Math.round), dock: document.body.classList.contains('dock-open') }; })()`);
+        assert(m.dock && m.r[0] >= m.v[0] - 1 && m.r[1] <= m.v[1] + 1 && m.r[2] >= m.v[2] - 1 && m.r[3] <= m.v[3] + 1, `node ${id} behind the panel that opened: ` + JSON.stringify(m));
+      }
+      await page.eval(`localStorage.removeItem('learn:mapZoom'); import('/js/app.js').then(m => m.go('learn'))`); await sleep(600);
+      // Shift: beside, the page stays
+      const h0 = await page.eval('location.hash');
+      for (const type of ['term', 'skill', 'node', 'msg']) {
+        const n = await find(type, 'token', { shift: true, click: type === 'skill' });
+        assert(await page.eval('location.hash') === h0 && (await dock()).includes(JSON.stringify({ type, id: n.id })), `Shift opens a ${type} beside: ` + await dock());
+      }
+    } finally { await page.eval(`${clear}; import('/js/app.js').then(m => { m.app.dockStack = []; })`).catch(() => {}); await page.nav(`${BASE}/#/demo/learn`, 600); }
+  });
   await test('links are real links (#202): every link in a message, a wiki page and a card is an <a href> to the address that opens it; a fresh page on each address shows it; Ctrl and middle clicks open a new tab, a plain click does what it did', async () => {
     const pageFile = path.join(HOME, 'topics/demo/pages/zz-links.md');
     const fresh = async (href, ready, what) => { await page.nav('about:blank', 150); await page.nav(BASE + '/' + href, 900); return page.waitFor(ready, { timeout: 8000 }).catch(() => { throw new Error(`a fresh page on ${href}: ${what}`); }); };

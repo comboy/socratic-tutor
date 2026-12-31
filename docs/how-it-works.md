@@ -41,7 +41,7 @@ humans.
 - **Two threads** (experiment): the tutor runs a second, related thread, shown with the first as
   one conversation (each message marked A or B; tabs in Settings). After you send in one, the box
   goes to the other's question, whose reply is usually ready, so you don't wait while it writes
-  (`t` switches). A reply that comes while you have a question open waits, and appears right
+  (`t` switches). Tick "Stay here" to keep to one thread for a while; the tutor is told. A reply that comes while you have a question open waits, and appears right
   after your next send (a line under the conversation says it is ready; "Show it now" shows it);
   the answer to a question you asked or a button you pressed comes at once.
   The tutor can prepare review questions for the second thread ahead: you get them one at a

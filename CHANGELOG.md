@@ -34,6 +34,12 @@ history has the details.
   a button to switch or to leave it. "Always the newest" is there as a choice, and tells you when it moved.
 - **"You never told me that" can be checked.** Your tutor can look up in a second or two whether, where
   and when something was explained.
+- **Search opens in the middle.** Whatever you pick in the search box (a term, a skill, a wiki page, a place
+  on the map) opens as the main page, not in the side panel. Back returns you to the line you were reading,
+  with your half-written answer. Hold Shift to open it at the side instead.
+- **"Stay here" is a checkbox next to the two threads.** Tick it when two at once is too much, untick it when
+  you'd rather not wait. Your tutor sees that it is on, leaves the other thread alone and keeps you
+  going in this one. (The [i] is gone; to close the second thread, use Settings.)
 
 ## 21–27 December 2026
 

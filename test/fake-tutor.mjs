@@ -136,7 +136,7 @@ async function main() {
     const out = await wait();
     if (/replaced by a newer one/.test(out)) { log({ event: 'stale-wait' }); await hang(); }
     const msgs = parse(out);
-    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER|GRADED BY THE APP|I DON'T KNOW|WHAT THAT COMES TO/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files, of the "?" lines and of a pick the app graded
+    if (/INSTRUCTION|ATTACHED|QUESTIONS OF THEIR OWN|ON THE PHONE|BACK AT THE COMPUTER|STAYING IN|GRADED BY THE APP|I DON'T KNOW|WHAT THAT COMES TO/.test(out)) log({ event: 'waited', out });   // what `wait` printed, for the tests of the "> to the tutor" lines of attached files, of the "?" lines and of a pick the app graded
     const handoff = /── HANDOFF ──/.test(out);
     if (msgs.length && process.env.FAKE_FIRST_REPLY_MS) { await new Promise(r => setTimeout(r, Number(process.env.FAKE_FIRST_REPLY_MS))); delete process.env.FAKE_FIRST_REPLY_MS; }
     const sw = out.match(/── TOPIC SWITCH ──.*?handoff --topic (\S+)/s);

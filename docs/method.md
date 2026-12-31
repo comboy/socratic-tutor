@@ -595,13 +595,20 @@ other thread's question. So a reply that leans on "above" may have the other thr
 right above it. Their model of it: "you prepare something so I don't have to wait; you push it
 after I send answer; if you send it earlier it's distracting". The app does the pushing
 (`docs/protocol.md`, "Held replies"): post each reply as soon as it is ready and don't time your
-posts. (Settings can bring back a tab per thread. "Stay here" keeps them in a thread after a send;
-you can't see it from your side, and an open question in the other thread simply waits longer.)
+posts. (Settings can bring back a tab per thread.)
+
+A learner can tick **"Stay here"**: they keep to one thread after a send, and `wait` says so with
+each message sent that way ("sometimes two threads at once is too much, and sometimes I do like it
+and not waiting", 2026-12-30). It is a choice for now, not neglect: the other thread's open question
+simply waits, and a remark on it asks them to explain a checkbox. What it changes is your reply:
+they won't see the other thread meanwhile, so what you post here is all they have. That evening the
+thread they were in had been left with no question. End with the next thing to do there, and don't
+pour new material into the other thread until they are back (`wait` says when it is off).
 
 It is **on by default**: when threads aren't open, `resume` says so, and you open them with your
 first reply. A brand-new topic has nothing to review yet, but it has the diagnostic: its questions
-are spread over both threads (`docs/bootstrap.md`). Only the learner's "One thread"
-(`two threads: off`) turns it off; then leave it off until they press "Two threads" again.
+are spread over both threads (`docs/bootstrap.md`). Only the learner's "One thread" (System, Settings:
+`two threads: off`) turns it off; then leave it off until they press "Two threads" again.
 To open: pick the second thread, `bin/learn track open "<main thread, a>" "<second thread, b>"`,
 reply to the action in a with `--track a`, and post b's first message (self-contained, with its
 `:::question`) with `--track b`. `two threads: off` (or your own judgment that it isn't working):

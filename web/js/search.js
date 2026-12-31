@@ -16,7 +16,12 @@
 // thread, the found words marked, and the first line of the reply; the learner's message is
 // matched together with its reply; forms of a word and typos match, ranked below the words as
 // typed (find.js); and picking a message shows it in the conversation, where the reply follows
-// it (Shift+Enter keeps the old way, the side panel).
+// it.
+// Every kind of result opens in the middle, from every page (#325: "I'd like the result to open in
+// the main content and not in the sidebar"; the panel's glossary has a search of its own): a term and
+// a skill their wiki page, a map node the map at it. Terms and skills went to the side panel so that
+// the conversation stayed where it was; Back does that now (learn-place.js arrive). Shift opens
+// any of them beside the page instead.
 import { h, $, flatSkills, levelOf, fmtLevel, fmtDate, fmtTime, navLink } from './util.js';
 import { t } from './i18n.js';
 import { plain } from './md.js';
@@ -120,11 +125,11 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
   const LBL = { term: t('term|search'), skill: t('skill|search'), node: t('map|search'), page: t('page|search') };
   const KIND = { tutor: t('tutor|search'), ask: t('ask|search'), you: t('you|search') };
   // a result is a link to where it leads (Ctrl/⌘ or the middle button: a new tab, #206); Shift stays
-  // the app's: the result in the side panel
-  const HREF = { term: id => hrefTo('wiki', 'term', id), skill: id => hrefTo('wiki', 'skill', id), page: id => hrefTo('wiki', 'page', id), node: id => hrefTo('map', id), msg: id => hrefTo('learn', 'm', id) };
+  // the app's: the result in the side panel (a wiki page has no card there: it opens as without Shift)
+  const TO = { term: id => ['wiki', 'term', id], skill: id => ['wiki', 'skill', id], page: id => ['wiki', 'page', id], node: id => ['map', id], msg: id => ['learn', 'm', id] };
   const row = (it, i) => {
     const attrs = { class: 'sr' + (i === sel ? ' on' : '') + (it.type === 'msg' ? ' sr-msg' : ''), 'data-type': it.type, 'data-id': it.id, shift: true, onclick: ev => pick(it, ev.shiftKey) };
-    const a = (...kids) => navLink(HREF[it.type](it.id), attrs, ...kids);
+    const a = (...kids) => navLink(hrefTo(...TO[it.type](it.id)), attrs, ...kids);
     if (it.type !== 'msg') return a(h('span', { class: 'sr-type t-' + it.type, text: LBL[it.type] }), h('span', { class: 'sr-title', text: it.title }), h('span', { class: 'sr-sub', text: it.sub }));
     const d = it.d, e = d.e, kind = e.role === 'tutor' ? 'tutor' : e.kind === 'ask' ? 'ask' : 'you';
     const own = it.F.empty ? { text: plainOf(e).slice(0, 170) + (plainOf(e).length > 170 ? '…' : ''), marks: [] } : excerpt(plainOf(e), it.F.needles(d.low));
@@ -144,14 +149,13 @@ export function openSearch({ scope: scope0 = 'all', query = '' } = {}) {
     if (total > items.length) results.append(h('div', { class: 'empty-row', text: typed ? (scope === 'all' ? t('The best {n} of {total} matches. Add a word to narrow it down.', { n: items.length, total }) : t('The latest {n} of {total} matches. Add a word to narrow it down.', { n: items.length, total })) : t('The latest {n} of {total}. Type what you remember of it.', { n: items.length, total }) }));
     else if (!items.length && typed) results.append(h('div', { class: 'empty-row' }, scope === 'all' ? t('Nothing found.') : t('No message found. '),
       scope !== 'all' && counts.all ? h('button', { class: 'linkish', text: t('{n} in Everything', { n: counts.all }), onclick: () => { scope = 'all'; run(); input.focus(); } }) : null));
-    hint.textContent = t('↑↓ move · Enter opens; a message is shown in the conversation (Shift+Enter: in the side panel) · Tab: what to search · Esc closes');
+    hint.textContent = t('↑↓ move · Enter opens, Back returns (Shift+Enter: in the side panel) · Tab: what to search · Esc closes');
     results.children[sel]?.scrollIntoView({ block: 'nearest' });
   };
   const pick = (it, side = false) => {
     close();
-    if (it.type === 'page') go('wiki', 'page', it.id);
-    else if (it.type === 'msg' && !side) go('learn', 'm', it.id);
-    else openDock(it.type, it.id);
+    if (side && it.type !== 'page') openDock(it.type, it.id);
+    else go(...TO[it.type](it.id));
   };
   input.addEventListener('input', run);
   input.addEventListener('keydown', e => {

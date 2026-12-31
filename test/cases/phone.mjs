@@ -390,11 +390,13 @@ export default async function () {
       const w1 = await waited(asked.id);
       assert(/── THE LEARNER IS ON THE PHONE ── [^\n]*Teaching to the phone/.test(w1) && new RegExp(`id=${asked.id}  topic=demo.*via=phone`).test(w1), 'wait tells the tutor: ' + w1);
       await page.shot('phone-line-review');
+      // (a send from the phone always stays in b: nothing to tick there, and the header stays one row)
+      assert(await page.eval(`!document.querySelector('#trackStay') && document.querySelector('.box-h').getBoundingClientRect().height <= 50`), 'no "Stay here" on the phone, one row');
       // an answer: in b, from the phone, and the next review at once, still in b (never taken to a)
       await page.tap('#answerBox', 200); await page.type('a phone answer'); await page.tap('.send-btn', 300);
       await page.waitFor(`/Fake phone review 2/.test(${BOXQ}) && document.querySelector('.track-tab.on .track-letter')?.textContent === 'B'`, { timeout: 8000 });
       const ans = user();
-      assert(ans.via === 'phone' && ans.track === 'b' && ans.kind === 'answer' && ans.text === 'a phone answer', 'answered in b, from the phone: ' + JSON.stringify(ans));
+      assert(ans.via === 'phone' && ans.track === 'b' && ans.kind === 'answer' && ans.text === 'a phone answer' && !ans.stay, 'answered in b, from the phone: ' + JSON.stringify(ans));
       const w2 = await waited(ans.id);
       // (what follows from it is said at the first of a run of phone messages, not above every one)
       assert(/via=phone/.test(w2) && /── THE LEARNER IS ON THE PHONE ── \(as with their last message/.test(w2) && !/Small screen/.test(w2), 'every message from the phone says so, the how once: ' + w2);

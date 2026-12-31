@@ -9,7 +9,7 @@ const { spawn } = require('child_process');
 const S = require('../store');
 const T = require('../session');
 const { viaServer } = require('../client');
-const { BIN, argv, flags, die, readStdin, defaultTopic, ago, firstLine, PHONE_HOW, keyText, quote,
+const { BIN, argv, flags, die, readStdin, defaultTopic, ago, firstLine, PHONE_HOW, lastStay, stayingIn, STAY_HOW, keyText, quote,
   untoldOwn, markTold, OWN_HOW, AWAY_MS, dueReviews } = require('./common');
 
 const commands = {};
@@ -247,6 +247,13 @@ commands.wait = async () => {
     } else if (m.kind !== 'meta') {
       if (prev?.via === 'phone') text = `── BACK AT THE COMPUTER ── (their message before this one came from the phone): the full lesson again, at the desk's pace.\n` + text;
     }
+    // "Stay here" (#327): the state as it is with this message, the why once a run of them; off is said when it was on before
+    if (m.via !== 'phone' && m.kind !== 'meta') text = (extra(() => {
+      const i = J.findIndex(e => e.id === m.id), before = i >= 0 ? J.slice(0, i) : J, was = lastStay(before), now = lastStay([...before, m]);
+      const known = now && was?.track === now.track && !(mineSess?.startedAt && was.e.ts < mineSess.startedAt);
+      return now ? `── STAYING IN THREAD ${now.track.toUpperCase()} ── ${known ? '(as with their last message)' : STAY_HOW(now.track)}\n`
+        : was && S.tracksState(J).open ? `── NO LONGER STAYING IN ONE THREAD ── ("Stay here" was on with their last message, not with this one): after a send they go to the other thread again.\n` : '';
+    }) || '') + text;
     // lines the learner began with "?" (journal.js splitToTutor): questions of their own, listed so
     // each gets quoted and answered (an ASK that is one question needs no list)
     const asks = only ? [] : S.splitToTutor(m.text, { quoted: !!m.quote }).asks;
@@ -365,8 +372,9 @@ function unvisited(J, fresh) {
   // as it will be once what is held is shown: a held reply asks nothing either, and now is the
   // moment to add the question, not after the learner has found the thread empty
   J = J.map(e => (e.hold ? { ...e, hold: undefined } : e));
-  const qs = S.queueState(J), out = [];
+  const qs = S.queueState(J), out = [], stay = stayingIn(J);
   for (const t of ['a', 'b']) {
+    if (stay && t !== stay) continue;   // (left standing on purpose, and the tutor was just told so: #327)
     for (const q of [S.pendingQuestion(J, t), ...qs.open.filter(x => S.trackOf(x) === t)]) {
       if (!q) continue;
       // (a review question held by the app counts from the entry that released it)

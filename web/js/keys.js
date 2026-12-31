@@ -46,8 +46,8 @@ export const SHORTCUTS = [
   ] },
   { group: t('Search'), note: t('the overlay that / opens'), items: [
     { keys: ['↑', '↓'], what: t('Move through the results'), at: [['js/search.js', 'ArrowDown'], ['js/search.js', 'ArrowUp']] },
-    { keys: ['Enter'], what: t('Open the result; a message is shown in the conversation'), at: [['js/search.js', 'Enter']] },
-    { keys: ['Shift+Enter'], what: t('Open a message in the side panel instead, and stay on the page') },
+    { keys: ['Enter'], what: t('Open the result: its page, the map, or the message in the conversation; Back returns to where you were'), at: [['js/search.js', 'Enter']] },
+    { keys: ['Shift+Enter'], what: t('Open the result in the side panel instead, and stay on the page') },
     { keys: ['Tab'], what: t('What to search: everything, the messages, what you wrote'), at: [['js/search.js', 'Tab']] },
     { keys: ['Esc'], what: t('Close'), at: [['js/search.js', 'Escape']] },
   ] },

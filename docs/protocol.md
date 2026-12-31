@@ -122,7 +122,10 @@ With **two threads** open (`docs/method.md`, "Two threads"), every lesson messag
 pending question, and `resume` / `pending` show both. Thread b can also hold a **review queue**
 (`--queue`, below), and the app **holds your replies** while the learner has a question open on
 screen ("Held replies", below): post as soon as a reply is ready; it never lands while they work
-on something else. `wait` says when a send of theirs showed a held reply of yours.
+on something else. `wait` says when a send of theirs showed a held reply of yours. A message sent with
+"Stay here" ticked comes under `── STAYING IN THREAD A ── …`: they keep to that thread on purpose
+(why it matters for your reply: `docs/method.md`, "Two threads"). It is the state with that message;
+when it goes off, the next one says so.
 
 ## Posting
 

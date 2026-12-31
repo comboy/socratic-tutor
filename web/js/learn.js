@@ -34,7 +34,7 @@ import { curTrack, setPin, curPending, offersAnswerThis, draftKey, merged, openQ
 import { wireChoices, loadPicks, prunePicks } from './learn-picks.js';
 import { authorOf, messageNode, showCurrent, keepOpen } from './learn-message.js';
 import { drawTyping } from './learn-typing.js';
-import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, comeBack, putBack, reveal, onScroll,
+import { expectNone, steerUntil, inView, scrollToStart, entryNode, flash, scrollBottom, dropAnchor, places, arrive, comeBack, putBack, reveal, onScroll,
   handOn, keepAnchor, expectInB, expecting, showNewPill } from './learn-place.js';
 import { NOTE_GAP, markSeen, showBarNote, trackState, newTrackBar, closeTracksPop, noteEl, drawTrackBar } from './learn-bar.js';
 import { quote, moveQuote, takeUpQuote, takeOverDrafts, moveDraft } from './learn-drafts.js';
@@ -147,7 +147,9 @@ export function render(center) {
   // Back from another view (the wiki, Questions, the map) or topic: where they were reading here
   // (leave()), unless the address names a message: a search hit, a link, the browser's Back to a
   // message they had opened (feedback #138: a look-up in the wiki cost them their place).
-  const left = app.args[0] === 'm' ? null : places.get(app.topic.slug);
+  // The browser's Back (or Forward) to an entry of the conversation (arrive) is to where they read then,
+  // whatever message its address names.
+  const kept = arrive(app.again), left = kept || (app.args[0] === 'm' ? null : places.get(app.topic.slug));
   const back = app.restore?.learn || left; app.restore = null;
   if (merged()) { /* (both threads are on screen) */ }
   else if (back?.track && curTrack() && back.track !== curTrack()) setTrack(back.track);
@@ -178,6 +180,11 @@ export function render(center) {
   sizes.observe(thread);
 }
 export function update(args) {
+  const kept = arrive(app.again);   // (Back from a message opened from here: a search hit, a link)
+  if (kept) {
+    if (!merged() && kept.track && curTrack() && kept.track !== curTrack()) { setTrack(kept.track); drawTrackBar(); drawThread(); drawComposer(); }
+    return comeBack(kept);
+  }
   if (args[0] !== 'm' || !args[1]) return;
   reveal(args[1]);
   if (args[2]) requestAnimationFrame(() => showBlock(thread.querySelector(`[id="m-${CSS.escape(args[1])}"]`), args[2]));

@@ -272,7 +272,11 @@ async function onEvent(m) {
 export const hrefTo = (view, ...args) => `#/${app.topic.slug}/${view}${args.length ? '/' + args.map(encodeURIComponent).join('/') : ''}`;
 export function go(view, ...args) {
   const hash = hrefTo(view, ...args);
-  const to = () => { if (location.hash !== hash) location.hash = hash; else route(); };
+  const to = () => {
+    if (location.hash !== hash) { location.hash = hash; return; }
+    // (asked for again, not come back to: learn-place.js arrive. Nothing in route waits before the view is told)
+    app.again = true; route(); app.again = false;
+  };
   // a phone, from inside a panel over the screen (a term's "Read its page", a skill's "Wiki page"):
   // the panel's history entries go first, and the new place comes on the entry under them. Pushed
   // over them, they stayed behind it, and Back from the page went to them: Back presses that did
@@ -671,7 +675,7 @@ const NO_TOPIC = ['keys'];   // what works on the first screen too
 document.addEventListener('keydown', e => {
   // a phone (or a window as narrow): Esc closes the panel that covers the screen
   if (e.key === 'Escape' && phoneLayout() && overlayOpen() && !document.querySelector('.popover, .search-overlay, .lightbox')) { e.preventDefault(); closeOverlays(); return; }
-  const typing = !!e.target.closest?.('input, textarea, select, [contenteditable]');
+  const typing = !!e.target.closest?.('input:not([type="checkbox"]), textarea, select, [contenteditable]');
   const s = shortcutFor(e, typing);
   if (!s || !ACTIONS[s.id]) return;
   if (!app.topic && !NO_TOPIC.includes(s.id)) return;

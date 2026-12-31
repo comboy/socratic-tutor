@@ -117,6 +117,18 @@ const keyLine = q => q.formKey ? `rubric: ${keyText(q)} (post --key: their answe
 // an answer form's --key (web/js/forms.js), JSON as given or in a file (@regions.json) -> the parsed value
 const answerForms = () => require('../components').answerForms();
 
+// The thread the learner keeps to on purpose ("Stay here", #327), as their last message says it (its `stay`,
+// app/server.js: true, its own thread; "a"/"b", the thread they stay in while they asked something in
+// the other one) -> { track, e } or null: off, one thread, or it came from a phone. The one reading of it:
+// `wait`, `post` and `resume` all ask here. App talk (meta) carries no `stay` and says nothing of it.
+function lastStay(J) {
+  if (!S.tracksState(J).open) return null;
+  const e = J.findLast(x => x.role === 'user' && !x.imported && !x.meta && ['answer', 'ask', 'action'].includes(x.kind));
+  return e?.stay ? { track: e.stay === true ? S.trackOf(e) : e.stay, e } : null;
+}
+const stayingIn = J => lastStay(J)?.track || null;
+const STAY_HOW = t => `"Stay here" is on: they keep to this one thread on purpose, so don't remark on thread ${t === 'b' ? 'a' : 'b'}'s open question. They don't see that thread meanwhile: always leave something for them to do next in thread ${t} (docs/method.md "Two threads").`;
+
 // of these threads (null: the one there is), those with nothing for the learner -> [{ track, last }]
 function idleIn(J, tracks) {
   // as it will be once what is held is shown: a held reply asks nothing either, and now is the
@@ -174,7 +186,7 @@ module.exports = {
   AWAY_MS, dueReviews,
   BIN, argv, flags, die, noStrayFlags, readStdin, list, defaultTopic, topicOf, ago, standing, heldFor,
   heldReply, firstLine, RH_BEHIND, resumeHere, resumeHereLong, toTutorLine, filesLine, PHONE_HOW,
-  keyText, keyLine, answerForms, idleIn, belowList, roundSummary, quote, blockList, untoldOwn, markTold,
+  keyText, keyLine, answerForms, idleIn, lastStay, stayingIn, STAY_HOW, belowList, roundSummary, quote, blockList, untoldOwn, markTold,
   OWN_HOW, readyLine, rel, legendLines,
   hostGiven: null,   // --host as typed, set by bin/learn before a command loads: `demo` listens there too
 };

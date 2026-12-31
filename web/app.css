@@ -490,8 +490,14 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .box-h .hideq .hq-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 /* the thread tabs give way first: the other thread's title, then both titles, then the words of the state */
 @container (max-width: 660px) { .box-h .track-tab:not(.on) .track-title { display: none; } .box-h .track-tab.on { max-width: 190px; } }
-@container (max-width: 560px) { .box-h .track-title, .box-h .track-tab:not(.on) .track-st-t { display: none; } .box-h .track-tab, .box-h .tracks-bar, .box-h .track-tabs { flex-shrink: 0; } }
-@container (max-width: 420px) { .box-h .track-st-t { display: none; } }
+@container (max-width: 560px) { .box-h .track-title, .box-h .track-tab:not(.on) .track-st-t { display: none; } .box-h .track-tab:not(.on) { flex-shrink: 0; } .box-h .track-tab.on { min-width: 27px; } }
+/* (the eye alone, as on a phone: beside "Stay here" its words were cut to a letter) */
+@container (max-width: 660px) { .box-h .hideq .ico { display: block; width: 14px; height: 14px; } .box-h .hideq .hq-label { display: none; } }
+@container (max-width: 420px) { .box-h .track-st-t { display: none; } .box-h .track-tab { flex-shrink: 0; } }
+/* (a small laptop with both panels open: Answer and Ask without their icons, and a second row rather than a control cut off) */
+@container (max-width: 420px) { .box-h { flex-wrap: wrap; row-gap: 3px; } .box-h .mode-seg .ico { display: none; } .box-h .track-stay { padding: 0 2px; } }
+/* (a long state, "reply after your send", ends in … inside its tab, not over what is beside it) */
+.box-h .track-st { flex: 0 1 auto; min-width: 0; } .box-h .track-st-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .track-tab .track-st:empty, .track-st-t:empty { display: none; }
 .q-jump { float: right; display: inline-flex; align-items: center; gap: 3px; margin: 0 0 2px 10px; padding: 1px 7px 1px 4px; border: 1px solid var(--line); border-radius: 5px; background: var(--card); color: var(--muted); font: 600 11.5px var(--sans); cursor: pointer; }
 .q-jump .ico { width: 13px; height: 13px; }
@@ -517,18 +523,15 @@ body.resizing-v { cursor: row-resize; user-select: none; }
 .tracks-bar { flex: 0 1 auto; display: flex; align-items: center; gap: 4px; min-width: 0; font-weight: 500; }
 .tracks-bar[hidden] { display: none; }
 .track-tabs { display: flex; gap: 4px; min-width: 0; flex: 0 1 auto; }
-.track-info { flex: none; width: 22px; height: 22px; color: var(--muted); }
-.track-info .ico { width: 15px; height: 15px; }
-.track-info:hover { color: var(--fg); }
-.track-info.staying { color: var(--accent); }
+.track-stay { flex: none; display: inline-flex; align-items: center; gap: 5px; height: 24px; padding: 0 6px; border-radius: 6px; font-size: 12px; white-space: nowrap; color: var(--muted); cursor: pointer; user-select: none; }
+.track-stay input { margin: 0; width: 14px; height: 14px; accent-color: var(--accent); cursor: pointer; }
+.track-stay:hover { color: var(--fg); background: var(--hover); }
+.track-stay:has(input:checked) { color: var(--fg-strong); }
 .tracks-pop { width: 330px; }
 .tracks-pop .pop-h .ico { width: 15px; height: 15px; color: var(--muted); }
 .tracks-pop-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
 .tracks-pop-row .btn { flex: none; }
 .tracks-pop-state { margin: 0; }
-.track-stay { display: inline-flex; align-items: center; gap: 4px; }
-.track-stay .ico { width: 12px; height: 12px; }
-.track-stay.on { color: var(--accent); border-color: var(--accent-line); background: var(--accent-soft, transparent); }
 .track-tab { flex: 0 1 auto; display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 250px; height: 24px; padding: 0 8px 0 3px; border: 1px solid var(--btn-line); border-radius: 6px; background: var(--well); color: var(--muted); cursor: pointer; font-size: 12px; }
 .track-tab:hover { color: var(--fg); background: var(--hover); }
 .track-tab.on { background: var(--btn); color: var(--fg-strong); box-shadow: var(--shadow); border-color: var(--accent-line); }

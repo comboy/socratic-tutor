@@ -2,7 +2,7 @@
 // the reminders printed once it is posted.
 'use strict';
 const S = require('../store');
-const { die, ago, idleIn } = require('./common');
+const { die, ago, idleIn, stayingIn } = require('./common');
 
 // What `post` says after the fact about things fast lessons kept missing, though method.md said
 // them (each costs the learner round trips). Measured on real lessons before they were written, so
@@ -78,7 +78,8 @@ function postNudges(topic, text, msg, question) {
   // a thread left with nothing to answer (#279): the learner switches to it after sending and finds
   // it dead ("why the second thread seems dead?", 2 days with nothing open in b). Said on every post
   // while it lasts, about the other thread, and about this one when this message asks nothing.
-  if (!msg.meta && !msg.queue) out.push(...idleThreads(J, msg, question).map(t => `thread ${t.track}: nothing for the learner to answer there${t.last ? ` since ${t.last.id} (${ago(Date.now() - Date.parse(t.last.ts))})` : ''}, and nothing queued: when they switch to it after sending, it looks dead. Give it a question (\`post --track ${t.track}\`, or \`--queue --track ${t.track}\` review questions)${t.track === S.trackOf(msg) ? ' unless your next post here asks one' : ''}, or close the second thread (\`bin/learn track close\`).`));
+  const only = stayingIn(J);
+  if (!msg.meta && !msg.queue) out.push(...idleThreads(J, msg, question).map(t => `thread ${t.track}: nothing for the learner to answer there${t.last ? ` since ${t.last.id} (${ago(Date.now() - Date.parse(t.last.ts))})` : ''}, and nothing queued: ${only ? '"Stay here" is on, so it is the only thread they see' : 'when they switch to it after sending, it looks dead'}. Give it a question (\`post --track ${t.track}\`, or \`--queue --track ${t.track}\` review questions)${t.track === S.trackOf(msg) ? ' unless your next post here asks one' : ''}${only ? '' : ', or close the second thread (\`bin/learn track close\`)'}.`));
   // the wiki behind the lessons on this message's skills: said at 8 lessons since its pages were last written, then every 4
   const W = require('../wikireview');
   // (only a message that counts, so a run of review questions doesn't say the same number again)
@@ -92,7 +93,8 @@ function postNudges(topic, text, msg, question) {
 // Only with two threads open: a single thread between questions is the lesson itself.
 function idleThreads(J, msg, question) {
   if (!S.tracksState(J).open) return [];
-  return idleIn(J, ['a', 'b'].filter(t => !(t === S.trackOf(msg) && question)));
+  const stay = stayingIn(J);   // ("Stay here" on: only the thread they are in; the other is left alone on purpose, #327)
+  return idleIn(J, (stay ? [stay] : ['a', 'b']).filter(t => !(t === S.trackOf(msg) && question)));
 }
 
 // A drawing can only be judged drawn: remind the tutor to check the hand-made ones right after

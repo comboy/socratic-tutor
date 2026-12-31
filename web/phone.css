@@ -145,7 +145,7 @@ html.phone .box-h { flex-wrap: wrap; row-gap: 4px; gap: 5px; padding: 4px 4px 4p
 html.phone .box-h .mode-seg button { height: 32px; padding: 0 10px; font-size: 14px; }
 html.phone .box-h .mode-seg .ico { display: none; }
 html.phone .box-h .track-tab { height: 32px; min-width: 34px; justify-content: center; }
-html.phone .box-h .track-info { width: 30px; height: 32px; }
+html.phone .box-h .track-stay { height: 32px; padding: 0 2px; gap: 4px; }
 html.phone .box-h .hideq { width: 38px; height: 32px; padding: 0; justify-content: center; }
 html.phone .box-h .hideq .ico { display: block; width: 18px; height: 18px; }
 html.phone .box-h .hideq .hq-label { display: none; }

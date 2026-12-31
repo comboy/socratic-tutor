@@ -208,6 +208,12 @@ export default async function () {
       assert(e.kind === 'ask' && e.quote === ma.id && e.track === 'a' && !e.replyTo, 'it went to b: ' + JSON.stringify(e));
       s = await st();
       assert(s.q === qb.id && s.on === 'B' && !s.val, 'the box is not back on b\'s question: ' + JSON.stringify(s));
+      // the same with "Stay here" on: it names the thread they stay in (b), not the one it went to (#327)
+      await page.eval(`document.querySelector('#trackStay').click()`); await askAbout(ma.id);
+      e = await sendIt('and with staying on?');
+      assert(e.track === 'a' && e.stay === 'b', 'a question to a while staying in b: ' + JSON.stringify(e));
+      await page.eval(`document.querySelector('#trackStay').click()`);
+      s = await st(); assert(s.on === 'B' && s.q === qb.id, 'still on b: ' + JSON.stringify(s));
       // sent to the other thread on purpose: the chip's button; and picking the thread after quoting
       await askAbout(ma.id);
       await page.type('kept ');
@@ -572,6 +578,33 @@ export default async function () {
       assert(w.n <= 61 && w.first === 'm-' + J[70].id && w.last === 'm-' + J[130].id && w.earlier && /Show 60 later messages/.test(w.later) && /Go to the latest/.test(w.later), 'the window: ' + JSON.stringify(w));
       await sleep(900);
       await page.shot('window-around-hit');
+      // Back from a hit whose window left out what was being read (near the end, then far from both ends): the
+      // same paragraph again; Forward and Back again too, each to where it was left (#325)
+      const top = () => page.eval(`(() => { const t = document.querySelector('#threadScroll').getBoundingClientRect().top, m = [...document.querySelectorAll('#thread > .msg')].find(m => m.getBoundingClientRect().bottom > t + 1); return { id: m.id, off: Math.round(m.getBoundingClientRect().top - t) }; })()`);
+      const to = id => page.eval(`(() => { const s = document.querySelector('#threadScroll'); s.scrollTop += document.getElementById('m-${id}').getBoundingClientRect().top - s.getBoundingClientRect().top + 25; })()`);
+      const nav = async (how, want, what) => { await page.eval(`history.${how}()`); await sleep(1500); const p = await top(); assert(p.id === want.id && Math.abs(p.off - want.off) <= 3, what + ': ' + JSON.stringify({ want, p })); };
+      for (const [from, start] of [[J[371].id, 'learn'], [J[251].id, `learn/m/${J[251].id}`]]) {
+        await page.nav('about:blank', 100); await page.nav(`${BASE}/?long#/longread/${start}`, 1500);
+        await page.waitFor(`!!document.getElementById('m-${from}')`, { timeout: 8000 }); await sleep(1200);
+        await to(from); await sleep(300);
+        const p0 = await top();
+        assert(p0.id === 'm-' + from, 'placed: ' + JSON.stringify(p0));
+        await page.eval(`import('/js/app.js').then(m => m.go('learn', 'm', '${target}'))`);
+        await page.waitFor(`!!document.getElementById('m-${target}') && !document.getElementById('m-${from}')`, { timeout: 5000 });
+        await sleep(1300); await to(J[103].id); await sleep(300);
+        const p1 = await top();
+        await nav('back', p0, 'Back'); await nav('forward', p1, 'Forward'); await nav('back', p0, 'Back again');
+        await page.eval(`import('/js/app.js').then(m => m.go('wiki'))`); await page.waitFor(`document.body.dataset.view === 'wiki'`, { timeout: 3000 });
+        await page.eval('location.reload()'); await sleep(1800);   // (the page reloads for new code while they are in the wiki)
+        await nav('back', p0, 'Back after a reload elsewhere');
+      }
+      // the same hit picked twice goes to it twice
+      await page.eval(`import('/js/app.js').then(m => m.go('learn', 'm', '${target}'))`); await sleep(1300);
+      await to(J[120].id); await sleep(300);
+      await page.eval(`import('/js/app.js').then(m => m.go('learn', 'm', '${target}'))`); await sleep(1300);
+      assert(await page.eval(`(() => { const r = document.getElementById('m-${target}').getBoundingClientRect(), v = document.querySelector('#threadScroll').getBoundingClientRect(); return r.top >= v.top && r.bottom <= v.bottom; })()`), 'asked for again, the message is not shown');
+      await page.nav('about:blank', 100); await page.nav(`${BASE}/?long#/longread/learn/m/${target}`, 1500);
+      await page.waitFor(`!!document.getElementById('m-${target}')`, { timeout: 5000 }); await sleep(900);
       // scrolling down by hand fills in below; up, above; the message being read stays put
       const at = () => page.eval(`Math.round(document.getElementById('m-${J[129].id}').getBoundingClientRect().top)`);
       await page.eval(`(() => { const sc = document.querySelector('#threadScroll'); sc.dispatchEvent(new WheelEvent('wheel', { deltaY: 100 })); sc.scrollTop = sc.scrollHeight - sc.clientHeight - document.getElementById('m-${J[129].id}').offsetHeight; })()`);
