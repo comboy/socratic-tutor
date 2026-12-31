@@ -393,7 +393,7 @@ export function addPicks(ref, ids, links) {
     if (mine.every(x => have.includes(x))) continue;
     items = [...items.filter(x => !expand([x]).ids.every(o => mine.includes(o))), id];   // (an organ of a system now picked whole goes into it)
   }
-  const { params } = parseRef(ref), now = expand(ids).ids;
+  const params = picksOf(ref, links) ? parseRef(ref).params : {}, now = expand(ids).ids;   // (of a composed picture nothing stays)
   return picksRef(items, params.from ? { from: params.from } : {}, expand(params.hide).ids.filter(x => !now.includes(x)));
 }
 // … and without these, or null when nothing is left

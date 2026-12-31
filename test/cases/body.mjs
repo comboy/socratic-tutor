@@ -411,6 +411,10 @@ export default async function () {
         await page.key('Escape'); await page.click('.body-views [data-view="back"]'); await sleep(200);   // (the results lie over the buttons)
         await find('stomach'); await page.key('Enter'); await sleep(500);
         let a = await at(); is(a, '/kidney-left,kidney-right,stomach', 'Kidneys,Stomach', 'the stomach with the kidneys');
+        // (seen from the back, as they had turned it: pressing Back changes nothing, pressing Front does)
+        await sleep(1300);
+        const seen = await pic(), side = async x => { await page.eval(`document.querySelector('.body-views [data-view="${x}"]').click()`); await sleep(400); return pic(); };
+        assert(await side('back') === seen && await side('front') !== seen, 'adding a part turned the picture');
         assert(a.card === 'Stomach' && a.full === 'kidney-left,kidney-right,stomach', 'all three in colour, the card of the one just found: ' + JSON.stringify(a));
         // commas: the ones before the last at their best match, said over the results; the last one as usual
         f = await find('lungs, diaphr');
@@ -448,6 +452,32 @@ export default async function () {
         await page.eval(`document.querySelector('.body-view[data-view="heart-inside"]').click()`); await sleep(300);
         assert(!(await at()).chips, 'chips on a composed picture'); await find('stomach'); assert(!(await page.eval(`!!document.querySelector('.body-find-keep')`)), 'keep, with nothing picked');
         await page.key('Enter'); await sleep(300); is(await at(), '/stomach', 'Stomach', 'from a composed picture');
+        // the picture before "Only this" is still where "Show the rest" goes after a part was kept or found, and taken out again
+        await page.eval(`document.querySelector('.body-view[data-view="organs-front"]').click()`); await sleep(300);
+        await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(300); await act('only');
+        await find('kidneys'); await page.key('Enter'); await sleep(400);
+        is(await at(), '/stomach,kidney-left,kidney-right', 'Stomach,Kidneys', 'found after only this');
+        await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(300); await act('only'); is(await at(), '/stomach', 'Stomach', 'only this, of two');
+        await act('only'); is(await at(), '/stomach,kidney-left,kidney-right', 'Stomach,Kidneys', 'the two again');
+        await drop('kidney-left,kidney-right');
+        await page.eval(`document.querySelector('.body-organ.fog[data-organ="lung-left"], .body-organ.fog[data-organ="diaphragm"]').click()`); await sleep(300);
+        const kept2 = await page.eval(`document.querySelector('.body-organ.on').dataset.organ`); await act('keep'); await drop(kept2);
+        await page.eval(`document.querySelector('.body-organ[data-organ="stomach"]').click()`); await sleep(300); await act('only');
+        assert((await at()).hash === '/organs-front', 'the composed picture lost: ' + JSON.stringify(await at()));
+        // a half cut away: a part kept lifts the cut, in the picture too
+        await page.nav(`${B}/#/body/wiki`, 500); await page.nav(`${B}/#/body/notebook/body/${encodeURIComponent('kidney-left,kidney-right?cut=left')}`, 1200);
+        await page.waitFor(`document.querySelectorAll('.body-pick').length > 0`, { timeout: 8000 }); await sleep(1500);
+        const halved = await pic();
+        await page.eval(`document.querySelector('.body-organ.fog[data-organ]').click()`); await sleep(300);
+        const kept3 = await page.eval(`document.querySelector('.body-organ.on').dataset.organ`); await act('keep'); await drop(kept3);
+        is(await at(), '/kidney-left,kidney-right', 'Kidneys', 'the cut gone from the address'); assert(await pic() !== halved, 'the picture is still cut');
+        // of the other sex, beside one of this: said in words; a comma alone opens no empty box
+        await page.nav(`${B}/#/body/wiki`, 500); await page.nav(`${B}/#/body/notebook/body/stomach,prostate,ovaries`, 1200);
+        await page.waitFor(`document.querySelectorAll('.body-pick').length === 3`, { timeout: 8000 });
+        assert(/Ovaries: only the female body has it/.test(await page.eval(`document.querySelector('.body-viewbar').innerText`)), 'why the ovaries are struck out');
+        await page.phone(390, 844); await sleep(500); await page.shot('body-other-sex-phone'); await page.size(1400, 900); await sleep(300);
+        assert(!(await find(', ')).open, 'an empty box for a comma'); await page.key('Escape'); await page.key('Escape');
+        await act('leave-view'); await find('stomach'); await page.key('Enter'); await sleep(300);
         // a phone: the chips wrap inside the page, big enough for a finger; the box's tick too
         await page.phone(390, 844); await sleep(400);
         await find('kidneys, lungs, liver, diaphragm'); await page.shot('body-find-several-phone');
@@ -990,7 +1020,7 @@ export default async function () {
     const own = { views: [{ id: 'mine', name: 'x', show: ['liver'] }] };
     assert(C.picksOf('liver,aorta?hide=aorta', own).join() === 'liver,aorta' && C.picksOf('gut', own).join() === 'gut' && ['mine', 'heart-inside', 'liver?hl=aorta', '?show=liver', 'nowhere', ''].every(r => C.picksOf(r, own) === null), 'what is a list of parts');
     const adds = [['', ['liver'], 'liver'], ['liver', ['aorta'], 'liver,aorta'], ['liver,aorta', ['liver'], 'liver,aorta'], ['gut', ['liver', 'aorta'], 'gut,aorta'], ['liver,aorta', ['gut'], 'aorta,gut'], ['heart-inside', ['liver'], 'liver'],
-      ['gut?hide=liver,stomach&cut=left&from=back', ['liver', 'spleen'], 'gut,spleen?from=back&hide=stomach']];
+      ['heart-inside?from=back&hide=stomach', ['liver'], 'liver'], ['gut?hide=liver,stomach&cut=left&from=back', ['liver', 'spleen'], 'gut,spleen?from=back&hide=stomach']];
     for (const [ref, ids, want] of adds) assert(C.addPicks(ref, ids, own) === want, `${ref} + ${ids}: ${C.addPicks(ref, ids, own)}`);
     assert(C.dropPicks('liver,aorta?hide=liver&from=back', ['liver'], own) === 'aorta?from=back' && C.dropPicks('liver', ['liver'], own) === null, 'taken out');
   });

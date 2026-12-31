@@ -140,7 +140,7 @@ function draw(box, model, initialView = null) {
   let mode = store.get('bodyMode', 'covered');
   const off = new Set(store.get('bodyOff', []));
   const gone = new Set(store.get('bodyHidden', []));   // the organs hidden one by one (a view has its own: V.hide)
-  let before = null;   // "only this" on an organ: { ref, cam } the view it was pressed in (null: none), with the camera it had, where "Show the rest" goes
+  let before = null;   // "only this" on an organ: { ref, cam, before } the view it was pressed in (null: none), with the camera it had, where "Show the rest" goes; before: the same for that view
   let selected = null;
   let V = null;   // the view on (resolveView, with Sets), or null: the learner's own choice
 
@@ -237,7 +237,7 @@ function draw(box, model, initialView = null) {
   // one organ alone, what is around it see-through, close up. turned: seen from where the learner had
   // turned to (it was picked in the picture), not from the front
   function onlyThis(id, turned) {
-    const cam = v ? camOf(v.camera) : null, from = V?.organ && before ? before : { ref: V?.ref || null, cam };
+    const cam = v ? camOf(v.camera) : null, from = V?.organ && V.hl.size === 1 && before ? before : { ref: V?.ref || null, cam, before };   // (from one organ to another: the picture before both)
     setView(id);
     before = from;
     if (turned) v?.angle(cam.yaw, cam.pitch);
@@ -247,6 +247,7 @@ function draw(box, model, initialView = null) {
   function showRest() {
     const id = selected, was = before;
     setView(was?.ref || null, { camera: false });
+    before = was?.before || null;
     if (v && was?.cam) { Object.assign(v.camera, was.cam); v.render(); } else v?.whole();
     v?.home();
     if (id && look(organById(id)) !== 'hidden') select(id);
@@ -254,7 +255,8 @@ function draw(box, model, initialView = null) {
 
   // (one organ's close-up left: out of it too, not everything drawn over the place where it was)
   function leaveView() {
-    const close = V?.organ, cam = before && !before.ref ? before.cam : null;
+    let first = before; while (first?.before) first = first.before;
+    const close = V?.organ, cam = first && !first.ref ? first.cam : null;
     setView(null);
     if (!close || !v) return;
     if (cam) { Object.assign(v.camera, cam); v.render(); } else v.whole();
@@ -355,12 +357,17 @@ function draw(box, model, initialView = null) {
     // (the other sex's organs a view shows, the prostate in a female body, are not missing from it)
     // (where a part is: the part itself; what this body lacks of its pale surroundings is no loss to it)
     const missing = V ? (V.organ ? [...V.hl] : [...V.show, ...V.faint]).filter(id => !V.hide.has(id) && !organs.some(o => o.id === id) && !(organById(id)?.sex && organById(id).sex !== model.body)) : [];
+    // (picked, and not in this body at all, the ovaries beside the prostate: said in words, a struck-out chip does not say why)
+    const lacks = V?.picks && !(want && want !== model.body) ? groupsOf(V.picks).map(g => ({ name: t(g.name), ids: expand(g.ids).ids })).filter(g => !g.ids.some(id => inModel.has(id))) : [];
+    const lackOf = g => { const b = onlyIn(g.ids) || organById(g.ids[0])?.sex; return !b || b === model.body ? t('{name}: not in this model', g) : b === 'female' ? t('{name}: only the female body has it', g) : t('{name}: only the male body has it', g); };
+    const unsaid = missing.filter(id => !lacks.some(g => g.ids.includes(id)));
     viewBar.replaceChildren(...(!ref ? [] : [
       ...(!V ? [h('span', { class: 'muted', text: t('This topic has no view “{name}”.', { name: ref }) })] : [
         icon(V.anim ? 'pulse' : 'eye'), ...(V.picks ? groupsOf(V.picks).map(pickChip) : [h('b', { class: 'body-viewbar-name', text: V.name ? viewName(V) : t('A view from the lesson') })]),
         V.anim?.schematic ? h('span', { class: 'chip body-schematic', title: t('The organs are real anatomy; their change of size here is a sketch of what happens, not a measurement') }, t('schematic')) : null,
         V.note ? h('span', { class: 'muted small body-viewbar-note', text: V.own ? V.note : t(V.note) }) : null,
-        missing.length ? h('span', { class: 'muted small', title: missing.join(', '), text: t('(some of its organs are not in this model)') }) : null,
+        ...lacks.map(g => h('span', { class: 'muted small body-viewbar-lack', text: lackOf(g) })),
+        unsaid.length ? h('span', { class: 'muted small', title: unsaid.join(', '), text: t('(some of its organs are not in this model)') }) : null,
         // a view about the other body shown on this one (the learner's switch, or the other not built):
         // its organs are left out, so the bar says why rather than showing an empty view
         want && want !== model.body ? h('span', { class: 'muted small body-viewbar-other', 'data-body': want, text: model.have?.[want]
@@ -506,6 +513,7 @@ function draw(box, model, initialView = null) {
       rows = [];
       if (!q.value.trim()) { pop.replaceChildren(); close(); return; }
       const r = searchAll(places(app.topic.glossary, app.topic.anatomy, t), q.value, app.topic.glossary), say = text => h('div', { class: 'body-find-say', role: 'presentation', text });
+      if (!r.last.trim() && !r.together.length && !r.lost.length) { pop.replaceChildren(); close(); return; }   // (a comma, and nothing yet)
       const none = !r.near.length && !r.hits.length, names = r.together.map(p => p.name).join(', ');
       together = none ? [] : r.together;
       pop.replaceChildren(...[
@@ -540,10 +548,13 @@ function draw(box, model, initialView = null) {
   // ---- the parts picked: the search adds to them, the bar's chips take them out
   const keeps = () => !!V?.picks && store.get('bodyKeep', true);
   const pickedNames = () => groupsOf(V.picks).map(g => t(g.name)).join(', ');
+  // the list changed, a part in or out: "Show the rest" still goes to the picture before it
+  function setPicks(ref, how) { const was = before; setView(ref, how); before = was; }
   // found by the search (organ and system ids): with what is shown, seen from where the learner had turned to, or alone
   function showFound(ids) {
     const add = keeps();
-    setView(addPicks(add ? V.ref : '', ids, app.topic.anatomy), { force: true, turned: add && v ? camOf(v.camera) : null });
+    if (add) setPicks(addPicks(V.ref, ids, app.topic.anatomy), { force: true, turned: v ? camOf(v.camera) : null });
+    else setView(addPicks('', ids, app.topic.anatomy), { force: true });
     toPicture();
     if (ids.length === 1 && organById(ids[0]) && V?.picked.has(ids[0]) && inModel.has(ids[0])) selectPlace(ids[0]);   // (else: opening the other body, which does this itself)
   }
@@ -551,11 +562,11 @@ function draw(box, model, initialView = null) {
   function dropPick(ids) {
     const ref = dropPicks(V.ref, ids, app.topic.anatomy), keep = selected;
     if (!ref) return leaveView();
-    setView(ref, { camera: false });
+    setPicks(ref, { camera: false });
     if (keep && !expand(ids).ids.includes(keep) && look(organById(keep)) !== 'hidden') select(keep);
     viewBar.querySelector('.body-pick-x')?.focus({ preventScroll: true });
   }
-  function keepPick(id) { setView(addPicks(V.ref, [id], app.topic.anatomy), { camera: false }); select(id); }
+  function keepPick(id) { setPicks(addPicks(V.ref, [id], app.topic.anatomy), { camera: false }); select(id); }
   function pickChip(g) {
     const here = expand(g.ids).ids.filter(id => inModel.has(id)), hidden = here.length && here.every(id => V.hide.has(id)), name = t(g.name), sys = SYSTEMS.find(s => s.id === g.ids[0]);
     const press = () => { if (hidden) setGone(here, false); else if (here.length === 1) select(here[0], { frame: true }); else v?.fitTo(here); };
